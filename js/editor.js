@@ -701,6 +701,41 @@ state.onIngrownEdit = (patchIdx, lineIdx, change) => {
 };
 state.onIngrownEditSelect = (patchIdx, lineIdx) => { ingrownUi.patchIdx = patchIdx; ingrownUi.lineIdx = lineIdx; renderIngrownPanel(); };
 
+// ── Tapeworm editor ───────────────────────────────────────────────────────────
+// Scene-level (pieceConfig.tapeworm). Panel in tapeworm-editor.js; changes go live
+// through applyLiveEditorState + a remount of the layer.
+const tapewormEditorRoot = document.getElementById('tapewormEditorRoot');
+let currentTapeworm = null, tapewormLoaded = false;
+const tapewormUi = { tool: 'off', hairIdx: -1 };
+function commitTapeworm(remount = true) { applyLiveEditorState(); if (remount) state.remountTapeworm?.(); }
+function setTapewormTool(tool) {
+  tapewormUi.tool = tool; state.tapewormEditState = { tool };
+  state.tapewormGame?.setEditTool(tool);
+}
+function renderTapewormPanel() {
+  if (!tapewormEditorRoot) return;
+  renderTapewormEditor(tapewormEditorRoot, currentTapeworm, {
+    ui: tapewormUi,
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    blockIds: (textBlocks || []).map(b => b?.id).filter(Boolean),
+    onEnable: () => { currentTapeworm = defaultTapewormConfig(); commitTapeworm(); renderTapewormPanel(); },
+    onDisable: () => { setTapewormTool('off'); currentTapeworm = null; commitTapeworm(); renderTapewormPanel(); },
+    onChange: (_cfg, { remount }) => commitTapeworm(remount),
+    onTool: tool => setTapewormTool(tool),
+    onRestart: () => { setTapewormTool('off'); renderTapewormPanel(); state.tapewormGame?.restart(); }
+  });
+}
+// page → panel: the line, a hair or the anchor was moved with a canvas tool
+state.onTapewormEdit = change => {
+  if (!currentTapeworm) return;
+  if (change.curve) currentTapeworm.curve = change.curve;
+  if (change.anchor !== undefined) currentTapeworm.anchor = change.anchor;
+  if (change.hairAt && currentTapeworm.hairs?.[change.hairAt.idx]) { currentTapeworm.hairs[change.hairAt.idx].at = change.hairAt.at; tapewormUi.hairIdx = change.hairAt.idx; }
+  commitTapeworm(false); // the layer already shows it
+  renderTapewormPanel();
+};
+state.onTapewormEditSelect = idx => { tapewormUi.hairIdx = idx; renderTapewormPanel(); };
+
 // ── Tangled-lines editor ──────────────────────────────────────────────────────
 const TL_TYPES = ['knot', 'loop', 'braid'];
 const TL_ACTIONS = ['none', 'revealBlock', 'hideBlock', 'sound', 'particles', 'setFlag', 'bgColor'];
@@ -870,7 +905,7 @@ function assignEditorTabs() {
     const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
     if (title === 'peel') section.dataset.editorTab = 'content';
     if (title === 'color' || title === 'illustration' || title === 'chat bubble' || title === 'modifiers') section.dataset.editorTab = 'design';
-    if (title === 'dynamics' || title === 'camera' || title === 'timed button' || title === 'events & effects' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
+    if (title === 'dynamics' || title === 'camera' || title === 'timed button' || title === 'events & effects' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
 }
@@ -2022,6 +2057,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else delete config.ties;
   if (currentIngrown) config.ingrown = structuredClone(currentIngrown);
   else if (ingrownLoaded) delete config.ingrown;
+  if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
+  else if (tapewormLoaded) delete config.tapeworm;
   const tlFromEditor = getTangledLinesFromEditor();
   if (tlFromEditor.length) config.tangledLines = tlFromEditor;
   else delete config.tangledLines;
@@ -3606,6 +3643,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentIngrown = config.ingrown ? structuredClone(config.ingrown) : null;
   ingrownLoaded = true;
   renderIngrownPanel();
+  currentTapeworm = config.tapeworm ? structuredClone(config.tapeworm) : null;
+  tapewormLoaded = true;
+  renderTapewormPanel();
   const selectedVisibleKey = selectedBlock.id || String(selectedBlockIdx);
   blockVisibleOverride.value = config.behaviors?.stepParagraphs?.perBlockVisibleCount?.[selectedVisibleKey] ?? '';
   const blockDelay = config.behaviors?.stepParagraphs?.perBlockAdvanceDelayMs?.[selectedVisibleKey];

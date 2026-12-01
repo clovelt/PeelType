@@ -76,6 +76,8 @@ Ingrown lines bury text under the page itself — no frame, no interface, only i
 
 Chat bubbles are a block prefab: turn any paragraph into an incoming or outgoing message from the editor's **Chat bubble** section (or add one with **+ Incoming / + Outgoing**). The text stays peelable letters; the bubble, its tail, the time, the read ticks and the reactions are all peelable lines. In the *Chat* scene, peeling a message brings the conversation up.
 
+In *Tapeworm*, a strand of text hangs from a line, and the hairs along the line are made of the strand's own letters. Each hair you pluck takes its letters from the tapeworm; take enough and it lets go, breaks apart at every hole, and the line crumbles after it. Set it up in the editor's **Tapeworm** section (curve, hairs and anchor tools, letter-claim check per hair, collapse threshold).
+
 Check out the rest of the examples for much, much more ways you can use interactive text and apply it to your own stories.
 
 ## Install

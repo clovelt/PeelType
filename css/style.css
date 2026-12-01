@@ -2749,3 +2749,13 @@ body.mobile-runtime #atmospherePanel {
 /* chat messages sit on their bubble: the bubble's peelable lines are drawn on
    #effectsCanvas (z 18), so the message letters go above it */
 .letter.chat-letter { z-index: 19; }
+
+/* ── Tapeworm editor ─────────────────────────────────────────────────────── */
+.tw-editor { display: grid; gap: 6px; }
+.tw-editor .tw-tools { grid-template-columns: auto auto auto auto auto; }
+.tw-editor textarea { width: 100%; resize: vertical; font: inherit; font-size: 12px; }
+.tw-editor .tw-hairs { display: grid; gap: 6px; margin-top: 4px; }
+.tw-editor .tw-hair .tie-top { grid-template-columns: 1fr 1fr auto; }
+.tw-editor .tw-hair.is-selected { border-color: rgba(31, 111, 82, 0.7); box-shadow: 0 0 0 2px rgba(31, 111, 82, 0.15); }
+.tw-editor .tw-hair-status { font-size: 11px; opacity: 0.7; }
+.tw-editor .tw-hair-status.warn { color: #b74040; opacity: 1; }

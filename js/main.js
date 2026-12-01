@@ -68,6 +68,8 @@ const { buildFeedScene } = await import(`./feed-generator.js?v=${_v}`);
 const { createIngrownGame } = await import(`./ingrown.js?v=${_v}`);
 const { normalizeChat, chatTheme, chatTimeMarkup, chatAttachment, measureChatWidths, buildChatStrokes } = await import(`./chat.js?v=${_v}`);
 const { renderIngrownEditor, defaultIngrownConfig } = await import(`./ingrown-editor.js?v=${_v}`);
+const { createTapewormGame } = await import(`./tapeworm.js?v=${_v}`);
+const { renderTapewormEditor, defaultTapewormConfig } = await import(`./tapeworm-editor.js?v=${_v}`);
 console.log("Tirita: Local offline modules imported successfully.");
 
 let spanishHyphenator = null;
@@ -2045,6 +2047,40 @@ function mountIngrown() {
 }
 state.remountIngrown = mountIngrown;
 
+// The tapeworm (js/tapeworm.js): a line with a strand of text hanging from it and
+// hairs made of its letters. Same full-bleed layer approach as ingrown lines.
+let tapewormGame = null;
+function mountTapeworm() {
+  tapewormGame?.destroy(); tapewormGame = null; state.tapewormGame = null;
+  container.querySelectorAll('.tapeworm-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.tapeworm;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer tapeworm-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  tapewormGame = createTapewormGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: pieceConfig.style?.color || '#4a4a4a',
+    isEditor: () => document.body.classList.contains('editor-open'),
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    armAudio: () => armAudio(),
+    runAction: (action, p) => {
+      const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
+      runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
+    },
+    onEdit: change => state.onTapewormEdit?.(change),
+    onEditSelect: idx => state.onTapewormEditSelect?.(idx),
+    onEditToolOff: () => { if (state.tapewormEditState) state.tapewormEditState.tool = 'off'; }
+  });
+  state.tapewormGame = tapewormGame;
+  const ed = state.tapewormEditState;
+  if (ed && ed.tool !== 'off') tapewormGame.setEditTool(ed.tool);
+  return tapewormGame;
+}
+state.remountTapeworm = mountTapeworm;
+
 function createAttachmentElement(attachment) {
   const el = document.createElement('div');
   el.className = `scene-attachment type-${attachment.type || 'placeholder'}`;
@@ -2131,6 +2167,7 @@ let attachments = textBlocks.map((block, blockIdx) => {
   return { blockIdx, el };
 });
 mountIngrown();
+mountTapeworm();
 const looseParts = [];
 const loosePartDrags = new Map();
 const peelStrokes = [];
@@ -5299,6 +5336,7 @@ async function performSoftReload() {
     container.appendChild(el); return { blockIdx, el };
   });
   mountIngrown();
+  mountTapeworm();
 
   // Re-init loose parts
   textBlocks.forEach((block, blockIdx) => {

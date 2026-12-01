@@ -2344,6 +2344,39 @@ export function buildExampleScenes(defaultPieceConfig) {
           ]
       }
     }
+    ,
+    // ── Tapeworm: take enough of something and the whole piece comes down ─────
+    // No blocks: a line rising to a peak, a strand of text hanging from it, and
+    // hairs along the line made of the strand's own letters (js/tapeworm.js).
+    // Each plucked hair takes its letters from the tapeworm; pluck enough and it
+    // lets go and breaks apart, and the line crumbles after it.
+    tapeworm: {
+      label: 'Tapeworm',
+      config: {
+        ...structuredClone(defaultPieceConfig),
+        id: 'tirita-tapeworm',
+        behaviors: {
+          fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+          stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
+        },
+        tapeworm: {
+          text: 'Una tenia bajando con el pegamento y el jabón, así',
+          textEn: 'A tapeworm sliding down with the glue, the soap, like this',
+          fontSize: 18, hairScale: 0.92, collapseAfter: 5,
+          hairs: [
+            { text: 'pega', textEn: 'glu', at: 0.05, side: 'above' },
+            { text: 'jabó', textEn: 'soa', at: 0.14, side: 'below' },
+            { text: 'as', textEn: 'lik', at: 0.24, side: 'below' },
+            { text: 'baja', textEn: 'dow', at: 0.36, side: 'below' },
+            { text: 'con', textEn: 'wit', at: 0.44, side: 'above' },
+            { text: 'ndo', textEn: 'the', at: 0.57, side: 'above' },
+            { text: 'ment', textEn: 'slidi', at: 0.7, side: 'below' },
+            { text: 'teni', textEn: 'pewor', at: 0.87, side: 'below' }
+          ]
+        },
+        blocks: []
+      }
+    }
   };
 }
 

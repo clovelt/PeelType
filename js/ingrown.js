@@ -130,7 +130,7 @@ export function asIngrownActions(v) {
 }
 
 // ── Sound ─────────────────────────────────────────────────────────────────────
-function makeSfx(enabled, isMuted) {
+export function makeSfx(enabled, isMuted) {
   const S = { ctx: null };
   function init() {
     if (!enabled) return;

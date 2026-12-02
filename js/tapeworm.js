@@ -300,6 +300,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   const deep = p => hole && p.y > hole.cy && Math.abs(p.x - hole.cx) < hole.rx; // inside the hole
   const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); };
   const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
+  const nearHole = (p, m) => Math.abs(p.x - hole.cx) < hole.rx + m && Math.abs(p.y - hole.cy) < hole.ry + m; // its box, plus a letter
+  const HOLE_INK = '#ffffff'; // inside the hole everything is inverted: white on black
   function integrate(c, gmul) {
     const gr = 0.15 * cfg.gravity * gmul;
     let motion = 0;
@@ -696,29 +698,27 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const n = c.nodes.length, a0 = c.nodes[Math.max(0, i - 1)], a1 = c.nodes[Math.min(n - 1, i + 1)];
     return (n > 1 ? Math.atan2(a1.y - a0.y, a1.x - a0.x) : 0) + (c.flip ? Math.PI : 0);
   }
-  function drawGlyphs(c, px, alphaOf) {
+  // holePass: redraw, in white (the hole is drawn inverted), only what lies over the hole;
+  // the caller has clipped to the hole. Otherwise: everything except what sank into the hole.
+  function drawGlyphs(c, px, alphaOf, holePass = false) {
     const n = c.nodes.length;
-    g.font = font(px); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK_S;
+    g.font = font(px); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = holePass ? HOLE_INK : INK_S;
     // a loose piece lying back to front still reads left to right (its letters are upright)
-    if (c.kind === 'piece' && n > 1) {
+    if (!holePass && c.kind === 'piece' && n > 1) {
       const dx = c.nodes[n - 1].x - c.nodes[0].x, span = c.span ??= c.rest.reduce((a, b) => a + b, 0);
       if (dx < -0.35 * span) c.rev = true; else if (dx > 0.35 * span) c.rev = false;
     }
-    let inHole = null;
     const put = (gl, p, ang, al) => { g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx), DPR * (p.y + shy)); g.fillText(gl.ch, 0, 0); };
     for (let i = 0; i < n; i++) {
       const gl = c.glyphs[c.rev ? n - 1 - i : i]; if (!gl || gl.ch === ' ') continue;
-      const p = c.nodes[i], ang = c.kind === 'piece' && p.a !== undefined ? p.a : alongAngle(c, i);
-      const al = alphaOf ? alphaOf(i) : 1; if (al <= 0.01) continue;
-      if (deep(p)) { (inHole ??= []).push([gl, p, ang, al]); continue; }
-      put(gl, p, ang, al);
+      const p = c.nodes[i];
+      if (holePass ? !nearHole(p, px) : deep(p)) continue;
+      let al = alphaOf ? alphaOf(i) : 1;
+      if (holePass && deep(p)) al *= clamp(1 - (p.y - hole.cy) / (hole.ry * 1.3)); // sinking into the dark
+      if (al <= 0.01) continue;
+      put(gl, p, c.kind === 'piece' && p.a !== undefined ? p.a : alongAngle(c, i), al);
     }
     g.globalAlpha = 1; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
-    if (inHole) { // seen only through the opening, fading into the dark
-      g.save(); holePath(); g.clip();
-      for (const [gl, p, ang, al] of inHole) { const f = al * 0.75 * clamp(1 - (p.y - hole.cy) / (hole.ry * 1.3)); if (f > 0.01) put(gl, p, ang, f); }
-      g.restore(); g.globalAlpha = 1; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
-    }
   }
   let shx = 0, shy = 0;
   function draw(now, dt) {
@@ -736,22 +736,35 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       g.stroke();
     };
     strokeLine(p => !deep(p));
-    if (hole && collapsed) { g.save(); holePath(); g.clip(); g.globalAlpha = 0.5; strokeLine(deep); g.restore(); g.globalAlpha = 1; }
     // tapeworm: only what has come out of the crack shows (drawn clipped to below the line)
-    if (worm && worm.out > 0) {
-      g.save(); g.beginPath();
-      const c0 = curvePts[0], c1 = curvePts[curvePts.length - 1];
+    const wormAlpha = i => (worm.dOut[i] > worm.out + F ? 0 : 1);
+    const clipBelowLine = () => {
+      g.beginPath(); const c0 = curvePts[0], c1 = curvePts[curvePts.length - 1];
       g.moveTo(-50, H + 50); g.lineTo(-50, c0.y); curvePts.forEach(p => g.lineTo(p.x, p.y)); g.lineTo(W + 50, c1.y); g.lineTo(W + 50, H + 50); g.closePath();
       g.clip();
-      drawGlyphs(worm, F, i => (worm.dOut[i] > worm.out + F ? 0 : 1));
-      g.restore();
-    }
+    };
+    if (worm && worm.out > 0) { g.save(); clipBelowLine(); drawGlyphs(worm, F, wormAlpha); g.restore(); }
     for (const h of hairs) drawGlyphs(h, h.px);
     for (const s of strands) drawGlyphs(s, s.px);
+    const dot = p => { g.globalAlpha = clamp(p.life / p.max * 1.5); g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1; };
+    g.fillStyle = INK_S;
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
       p.vy += 260 * S * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      g.globalAlpha = clamp(p.life / p.max * 1.5); g.fillStyle = INK_S; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1;
+      dot(p);
+    }
+    // the hole, inverted: whatever lies over it is drawn again in white, clipped to the opening,
+    // so a letter on the rim is ink outside and white inside; what sank in fades into the dark
+    if (hole) {
+      g.save(); holePath(); g.clip();
+      g.strokeStyle = HOLE_INK;
+      strokeLine(p => !deep(p) && nearHole(p, 20));
+      if (collapsed) { g.globalAlpha = 0.5; strokeLine(deep); g.globalAlpha = 1; }
+      if (worm && worm.out > 0) { g.save(); clipBelowLine(); drawGlyphs(worm, F, wormAlpha, true); g.restore(); }
+      for (const h of hairs) drawGlyphs(h, h.px, null, true);
+      for (const s of strands) drawGlyphs(s, s.px, null, true);
+      g.fillStyle = HOLE_INK; for (const p of parts) if (nearHole(p, 4)) dot(p);
+      g.restore();
     }
     if (editTool !== 'off') drawEdit();
   }

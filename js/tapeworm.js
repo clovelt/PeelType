@@ -682,10 +682,12 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (!snow || snow.cv.width !== sw || snow.cv.height !== sh) {
       const c = document.createElement('canvas'); c.width = sw; c.height = sh;
       const x = c.getContext('2d'), img = x.createImageData(sw, sh);
-      snow = { cv: c, x, img, px: new Uint32Array(img.data.buffer) };
+      snow = { cv: c, x, img, px: new Uint32Array(img.data.buffer), n: 0 };
     }
-    const px = snow.px; for (let i = 0; i < px.length; i++) { const v = (Math.random() * 256) | 0; px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
-    snow.x.putImageData(snow.img, 0, 0);
+    if (snow.n++ % 2 === 0) { // a new frame of snow every second frame, greys from 45 to 210 (not pure black and white)
+      const px = snow.px; for (let i = 0; i < px.length; i++) { const v = 45 + ((Math.random() * 166) | 0); px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
+      snow.x.putImageData(snow.img, 0, 0);
+    }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
     g.drawImage(snow.cv, 0, 0, cv.width, cv.height);
     g.imageSmoothingEnabled = true; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);

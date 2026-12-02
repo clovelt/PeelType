@@ -294,7 +294,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10;
     let seed = 7654321; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const poly = []; for (let k = 0; k < 16; k++) { const a = TAU * k / 16, j = 1 + (rnd() - 0.5) * 0.08; poly.push({ x: cx + Math.cos(a) * rx * j, y: cy + Math.sin(a) * ry * j }); }
-    hole = { cx, cy, rx, ry, poly, l: poly[8].x + 2, r: poly[0].x - 2 }; // its real width at the floor line (vertices 0 and 8 sit on it)
+    const m = Math.max(4, F * 0.4); // half a letter in from the rim, so nothing pokes out past it
+    hole = { cx, cy, rx, ry, poly, l: poly[8].x + m, r: poly[0].x - m }; // its real width at the floor line (vertices 0 and 8 sit on it)
   }
   const inHoleX = x => hole && x > hole.l && x < hole.r;
   const deep = p => hole && p.y > hole.cy && inHoleX(p.x); // inside the hole

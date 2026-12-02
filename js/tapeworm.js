@@ -170,18 +170,35 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (sharp !== -1) crackSample = sharpRes;
     return top ? wobble(res, sharpRes) : res;
   }
-  // a slight cartoon wave along the line, fading out towards the crack and the ends
+  // a slightly wobbly hand-drawn line: straight strokes between corners that sit unevenly apart
+  // (~20-40px) and off the curve by uneven amounts, fading out at the crack and the ends. The
+  // corners come from a fixed seed, so the line looks the same every time.
   function wobble(pts, crack) {
-    const amp = cfg.wave * clamp(Math.min(W, VH) / 700, 0.6, 1.2); if (!amp || pts.length < 5) return pts;
+    const amp = cfg.wave * 0.85 * clamp(Math.min(W, VH) / 700, 0.6, 1.2); if (!amp || pts.length < 5) return pts;
     const n = pts.length, s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-    const tot = s[n - 1], sc = crack >= 0 ? s[crack] : -1e9, lam = clamp(tot / 14, 45, 90);
-    return pts.map((p, i) => {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1;
-      const taper = clamp(Math.min(Math.abs(s[i] - sc) / 45, s[i] / 30, (tot - s[i]) / 30));
-      const o = amp * taper * (Math.sin(TAU * s[i] / lam) * 0.8 + Math.sin(TAU * s[i] / (lam * 2.7) + 1.3) * 0.35);
-      return { x: p.x + nx / l * o, y: p.y + ny / l * o };
+    const tot = s[n - 1], sc = crack >= 0 ? s[crack] : -1e9;
+    let seed = 1234567; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const normalOf = i => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 2)]; const nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1; return { x: nx / l, y: ny / l }; };
+    // corners: both ends, the crack, and uneven steps in between
+    const idx = [0]; let next = 22 + rnd() * 18;
+    for (let i = 1; i < n - 1; i++) {
+      if (i === crack) { idx.push(i); next = s[i] + 22 + rnd() * 18; continue; }
+      if (s[i] >= next && Math.abs(s[i] - sc) > 12 && tot - s[i] > 12) { idx.push(i); next = s[i] + 20 + rnd() * 20; }
+    }
+    idx.push(n - 1);
+    const knot = idx.map(i => {
+      const taper = i === crack ? 0 : clamp(Math.min(Math.abs(s[i] - sc) / 45, s[i] / 30, (tot - s[i]) / 30));
+      const o = amp * taper * (rnd() * 2 - 1) * (0.5 + 0.5 * rnd()) * 1.6, nv = normalOf(i);
+      return { x: pts[i].x + nv.x * o, y: pts[i].y + nv.y * o };
     });
+    // every sample sits on the straight stroke between its two corners
+    const out = new Array(n); let k = 0;
+    for (let i = 0; i < n; i++) {
+      while (k < idx.length - 2 && i > idx[k + 1]) k++;
+      const i0 = idx[k], i1 = idx[k + 1], t = s[i1] > s[i0] ? (s[i] - s[i0]) / (s[i1] - s[i0]) : 0;
+      out[i] = { x: knot[k].x + (knot[k + 1].x - knot[k].x) * t, y: knot[k].y + (knot[k + 1].y - knot[k].y) * t };
+    }
+    return out;
   }
   const curveIndexAt = t => clamp(Math.round(t * (curvePts.length - 1)), 0, curvePts.length - 1);
   function normalAt(i, side) {

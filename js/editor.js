@@ -731,10 +731,7 @@ state.onTapewormEdit = change => {
   if (!currentTapeworm) return;
   if (change.curve) currentTapeworm.curve = change.curve;
   if (change.anchor !== undefined) currentTapeworm.anchor = change.anchor;
-  if (change.hairAt) {
-    const k = change.hairAt.stage || 0, so = k === 0 ? currentTapeworm : currentTapeworm.then?.[k - 1];
-    if (so?.hairs?.[change.hairAt.idx]) { so.hairs[change.hairAt.idx].at = change.hairAt.at; tapewormUi.hairIdx = change.hairAt.idx; tapewormUi.stage = k; }
-  }
+  if (change.hairAt && currentTapeworm.hairs?.[change.hairAt.idx]) { currentTapeworm.hairs[change.hairAt.idx].at = change.hairAt.at; tapewormUi.hairIdx = change.hairAt.idx; }
   commitTapeworm(false); // the layer already shows it
   renderTapewormPanel();
 };

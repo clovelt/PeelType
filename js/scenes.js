@@ -2362,7 +2362,7 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 10, // bump when changing this preset: replaces stored copies of the old one
+          rev: 11, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
@@ -2397,7 +2397,7 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 10, // bump when changing this preset: replaces stored copies of the old one
+          rev: 11, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false,
@@ -2405,34 +2405,19 @@ export function buildExampleScenes(defaultPieceConfig) {
             { text: 'slow', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
             { text: 'late', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
             { text: 'meh', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
-            { text: 'hmm', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
-            { text: 'slimy', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
-            { text: 'goo', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
-            { text: 'oops', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
-            { text: 'lazy', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
-            { text: 'ugh', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
-            { text: 'soon', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
-            { text: 'wait', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
-            { text: 'ooze', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
+            { text: 'slimy', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'goo', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'ooze', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
+            { text: 'moist', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
+            { text: 'oil', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+            { text: 'bang', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'pew', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+            { text: 'damp', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
+            { text: 'trash', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
           ],
-          // once the first one has fallen, the second grows in
-          then: [{
-            text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish',
-            hairs: [
-              { text: 'moist', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
-              { text: 'oil', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
-              { text: 'bang', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
-              { text: 'pew', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
-              { text: 'damp', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
-              { text: 'clap', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
-              { text: 'glove', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
-              { text: 'nope', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
-              { text: 'soft', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
-              { text: 'trash', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
-              { text: 'wet', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
-              { text: 'pow', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
-            ]
-          }]
+          // split in half: the first six plucks let this one out; it falls, and the second
+          // starts inside (all out with two hairs left); after the last pluck, the butt comes down
+          then: [{ text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish' }]
         },
         blocks: []
       }

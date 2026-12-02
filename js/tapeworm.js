@@ -218,7 +218,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const ai = anchorIndex(), A = curvePts[ai];
     const wm = measure(cfg.text, F), n = wm.glyphs.length, lastSc = wm.glyphs[n - 1].sc;
     const dOut = wm.glyphs.map(gl => KW * (lastSc - gl.sc));
-    worm = { kind: 'worm', glyphs: wm.glyphs, src: wm.glyphs.map((_, i) => i), anchorIdx: ai, nodes: [], rest: [], dOut, len: dOut[0], out: 0, target: 0, lurch: 0, pause: 0, doneT: 0 };
+    worm = { kind: 'worm', glyphs: wm.glyphs, src: wm.glyphs.map((_, i) => i), anchorIdx: ai, nodes: [], rest: [], dOut, len: dOut[0], out: 0, target: 0, lurch: 0, lurchLen: 0, side: 1, pause: 0, doneT: 0 };
     wm.glyphs.forEach((gl, i) => worm.nodes.push(node(A.x, A.y - dOut[i] - F)));
     for (let i = 0; i < n - 1; i++) worm.rest.push(dOut[i] - dOut[i + 1]);
     // hairs, rooted on the line: the first letter starts right at it, the rest lean out from it.
@@ -312,13 +312,21 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     // is still inside runs straight up from the crack; the first letter stays caught at it.
     if (worm) {
       const A = curve.nodes[worm.anchorIdx], ex = A.x, ey = A.y + 1;
-      // it comes out in lurches: a quick shove, a pause, another, until it has let out what it owes
+      // it comes out in lurches: a shove that eases in and out, a pause, another, until it has let
+      // out what it owes. Each shove kicks the letter at the crack sideways, left and right in turn.
       if (worm.out < worm.target - 1e-6) {
         if (worm.pause > 0) worm.pause--;
         else {
-          if (worm.lurch <= 0) { worm.lurch = Math.min(worm.target - worm.out, fr(0.6, 1.5) * F); sfx.tap?.(0.025); }
-          const st = Math.min(worm.lurch, F * 0.13); worm.out += st; worm.lurch -= st;
-          if (worm.lurch <= 1e-6) { worm.lurch = 0; worm.pause = Math.round(fr(0.15, 0.45) * TICK); }
+          if (worm.lurch <= 0) {
+            worm.lurch = worm.lurchLen = Math.min(worm.target - worm.out, fr(0.6, 1.5) * F); sfx.tap?.(0.025);
+            worm.side = -worm.side;
+            let c = 1; while (c < worm.nodes.length && worm.dOut[c] > worm.out) c++; // the letter at the crack
+            for (let k = 0; k < 4 && c + k < worm.nodes.length; k++) { const p = worm.nodes[c + k]; if (!p.pin && !p.held) p.px -= worm.side * F * 0.1 * (1 - k * 0.25); }
+          }
+          const prog = 1 - worm.lurch / Math.max(1e-6, worm.lurchLen);
+          const st = Math.min(worm.lurch, F * 0.085 * (0.3 + 0.7 * Math.sin(Math.PI * clamp(prog, 0.05, 0.95))));
+          worm.out += st; worm.lurch -= st;
+          if (worm.lurch <= 1e-6) { worm.lurch = 0; worm.pause = Math.round(fr(0.15, 0.4) * TICK); }
         }
       }
       const nn = worm.nodes.length;

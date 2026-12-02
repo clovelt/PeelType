@@ -46,7 +46,8 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     at: clamp(num(h.at, 0.5), 0, 1),
     side: h.side === 'above' ? 'above' : 'below',
     lean: opt(h.lean, -80, 80),
-    curl: opt(h.curl, -180, 180)
+    curl: opt(h.curl, -180, 180),
+    sink: clamp(num(h.sink, 0), 0, 0.9) // how much of the hair starts inside, so its word crosses the line
   })); // empty ones are kept (and skipped when built) so indices match the editor's list
   const hairs = normHairs(raw.hairs), text = String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim();
   // the tapeworms, one after another: this one, then each of `then`
@@ -83,7 +84,8 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
 export function createTapewormGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   let cfg = normalizeTapewormConfig(rawConfig || {}, lang);
-  const fontFamily = cfg.fontFamily ? `"${cfg.fontFamily}", Georgia, serif` : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
+  // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
+  const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
@@ -228,7 +230,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const c = bend / Math.max(1, len0);
       const at = d => (Math.abs(c) < 1e-6 ? { x: Math.cos(th0) * d, y: Math.sin(th0) * d }
         : { x: (Math.sin(th0 + c * d) - Math.sin(th0)) / c, y: (Math.cos(th0) - Math.cos(th0 + c * d)) / c });
-      const off = m.glyphs.map(gl => at(K * gl.sc + 1)), g0 = grow ? 0.02 : 1;
+      const sunk = h.sink * len0, off = m.glyphs.map(gl => at(K * gl.sc + 1 - sunk)), g0 = grow ? 0.02 : 1;
       const nodes = off.map(o => node(R.x + o.x * g0, R.y + o.y * g0));
       const rest = []; for (let i = 0; i < off.length - 1; i++) rest.push(Math.hypot(off[i + 1].x - off[i].x, off[i + 1].y - off[i].y));
       return { kind: 'hair', idx: hi, glyphs: m.glyphs, px: F * cfg.hairScale, nodes, rest, off, r0: Math.hypot(off[0].x, off[0].y), rootIdx: ri, flip, rooted: true, g: 0.3, grow: grow ? 0 : 1 };

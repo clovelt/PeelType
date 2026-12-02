@@ -85,6 +85,7 @@ export function renderTapewormEditor(root, cfg, api) {
       <div class="editor-grid-2">
         ${row('Collapse after', `How many hairs must be plucked before a tapeworm lets go (and the next one starts, or everything comes down). Empty = all of them (${nHairs} here).`, numIn('collapseAfter', cfg.collapseAfter ?? '', 1, 99, 1, 'all'))}
         ${row('All out with', 'How many hairs are still left when the tapeworm has slid all the way out (each pluck before that lets out an equal share).', numIn('outWithLeft', cfg.outWithLeft ?? 2, 0, 50, 1))}
+        ${row('Font', 'Font of the tapeworm and its hairs: a family name, or a CSS stack like ui-monospace, Menlo, monospace. Empty = the page font.', `<input data-k="fontFamily" type="text" value="${esc(cfg.fontFamily || '')}" placeholder="page font">`)}
         ${row('Font size', 'Size of the tapeworm\'s letters (px, adapts to the screen).', numIn('fontSize', cfg.fontSize ?? 20, 8, 48, 1))}
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
         ${row('Gravity', 'Gravity on the letters (× PeelType letters).', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.1))}
@@ -108,6 +109,7 @@ export function renderTapewormEditor(root, cfg, api) {
               ${row('Along', 'Where on the line it grows (0 = left end, 1 = right end). Or drag it with the Hairs tool.', `<input data-hk="at" type="number" min="0" max="1" step="0.01" value="${h.at ?? 0.5}">`)}
               ${row('Side', 'Which side of the line it grows from.', `<select data-hk="side"><option value="below" ${h.side !== 'above' ? 'selected' : ''}>below</option><option value="above" ${h.side === 'above' ? 'selected' : ''}>above</option></select>`)}
               ${row('Lean', 'How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = almost straight out.', `<input data-hk="lean" type="number" min="-80" max="80" step="5" value="${h.lean ?? ''}" placeholder="auto">`)}
+              ${row('Sink', 'How much of the hair starts inside the line (0 = none, 0.5 = half), so its word crosses the line.', `<input data-hk="sink" type="number" min="0" max="0.9" step="0.05" value="${h.sink ?? ''}" placeholder="0">`)}
               ${row('Curl', 'How much the hair bends along its length, in degrees (negative = the other way, 0 = straight). Empty = a little curl of its own.', `<input data-hk="curl" type="number" min="-180" max="180" step="5" value="${h.curl ?? ''}" placeholder="auto">`)}
             </div>
           </div>`;
@@ -146,10 +148,11 @@ export function renderTapewormEditor(root, cfg, api) {
       const k = el.dataset.hk, v = el.value;
       if (k === 'at') h.at = Math.max(0, Math.min(1, Number(v) || 0));
       else if (k === 'lean') { if (v === '') delete h.lean; else h.lean = Math.max(-80, Math.min(80, Number(v) || 0)); }
+      else if (k === 'sink') { if (v === '') delete h.sink; else h.sink = Math.max(0, Math.min(0.9, Number(v) || 0)); }
       else if (k === 'curl') { if (v === '') delete h.curl; else h.curl = Math.max(-180, Math.min(180, Number(v) || 0)); }
       else if (k === 'textEn' && !v.trim()) delete h.textEn;
       else h[k] = k === 'side' ? v : v.replace(/\s+/g, ' ');
-      changed(true, !['at', 'lean', 'curl'].includes(k), e.type === 'input' ? 500 : 0);
+      changed(true, !['at', 'lean', 'curl', 'sink'].includes(k), e.type === 'input' ? 500 : 0);
     }));
     item.querySelector('.tw-hair-del').addEventListener('click', () => { so.hairs.splice(i, 1); ui.hairIdx = -1; changed(true, true); });
   });

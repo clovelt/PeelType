@@ -2356,25 +2356,27 @@ export function buildExampleScenes(defaultPieceConfig) {
       config: {
         ...structuredClone(defaultPieceConfig),
         id: 'tirita-tapeworm',
+        style: { ...structuredClone(defaultPieceConfig.style), backgroundColor: '#ffffff' },
         behaviors: {
           fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 4, // bump when changing this preset: replaces stored copies of the old one
+          rev: 5, // bump when changing this preset: replaces stored copies of the old one
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
             { text: 'tenia', textEn: 'worm', at: 0.05, side: 'below' },
             { text: 'doc', textEn: 'doc', at: 0.12, side: 'below' },
             { text: 'sale', textEn: 'slid', at: 0.19, side: 'below' },
-            { text: 'ups', textEn: 'oops', at: 0.26, side: 'below' },
+            { text: 'ups', textEn: 'oops', at: 0.26, side: 'below', sink: 0.45 },
             { text: 'culo', textEn: 'butt', at: 0.33, side: 'below' },
             { text: 'jabón', textEn: 'soap', at: 0.4, side: 'below' },
-            { text: 'yaya', textEn: 'nana', at: 0.6, side: 'below' },
+            { text: 'yaya', textEn: 'nana', at: 0.6, side: 'below', sink: 0.45 },
             { text: 'olé', textEn: 'yay', at: 0.67, side: 'below' },
             { text: 'baño', textEn: 'bath', at: 0.74, side: 'below' },
-            { text: 'bis', textEn: 'again', at: 0.81, side: 'below' },
+            { text: 'bis', textEn: 'again', at: 0.81, side: 'below', sink: 0.45 },
             { text: 'lento', textEn: 'slow', at: 0.88, side: 'below' },
             { text: 'chao', textEn: 'bye', at: 0.95, side: 'below' }
           ]
@@ -2389,25 +2391,27 @@ export function buildExampleScenes(defaultPieceConfig) {
       config: {
         ...structuredClone(defaultPieceConfig),
         id: 'tirita-tapeworm-slug',
+        style: { ...structuredClone(defaultPieceConfig.style), backgroundColor: '#ffffff' },
         behaviors: {
           fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 4, // bump when changing this preset: replaces stored copies of the old one
+          rev: 5, // bump when changing this preset: replaces stored copies of the old one
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false,
           hairs: [
             { text: 'slow', at: 0.05, side: 'below' },
             { text: 'late', at: 0.12, side: 'below' },
-            { text: 'meh', at: 0.19, side: 'below' },
+            { text: 'meh', at: 0.19, side: 'below', sink: 0.45 },
             { text: 'hmm', at: 0.26, side: 'below' },
             { text: 'slimy', at: 0.33, side: 'below' },
-            { text: 'goo', at: 0.4, side: 'below' },
+            { text: 'goo', at: 0.4, side: 'below', sink: 0.45 },
             { text: 'oops', at: 0.6, side: 'below' },
             { text: 'lazy', at: 0.67, side: 'below' },
             { text: 'ugh', at: 0.74, side: 'below' },
-            { text: 'soon', at: 0.81, side: 'below' },
+            { text: 'soon', at: 0.81, side: 'below', sink: 0.45 },
             { text: 'wait', at: 0.88, side: 'below' },
             { text: 'ooze', at: 0.95, side: 'below' }
           ],
@@ -2416,16 +2420,16 @@ export function buildExampleScenes(defaultPieceConfig) {
             text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish',
             hairs: [
               { text: 'moist', at: 0.05, side: 'below' },
-              { text: 'oil', at: 0.12, side: 'below' },
+              { text: 'oil', at: 0.12, side: 'below', sink: 0.45 },
               { text: 'bang', at: 0.19, side: 'below' },
               { text: 'pew', at: 0.26, side: 'below' },
               { text: 'damp', at: 0.33, side: 'below' },
               { text: 'clap', at: 0.4, side: 'below' },
-              { text: 'glove', at: 0.6, side: 'below' },
+              { text: 'glove', at: 0.6, side: 'below', sink: 0.45 },
               { text: 'nope', at: 0.67, side: 'below' },
               { text: 'soft', at: 0.74, side: 'below' },
               { text: 'trash', at: 0.81, side: 'below' },
-              { text: 'wet', at: 0.88, side: 'below' },
+              { text: 'wet', at: 0.88, side: 'below', sink: 0.45 },
               { text: 'pow', at: 0.95, side: 'below' }
             ]
           }]

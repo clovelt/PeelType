@@ -220,7 +220,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       if (!h.text) return null;
       const ri = curveIndexAt(h.at), nr = normalAt(ri, h.side), R = curvePts[ri];
       let hash = 0; for (const ch of h.text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-      const lean = (h.lean ?? ((hash % 2 ? 1 : -1) * (18 + hash % 20))) * Math.PI / 180;
+      const lean = (h.lean ?? ((hash % 2 ? 1 : -1) * (hash % 7))) * Math.PI / 180; // nearly straight out from the line
       const bend = (h.curl ?? (((hash >> 3) % 2 ? 1 : -1) * (12 + (hash >> 5) % 19))) * Math.PI / 180;
       const th0 = Math.atan2(nr.y, nr.x) + lean, len0 = K * measure(h.text, F * cfg.hairScale).L;
       const flip = Math.cos(th0 + bend / 2) < -0.05;

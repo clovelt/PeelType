@@ -2361,22 +2361,22 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 2, // bump when changing this preset: replaces stored copies of the old one
+          rev: 4, // bump when changing this preset: replaces stored copies of the old one
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
-            { text: 'tenia', textEn: 'worm', at: 0.04, side: 'above' },
-            { text: 'doc', textEn: 'doc', at: 0.1, side: 'below' },
-            { text: 'sale', textEn: 'slid', at: 0.17, side: 'below' },
-            { text: 'ups', textEn: 'oops', at: 0.24, side: 'below' },
-            { text: 'culo', textEn: 'butt', at: 0.31, side: 'above' },
-            { text: 'jabón', textEn: 'soap', at: 0.38, side: 'below' },
-            { text: 'yaya', textEn: 'nana', at: 0.44, side: 'above' },
-            { text: 'olé', textEn: 'yay', at: 0.56, side: 'above' },
-            { text: 'baño', textEn: 'bath', at: 0.63, side: 'below' },
-            { text: 'bis', textEn: 'again', at: 0.71, side: 'below' },
-            { text: 'lento', textEn: 'slow', at: 0.79, side: 'below' },
-            { text: 'chao', textEn: 'bye', at: 0.87, side: 'below' }
+            { text: 'tenia', textEn: 'worm', at: 0.05, side: 'below' },
+            { text: 'doc', textEn: 'doc', at: 0.12, side: 'below' },
+            { text: 'sale', textEn: 'slid', at: 0.19, side: 'below' },
+            { text: 'ups', textEn: 'oops', at: 0.26, side: 'below' },
+            { text: 'culo', textEn: 'butt', at: 0.33, side: 'below' },
+            { text: 'jabón', textEn: 'soap', at: 0.4, side: 'below' },
+            { text: 'yaya', textEn: 'nana', at: 0.6, side: 'below' },
+            { text: 'olé', textEn: 'yay', at: 0.67, side: 'below' },
+            { text: 'baño', textEn: 'bath', at: 0.74, side: 'below' },
+            { text: 'bis', textEn: 'again', at: 0.81, side: 'below' },
+            { text: 'lento', textEn: 'slow', at: 0.88, side: 'below' },
+            { text: 'chao', textEn: 'bye', at: 0.95, side: 'below' }
           ]
         },
         blocks: []
@@ -2394,39 +2394,39 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 2, // bump when changing this preset: replaces stored copies of the old one
+          rev: 4, // bump when changing this preset: replaces stored copies of the old one
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false,
           hairs: [
-            { text: 'slow', at: 0.04, side: 'above' },
-            { text: 'late', at: 0.1, side: 'below' },
-            { text: 'meh', at: 0.17, side: 'below' },
-            { text: 'hmm', at: 0.24, side: 'below' },
-            { text: 'slimy', at: 0.31, side: 'above' },
-            { text: 'goo', at: 0.38, side: 'below' },
-            { text: 'oops', at: 0.44, side: 'above' },
-            { text: 'lazy', at: 0.56, side: 'above' },
-            { text: 'ugh', at: 0.63, side: 'below' },
-            { text: 'soon', at: 0.71, side: 'below' },
-            { text: 'wait', at: 0.79, side: 'below' },
-            { text: 'ooze', at: 0.87, side: 'below' }
+            { text: 'slow', at: 0.05, side: 'below' },
+            { text: 'late', at: 0.12, side: 'below' },
+            { text: 'meh', at: 0.19, side: 'below' },
+            { text: 'hmm', at: 0.26, side: 'below' },
+            { text: 'slimy', at: 0.33, side: 'below' },
+            { text: 'goo', at: 0.4, side: 'below' },
+            { text: 'oops', at: 0.6, side: 'below' },
+            { text: 'lazy', at: 0.67, side: 'below' },
+            { text: 'ugh', at: 0.74, side: 'below' },
+            { text: 'soon', at: 0.81, side: 'below' },
+            { text: 'wait', at: 0.88, side: 'below' },
+            { text: 'ooze', at: 0.95, side: 'below' }
           ],
           // once the first one has fallen, the second grows in
           then: [{
             text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish',
             hairs: [
-              { text: 'moist', at: 0.04, side: 'above' },
-              { text: 'oil', at: 0.1, side: 'below' },
-              { text: 'bang', at: 0.17, side: 'below' },
-              { text: 'pew', at: 0.24, side: 'below' },
-              { text: 'damp', at: 0.31, side: 'above' },
-              { text: 'clap', at: 0.38, side: 'below' },
-              { text: 'glove', at: 0.44, side: 'above' },
-              { text: 'nope', at: 0.56, side: 'above' },
-              { text: 'soft', at: 0.63, side: 'below' },
-              { text: 'trash', at: 0.71, side: 'below' },
-              { text: 'wet', at: 0.79, side: 'below' },
-              { text: 'pow', at: 0.87, side: 'below' }
+              { text: 'moist', at: 0.05, side: 'below' },
+              { text: 'oil', at: 0.12, side: 'below' },
+              { text: 'bang', at: 0.19, side: 'below' },
+              { text: 'pew', at: 0.26, side: 'below' },
+              { text: 'damp', at: 0.33, side: 'below' },
+              { text: 'clap', at: 0.4, side: 'below' },
+              { text: 'glove', at: 0.6, side: 'below' },
+              { text: 'nope', at: 0.67, side: 'below' },
+              { text: 'soft', at: 0.74, side: 'below' },
+              { text: 'trash', at: 0.81, side: 'below' },
+              { text: 'wet', at: 0.88, side: 'below' },
+              { text: 'pow', at: 0.95, side: 'below' }
             ]
           }]
         },

@@ -107,7 +107,7 @@ export function renderTapewormEditor(root, cfg, api) {
             <div class="editor-grid-2">
               ${row('Along', 'Where on the line it grows (0 = left end, 1 = right end). Or drag it with the Hairs tool.', `<input data-hk="at" type="number" min="0" max="1" step="0.01" value="${h.at ?? 0.5}">`)}
               ${row('Side', 'Which side of the line it grows from.', `<select data-hk="side"><option value="below" ${h.side !== 'above' ? 'selected' : ''}>below</option><option value="above" ${h.side === 'above' ? 'selected' : ''}>above</option></select>`)}
-              ${row('Lean', 'How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = a slight lean of its own.', `<input data-hk="lean" type="number" min="-80" max="80" step="5" value="${h.lean ?? ''}" placeholder="auto">`)}
+              ${row('Lean', 'How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = almost straight out.', `<input data-hk="lean" type="number" min="-80" max="80" step="5" value="${h.lean ?? ''}" placeholder="auto">`)}
               ${row('Curl', 'How much the hair bends along its length, in degrees (negative = the other way, 0 = straight). Empty = a little curl of its own.', `<input data-hk="curl" type="number" min="-180" max="180" step="5" value="${h.curl ?? ''}" placeholder="auto">`)}
             </div>
           </div>`;

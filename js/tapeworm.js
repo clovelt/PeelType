@@ -336,6 +336,17 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         else if (p.pin) { p.pin = null; p.px = p.x + fr(-0.4, 0.4); p.py = p.y - F * 0.13; } // just came out, still moving down (and a touch sideways, so it sways)
       }
       integrate(worm, 1);
+      // it wriggles on its own: a slow wave running down what is out, none at first, more the
+      // further out it has come
+      const m = worm.len > 0 ? clamp(worm.out / worm.len) : 0;
+      if (m > 0) {
+        const tt = tickNo / TICK, lam = F * 1.6, amp = F * 0.0009 * m * (0.4 + 0.6 * m);
+        for (let i = 1; i < nn; i++) {
+          const p = worm.nodes[i]; if (p.pin || p.held) continue;
+          const u = worm.out - worm.dOut[i], taper = clamp(u / (F * 2.5));
+          p.x += amp * taper * (Math.sin(tt * 3.6 - u / lam) + 0.4 * Math.sin(tt * 6.1 + u / (lam * 0.7) + 1.1));
+        }
+      }
       for (let it = 0; it < ITER; it++) for (let i = 0; i < nn - 1; i++) link(worm.nodes[i], worm.nodes[i + 1], worm.rest[i]);
       // what is out stays out: it can't swing back up into the body
       for (let i = 0; i < nn; i++) {

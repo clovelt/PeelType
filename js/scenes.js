@@ -2362,7 +2362,7 @@ export function buildExampleScenes(defaultPieceConfig) {
         tapeworm: {
           text: 'Una tenia bajando con el pegamento y el jabón, así',
           textEn: 'A tapeworm sliding down with the glue, the soap, like this',
-          fontSize: 18, hairScale: 0.92, collapseAfter: 10,
+          fontSize: 18, hairScale: 0.92, outWithLeft: 2,
           hairs: [
             { text: 'peg', textEn: 'glu', at: 0.04, side: 'above' },
             { text: 'jab', textEn: 'soa', at: 0.1, side: 'below' },

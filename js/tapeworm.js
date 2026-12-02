@@ -5,8 +5,9 @@
 // from the line, and each hair is made of letters the tapeworm owns: a fragment
 // of one of its words. Pluck a hair (grab it and pull it away from the line) and
 // the tapeworm lurches a little further out through the crack, those letters gone
-// from it (it closes up behind them). Pluck enough and it is all out: it lets go,
-// falls apart word by word, and the line itself crumbles from the crack outwards.
+// from it (it closes up behind them). It is all out with two hairs still left;
+// pluck every hair and it lets go, falls apart word by word, and the line itself
+// crumbles from the crack outwards.
 //
 // Everything is ink on the page and every letter is a node of a Verlet chain
 // with PeelType's letter physics (120 Hz, gravity 0.15, damping 0.97, 1.2×
@@ -56,6 +57,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     anchor: raw.anchor === undefined || raw.anchor === null || raw.anchor === '' ? null : clamp(num(raw.anchor, 0.5), 0, 1),
     hairs,
     collapseAfter: raw.collapseAfter === undefined || raw.collapseAfter === null || raw.collapseAfter === '' ? null : Math.max(1, Math.round(num(raw.collapseAfter, 5))),
+    outWithLeft: clamp(Math.round(num(raw.outWithLeft, 2)), 0, 50),
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
@@ -437,11 +439,12 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     plucked++;
     if (worm) {
       closeUp(new Set(h.claim)); // its letters leave the tapeworm, which closes up behind them
-      worm.target = Math.max(worm.out, worm.len * Math.min(1, plucked / collapseAfter())); // and it comes further out
+      worm.target = Math.max(worm.out, worm.len * Math.min(1, plucked / Math.max(1, collapseAfter() - cfg.outWithLeft))); // and it comes further out (all of it with a few hairs still left)
       if (!worm.lurch) worm.pause = Math.max(worm.pause, Math.round(0.18 * TICK));
     }
   }
-  const collapseAfter = () => { const n = cfg.hairs.filter(h => h.text).length; return Math.max(1, Math.min(cfg.collapseAfter ?? Math.ceil(n * 0.6), n || 1)); };
+  // it lets go once every hair is plucked (or after collapseAfter, if set)
+  const collapseAfter = () => { const n = cfg.hairs.filter(h => h.text).length; return Math.max(1, Math.min(cfg.collapseAfter ?? n, n || 1)); };
   function collapse() {
     const peak = worm ? worm.anchorIdx : anchorIndex();
     collapsed = true; collapseT = 0; shake = 0.45;

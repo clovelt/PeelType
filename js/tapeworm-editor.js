@@ -70,7 +70,8 @@ export function renderTapewormEditor(root, cfg, api) {
       ${row('Text', 'The tapeworm: the strand of text hanging from the line. Hairs take their letters from it.', `<textarea data-k="text" rows="2">${esc(cfg.text || '')}</textarea>`, 'editor-row')}
       ${row('Text EN', 'English version (shown when the page is in English). Empty = the main text.', `<textarea data-k="textEn" rows="2" placeholder="(same as main)">${esc(cfg.textEn || '')}</textarea>`, 'editor-row')}
       <div class="editor-grid-2">
-        ${row('Collapse after', `How many hairs must be plucked before the tapeworm lets go and everything comes down. Empty = about 60% of the hairs (${Math.max(1, Math.ceil(nHairs * 0.6))}).`, numIn('collapseAfter', cfg.collapseAfter ?? '', 1, 99, 1, 'auto'))}
+        ${row('Collapse after', `How many hairs must be plucked before the tapeworm lets go and everything comes down. Empty = all of them (${nHairs}).`, numIn('collapseAfter', cfg.collapseAfter ?? '', 1, 99, 1, 'all'))}
+        ${row('All out with', 'How many hairs are still left when the tapeworm has slid all the way out (each pluck before that lets out an equal share).', numIn('outWithLeft', cfg.outWithLeft ?? 2, 0, 50, 1))}
         ${row('Font size', 'Size of the tapeworm\'s letters (px, adapts to the screen).', numIn('fontSize', cfg.fontSize ?? 20, 8, 48, 1))}
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
         ${row('Gravity', 'Gravity on the letters (× PeelType letters).', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.1))}

@@ -168,6 +168,7 @@ export function makeSfx(enabled, isMuted) {
   }
   return {
     init, burst, beep, loop,
+    get ctx() { return S.ctx; }, get master() { return S.master; }, get noiseBuf() { return S.noise; },
     get slide() { return S.slide; }, get strain() { return S.strain; },
     setStrainFreq(f) { if (S.strainOsc) S.strainOsc.frequency.value = f; },
     syncMute() { if (S.master && S.ctx) S.master.gain.setTargetAtTime(isMuted() ? 0 : 0.5, S.ctx.currentTime, 0.05); },

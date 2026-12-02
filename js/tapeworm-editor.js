@@ -100,6 +100,7 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Wave', 'A slight cartoon wave along the line, in px (0 = smooth).', numIn('wave', cfg.wave ?? 3, 0, 14, 0.5))}
         ${row('Line width', 'How thick the butt line is, in px.', numIn('lineWidth', cfg.lineWidth ?? 1.8, 0.5, 12, 0.1))}
         ${row('Sound', 'Plucks, knocks and the collapse.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
+        ${row('Whip fail', 'Pull the tapeworm hard and let go: it whips the butt, a scream, a second of static, and the poem starts over.', `<input data-k="whipFail" type="checkbox" ${cfg.whipFail ? 'checked' : ''}>`)}
         ${row('On collapse', 'What happens when everything comes down.', `<select data-k="collapseAction">${ACTIONS.map(a => `<option value="${a}" ${a === complete.action ? 'selected' : ''}>${a}</option>`).join('')}</select>`)}
         <div class="editor-row inline" style="display:${complete.action === 'none' ? 'none' : 'grid'}"><label>Target</label><input data-k="collapseTarget" type="text" list="${dl}" value="${esc(complete.target)}"></div>
       </div>

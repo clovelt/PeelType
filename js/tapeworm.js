@@ -80,6 +80,10 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     hole: Boolean(raw.hole), holeWidth: clamp(num(raw.holeWidth, 0.34), 0.08, 0.9), // a hole in the floor under the crack // plucked words join the tapeworm (or only let more of it out)
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
+    // pull the tapeworm hard and let go: it whips the butt, a scream, a second of static, and the
+    // poem starts over
+    whipFail: Boolean(raw.whipFail),
+    whipSound: String(raw.whipSound ?? 'sounds/tapeworm-whip.mp3'), painSound: String(raw.painSound ?? 'sounds/tapeworm-pain.mp3'),
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
   };
 }
@@ -622,6 +626,71 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     for (const a of list) { try { hooks.runAction?.(a, { x: W / 2, y: H / 2 }); } catch (e) { console.warn('tapeworm action failed', e); } }
   }
 
+  // ── Whip (cfg.whipFail): pulled hard and let go, the tapeworm whips the butt ──
+  // How hard the held tapeworm is pulled: how far (in letters) the pointer is beyond the length
+  // that hangs out between the crack and the held letter.
+  const WHIP_PULL = 6, FAIL_SNOW_AT = 1.4, FAIL_SNOW_FOR = 1;
+  let fail = null; // { t, snow, pain } while it plays out
+  function wormPull() {
+    if (!worm || !ptr || ptr.chain !== worm || !ptr.node.held) return 0;
+    const j = worm.nodes.indexOf(ptr.node); if (j < 0) return 0;
+    const A = curvePts[crackIdx], slack = Math.max(0, worm.out - worm.dOut[j]);
+    return (Math.hypot(ptr.node.held.x - A.x, ptr.node.held.y - A.y) - slack) / F;
+  }
+  // its two sound files, decoded once audio is allowed (first touch)
+  const samples = {}; let samplesAsked = false;
+  function loadSamples() {
+    if (samplesAsked || !cfg.whipFail || !sfx.ctx) return; samplesAsked = true;
+    for (const [k, url] of [['whip', cfg.whipSound], ['pain', cfg.painSound]]) if (url)
+      fetch(url).then(r => r.arrayBuffer()).then(b => sfx.ctx.decodeAudioData(b)).then(buf => { samples[k] = buf; }).catch(() => {});
+  }
+  function playSample(k, vol = 1, delay = 0) {
+    const ctx = sfx.ctx, buf = samples[k]; if (!ctx || !buf || !sfx.master) return null;
+    const s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = buf; gn.gain.value = vol;
+    s.connect(gn); gn.connect(sfx.master); s.start(ctx.currentTime + delay); return s;
+  }
+  function staticNoise(dur) { // TV static: plain white noise, on and off with no fade
+    const ctx = sfx.ctx; if (!ctx || !sfx.noiseBuf || !sfx.master) return;
+    const s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = sfx.noiseBuf; s.loop = true; gn.gain.value = 0.45;
+    s.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
+  }
+  function whip() {
+    fail = { t: 0, snow: false, pain: null };
+    // the tapeworm snaps back up at the butt
+    const A = curvePts[crackIdx];
+    for (const p of worm.nodes) if (!p.pin && !p.held) { const dx = A.x - p.x, dy = A.y - p.y; p.px = p.x - dx * 0.12; p.py = p.y - dy * 0.12; }
+    // both cheeks smart
+    const n = curve.nodes.length;
+    trem[0] = trem[1] = 4; tremRoot[0] = Math.round(crackIdx / 2); tremRoot[1] = Math.round((crackIdx + n) / 2); shake = 0.5;
+    playSample('whip'); fail.pain = playSample('pain', 1, 0.08);
+  }
+  // then, abruptly, a second of static snow; the poem starts over underneath it
+  function failTick(dt) {
+    if (!fail) return;
+    fail.t += dt;
+    if (!fail.snow && fail.t >= FAIL_SNOW_AT) {
+      fail.snow = true;
+      try { fail.pain?.stop(); } catch (_) {}
+      staticNoise(FAIL_SNOW_FOR);
+      if (ptr) { ptr.node.held = null; ptr = null; }
+      stage = startStage(); build();
+    } else if (fail.snow && fail.t >= FAIL_SNOW_AT + FAIL_SNOW_FOR) fail = null;
+  }
+  let snow = null;
+  function drawSnow() {
+    const sw = Math.max(1, Math.ceil(W / 3)), sh = Math.max(1, Math.ceil(H / 3));
+    if (!snow || snow.cv.width !== sw || snow.cv.height !== sh) {
+      const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+      const x = c.getContext('2d'), img = x.createImageData(sw, sh);
+      snow = { cv: c, x, img, px: new Uint32Array(img.data.buffer) };
+    }
+    const px = snow.px; for (let i = 0; i < px.length; i++) { const v = (Math.random() * 256) | 0; px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
+    snow.x.putImageData(snow.img, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+    g.drawImage(snow.cv, 0, 0, cv.width, cv.height);
+    g.imageSmoothingEnabled = true; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
+  }
+
   // ── Input ──
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function nearest(x, y) {
@@ -631,9 +700,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     return best;
   }
   cv.addEventListener('pointerdown', e => {
-    if (!alive || ptr) return;
+    if (!alive || ptr || fail) return;
     e.stopPropagation(); e.preventDefault();
-    sfx.init(); try { hooks.armAudio?.(); } catch (_) {}
+    sfx.init(); loadSamples(); try { hooks.armAudio?.(); } catch (_) {}
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     const t = local(e);
     if (editTool !== 'off') { editDown(e, t); return; }
@@ -659,7 +728,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   const release = e => {
     if (editTool !== 'off') { editUp(e); return; }
     if (!ptr || (e && e.pointerId !== ptr.id)) return;
+    const hard = cfg.whipFail && !collapsed && !fail && wormPull() > WHIP_PULL;
     ptr.node.held = null; ptr.chain.still = 0; ptr = null; cv.style.cursor = '';
+    if (hard) whip();
   };
   cv.addEventListener('pointerup', release);
   cv.addEventListener('pointercancel', release);
@@ -780,6 +851,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       g.fillStyle = HOLE_INK; for (const p of parts) if (nearHole(p, 4)) dot(p);
       g.restore();
     }
+    if (fail?.snow) drawSnow();
     if (editTool !== 'off') drawEdit();
   }
   function drawEdit() {
@@ -831,6 +903,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (editTool !== 'off' && hooks.isEditor && !hooks.isEditor()) { editTool = 'off'; editDrag = null; hooks.onEditToolOff?.(); }
     if (editTool === 'off') {
       if (collapsed) collapseT += dt;
+      failTick(dt);
       // pieces that were waiting for their bit of line to drop
       for (const s of strands) if (s.delay !== undefined && collapseT >= s.delay) { s.nodes.forEach(p => { p.pin = null; }); s.delay = undefined; s.still = 0; }
       acc += dt * TICK; let n = 0;
@@ -862,6 +935,6 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     setEditTool(tool) { editTool = ['curve', 'hairs', 'anchor'].includes(tool) ? tool : 'off'; editDrag = null; if (ptr) { ptr.node.held = null; ptr = null; } build(); },
     get editTool() { return editTool; },
     select(i) { editSel = i; },
-    debug: () => ({ W, H, F, stage, plucked, gape, trem: trem.slice(), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
+    debug: () => ({ W, H, F, stage, plucked, fail: fail && { t: +fail.t.toFixed(2), snow: fail.snow }, samples: Object.keys(samples), pull: wormPull(), gape, trem: trem.slice(), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
   };
 }

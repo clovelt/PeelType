@@ -73,7 +73,9 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     outWithLeft: clamp(Math.round(num(raw.outWithLeft, 2)), 0, 50),
     faceLeft: Boolean(raw.faceLeft), // the tapeworm's letters face left and it reads bottom to top (its start comes out first)
     tracking: clamp(num(raw.tracking, 1), 0.6, 1.4), // letter spacing (×)
-    addPlucked: raw.addPlucked !== false, // plucked words join the tapeworm (or only let more of it out)
+    addPlucked: raw.addPlucked !== false,
+    fitHeight: raw.fitHeight !== false, // grow the area so the whole tapeworm hangs free (or stay one screen)
+    hole: Boolean(raw.hole), holeWidth: clamp(num(raw.holeWidth, 0.34), 0.08, 0.9), // a hole in the floor under the crack // plucked words join the tapeworm (or only let more of it out)
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
@@ -226,6 +228,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     buildBody();
     crackIdx = anchorIndex(); trem = [0, 0]; tremRoot = [0, 0]; gape = 0; lineMoved = false;
     curveN = curvePts.map((_, i) => normalAt(i, 'below'));
+    buildHole();
     buildWorm(); buildHairs();
   }
   // The current tapeworm, all of it inside.
@@ -282,7 +285,21 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (pa) { b.x -= dx * k; b.y -= dy * k; } else if (pb) { a.x += dx * k; a.y += dy * k; }
     else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; b.x -= dx * k * 0.5; b.y -= dy * k * 0.5; }
   }
-  const floorY = () => H - 6 - F * 0.45;
+  // The hole: a hand-drawn ellipse in the floor under the crack (straight strokes, fixed seed).
+  // Its middle line is the floor; what passes over it falls in, and what is inside shows only
+  // through the opening, fading into the dark, and is gone past its front lip.
+  let hole = null;
+  function buildHole() {
+    if (!cfg.hole) { hole = null; return; }
+    const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10;
+    let seed = 7654321; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const poly = []; for (let k = 0; k < 16; k++) { const a = TAU * k / 16, j = 1 + (rnd() - 0.5) * 0.08; poly.push({ x: cx + Math.cos(a) * rx * j, y: cy + Math.sin(a) * ry * j }); }
+    hole = { cx, cy, rx, ry, poly };
+  }
+  const inHoleX = x => hole && Math.abs(x - hole.cx) < hole.rx * 0.86;
+  const deep = p => hole && p.y > hole.cy && Math.abs(p.x - hole.cx) < hole.rx; // inside the hole
+  const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); };
+  const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
   function integrate(c, gmul) {
     const gr = 0.15 * cfg.gravity * gmul;
     let motion = 0;
@@ -299,7 +316,12 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const fl = floorY();
     for (const p of c.nodes) {
       if (p.pin || p.held) continue;
-      if (p.y > fl) { if (p.y - p.py > impact) impact = p.y - p.py; p.y = fl; p.py = fl; p.px = p.x - (p.x - p.px) * 0.5; }
+      if (p.y > fl) {
+        if (hole && p.py > fl + 0.5) { // already inside the hole: its sides are walls
+          const lim = hole.rx * 0.86; if (Math.abs(p.x - hole.cx) > lim) { p.x = p.px = hole.cx + Math.sign(p.x - hole.cx) * lim; }
+        } else if (!inHoleX(p.x)) { if (p.y - p.py > impact) impact = p.y - p.py; p.y = fl; p.py = fl; p.px = p.x - (p.x - p.px) * 0.5; }
+        // over the hole: it just keeps falling
+      }
       if (p.x < 4) { p.x = 4; p.px = 4; } else if (p.x > W - 4) { p.x = W - 4; p.px = W - 4; }
     }
   }
@@ -466,6 +488,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       for (let it = 0; it < ITER; it++) for (let i = 0; i < curve.nodes.length - 1; i++) if (curve.rest[i] !== null) link(curve.nodes[i], curve.nodes[i + 1], curve.rest[i]);
       bounds(curve);
     }
+    if (hole) strands = strands.filter(s => s.nodes.some(p => p.held || p.y < hole.cy + hole.ry * 3 + F * 4));
     for (const s of strands) {
       // loose letters ease back upright, like PeelType's peeled letters
       if (s.delay === undefined) for (let i = 0; i < s.nodes.length; i++) { const p = s.nodes[i]; if (p.a === undefined) p.a = alongAngle(s, i); else if (p.a) p.a = Math.abs(p.a) < 1e-3 ? 0 : wrapA(p.a) * ANGLE_EASE; }
@@ -681,15 +704,21 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const dx = c.nodes[n - 1].x - c.nodes[0].x, span = c.span ??= c.rest.reduce((a, b) => a + b, 0);
       if (dx < -0.35 * span) c.rev = true; else if (dx > 0.35 * span) c.rev = false;
     }
+    let inHole = null;
+    const put = (gl, p, ang, al) => { g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx), DPR * (p.y + shy)); g.fillText(gl.ch, 0, 0); };
     for (let i = 0; i < n; i++) {
       const gl = c.glyphs[c.rev ? n - 1 - i : i]; if (!gl || gl.ch === ' ') continue;
       const p = c.nodes[i], ang = c.kind === 'piece' && p.a !== undefined ? p.a : alongAngle(c, i);
       const al = alphaOf ? alphaOf(i) : 1; if (al <= 0.01) continue;
-      g.globalAlpha = al;
-      g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx), DPR * (p.y + shy));
-      g.fillText(gl.ch, 0, 0);
+      if (deep(p)) { (inHole ??= []).push([gl, p, ang, al]); continue; }
+      put(gl, p, ang, al);
     }
     g.globalAlpha = 1; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
+    if (inHole) { // seen only through the opening, fading into the dark
+      g.save(); holePath(); g.clip();
+      for (const [gl, p, ang, al] of inHole) { const f = al * 0.75 * clamp(1 - (p.y - hole.cy) / (hole.ry * 1.3)); if (f > 0.01) put(gl, p, ang, f); }
+      g.restore(); g.globalAlpha = 1; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
+    }
   }
   let shx = 0, shy = 0;
   function draw(now, dt) {
@@ -697,11 +726,17 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     shx = shake > 0 ? Math.sin(now * 0.09) * shake * 8 * S : 0; shy = shake > 0 ? Math.cos(now * 0.11) * shake * 6 * S : 0;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
-    // the line
+    // the hole in the floor
+    if (hole) { g.fillStyle = '#111'; holePath(); g.fill(); } // near-black, so letters inside show as faint ink sinking into the dark
+    // the line (bits of it that fell into the hole show only through the opening)
     g.strokeStyle = INK_S; g.lineWidth = 1.8; g.lineCap = 'round'; g.lineJoin = 'round';
-    g.beginPath();
-    curve.nodes.forEach((p, i) => { if (i === 0 || curve.rest[i - 1] === null) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); });
-    g.stroke();
+    const strokeLine = keep => {
+      g.beginPath(); let on = false;
+      curve.nodes.forEach((p, i) => { const ok = i > 0 && curve.rest[i - 1] !== null && keep(p) && keep(curve.nodes[i - 1]); if (ok) { if (!on) g.moveTo(curve.nodes[i - 1].x, curve.nodes[i - 1].y); g.lineTo(p.x, p.y); } on = ok; });
+      g.stroke();
+    };
+    strokeLine(p => !deep(p));
+    if (hole && collapsed) { g.save(); holePath(); g.clip(); g.globalAlpha = 0.5; strokeLine(deep); g.restore(); g.globalAlpha = 1; }
     // tapeworm: only what has come out of the crack shows (drawn clipped to below the line)
     if (worm && worm.out > 0) {
       g.save(); g.beginPath();
@@ -739,7 +774,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   function resize() {
     const vh = Math.max(420, window.innerHeight), w0 = host.clientWidth;
-    const want = cfg.height > 0 ? cfg.height : Math.max(vh, w0 > 1 ? fitHeight(w0, vh) : vh);
+    const want = cfg.height > 0 ? cfg.height : cfg.fitHeight ? Math.max(vh, w0 > 1 ? fitHeight(w0, vh) : vh) : vh;
     if (Math.abs(host.clientHeight - want) > 1) host.style.height = `${want}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;

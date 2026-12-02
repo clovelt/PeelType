@@ -89,6 +89,9 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
         ${row('Gravity', 'Gravity on the letters (× PeelType letters).', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.1))}
         ${row('Area height', 'Height of the area in px. 0 = one screen.', numIn('height', cfg.height ?? 0, 0, 6000, 10))}
+        ${row('Hole', 'A hole in the floor under the crack: whatever falls over it drops in.', `<input data-k="hole" type="checkbox" ${cfg.hole ? 'checked' : ''}>`)}
+        ${row('Hole width', 'Width of the hole (× the page width).', numIn('holeWidth', cfg.holeWidth ?? 0.34, 0.08, 0.9, 0.01))}
+        ${row('Grow to fit', 'Make the area taller than the screen so the whole tapeworm hangs free (page scrolls). Off: one screen.', `<input data-k="fitHeight" type="checkbox" ${cfg.fitHeight !== false ? 'checked' : ''}>`)}
         ${row('Face left', 'Mirror the tapeworm: its letters face left and it reads from the bottom up, so its text comes out of the crack in reading order.', `<input data-k="faceLeft" type="checkbox" ${cfg.faceLeft ? 'checked' : ''}>`)}
         ${row('Tracking', 'Letter spacing of the tapeworm and the hairs (× normal; lower = tighter).', numIn('tracking', cfg.tracking ?? 1, 0.6, 1.4, 0.02))}
         ${row('Add plucked', 'Plucked words join the tapeworm at the crack (so it ends up a remix of everything you plucked). Off: plucking only lets more of its own text out.', `<input data-k="addPlucked" type="checkbox" ${cfg.addPlucked !== false ? 'checked' : ''}>`)}

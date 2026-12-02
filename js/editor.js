@@ -4083,6 +4083,8 @@ function loadScene(key, { fresh = false } = {}) {
   if (storedConfig) {
     try { config = JSON.parse(storedConfig); } catch {}
   }
+  // a newer tapeworm in the preset replaces a stored copy of the old one (see loadPieceConfig)
+  if (scene.config?.tapeworm?.rev && config.tapeworm?.rev !== scene.config.tapeworm.rev) config.tapeworm = structuredClone(scene.config.tapeworm);
   config.version = defaultPieceConfig.version;
   persistEditorPrefs();
   saveSceneScroll();

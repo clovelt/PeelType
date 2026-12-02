@@ -2,10 +2,10 @@
 //
 // One ink line runs across the page and rises to a sharp crack. The tapeworm, a
 // strand of text, starts hidden inside, above the crack (it can start empty).
-// Short hairs grow from the line, each one a few words. Pluck a hair (grab it and
-// pull it away from the line) and its words join the tapeworm right at the crack,
-// and the tapeworm lurches further out: first what you plucked, then a share of
-// its own text (all of it is out with two hairs still left). So what hangs in the
+// Short hairs grow from the line, each one a short word. Pluck a hair (grab it and
+// pull it away from the line) and the tapeworm lurches further out: a share of its
+// own text (all of it is out with two hairs still left), and, with addPlucked
+// (default), first the plucked word itself, which joins it right at the crack. So what hangs in the
 // end is the text remixed with everything you plucked, in your order. Pluck every
 // hair and, after a moment to read it, it lets go. If another tapeworm follows
 // (config `then`), new hairs grow in and it starts inside; after the last one,
@@ -68,6 +68,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     hairs,
     collapseAfter: raw.collapseAfter === undefined || raw.collapseAfter === null || raw.collapseAfter === '' ? null : Math.max(1, Math.round(num(raw.collapseAfter, 5))),
     outWithLeft: clamp(Math.round(num(raw.outWithLeft, 2)), 0, 50),
+    addPlucked: raw.addPlucked !== false, // plucked words join the tapeworm (or only let more of it out)
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
@@ -220,7 +221,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const ri = curveIndexAt(h.at), nr = normalAt(ri, h.side), R = curvePts[ri];
       let hash = 0; for (const ch of h.text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
       const lean = (h.lean ?? ((hash % 2 ? 1 : -1) * (18 + hash % 20))) * Math.PI / 180;
-      const bend = (h.curl ?? (((hash >> 3) % 2 ? 1 : -1) * (35 + (hash >> 5) % 40))) * Math.PI / 180;
+      const bend = (h.curl ?? (((hash >> 3) % 2 ? 1 : -1) * (12 + (hash >> 5) % 19))) * Math.PI / 180;
       const th0 = Math.atan2(nr.y, nr.x) + lean, len0 = K * measure(h.text, F * cfg.hairScale).L;
       const flip = Math.cos(th0 + bend / 2) < -0.05;
       const m = measure(flip ? graphemes(h.text).reverse().join('') : h.text, F * cfg.hairScale);
@@ -447,7 +448,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const R = curve.nodes[h.rootIdx]; puff(R.x, R.y, 4);
     plucked++;
     if (worm) {
-      addToWorm(ST().hairs[h.idx]?.text || h.glyphs.map(q => q.ch).join('')); // its words join the tapeworm
+      if (cfg.addPlucked) addToWorm(ST().hairs[h.idx]?.text || h.glyphs.map(q => q.ch).join('')); // its words join the tapeworm
       worm.target = wormTarget(); // and it comes further out
       if (!worm.lurch) worm.pause = Math.max(worm.pause, Math.round(0.18 * TICK));
     }
@@ -633,7 +634,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   function fitHeight(w, vh) {
     const f = cfg.fontSize * clamp(Math.min(w, vh) / 700, 0.72, 1.15);
     let len = 0;
-    for (const st of cfg.stages) { let l = measure(st.text, f).L; for (const h of st.hairs) if (h.text) l += measure(h.text + ' ', f).L; len = Math.max(len, l); }
+    for (const st of cfg.stages) { let l = measure(st.text, f).L; if (cfg.addPlucked) for (const h of st.hairs) if (h.text) l += measure(h.text + ' ', f).L; len = Math.max(len, l); }
     const bh = Math.min(vh, w * 0.8), top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
     return Math.ceil(top + KW * len + f * 3);
   }

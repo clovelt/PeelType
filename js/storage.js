@@ -466,6 +466,9 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
         cablePull: { ...baseConfig.behaviors?.cablePull, ...migrated.behaviors?.cablePull }
       }
     };
+    // a scene's tapeworm carries a revision: when the preset has a newer one, a stored copy of the
+    // old tapeworm is replaced (stored copies are written just by switching scenes)
+    if (baseConfig.tapeworm?.rev && merged.tapeworm?.rev !== baseConfig.tapeworm.rev) merged.tapeworm = structuredClone(baseConfig.tapeworm);
     if (isTirita) seedAttachmentSyncFromConfig(merged, locale);
     return applyAttachmentSyncToConfig(merged, locale);
   } catch {

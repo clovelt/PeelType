@@ -20,8 +20,8 @@ export function defaultTapewormConfig() {
     text: '', fontSize: 18, hairScale: 0.92, gravity: 1, sound: true,
     curve: DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     hairs: [
-      { text: 'ups', textEn: 'oops', at: 0.12, side: 'below' }, { text: 'lento', textEn: 'slowly', at: 0.3, side: 'below' },
-      { text: 'adiós', textEn: 'goodbye', at: 0.7, side: 'below' }, { text: 'olé', textEn: 'again', at: 0.88, side: 'below' }
+      { text: 'ups', textEn: 'oops', at: 0.12, side: 'below' }, { text: 'lento', textEn: 'slow', at: 0.3, side: 'below' },
+      { text: 'chao', textEn: 'bye', at: 0.7, side: 'below' }, { text: 'olé', textEn: 'yay', at: 0.88, side: 'below' }
     ]
   };
 }
@@ -89,6 +89,7 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
         ${row('Gravity', 'Gravity on the letters (× PeelType letters).', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.1))}
         ${row('Area height', 'Height of the area in px. 0 = one screen.', numIn('height', cfg.height ?? 0, 0, 6000, 10))}
+        ${row('Add plucked', 'Plucked words join the tapeworm at the crack (so it ends up a remix of everything you plucked). Off: plucking only lets more of its own text out.', `<input data-k="addPlucked" type="checkbox" ${cfg.addPlucked !== false ? 'checked' : ''}>`)}
         ${row('Pointy crack', 'The line comes to a sharp point where the tapeworm comes out (the highest point in the middle, or the control point at the anchor).', `<input data-k="pointy" type="checkbox" ${cfg.pointy !== false ? 'checked' : ''}>`)}
         ${row('Wave', 'A slight cartoon wave along the line, in px (0 = smooth).', numIn('wave', cfg.wave ?? 3, 0, 14, 0.5))}
         ${row('Sound', 'Plucks, knocks and the collapse.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}

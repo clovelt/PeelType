@@ -294,10 +294,10 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10;
     let seed = 7654321; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const poly = []; for (let k = 0; k < 16; k++) { const a = TAU * k / 16, j = 1 + (rnd() - 0.5) * 0.08; poly.push({ x: cx + Math.cos(a) * rx * j, y: cy + Math.sin(a) * ry * j }); }
-    hole = { cx, cy, rx, ry, poly };
+    hole = { cx, cy, rx, ry, poly, l: poly[8].x + 2, r: poly[0].x - 2 }; // its real width at the floor line (vertices 0 and 8 sit on it)
   }
-  const inHoleX = x => hole && Math.abs(x - hole.cx) < hole.rx * 0.86;
-  const deep = p => hole && p.y > hole.cy && Math.abs(p.x - hole.cx) < hole.rx; // inside the hole
+  const inHoleX = x => hole && x > hole.l && x < hole.r;
+  const deep = p => hole && p.y > hole.cy && inHoleX(p.x); // inside the hole
   const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); };
   const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
   const nearHole = (p, m) => Math.abs(p.x - hole.cx) < hole.rx + m && Math.abs(p.y - hole.cy) < hole.ry + m; // its box, plus a letter
@@ -320,7 +320,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       if (p.pin || p.held) continue;
       if (p.y > fl) {
         if (hole && p.py > fl + 0.5) { // already inside the hole: its sides are walls
-          const lim = hole.rx * 0.86; if (Math.abs(p.x - hole.cx) > lim) { p.x = p.px = hole.cx + Math.sign(p.x - hole.cx) * lim; }
+          if (p.x < hole.l) p.x = p.px = hole.l; else if (p.x > hole.r) p.x = p.px = hole.r;
         } else if (!inHoleX(p.x)) { if (p.y - p.py > impact) impact = p.y - p.py; p.y = fl; p.py = fl; p.px = p.x - (p.x - p.px) * 0.5; }
         // over the hole: it just keeps falling
       }

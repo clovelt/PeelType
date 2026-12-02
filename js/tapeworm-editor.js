@@ -5,7 +5,10 @@
 //     ui,                       // { tool, hairIdx } — persists across renders
 //     lang,                     // 'es' | 'en': which text the status lines check
 //     blockIds,
-//     onEnable(), onDisable(), onChange(cfg, { remount }), onTool(tool), onRestart()
+//     onEnable(), onDisable(), onChange(cfg, { remount }), onTool(tool), onRestart(), onStage(k)
+// Several tapeworms can follow one another: the first is cfg itself (text, textEn, hairs), the
+// next ones are cfg.then[] ({ text, textEn, hairs }). ui.stage picks which one the text and hairs
+// fields edit (and which one the page shows while editing).
 //   })
 import { DEFAULT_TAPEWORM_CURVE } from './tapeworm.js';
 
@@ -17,8 +20,8 @@ export function defaultTapewormConfig() {
     text: '', fontSize: 18, hairScale: 0.92, gravity: 1, sound: true,
     curve: DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     hairs: [
-      { text: 'ay', textEn: 'oh no', at: 0.12, side: 'below' }, { text: 'despacito', textEn: 'slowly', at: 0.3, side: 'below' },
-      { text: 'adiós', textEn: 'goodbye', at: 0.7, side: 'below' }, { text: 'otra vez', textEn: 'again', at: 0.88, side: 'below' }
+      { text: 'ups', textEn: 'oops', at: 0.12, side: 'below' }, { text: 'lento', textEn: 'slowly', at: 0.3, side: 'below' },
+      { text: 'adiós', textEn: 'goodbye', at: 0.7, side: 'below' }, { text: 'olé', textEn: 'again', at: 0.88, side: 'below' }
     ]
   };
 }
@@ -47,8 +50,13 @@ export function renderTapewormEditor(root, cfg, api) {
   }
   const ui = api.ui, en = api.lang === 'en';
   cfg.hairs = Array.isArray(cfg.hairs) ? cfg.hairs : [];
+  if (cfg.then !== undefined && !Array.isArray(cfg.then)) delete cfg.then;
+  const nStages = 1 + (cfg.then?.length || 0);
+  ui.stage = Math.max(0, Math.min(nStages - 1, ui.stage || 0));
+  const so = ui.stage === 0 ? cfg : cfg.then[ui.stage - 1]; // the tapeworm being edited
+  so.hairs = Array.isArray(so.hairs) ? so.hairs : [];
   cfg.curve = Array.isArray(cfg.curve) && cfg.curve.length >= 2 ? cfg.curve : DEFAULT_TAPEWORM_CURVE.map(p => p.slice());
-  const nHairs = cfg.hairs.filter(h => String((en && h.textEn) ? h.textEn : (h.text || '')).trim()).length;
+  const nHairs = so.hairs.filter(h => String((en && h.textEn) ? h.textEn : (h.text || '')).trim()).length;
   const complete = actionOf(cfg.onCollapse), dl = 'tapewormBlockIds';
   const tool = (k, label, help) => `<button type="button" data-tw-tool="${k}" class="${ui.tool === k ? 'active' : ''}" aria-pressed="${ui.tool === k}" data-help="${esc(help)}">${label}</button>`;
 
@@ -64,10 +72,18 @@ export function renderTapewormEditor(root, cfg, api) {
           <button type="button" data-tw="disable" class="danger-icon-button" data-help="Remove the tapeworm from this scene">×</button>
         </div>
       </div>
-      ${row('Text', 'The tapeworm\'s own text, hidden inside at first and let out a share per plucked hair. Can be empty: then the tapeworm is only what you pluck.', `<textarea data-k="text" rows="2">${esc(cfg.text || '')}</textarea>`, 'editor-row')}
-      ${row('Text EN', 'English version (shown when the page is in English). Empty = the main text.', `<textarea data-k="textEn" rows="2" placeholder="(same as main)">${esc(cfg.textEn || '')}</textarea>`, 'editor-row')}
+      <div class="editor-row">
+        <label data-help="One tapeworm after another: when one has come out and fallen, new hairs grow in and the next one starts inside. Pick which one to edit (the page shows it).">Tapeworm</label>
+        <div class="lineart-draw-tools tw-stages">
+          ${Array.from({ length: nStages }, (_, k) => `<button type="button" data-tw-stage="${k}" class="${k === ui.stage ? 'active' : ''}" aria-pressed="${k === ui.stage}">${k + 1}</button>`).join('')}
+          <button type="button" data-tw="stageAdd" data-help="Add a tapeworm that starts once this last one has fallen">+ Next</button>
+          ${ui.stage > 0 ? `<button type="button" data-tw="stageDel" class="danger-icon-button" data-help="Remove this tapeworm">×</button>` : ''}
+        </div>
+      </div>
+      ${row('Text', 'This tapeworm\'s own text, hidden inside at first and let out a share per plucked hair. Can be empty: then the tapeworm is only what you pluck.', `<textarea data-k="text" rows="2">${esc(so.text || '')}</textarea>`, 'editor-row')}
+      ${row('Text EN', 'English version (shown when the page is in English). Empty = the main text.', `<textarea data-k="textEn" rows="2" placeholder="(same as main)">${esc(so.textEn || '')}</textarea>`, 'editor-row')}
       <div class="editor-grid-2">
-        ${row('Collapse after', `How many hairs must be plucked before the tapeworm lets go and everything comes down. Empty = all of them (${nHairs}).`, numIn('collapseAfter', cfg.collapseAfter ?? '', 1, 99, 1, 'all'))}
+        ${row('Collapse after', `How many hairs must be plucked before a tapeworm lets go (and the next one starts, or everything comes down). Empty = all of them (${nHairs} here).`, numIn('collapseAfter', cfg.collapseAfter ?? '', 1, 99, 1, 'all'))}
         ${row('All out with', 'How many hairs are still left when the tapeworm has slid all the way out (each pluck before that lets out an equal share).', numIn('outWithLeft', cfg.outWithLeft ?? 2, 0, 50, 1))}
         ${row('Font size', 'Size of the tapeworm\'s letters (px, adapts to the screen).', numIn('fontSize', cfg.fontSize ?? 20, 8, 48, 1))}
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
@@ -80,7 +96,7 @@ export function renderTapewormEditor(root, cfg, api) {
         <div class="editor-row inline" style="display:${complete.action === 'none' ? 'none' : 'grid'}"><label>Target</label><input data-k="collapseTarget" type="text" list="${dl}" value="${esc(complete.target)}"></div>
       </div>
       <div class="tw-hairs tie-list">
-        ${cfg.hairs.map((h, i) => {
+        ${so.hairs.map((h, i) => {
           return `<div class="tie-item tw-hair${i === ui.hairIdx ? ' is-selected' : ''}" data-hi="${i}">
             <div class="tie-top">
               <input data-hk="text" type="text" value="${esc(h.text || '')}" placeholder="words" data-help="A few words. Plucking the hair adds them to the tapeworm, at the crack, so they come out next.">
@@ -91,6 +107,7 @@ export function renderTapewormEditor(root, cfg, api) {
               ${row('Along', 'Where on the line it grows (0 = left end, 1 = right end). Or drag it with the Hairs tool.', `<input data-hk="at" type="number" min="0" max="1" step="0.01" value="${h.at ?? 0.5}">`)}
               ${row('Side', 'Which side of the line it grows from.', `<select data-hk="side"><option value="below" ${h.side !== 'above' ? 'selected' : ''}>below</option><option value="above" ${h.side === 'above' ? 'selected' : ''}>above</option></select>`)}
               ${row('Lean', 'How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = a slight lean of its own.', `<input data-hk="lean" type="number" min="-80" max="80" step="5" value="${h.lean ?? ''}" placeholder="auto">`)}
+              ${row('Curl', 'How much the hair bends along its length, in degrees (negative = the other way, 0 = straight). Empty = a little curl of its own.', `<input data-hk="curl" type="number" min="-180" max="180" step="5" value="${h.curl ?? ''}" placeholder="auto">`)}
             </div>
           </div>`;
         }).join('')}
@@ -116,33 +133,46 @@ export function renderTapewormEditor(root, cfg, api) {
       if (act) cfg.onCollapse = act; else delete cfg.onCollapse;
       changed(true, k === 'collapseAction'); return;
     }
-    if (el.type === 'number') { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
-    else if ((k === 'textEn') && !String(v).trim()) delete cfg[k];
+    if (k === 'text' || k === 'textEn') { if (k === 'textEn' && !String(v).trim()) delete so[k]; else so[k] = v; }
+    else if (el.type === 'number') { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
     else cfg[k] = v;
     changed(true, k === 'text' || k === 'textEn', e.type === 'input' ? 500 : 0);
   }));
   root.querySelectorAll('.tw-hair').forEach(item => {
-    const i = Number(item.dataset.hi), h = cfg.hairs[i];
+    const i = Number(item.dataset.hi), h = so.hairs[i];
     item.addEventListener('focusin', () => { if (ui.hairIdx !== i) { ui.hairIdx = i; root.querySelectorAll('.tw-hair').forEach(x => x.classList.toggle('is-selected', x === item)); } });
     item.querySelectorAll('[data-hk]').forEach(el => el.addEventListener(evName(el), e => {
       const k = el.dataset.hk, v = el.value;
       if (k === 'at') h.at = Math.max(0, Math.min(1, Number(v) || 0));
       else if (k === 'lean') { if (v === '') delete h.lean; else h.lean = Math.max(-80, Math.min(80, Number(v) || 0)); }
+      else if (k === 'curl') { if (v === '') delete h.curl; else h.curl = Math.max(-180, Math.min(180, Number(v) || 0)); }
       else if (k === 'textEn' && !v.trim()) delete h.textEn;
       else h[k] = k === 'side' ? v : v.replace(/\s+/g, ' ');
-      changed(true, k !== 'at' && k !== 'lean', e.type === 'input' ? 500 : 0);
+      changed(true, !['at', 'lean', 'curl'].includes(k), e.type === 'input' ? 500 : 0);
     }));
-    item.querySelector('.tw-hair-del').addEventListener('click', () => { cfg.hairs.splice(i, 1); ui.hairIdx = -1; changed(true, true); });
+    item.querySelector('.tw-hair-del').addEventListener('click', () => { so.hairs.splice(i, 1); ui.hairIdx = -1; changed(true, true); });
   });
   root.querySelectorAll('[data-tw-tool]').forEach(b => b.addEventListener('click', () => {
     ui.tool = ui.tool === b.dataset.twTool ? 'off' : b.dataset.twTool;
     api.onTool?.(ui.tool); renderTapewormEditor(root, cfg, api);
+  }));
+  root.querySelectorAll('[data-tw-stage]').forEach(b => b.addEventListener('click', () => {
+    ui.stage = Number(b.dataset.twStage); ui.hairIdx = -1;
+    api.onStage?.(ui.stage); renderTapewormEditor(root, cfg, api);
   }));
   root.querySelectorAll('[data-tw]').forEach(b => b.addEventListener('click', () => {
     const a = b.dataset.tw;
     if (a === 'restart') { api.onRestart?.(); return; }
     if (a === 'disable') { api.onDisable?.(); return; }
     if (a === 'curveReset') { cfg.curve = DEFAULT_TAPEWORM_CURVE.map(p => p.slice()); delete cfg.anchor; changed(true, true); return; }
-    if (a === 'hairAdd') { cfg.hairs.push({ text: '', at: 0.5, side: 'below' }); ui.hairIdx = cfg.hairs.length - 1; changed(true, true); return; }
+    if (a === 'hairAdd') { so.hairs.push({ text: '', at: 0.5, side: 'below' }); ui.hairIdx = so.hairs.length - 1; changed(true, true); return; }
+    if (a === 'stageAdd') {
+      cfg.then = [...(cfg.then || []), { text: '', hairs: so.hairs.map(h => ({ text: '', at: h.at, side: h.side })) }];
+      ui.stage = cfg.then.length; ui.hairIdx = -1; api.onStage?.(ui.stage); changed(true, true); return;
+    }
+    if (a === 'stageDel' && ui.stage > 0) {
+      cfg.then.splice(ui.stage - 1, 1); if (!cfg.then.length) delete cfg.then;
+      ui.stage -= 1; ui.hairIdx = -1; api.onStage?.(ui.stage); changed(true, true);
+    }
   }));
 }

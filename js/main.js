@@ -2072,7 +2072,9 @@ function mountTapeworm() {
     },
     onEdit: change => state.onTapewormEdit?.(change),
     onEditSelect: idx => state.onTapewormEditSelect?.(idx),
-    onEditToolOff: () => { if (state.tapewormEditState) state.tapewormEditState.tool = 'off'; }
+    onEditToolOff: () => { if (state.tapewormEditState) state.tapewormEditState.tool = 'off'; },
+    // while editing, the page shows the tapeworm the panel is on
+    startStage: () => (document.body.classList.contains('editor-open') ? state.tapewormEditState?.stage || 0 : 0)
   });
   state.tapewormGame = tapewormGame;
   const ed = state.tapewormEditState;

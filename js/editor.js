@@ -706,10 +706,10 @@ state.onIngrownEditSelect = (patchIdx, lineIdx) => { ingrownUi.patchIdx = patchI
 // through applyLiveEditorState + a remount of the layer.
 const tapewormEditorRoot = document.getElementById('tapewormEditorRoot');
 let currentTapeworm = null, tapewormLoaded = false;
-const tapewormUi = { tool: 'off', hairIdx: -1 };
+const tapewormUi = { tool: 'off', hairIdx: -1, stage: 0 };
 function commitTapeworm(remount = true) { applyLiveEditorState(); if (remount) state.remountTapeworm?.(); }
 function setTapewormTool(tool) {
-  tapewormUi.tool = tool; state.tapewormEditState = { tool };
+  tapewormUi.tool = tool; state.tapewormEditState = { tool, stage: tapewormUi.stage };
   state.tapewormGame?.setEditTool(tool);
 }
 function renderTapewormPanel() {
@@ -722,7 +722,8 @@ function renderTapewormPanel() {
     onDisable: () => { setTapewormTool('off'); currentTapeworm = null; commitTapeworm(); renderTapewormPanel(); },
     onChange: (_cfg, { remount }) => commitTapeworm(remount),
     onTool: tool => setTapewormTool(tool),
-    onRestart: () => { setTapewormTool('off'); renderTapewormPanel(); state.tapewormGame?.restart(); }
+    onRestart: () => { setTapewormTool('off'); renderTapewormPanel(); state.tapewormGame?.restart(); },
+    onStage: k => { state.tapewormEditState = { tool: tapewormUi.tool, stage: k }; state.tapewormGame?.setStage(k); }
   });
 }
 // page → panel: the line, a hair or the anchor was moved with a canvas tool
@@ -730,7 +731,10 @@ state.onTapewormEdit = change => {
   if (!currentTapeworm) return;
   if (change.curve) currentTapeworm.curve = change.curve;
   if (change.anchor !== undefined) currentTapeworm.anchor = change.anchor;
-  if (change.hairAt && currentTapeworm.hairs?.[change.hairAt.idx]) { currentTapeworm.hairs[change.hairAt.idx].at = change.hairAt.at; tapewormUi.hairIdx = change.hairAt.idx; }
+  if (change.hairAt) {
+    const k = change.hairAt.stage || 0, so = k === 0 ? currentTapeworm : currentTapeworm.then?.[k - 1];
+    if (so?.hairs?.[change.hairAt.idx]) { so.hairs[change.hairAt.idx].at = change.hairAt.at; tapewormUi.hairIdx = change.hairAt.idx; tapewormUi.stage = k; }
+  }
   commitTapeworm(false); // the layer already shows it
   renderTapewormPanel();
 };

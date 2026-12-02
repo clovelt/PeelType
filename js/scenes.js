@@ -2364,25 +2364,25 @@ export function buildExampleScenes(defaultPieceConfig) {
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
-            { text: 'una tenia', textEn: 'a tapeworm', at: 0.04, side: 'above' },
-            { text: 'mi médico', textEn: 'my doctor', at: 0.1, side: 'below' },
-            { text: 'sale', textEn: 'slides out', at: 0.17, side: 'below' },
-            { text: 'con dignidad', textEn: 'with dignity', at: 0.24, side: 'below' },
-            { text: 'ay no', textEn: 'oh no', at: 0.31, side: 'above' },
-            { text: 'como jabón', textEn: 'like soap', at: 0.38, side: 'below' },
-            { text: 'la abuela', textEn: 'grandma', at: 0.44, side: 'above' },
-            { text: 'aplaude', textEn: 'applauds', at: 0.56, side: 'above' },
-            { text: 'en la bañera', textEn: 'in the bath', at: 0.63, side: 'below' },
-            { text: 'otra vez', textEn: 'again', at: 0.71, side: 'below' },
-            { text: 'educadamente', textEn: 'politely', at: 0.79, side: 'below' },
+            { text: 'tenia', textEn: 'worm', at: 0.04, side: 'above' },
+            { text: 'médico', textEn: 'doctor', at: 0.1, side: 'below' },
+            { text: 'sale', textEn: 'slides', at: 0.17, side: 'below' },
+            { text: 'ups', textEn: 'oops', at: 0.24, side: 'below' },
+            { text: 'culo', textEn: 'butt', at: 0.31, side: 'above' },
+            { text: 'jabón', textEn: 'soap', at: 0.38, side: 'below' },
+            { text: 'abuela', textEn: 'grandma', at: 0.44, side: 'above' },
+            { text: 'bravo', textEn: 'bravo', at: 0.56, side: 'above' },
+            { text: 'bañera', textEn: 'bath', at: 0.63, side: 'below' },
+            { text: 'olé', textEn: 'again', at: 0.71, side: 'below' },
+            { text: 'lento', textEn: 'slowly', at: 0.79, side: 'below' },
             { text: 'adiós', textEn: 'goodbye', at: 0.87, side: 'below' }
           ]
         },
         blocks: []
       }
     },
-    // The same, with a text of its own hidden inside: each plucked word is spliced
-    // into it wherever it is coming out of the crack.
+    // The same, with texts of their own hidden inside, one tapeworm after another:
+    // each plucked word is spliced in wherever it is coming out of the crack.
     tapewormSlug: {
       label: 'Slugging fibers',
       config: {
@@ -2393,22 +2393,40 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          text: 'slugging fibers like these require the tardiest of contacts human-made is human-made even is slightly sluggish moisturised hands oppose guns guns that oppose them',
+          text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2,
           hairs: [
             { text: 'slowly', at: 0.04, side: 'above' },
-            { text: 'allegedly', at: 0.1, side: 'below' },
-            { text: 'with lotion', at: 0.17, side: 'below' },
-            { text: 'too late', at: 0.24, side: 'below' },
-            { text: 'unarmed', at: 0.31, side: 'above' },
-            { text: 'politely', at: 0.38, side: 'below' },
-            { text: 'moist', at: 0.44, side: 'above' },
-            { text: 'bang bang', at: 0.56, side: 'above' },
-            { text: 'in gloves', at: 0.63, side: 'below' },
-            { text: 'eventually', at: 0.71, side: 'below' },
-            { text: 'probably', at: 0.79, side: 'below' },
-            { text: 'hmm', at: 0.87, side: 'below' }
-          ]
+            { text: 'maybe', at: 0.1, side: 'below' },
+            { text: 'late', at: 0.17, side: 'below' },
+            { text: 'someday', at: 0.24, side: 'below' },
+            { text: 'perhaps', at: 0.31, side: 'above' },
+            { text: 'hmm', at: 0.38, side: 'below' },
+            { text: 'slimy', at: 0.44, side: 'above' },
+            { text: 'sticky', at: 0.56, side: 'above' },
+            { text: 'almost', at: 0.63, side: 'below' },
+            { text: 'gently', at: 0.71, side: 'below' },
+            { text: 'oops', at: 0.79, side: 'below' },
+            { text: 'lazily', at: 0.87, side: 'below' }
+          ],
+          // once the first one has fallen, the second grows in
+          then: [{
+            text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish',
+            hairs: [
+              { text: 'lotion', at: 0.04, side: 'above' },
+              { text: 'moist', at: 0.1, side: 'below' },
+              { text: 'gloves', at: 0.17, side: 'below' },
+              { text: 'bang', at: 0.24, side: 'below' },
+              { text: 'unarmed', at: 0.31, side: 'above' },
+              { text: 'please', at: 0.38, side: 'below' },
+              { text: 'damp', at: 0.44, side: 'above' },
+              { text: 'pew', at: 0.56, side: 'above' },
+              { text: 'oily', at: 0.63, side: 'below' },
+              { text: 'clap', at: 0.71, side: 'below' },
+              { text: 'softly', at: 0.79, side: 'below' },
+              { text: 'trash', at: 0.87, side: 'below' }
+            ]
+          }]
         },
         blocks: []
       }

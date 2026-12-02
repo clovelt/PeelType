@@ -63,6 +63,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     fontSize: clamp(num(raw.fontSize, 20), 8, 48),
     hairScale: clamp(num(raw.hairScale, 0.85), 0.4, 1.5),
     fontFamily: String(raw.fontFamily ?? ''),
+    bold: Boolean(raw.bold), // bold letters (worm and hairs)
     ink: String(raw.ink || ''),
     curve: curve.length >= 2 ? curve : DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     pointy: raw.pointy !== false,
@@ -110,7 +111,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   let editTool = 'off', editDrag = null, editSel = -1;
   const parts = [];
   let impact = 0, lastTap = 0;
-  const font = px => `${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
+  const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
   function measure(text, px) {
     g.font = font(px);
@@ -554,11 +555,15 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   function pluck(h) {
     h.rooted = false; hairs = hairs.filter(x => x !== h);
+    // the dust comes off where the hair was attached: just behind its first letter (before
+    // loosePiece, which may turn the nodes round)
+    const n0 = h.nodes[0], n1 = h.nodes[1] || n0, dl = Math.hypot(n0.x - n1.x, n0.y - n1.y) || 1, back = h.px * 0.5;
+    const A = { x: n0.x + (n0.x - n1.x) / dl * back, y: n0.y + (n0.y - n1.y) / dl * back };
     const st = loosePiece(h);
     strands.push(st);
     if (ptr && ptr.chain === h) ptr.chain = st;
     sfx.beep(1250 + Math.random() * 400, 820, 0.04, 'sine', 0.14); sfx.burst(2400, 0.03, 0.2, 0, 2);
-    const R = curve.nodes[h.rootIdx]; puff(R.x, R.y, 4);
+    puff(A.x, A.y, 4);
     plucked++;
     { const sd = h.rootIdx < crackIdx ? 0 : 1; trem[sd] = Math.min(1.4, trem[sd] + 1); tremRoot[sd] = h.rootIdx; } // its cheek trembles
     if (worm) {

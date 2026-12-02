@@ -92,6 +92,7 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Hole', 'A hole in the floor under the crack: whatever falls over it drops in.', `<input data-k="hole" type="checkbox" ${cfg.hole ? 'checked' : ''}>`)}
         ${row('Hole width', 'Width of the hole (× the page width).', numIn('holeWidth', cfg.holeWidth ?? 0.34, 0.08, 0.9, 0.01))}
         ${row('Grow to fit', 'Make the area taller than the screen so the whole tapeworm hangs free (page scrolls). Off: one screen.', `<input data-k="fitHeight" type="checkbox" ${cfg.fitHeight !== false ? 'checked' : ''}>`)}
+        ${row('Bold', 'Bold letters for the tapeworm and the hairs.', `<input data-k="bold" type="checkbox" ${cfg.bold ? 'checked' : ''}>`)}
         ${row('Face left', 'Mirror the tapeworm: its letters face left and it reads from the bottom up, so its text comes out of the crack in reading order.', `<input data-k="faceLeft" type="checkbox" ${cfg.faceLeft ? 'checked' : ''}>`)}
         ${row('Tracking', 'Letter spacing of the tapeworm and the hairs (× normal; lower = tighter).', numIn('tracking', cfg.tracking ?? 1, 0.6, 1.4, 0.02))}
         ${row('Add plucked', 'Plucked words join the tapeworm at the crack (so it ends up a remix of everything you plucked). Off: plucking only lets more of its own text out.', `<input data-k="addPlucked" type="checkbox" ${cfg.addPlucked !== false ? 'checked' : ''}>`)}

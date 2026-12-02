@@ -476,13 +476,15 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       for (let it = 0; it < ITER; it++) {
         const p0 = h.nodes[0];
         if (!p0.held) { p0.x = r0p.x; p0.y = r0p.y; }
+        else { p0.x = r0p.x + (p0.held.x - r0p.x) * 0.45; p0.y = r0p.y + (p0.held.y - r0p.y) * 0.45; } // held by its root letter: the skin gives a little
         for (let i = 0; i < h.nodes.length - 1; i++) link(h.nodes[i], h.nodes[i + 1], h.rest[i] * ge);
       }
-      // dragged far enough from where it rests, in any direction: it comes out
+      // dragged far enough from where it rests, in any direction: it comes out. Held near its
+      // root it comes out after a short tug; held by the far end, the hair bends first
       const held = h.nodes.findIndex(p => p.held);
       if (held >= 0 && gr >= 1) {
         const p = h.nodes[held], hp = p.held, rx = R.x + h.off[held].x, ry = R.y + h.off[held].y;
-        if (Math.hypot(hp.x - rx, hp.y - ry) > F * 1.7) pluck(h);
+        if (Math.hypot(hp.x - rx, hp.y - ry) > F * (0.75 + 0.95 * held / Math.max(1, h.nodes.length - 1))) pluck(h);
       }
       if (!h.rooted) continue;
       bounds(h);

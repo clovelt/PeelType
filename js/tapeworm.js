@@ -47,7 +47,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     side: h.side === 'above' ? 'above' : 'below',
     lean: opt(h.lean, -80, 80),
     curl: opt(h.curl, -180, 180),
-    sink: clamp(num(h.sink, 0), 0, 0.9) // how much of the hair starts inside, so its word crosses the line
+    sink: clamp(num(h.sink, 0), -1, 0.9) // >0: part of the hair starts past the line (its word crosses it); <0: it sits a little away from the line, on the skin
   })); // empty ones are kept (and skipped when built) so indices match the editor's list
   const hairs = normHairs(raw.hairs), text = String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim();
   // the tapeworms, one after another: this one, then each of `then`

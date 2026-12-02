@@ -814,6 +814,7 @@ body.mobile-runtime #languageSelect {
   backdrop-filter: blur(8px);
 }
 #debugPanel.collapsed #debugBody { display: none; }
+#debugPanel.collapsed { width: auto; max-width: calc(100vw - 32px); } /* just the header line */
 #debugToggle {
   width: 100%;
   border: 0;

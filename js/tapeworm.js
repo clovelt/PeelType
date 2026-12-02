@@ -651,9 +651,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   function staticNoise(dur) { // TV static: plain white noise, on and off with no fade
     const ctx = sfx.ctx; if (!ctx || !sfx.noiseBuf || !sfx.master) return;
-    const s = ctx.createBufferSource(), gn = ctx.createGain(), lp = ctx.createBiquadFilter(); s.buffer = sfx.noiseBuf; s.loop = true; gn.gain.value = 0.07;
-    lp.type = 'lowpass'; lp.frequency.value = 3200; // softer hiss
-    s.connect(lp); lp.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
+    const s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = sfx.noiseBuf; s.loop = true; gn.gain.value = 0.18;
+    s.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
   }
   function whip() {
     fail = { t: 0, snow: false, pain: null };
@@ -679,21 +678,17 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   let snow = null;
   function drawSnow() {
-    const sw = Math.max(1, Math.ceil(W / 6)), sh = Math.max(1, Math.ceil(H / 6)); // coarse grain
+    const sw = Math.max(1, Math.ceil(W / 3)), sh = Math.max(1, Math.ceil(H / 3));
     if (!snow || snow.cv.width !== sw || snow.cv.height !== sh) {
       const c = document.createElement('canvas'); c.width = sw; c.height = sh;
       const x = c.getContext('2d'), img = x.createImageData(sw, sh);
-      snow = { cv: c, x, img, px: new Uint32Array(img.data.buffer), last: -1 };
+      snow = { cv: c, x, img, px: new Uint32Array(img.data.buffer) };
     }
-    const now = performance.now();
-    if (now - snow.last > 80) { // a new frame of snow ~12 times a second, soft greys rather than black and white
-      snow.last = now;
-      const px = snow.px; for (let i = 0; i < px.length; i++) { const v = 120 + ((Math.random() * 90) | 0); px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
-      snow.x.putImageData(snow.img, 0, 0);
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
-    g.drawImage(snow.cv, 0, 0, cv.width, cv.height); // scaled up smooth: soft grain, not sharp pixels
-    g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
+    const px = snow.px; for (let i = 0; i < px.length; i++) { const v = (Math.random() * 256) | 0; px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
+    snow.x.putImageData(snow.img, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+    g.drawImage(snow.cv, 0, 0, cv.width, cv.height);
+    g.imageSmoothingEnabled = true; g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
   }
 
   // ── Input ──

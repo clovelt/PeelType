@@ -741,7 +741,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
     // the hole in the floor
-    if (hole) { g.fillStyle = '#111'; holePath(); g.fill(); } // near-black, so letters inside show as faint ink sinking into the dark
+    if (hole) { g.fillStyle = INK[0] + INK[1] + INK[2] < 51 ? INK_S : '#111'; holePath(); g.fill(); } // near-black (as black as the ink, if that is darker)
     // the line (bits of it that fell into the hole show only through the opening)
     g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth * boxH() / 900; g.lineCap = 'round'; g.lineJoin = 'round';
     const strokeLine = keep => {

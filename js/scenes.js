@@ -2428,13 +2428,13 @@ export function buildExampleScenes(defaultPieceConfig) {
       config: {
         ...structuredClone(defaultPieceConfig),
         id: 'tirita-tapeworm-slug-thick',
-        style: { ...structuredClone(defaultPieceConfig.style), backgroundColor: '#ffffff' },
+        style: { ...structuredClone(defaultPieceConfig.style), backgroundColor: '#ffffff', color: '#000000' }, // black ink
         behaviors: {
           fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 5, // bump when changing this preset: replaces stored copies of the old one
+          rev: 6, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.2,

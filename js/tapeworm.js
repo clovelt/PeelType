@@ -293,14 +293,14 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   let hole = null;
   function buildHole() {
     if (!cfg.hole) { hole = null; return; }
-    const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10;
+    const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10 - H * 0.07; // a bit up from the bottom
     let seed = 7654321; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const poly = []; for (let k = 0; k < 16; k++) { const a = TAU * k / 16, j = 1 + (rnd() - 0.5) * 0.08; poly.push({ x: cx + Math.cos(a) * rx * j, y: cy + Math.sin(a) * ry * j }); }
     const m = Math.max(8, F * 0.8); // a letter in from the rim, so nothing pokes out past it
     hole = { cx, cy, rx, ry, poly, l: poly[8].x + m, r: poly[0].x - m }; // its real width at the floor line (vertices 0 and 8 sit on it)
   }
   const inHoleX = x => hole && x > hole.l && x < hole.r;
-  const deep = p => hole && p.y > hole.cy && inHoleX(p.x); // inside the hole
+  const deep = p => hole && p.y > hole.cy && (p.inHole || inHoleX(p.x)); // fallen in: seen only through the opening
   const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); };
   const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
   const nearHole = (p, m) => Math.abs(p.x - hole.cx) < hole.rx + m && Math.abs(p.y - hole.cy) < hole.ry + m; // its box, plus a letter
@@ -320,12 +320,13 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   function bounds(c) {
     const fl = floorY();
     for (const p of c.nodes) {
+      if (p.y <= fl) p.inHole = false; // above the floor (or pulled back out)
       if (p.pin || p.held) continue;
       if (p.y > fl) {
-        if (hole && p.py > fl + 0.5) { // already inside the hole: its sides are walls
+        if (p.inHole) { // it fell in: the hole's sides are walls
           if (p.x < hole.l) p.x = p.px = hole.l; else if (p.x > hole.r) p.x = p.px = hole.r;
-        } else if (!inHoleX(p.x)) { if (p.y - p.py > impact) impact = p.y - p.py; p.y = fl; p.py = fl; p.px = p.x - (p.x - p.px) * 0.5; }
-        // over the hole: it just keeps falling
+        } else if (hole && inHoleX(p.x)) p.inHole = true; // over the hole: it falls in
+        else { if (p.y - p.py > impact) impact = p.y - p.py; p.y = fl; p.py = fl; p.px = p.x - (p.x - p.px) * 0.5; } // the floor
       }
       if (p.x < 4) { p.x = 4; p.px = 4; } else if (p.x > W - 4) { p.x = W - 4; p.px = W - 4; }
     }

@@ -2,34 +2,50 @@ async function initTirita() {
 console.log("Tirita: Script execution started.");
 // Inherit ?v=XX from this script's own URL so only tirita.html needs bumping
 const _v = new URL(import.meta.url).searchParams.get('v') ?? '1';
-const { TIRITA_LOCALE_ES } = await import(`./locales/es.js?v=${_v}`);
-const { TIRITA_LOCALE_EN } = await import(`./locales/en.js?v=${_v}`);
-const { buildBlocks, applyLocaleToBlocks } = await import(`./poem.js?v=${_v}`);
-const { buildExampleScenes, buildCableScenes } = await import(`./scenes.js?v=${_v}`);
-const { pointsOnPath, hachureLines } = await import(`./vendor/geometry.js?v=${_v}`);
-const { quoteFontFamily, fontFamilyToGoogleSlug, loadGoogleFont } = await import(`./font.js?v=${_v}`);
-const { parseInlineMotionValue, cloneInlineStyle, parseBBCode, normalizeWord, buildWordRanges } = await import(`./bbcode.js?v=${_v}`);
-const { cubicAt, cubicDerivativeAt, getAnchorOut, getAnchorIn,
-        sampleDrawPath, pointOnDrawSamples, anchorsFromDrawnPoints } = await import(`./draw-path.js?v=${_v}`);
-const { buildLabyrinthThreads, scrambleWords } = await import(`./labyrinth.js?v=${_v}`);
-const { buildMazeBlocks, MAZE_ALGORITHMS } = await import(`./maze.js?v=${_v}`);
-const { armAudio: _armAudioCore, zzfx, applyAudioMutedState,
+// Everything the boot needs is requested at once: modules in one Promise.all, and the
+// poems, editor and atmosphere sources fetched in parallel (awaited later where used).
+// Awaiting each import in turn made ~55 requests load one after another (~10 s on slow 4G).
+const _fetchText = (url) => fetch(url).then((response) => {
+  if (!response.ok) throw new Error(`Failed to load ${url}: ${response.status}`);
+  return response.text();
+});
+const editorSourcePromise = _fetchText(`./js/editor.js?v=${_v}`);
+const atmosphereSourcePromise = _fetchText(`./js/atmosphere.js?v=${_v}`);
+editorSourcePromise.catch(() => {}); atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
+// storage.js has no imports, so the poem downloads can start as soon as it arrives.
+const poemSourcesPromise = import(`./storage.js?v=${_v}`).then(m => m.fetchPoemSources());
+poemSourcesPromise.catch(() => {});
+// Dev server only (GitHub Pages answers 404): extra locale files. Started now, awaited below.
+const extraLocaleCodesPromise = fetch('/api/locales', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+const [
+  { TIRITA_LOCALE_ES },
+  { TIRITA_LOCALE_EN },
+  { buildBlocks, applyLocaleToBlocks },
+  { buildExampleScenes, buildCableScenes },
+  { pointsOnPath, hachureLines },
+  { quoteFontFamily, fontFamilyToGoogleSlug, loadGoogleFont },
+  { parseInlineMotionValue, cloneInlineStyle, parseBBCode, normalizeWord, buildWordRanges },
+  { cubicAt, cubicDerivativeAt, getAnchorOut, getAnchorIn,
+        sampleDrawPath, pointOnDrawSamples, anchorsFromDrawnPoints },
+  { buildLabyrinthThreads, scrambleWords },
+  { buildMazeBlocks, MAZE_ALGORITHMS },
+  { armAudio: _armAudioCore, zzfx, applyAudioMutedState,
         playPeelSound, playGrabSound, playDropSound,
         playParagraphAppearSound, playPeelPointCompleteSound, playParagraphCompleteSound,
         playNamedSound, setAudioParamSmooth, ensureAmbientLayer, runAmbientAction,
-        isSoundArmed } = await import(`./audio.js?v=${_v}`);
-const { normalizeGradient, hexToRgba, hexToRgb, gradientStopsToCss, gradientToCss,
+        isSoundArmed },
+  { normalizeGradient, hexToRgba, hexToRgb, gradientStopsToCss, gradientToCss,
         interpolateChannel, getGradientPresetByName, sampleGradientColor,
         sampleLinearGradientColorForLetter, sampleRadialGradientColorForLetter,
-        hexToHsl, sampleRandomGradientColor, applyHslVariation } = await import(`./color.js?v=${_v}`);
-const { isWordGrapheme, getWordIndexGroups, fallbackSplitSyllables, splitWordSyllables,
+        hexToHsl, sampleRandomGradientColor, applyHslVariation },
+  { isWordGrapheme, getWordIndexGroups, fallbackSplitSyllables, splitWordSyllables,
         getSyllableIndexGroups, flattenGroups, buildNthFromGroups,
-        getSyllableGroupKeyMap } = await import(`./syllables.js?v=${_v}`);
-const { state } = await import(`./state.js?v=${_v}`);
-const { normalizeDirectionVector, normalizeForceFields, getForceFieldWeight,
+        getSyllableGroupKeyMap },
+  { state },
+  { normalizeDirectionVector, normalizeForceFields, getForceFieldWeight,
         getForceFieldAcceleration, forceFieldAffectsBlock, getWindGustMultiplier,
-        wakeWindForceStarters, getForceFieldVisualPush } = await import(`./force-fields.js?v=${_v}`);
-const { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getSceneKeyFromQuery, applySceneQueryOverride,
+        wakeWindForceStarters, getForceFieldVisualPush },
+  { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getSceneKeyFromQuery, applySceneQueryOverride,
         getSceneConfigStorageKey, getStoredSceneConfigString, persistPieceConfig,
         removeStoredSceneConfig, getStoredSceneConfig, cloneAttachmentForSync, attachmentSignature,
         loadAttachmentSyncStore, saveAttachmentSyncStore, getAttachmentSyncBlockKey,
@@ -37,39 +53,71 @@ const { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getScen
         clearLocaleSyncStores, loadLastAttachmentSettings, saveLastAttachmentSettings,
         seedAttachmentSyncFromConfig, applyAttachmentSyncToConfig, recordSyncedBlockFieldEdit,
         recordAttachmentEditForLocale, persistAttachmentSyncFromConfig,
-        migrateStoredConfig, loadPieceConfig, consumeClearSceneStorageQuery } = await import(`./storage.js?v=${_v}`);
-const { getBlockStyle, getBlockFont, getBlockRawLineHeight, getBlockVisualLineHeight,
+        migrateStoredConfig, loadPieceConfig, consumeClearSceneStorageQuery },
+  { getBlockStyle, getBlockFont, getBlockRawLineHeight, getBlockVisualLineHeight,
         getLetterLineHeight, getBlockPeelFromBeginning, getConfigBlocks, getBlockPeelFromConfig,
         waitForTextFonts, getMaxWidth, getShapePathD, transformShapePoint, buildPathSpans,
         layoutBlockInPath, getBlockLayout, layoutPositions, layoutBlockAtWidth,
         layoutBlockOnDrawPath, getAttachmentHeight, getAttachmentLayout,
-        getBlockPeelPoints } = await import(`./layout.js?v=${_v}`);
-const { buildSpiralOrder, buildSegmentOrder, buildSelectivePeelSegments, buildBlockSegments,
+        getBlockPeelPoints },
+  { buildSpiralOrder, buildSegmentOrder, buildSelectivePeelSegments, buildBlockSegments,
         computeRestLengths, computeGapLinkDecayTargets, computeAllReflowPositions,
         computeAnchorPeelNeighbors, resolveBlockIndex, resolveCrossSegment, resolveCrossEndpoint,
         getCrossStarterIndices, getCrossBlockArcBridge, holdCrossArcSegments,
         placeCrossBlockArcBridge, solveBridgeConstraint, preSettleCrossBlockBridge,
         applyCrossBlockIdleArcs, computeCrossBlockConstraints,
-        buildCensorRevealEls } = await import(`./peel-segments.js?v=${_v}`);
-const { createParticle, createParticleEmitter, spawnParticles, createPhysicsProp,
+        buildCensorRevealEls },
+  { createParticle, createParticleEmitter, spawnParticles, createPhysicsProp,
         simulateEffects, drawPeelStroke, getAttachmentOpacity,
-        getPeelStrokeVisibilityAlpha, renderEffects } = await import(`./effects.js?v=${_v}`);
-const { setForceFieldEnabledById, runTriggerAction, resolveBlockConditionIndex,
+        getPeelStrokeVisibilityAlpha, renderEffects },
+  { setForceFieldEnabledById, runTriggerAction, resolveBlockConditionIndex,
         triggerConditionPasses, triggerConditionsPass, runTriggers,
-        checkWordTriggers } = await import(`./events.js?v=${_v}`);
-const { applyLetterMotion, migrateGripOneStep, simulate, render } = await import(`./physics.js?v=${_v}`);
-const { computeTies, normalizeTie, TIE_TYPES,
-        simulateTieRopes, hitTestTieRope } = await import(`./ties.js?v=${_v}`);
-const { computeTangledLines, simulateTangledLines } = await import(`./tangled-lines.js?v=${_v}`);
-const { createSession, refreshSession, deleteSession, fetchAuthorFeed, uploadBlob,
+        checkWordTriggers },
+  { applyLetterMotion, migrateGripOneStep, simulate, render },
+  { computeTies, normalizeTie, TIE_TYPES,
+        simulateTieRopes, hitTestTieRope },
+  { computeTangledLines, simulateTangledLines },
+  { createSession, refreshSession, deleteSession, fetchAuthorFeed, uploadBlob,
         createRecord, getRecord, createPost, publishScene, loadSession, saveSession,
-        facetsToBbcode, parseAtUri } = await import(`./bluesky.js?v=${_v}`);
-const { buildFeedScene } = await import(`./feed-generator.js?v=${_v}`);
-const { createIngrownGame } = await import(`./ingrown.js?v=${_v}`);
-const { normalizeChat, chatTheme, chatTimeMarkup, chatAttachment, measureChatWidths, buildChatStrokes } = await import(`./chat.js?v=${_v}`);
-const { renderIngrownEditor, defaultIngrownConfig } = await import(`./ingrown-editor.js?v=${_v}`);
-const { createTapewormGame } = await import(`./tapeworm.js?v=${_v}`);
-const { renderTapewormEditor, defaultTapewormConfig } = await import(`./tapeworm-editor.js?v=${_v}`);
+        facetsToBbcode, parseAtUri },
+  { buildFeedScene },
+  { createIngrownGame },
+  { normalizeChat, chatTheme, chatTimeMarkup, chatAttachment, measureChatWidths, buildChatStrokes },
+  { renderIngrownEditor, defaultIngrownConfig },
+  { createTapewormGame },
+  { renderTapewormEditor, defaultTapewormConfig }
+] = await Promise.all([
+  import(`./locales/es.js?v=${_v}`),
+  import(`./locales/en.js?v=${_v}`),
+  import(`./poem.js?v=${_v}`),
+  import(`./scenes.js?v=${_v}`),
+  import(`./vendor/geometry.js?v=${_v}`),
+  import(`./font.js?v=${_v}`),
+  import(`./bbcode.js?v=${_v}`),
+  import(`./draw-path.js?v=${_v}`),
+  import(`./labyrinth.js?v=${_v}`),
+  import(`./maze.js?v=${_v}`),
+  import(`./audio.js?v=${_v}`),
+  import(`./color.js?v=${_v}`),
+  import(`./syllables.js?v=${_v}`),
+  import(`./state.js?v=${_v}`),
+  import(`./force-fields.js?v=${_v}`),
+  import(`./storage.js?v=${_v}`),
+  import(`./layout.js?v=${_v}`),
+  import(`./peel-segments.js?v=${_v}`),
+  import(`./effects.js?v=${_v}`),
+  import(`./events.js?v=${_v}`),
+  import(`./physics.js?v=${_v}`),
+  import(`./ties.js?v=${_v}`),
+  import(`./tangled-lines.js?v=${_v}`),
+  import(`./bluesky.js?v=${_v}`),
+  import(`./feed-generator.js?v=${_v}`),
+  import(`./ingrown.js?v=${_v}`),
+  import(`./chat.js?v=${_v}`),
+  import(`./ingrown-editor.js?v=${_v}`),
+  import(`./tapeworm.js?v=${_v}`),
+  import(`./tapeworm-editor.js?v=${_v}`)
+]);
 console.log("Tirita: Local offline modules imported successfully.");
 
 let spanishHyphenator = null;
@@ -194,15 +242,14 @@ const TIRITA_OPTIMIZATION = {
 const LOCALES = { es: TIRITA_LOCALE_ES, en: TIRITA_LOCALE_EN };
 // Discover and load any additional locale files from the server (e.g. fr.js, de.js)
 try {
-  const extraCodes = await fetch('/api/locales', { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
-  for (const code of (Array.isArray(extraCodes) ? extraCodes : [])) {
-    if (!code || LOCALES[code]) continue;
-    try {
-      const mod = await import(`./locales/${code}.js?v=${_v}`);
-      const key = Object.keys(mod).find(k => k.startsWith('TIRITA_LOCALE_'));
-      if (key) LOCALES[code] = mod[key];
-    } catch {}
-  }
+  const extraCodes = await extraLocaleCodesPromise;
+  const codes = (Array.isArray(extraCodes) ? extraCodes : []).filter(code => code && !LOCALES[code]);
+  const mods = await Promise.all(codes.map(code => import(`./locales/${code}.js?v=${_v}`).catch(() => null)));
+  codes.forEach((code, i) => {
+    const mod = mods[i];
+    const key = mod && Object.keys(mod).find(k => k.startsWith('TIRITA_LOCALE_'));
+    if (key) LOCALES[code] = mod[key];
+  });
 } catch {}
 const browserLocale = /^en\b/i.test(navigator.language || '') ? 'en' : 'es';
 const storedLocale = localStorage.getItem('tirita.locale') || browserLocale;
@@ -224,7 +271,7 @@ const fallbackTiritaConfig = {
 };
 fallbackTiritaConfig.blocks[0].hint = { enabled: true, peelPointIndex: 0 };
 
-const poemScenes = await loadPoemsFromManifest(defaultPieceConfig);
+const poemScenes = await loadPoemsFromManifest(defaultPieceConfig, undefined, poemSourcesPromise);
 // Main-language (unlocalized) text of the tirita poem, captured before localization.
 // Locales without a string for a block (e.g. EN, the JSON's language) fall back to this.
 const tiritaBaseTextById = new Map(
@@ -5151,17 +5198,11 @@ let refreshVisualEditor = null;
 let toggleEditor = null;
 let restorePeelState = null;
 
-const editorRuntimeSource = await fetch(`./js/editor.js?v=${_v}`).then((response) => {
-  if (!response.ok) throw new Error(`Failed to load editor runtime: ${response.status}`);
-  return response.text();
-});
+const editorRuntimeSource = await editorSourcePromise; // fetched at the top of initTirita
 eval(editorRuntimeSource);
 
-const atmosphereRuntimeSource = await fetch(`./js/atmosphere.js?v=${_v}`).then((response) => {
-  if (!response.ok) throw new Error(`Failed to load atmosphere runtime: ${response.status}`);
-  return response.text();
-});
-try { eval(atmosphereRuntimeSource); }
+let atmosphereRuntimeSource = '';
+try { atmosphereRuntimeSource = await atmosphereSourcePromise; eval(atmosphereRuntimeSource); }
 catch (e) { console.warn("Atmosphere panel failed to initialize:", e?.message || e); }
 
 

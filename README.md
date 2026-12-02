@@ -227,11 +227,16 @@ For GitHub Pages, the demo URL for this repository is:
 https://clovelt.github.io/PeelType/tirita.html
 ```
 
-If a static host caches aggressively, bump the query string in `tirita.html`:
+If a static host caches aggressively, bump the version near the top of `tirita.html`:
 
 ```html
-<script type="module" src="./js/main.js?v=45"></script>
+var PEELTYPE_MAIN = './js/main.js?v=45';
 ```
+
+That one number versions every module: `main.js` passes it on to its imports, and an import map
+sends the modules' own imports (`./audio.js`, `./layout.js`, …) to the same `?v=` URLs, so each
+module is downloaded once. A new module that other modules import should be added to the
+`shared` list there; one left out still works, it just downloads twice.
 
 ## Project Structure
 

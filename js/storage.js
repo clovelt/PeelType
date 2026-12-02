@@ -28,24 +28,41 @@ function normalizeConfigIllustrationPaths(config) {
   return config;
 }
 
-export async function loadPoemsFromManifest(defaultPieceConfig, version) {
+// Network half of loadPoemsFromManifest: fetches poems.json, then every poem JSON in
+// parallel. main.js starts it early so the downloads overlap the rest of the boot.
+// 'no-cache' still revalidates every load (always fresh), but answers 304 when unchanged.
+export function fetchPoemSources() {
+  return fetch('./js/poems.json', { cache: 'no-cache' })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((manifest) => {
+      if (!Array.isArray(manifest)) throw new Error('Invalid manifest');
+      return manifest.map((entry) => {
+        const json = fetch(entry.src, { cache: 'no-cache' }).then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        });
+        json.catch(() => {}); // reported per poem below
+        return { ...entry, json };
+      });
+    });
+}
+
+export async function loadPoemsFromManifest(defaultPieceConfig, version, sources = fetchPoemSources()) {
   let manifest;
   try {
-    const res = await fetch('./js/poems.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    manifest = await res.json();
-    if (!Array.isArray(manifest)) throw new Error('Invalid manifest');
+    manifest = await sources;
   } catch (err) {
     console.warn('Tirita: poems.json unavailable.', err);
     return {};
   }
 
   const entries = await Promise.all(
-    manifest.map(async ({ key, label, src }) => {
+    manifest.map(async ({ key, label, src, json }) => {
       try {
-        const res = await fetch(src, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const config = await res.json();
+        const config = await json;
         if (!Array.isArray(config.blocks)) throw new Error('Missing blocks');
         config.version = version ?? defaultPieceConfig.version;
         return [key, { label, config: normalizeConfigIllustrationPaths(config) }];

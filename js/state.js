@@ -158,4 +158,9 @@ const defaultState = {
   updateDebugStats: null,
 };
 
+// Modules load in parallel, so layout.js & co. may have created the shared object first
+// (as a bare {}): fill in whatever defaults are still missing instead of skipping them.
 export const state = globalThis.__tiritaState || (globalThis.__tiritaState = defaultState);
+for (const key of Object.keys(defaultState)) {
+  if (!(key in state)) state[key] = defaultState[key];
+}

@@ -3,21 +3,21 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../fonts/eb-garamond-400.ttf') format('truetype');
+  src: url('../fonts/eb-garamond-400.woff2') format('woff2'), url('../fonts/eb-garamond-400.ttf') format('truetype');
 }
 @font-face {
   font-family: 'EB Garamond';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('../fonts/eb-garamond-500.ttf') format('truetype');
+  src: url('../fonts/eb-garamond-500.woff2') format('woff2'), url('../fonts/eb-garamond-500.ttf') format('truetype');
 }
 @font-face {
   font-family: 'EB Garamond';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('../fonts/eb-garamond-600.ttf') format('truetype');
+  src: url('../fonts/eb-garamond-600.woff2') format('woff2'), url('../fonts/eb-garamond-600.ttf') format('truetype');
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 /* Every scrollbar (the page's too) looks like the scene list's: thin, green thumb on a faint track */

@@ -6,9 +6,32 @@
   <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <title>peel after reading</title>
+  <script>
+    // (Before the stylesheet: an inline script waits for pending CSS.)
+    // Cache-busting for every JS module: bump the number after editing anything in js/.
+    var PEELTYPE_MAIN = './js/main.js?v=238';
+    (function () {
+      // main.js imports modules as './x.js?v=N', but the modules import each other as
+      // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
+      var v = PEELTYPE_MAIN.split('?v=')[1];
+      var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
+        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'tapeworm', 'ties', 'vendor/geometry'];
+      var imports = {};
+      shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
+      var map = document.createElement('script');
+      map.type = 'importmap';
+      map.textContent = JSON.stringify({ imports: imports });
+      document.head.appendChild(map);
+      // Start main.js now; it runs from the end of <body> once the page is parsed.
+      var pre = document.createElement('link');
+      pre.rel = 'modulepreload';
+      pre.href = PEELTYPE_MAIN;
+      document.head.appendChild(pre);
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="preload" href="fonts/eb-garamond-400.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="preload" href="fonts/eb-garamond-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=24">
   <style>
     /* Boot overlay: inline so it paints before anything else loads. Removed by main.js
        (hideBootOverlay) once the first scene frame is rendered. */
@@ -1449,6 +1472,6 @@
     });
   })();
   </script>
-  <script type="module" src="./js/main.js?v=237"></script>
+  <script>document.body.appendChild(Object.assign(document.createElement('script'), { type: 'module', src: PEELTYPE_MAIN }));</script>
 </body>
 </html>

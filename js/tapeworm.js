@@ -327,10 +327,10 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         if (a <= 0) { p.pin.x = p.x = p.px = b.x; p.pin.y = p.y = p.py = b.y; continue; }
         const u = sd === 0 ? i / Math.max(1, crackIdx) : (n - 1 - i) / Math.max(1, n - 1 - crackIdx);
         const env = Math.sin(Math.PI * u) * (0.5 + 0.9 * Math.exp(-(((i - tremRoot[sd]) / 14) ** 2)));
-        const o = F * 0.32 * a * env * Math.sin(tt * TAU * 11 + i * 0.35), nv = curveN[i];
+        const o = F * 0.15 * a * env * Math.sin(tt * TAU * 3 + i * 0.12), nv = curveN[i];
         p.pin.x = p.x = p.px = b.x + nv.x * o; p.pin.y = p.y = p.py = b.y + nv.y * o;
       }
-      for (let k = 0; k < 2; k++) if (trem[k] > 0) { trem[k] *= 0.975; if (trem[k] < 0.01) trem[k] = 0; }
+      for (let k = 0; k < 2; k++) if (trem[k] > 0) { trem[k] *= 0.99; if (trem[k] < 0.01) trem[k] = 0; }
     }
     // tapeworm: slides out through the crack towards how much the plucked hairs let out. What
     // is still inside runs straight up from the crack; the first letter stays caught at it.
@@ -404,8 +404,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       integrate(h, h.g);
       // its rest pose sways about the root: very slightly on its own, a quick wiggle when hovered
       const ht = tickNo / TICK, ph = h.idx * 1.7;
-      h.hov = (h.hov || 0) * 0.985;
-      const sway = 0.035 * Math.sin(ht * 1.3 + ph) + 0.07 * h.hov * Math.sin(ht * 10 + ph);
+      h.hov = (h.hov || 0) * 0.993;
+      const sway = 0.035 * Math.sin(ht * 1.3 + ph) + 0.07 * h.hov * Math.sin(ht * 4 + ph);
       if (!h.nodes.some(p => p.held)) h.nodes.forEach((p, i) => { // spring back towards its rest pose
         const a = sway * (0.35 + 0.65 * i / Math.max(1, h.nodes.length - 1)), ca = Math.cos(a), sa = Math.sin(a);
         const ox = h.off[i].x * ca - h.off[i].y * sa, oy = h.off[i].x * sa + h.off[i].y * ca;

@@ -629,7 +629,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // ── Whip (cfg.whipFail): pulled hard and let go, the tapeworm whips the butt ──
   // How hard the held tapeworm is pulled: how far (in letters) the pointer is beyond the length
   // that hangs out between the crack and the held letter.
-  const WHIP_PULL = 6, FAIL_SNOW_AT = 2.9, FAIL_SNOW_FOR = 1;
+  const WHIP_PULL = 6, FAIL_SNOW_AT = 2.4, FAIL_SNOW_FOR = 1;
   let fail = null; // { t, snow, pain } while it plays out
   function wormPull() {
     if (!worm || !ptr || ptr.chain !== worm || !ptr.node.held) return 0;

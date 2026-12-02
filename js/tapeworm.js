@@ -344,15 +344,22 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         else if (p.pin) { p.pin = null; p.px = p.x + fr(-0.4, 0.4); p.py = p.y - F * 0.13; } // just came out, still moving down (and a touch sideways, so it sways)
       }
       integrate(worm, 1);
-      // it wriggles on its own: a slow wave running down what is out, none at first, more the
-      // more hairs have been plucked
-      const m = clamp(plucked / collapseAfter());
-      if (m > 0) {
-        const tt = tickNo / TICK, lam = F * 1.6, amp = F * 0.0009 * m * (0.4 + 0.6 * m);
+      // it wriggles on its own: a wave running down what is out, more the more hairs have been
+      // plucked. Touched or held, it is startled (agit): it squirms harder and faster, the more so
+      // the faster it is dragged, and calms down over a couple of seconds.
+      const held = worm.nodes.find(p => p.held);
+      if (held) {
+        const sp = worm.lastHeld ? Math.hypot(held.held.x - worm.lastHeld.x, held.held.y - worm.lastHeld.y) : 0;
+        worm.agit = Math.min(1.6, Math.max(worm.agit || 0, 0.7) + sp * 0.01); worm.lastHeld = { x: held.held.x, y: held.held.y };
+      } else { worm.lastHeld = null; worm.agit = (worm.agit || 0) * 0.996; }
+      const ag = worm.agit || 0, m = clamp(plucked / collapseAfter());
+      worm.ph = (worm.ph || 0) + (3.6 + 6 * ag) / TICK;
+      if (m > 0 || ag > 0.01) {
+        const lam = F * (1.6 - 0.4 * Math.min(1, ag)), amp = F * 0.002 * ((0.15 + 0.85 * m) + 2.2 * ag);
         for (let i = 1; i < nn; i++) {
           const p = worm.nodes[i]; if (p.pin || p.held) continue;
           const u = worm.out - worm.dOut[i], taper = clamp(u / (F * 2.5));
-          p.x += amp * taper * (Math.sin(tt * 3.6 - u / lam) + 0.4 * Math.sin(tt * 6.1 + u / (lam * 0.7) + 1.1));
+          p.x += amp * taper * (Math.sin(worm.ph - u / lam) + 0.4 * Math.sin(worm.ph * 1.7 + u / (lam * 0.7) + 1.1));
         }
       }
       for (let it = 0; it < ITER; it++) for (let i = 0; i < nn - 1; i++) link(worm.nodes[i], worm.nodes[i + 1], worm.rest[i]);
@@ -537,6 +544,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     ptr = { id: e.pointerId, chain: hit.chain, node: hit.node };
     hit.node.held = { x: t.x, y: t.y };
     hit.chain.still = 0;
+    if (hit.chain === worm) { worm.agit = Math.max(worm.agit || 0, 1); sfx.burst(420, 0.12, 0.08, 0, 0.6); } // startled
     sfx.burst(900, 0.03, 0.12);
   });
   cv.addEventListener('pointermove', e => {

@@ -20,6 +20,12 @@
   src: url('../fonts/eb-garamond-600.ttf') format('truetype');
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
+/* Every scrollbar (the page's too) looks like the scene list's: thin, green thumb on a faint track */
+* { scrollbar-width: thin; scrollbar-color: rgba(31, 111, 82, 0.34) rgba(74, 74, 74, 0.06); }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: rgba(74, 74, 74, 0.05); border-radius: 999px; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; background-clip: padding-box; border-radius: 999px; background-color: rgba(31, 111, 82, 0.34); }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(31, 111, 82, 0.5); }
 html { width: 100%; min-height: 100%; overflow-x: hidden; background: var(--page-bg, #f5f0e8); transition: background 1.2s ease; }
 body { width: 100%; min-height: 100%; overflow-x: hidden; overflow-y: auto; background: var(--page-bg, #f5f0e8); touch-action: pan-y; transition: background 1.2s ease; }
 #container {

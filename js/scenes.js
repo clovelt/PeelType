@@ -2421,6 +2421,55 @@ export function buildExampleScenes(defaultPieceConfig) {
         },
         blocks: []
       }
+    },
+    // Slugging fibers with a thicker line, a narrower butt and twenty hairs
+    tapewormSlugThick: {
+      label: 'Slugging fibers (thick)',
+      config: {
+        ...structuredClone(defaultPieceConfig),
+        id: 'tirita-tapeworm-slug-thick',
+        style: { ...structuredClone(defaultPieceConfig.style), backgroundColor: '#ffffff' },
+        behaviors: {
+          fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+          stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
+        },
+        tapeworm: {
+          rev: 1, // bump when changing this preset: replaces stored copies of the old one
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+          text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
+          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.34,
+          lineWidth: 3.6,
+          // the default butt, squeezed in to 72% of its width
+          curve: [[0.234, 0.17], [0.27, 0.24], [0.313, 0.29], [0.37, 0.32], [0.428, 0.31], [0.471, 0.26], [0.5, 0.18], [0.529, 0.26], [0.572, 0.31], [0.63, 0.32], [0.687, 0.29], [0.73, 0.24], [0.766, 0.17]],
+          hairs: [
+            { text: 'slow', at: 0.27, side: 'above', angle: 102, sink: 2.0 },
+            { text: 'late', at: 0.117, side: 'above', angle: 130, sink: 1.75 },
+            { text: 'meh', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'slimy', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'goo', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'ooze', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
+            { text: 'moist', at: 0.399, side: 'above', angle: 90, sink: 1.95 },
+            { text: 'oil', at: 0.613, side: 'above', angle: 125, sink: 1.66 },
+            { text: 'bang', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'pew', at: 0.8, side: 'above', angle: 68, sink: 1.95 },
+            { text: 'damp', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
+            { text: 'trash', at: 0.94, side: 'below', lean: 0, sink: 0.4 },
+            // eight more, in the gaps
+            { text: 'gunk', at: 0.07, side: 'below', lean: 0, sink: 0.3 },
+            { text: 'drip', at: 0.19, side: 'above', angle: 116, sink: 1.9 },
+            { text: 'lag', at: 0.118, side: 'below', lean: 0, sink: 0.4 },
+            { text: 'zzz', at: 0.655, side: 'below', lean: 0, sink: 0.4 },
+            { text: 'muck', at: 0.7, side: 'above', angle: 110, sink: 1.8 },
+            { text: 'glob', at: 0.775, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'yuck', at: 0.82, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'slop', at: 0.905, side: 'above', angle: 60, sink: 1.9 }
+          ],
+          // split in half: the first ten plucks let this one out; it falls, and the second
+          // starts inside (all out with two hairs left); after the last pluck, the butt comes down
+          then: [{ text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish' }]
+        },
+        blocks: []
+      }
     }
   };
 }

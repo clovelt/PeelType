@@ -67,6 +67,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     curve: curve.length >= 2 ? curve : DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     pointy: raw.pointy !== false,
     wave: clamp(num(raw.wave, 3), 0, 14),
+    lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // the butt line's thickness, px
     anchor: raw.anchor === undefined || raw.anchor === null || raw.anchor === '' ? null : clamp(num(raw.anchor, 0.5), 0, 1),
     hairs,
     collapseAfter: raw.collapseAfter === undefined || raw.collapseAfter === null || raw.collapseAfter === '' ? null : Math.max(1, Math.round(num(raw.collapseAfter, 5))),
@@ -730,7 +731,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     // the hole in the floor
     if (hole) { g.fillStyle = '#111'; holePath(); g.fill(); } // near-black, so letters inside show as faint ink sinking into the dark
     // the line (bits of it that fell into the hole show only through the opening)
-    g.strokeStyle = INK_S; g.lineWidth = 1.8; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth; g.lineCap = 'round'; g.lineJoin = 'round';
     const strokeLine = keep => {
       g.beginPath(); let on = false;
       curve.nodes.forEach((p, i) => { const ok = i > 0 && curve.rest[i - 1] !== null && keep(p) && keep(curve.nodes[i - 1]); if (ok) { if (!on) g.moveTo(curve.nodes[i - 1].x, curve.nodes[i - 1].y); g.lineTo(p.x, p.y); } on = ok; });

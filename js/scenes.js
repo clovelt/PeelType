@@ -2471,6 +2471,27 @@ export function buildExampleScenes(defaultPieceConfig) {
         blocks: []
       }
     }
+    ,
+    // ── Telephone mast (js/mast.js): a hill with a telephone mast on it. Silent.
+    // Its wire is the poem; rip it out of the mast and, a moment later, a phone rings.
+    telephoneMast: {
+      label: 'Telephone mast',
+      config: {
+        ...structuredClone(defaultPieceConfig),
+        id: 'tirita-telephone-mast',
+        behaviors: {
+          fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+          stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
+        },
+        mast: {
+          rev: 1, // bump when changing this preset: replaces stored copies of the old one
+          fontSize: 18,
+          text: 'ya nadie llama a esta colina; el cable solo lleva silencio',
+          textEn: 'nobody calls this hill anymore; the line carries only silence'
+        },
+        blocks: []
+      }
+    }
   };
 }
 

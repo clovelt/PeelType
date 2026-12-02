@@ -4082,6 +4082,7 @@ function loadScene(key, { fresh = false } = {}) {
   }
   // a newer tapeworm in the preset replaces a stored copy of the old one (see loadPieceConfig)
   if (scene.config?.tapeworm?.rev && config.tapeworm?.rev !== scene.config.tapeworm.rev) { config.tapeworm = structuredClone(scene.config.tapeworm); config.style = structuredClone(scene.config.style); }
+  if (scene.config?.mast?.rev && config.mast?.rev !== scene.config.mast.rev) { config.mast = structuredClone(scene.config.mast); config.style = structuredClone(scene.config.style); }
   config.version = defaultPieceConfig.version;
   persistEditorPrefs();
   saveSceneScroll();

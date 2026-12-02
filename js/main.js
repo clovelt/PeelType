@@ -85,7 +85,8 @@ const [
   { normalizeChat, chatTheme, chatTimeMarkup, chatAttachment, measureChatWidths, buildChatStrokes },
   { renderIngrownEditor, defaultIngrownConfig },
   { createTapewormGame },
-  { renderTapewormEditor, defaultTapewormConfig }
+  { renderTapewormEditor, defaultTapewormConfig },
+  { createMastGame }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -116,7 +117,8 @@ const [
   import(`./chat.js?v=${_v}`),
   import(`./ingrown-editor.js?v=${_v}`),
   import(`./tapeworm.js?v=${_v}`),
-  import(`./tapeworm-editor.js?v=${_v}`)
+  import(`./tapeworm-editor.js?v=${_v}`),
+  import(`./mast.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 
@@ -2129,6 +2131,28 @@ function mountTapeworm() {
   return tapewormGame;
 }
 state.remountTapeworm = mountTapeworm;
+// The telephone mast (js/mast.js): a hill, a mast, and its wire made of text. Same layer approach.
+let mastGame = null;
+function mountMast() {
+  mastGame?.destroy(); mastGame = null; state.mastGame = null;
+  container.querySelectorAll('.mast-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.mast;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer mast-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  mastGame = createMastGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: pieceConfig.style?.color || '#4a4a4a',
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    armAudio: () => armAudio()
+  });
+  state.mastGame = mastGame;
+  return mastGame;
+}
+state.remountMast = mountMast;
 
 function createAttachmentElement(attachment) {
   const el = document.createElement('div');
@@ -2217,6 +2241,7 @@ let attachments = textBlocks.map((block, blockIdx) => {
 });
 mountIngrown();
 mountTapeworm();
+mountMast();
 const looseParts = [];
 const loosePartDrags = new Map();
 const peelStrokes = [];
@@ -5380,6 +5405,7 @@ async function performSoftReload() {
   });
   mountIngrown();
   mountTapeworm();
+  mountMast();
 
   // Re-init loose parts
   textBlocks.forEach((block, blockIdx) => {

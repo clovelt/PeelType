@@ -1,13 +1,13 @@
 // Tapeworm — "take enough of something and the whole piece comes down".
 //
 // One ink line runs across the page and rises to a sharp crack. The tapeworm, a
-// long strand of text, starts hidden inside, above the crack. Short hairs grow
-// from the line, and each hair is made of letters the tapeworm owns: a fragment
-// of one of its words. Pluck a hair (grab it and pull it away from the line) and
-// the tapeworm lurches a little further out through the crack, those letters gone
-// from it (it closes up behind them). It is all out with two hairs still left;
-// pluck every hair and it lets go, falls apart word by word, and the line itself
-// crumbles from the crack outwards.
+// strand of text, starts hidden inside, above the crack (it can start empty).
+// Short hairs grow from the line, each one a few words. Pluck a hair (grab it and
+// pull it away from the line) and its words join the tapeworm right at the crack,
+// and the tapeworm lurches further out: first what you plucked, then a share of
+// its own text (all of it is out with two hairs still left). So what hangs in the
+// end is the text remixed with everything you plucked, in your order. Pluck every
+// hair and, after a moment to read it, it lets go and the line crumbles.
 //
 // Everything is ink on the page and every letter is a node of a Verlet chain
 // with PeelType's letter physics (120 Hz, gravity 0.15, damping 0.97, 1.2×
@@ -39,14 +39,14 @@ export const DEFAULT_TAPEWORM_CURVE = [[0.13, 0.17], [0.18, 0.24], [0.24, 0.29],
 export function normalizeTapewormConfig(raw = {}, lang = 'es') {
   const curve = (Array.isArray(raw.curve) ? raw.curve : []).filter(p => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).map(p => [clamp(+p[0], -0.2, 1.2), clamp(+p[1], -0.2, 1.2)]);
   const hairs = (Array.isArray(raw.hairs) ? raw.hairs : []).map(h => ({
-    text: String(pick(h, 'text', lang) ?? '').replace(/\s+/g, '').trim(),
+    text: String(pick(h, 'text', lang) ?? '').replace(/\s+/g, ' ').trim(),
     at: clamp(num(h.at, 0.5), 0, 1),
     side: h.side === 'above' ? 'above' : 'below',
     lean: h.lean === undefined || h.lean === null || h.lean === '' ? null : clamp(num(h.lean, 0), -80, 80)
   })); // empty ones are kept (and skipped when built) so indices match the editor's list
   return {
     height: clamp(num(raw.height, 0), 0, 6000),
-    text: String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim() || 'a tapeworm sliding down, like this',
+    text: String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim(),
     fontSize: clamp(num(raw.fontSize, 20), 8, 48),
     hairScale: clamp(num(raw.hairScale, 0.85), 0.4, 1.5),
     fontFamily: String(raw.fontFamily ?? ''),
@@ -67,38 +67,6 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
 const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment)
   : Array.from(text));
-const fold = ch => ch.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-
-// Which tapeworm letters each hair takes: its fragment found in the text (accents and
-// case ignored), at the first place whose letters no earlier hair has claimed.
-export function claimTapewormLetters(text, hairs) {
-  const chars = graphemes(text), folded = chars.map(fold), used = new Array(chars.length).fill(false);
-  return hairs.map(h => {
-    const frag = graphemes(h.text).map(fold);
-    if (!frag.length) return [];
-    for (let s = 0; s + frag.length <= chars.length; s++) {
-      let ok = true;
-      for (let j = 0; j < frag.length && ok; j++) ok = folded[s + j] === frag[j] && !used[s + j];
-      if (ok) { const idx = frag.map((_, j) => s + j); idx.forEach(i => { used[i] = true; }); return idx; }
-    }
-    return [];
-  });
-}
-
-// A hair for each of the longer words, spread along the line (away from the peak).
-export function autoTapewormHairs(text, count = 8) {
-  const ws = (String(text).match(/[\p{L}\p{N}]+/gu) || []).filter(w => graphemes(w).length >= 3);
-  if (!ws.length) return [];
-  const n = Math.min(count, ws.length), picked = [];
-  for (let i = 0; i < n; i++) picked.push(ws[Math.floor(i * ws.length / n)]);
-  const slots = []; for (let i = 0; i < n; i++) { let at = 0.06 + 0.88 * (i + 0.5) / n; if (Math.abs(at - 0.5) < 0.07) at += at < 0.5 ? -0.07 : 0.07; slots.push(+at.toFixed(3)); }
-  return picked.map((w, i) => {
-    const g = graphemes(w), len = Math.min(5, Math.max(2, Math.round(g.length * 0.65)));
-    let h = 0; for (const ch of w) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const start = h % (g.length - len + 1);
-    return { text: g.slice(start, start + len).join(''), at: slots[i], side: 'below' };
-  });
-}
 
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createTapewormGame(host, rawConfig, hooks = {}) {
@@ -129,7 +97,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // ── The line: control points smoothed (Catmull-Rom), then sampled every ~7px ──
   // The curve's y is measured against a box no taller than .8 × the width, so the line keeps the
   // proportions it was drawn with on tall phone screens (and sits a little lower there).
-  const boxH = () => Math.min(H, W * 0.8), boxTop = () => Math.max(0, (H - boxH()) * 0.25);
+  // (The box is one screen tall even when the area is taller, so the tapeworm has room to hang.)
+  let VH = 1;
+  const boxH = () => Math.min(VH, W * 0.8), boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
   const toPx = ([x, y]) => ({ x: x * W, y: boxTop() + y * boxH() });
   const fromPx = (x, y) => [+(x / W).toFixed(4), +((y - boxTop()) / boxH()).toFixed(4)];
   // The crack: a control point where the line comes to a sharp point instead of a curve. By
@@ -180,7 +150,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   // a slight cartoon wave along the line, fading out towards the crack and the ends
   function wobble(pts, crack) {
-    const amp = cfg.wave * clamp(Math.min(W, H) / 700, 0.6, 1.2); if (!amp || pts.length < 5) return pts;
+    const amp = cfg.wave * clamp(Math.min(W, VH) / 700, 0.6, 1.2); if (!amp || pts.length < 5) return pts;
     const n = pts.length, s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const tot = s[n - 1], sc = crack >= 0 ? s[crack] : -1e9, lam = clamp(tot / 14, 45, 90);
     return pts.map((p, i) => {
@@ -218,14 +188,14 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     // the tapeworm: all of it inside, above the crack, along a straight path up. dOut[i] is how
     // much has to come out before letter i reaches the crack (the last letter comes out first).
     const ai = anchorIndex(), A = curvePts[ai];
-    const wm = measure(cfg.text, F), n = wm.glyphs.length, lastSc = wm.glyphs[n - 1].sc;
+    // src[i] is true for the tapeworm's own letters, false for what plucked hairs added.
+    const wm = measure(cfg.text, F), n = wm.glyphs.length, lastSc = n ? wm.glyphs[n - 1].sc : 0;
     const dOut = wm.glyphs.map(gl => KW * (lastSc - gl.sc));
-    worm = { kind: 'worm', glyphs: wm.glyphs, src: wm.glyphs.map((_, i) => i), anchorIdx: ai, nodes: [], rest: [], dOut, len: dOut[0], out: 0, target: 0, lurch: 0, lurchLen: 0, side: 1, pause: 0, doneT: 0 };
+    worm = { kind: 'worm', glyphs: wm.glyphs, own: wm.glyphs.map(() => true), ownW: KW * wm.L, anchorIdx: ai, nodes: [], rest: [], dOut, len: dOut[0] || 0, out: 0, target: 0, lurch: 0, lurchLen: 0, side: 1, pause: 0, doneT: 0 };
     wm.glyphs.forEach((gl, i) => worm.nodes.push(node(A.x, A.y - dOut[i] - F)));
     for (let i = 0; i < n - 1; i++) worm.rest.push(dOut[i] - dOut[i + 1]);
     // hairs, rooted on the line: the first letter starts right at it, the rest lean out from it.
     // A hair pointing left is laid out backwards so its word still reads left to right.
-    const claims = claimTapewormLetters(cfg.text, cfg.hairs);
     hairs = cfg.hairs.map((h, hi) => {
       if (!h.text) return null;
       const ri = curveIndexAt(h.at), nr = normalAt(ri, h.side), R = curvePts[ri];
@@ -237,7 +207,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const reach = m.glyphs.map(gl => K * gl.sc + 1);
       const nodes = reach.map(r => node(R.x + dir.x * r, R.y + dir.y * r));
       const rest = []; for (let i = 0; i < m.glyphs.length - 1; i++) rest.push(reach[i + 1] - reach[i]);
-      return { kind: 'hair', idx: hi, glyphs: m.glyphs, px: F * cfg.hairScale, nodes, rest, reach, rootIdx: ri, normal: dir, flip, rooted: true, claim: claims[hi] || [], g: 0.3 };
+      return { kind: 'hair', idx: hi, glyphs: m.glyphs, px: F * cfg.hairScale, nodes, rest, reach, rootIdx: ri, normal: dir, flip, rooted: true, g: 0.3 };
     }).filter(Boolean);
   }
 
@@ -339,8 +309,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       }
       integrate(worm, 1);
       // it wriggles on its own: a slow wave running down what is out, none at first, more the
-      // further out it has come
-      const m = worm.len > 0 ? clamp(worm.out / worm.len) : 0;
+      // more hairs have been plucked
+      const m = clamp(plucked / collapseAfter());
       if (m > 0) {
         const tt = tickNo / TICK, lam = F * 1.6, amp = F * 0.0009 * m * (0.4 + 0.6 * m);
         for (let i = 1; i < nn; i++) {
@@ -357,8 +327,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         const by = bodyAt(p.x) + F * 0.4; if (p.y < by) { p.y = by; if (p.py < by) p.py = by; }
       }
       bounds(worm);
-      // all of it out, and enough hairs plucked: it lets go
-      if (!collapsed && plucked >= collapseAfter() && worm.out >= worm.len - 0.01 && ++worm.doneT > TICK * 0.45) collapse();
+      // all of it out and every hair plucked: a moment to read it, then it lets go
+      if (!collapsed && plucked >= collapseAfter() && worm.out >= worm.len - 0.01 && ++worm.doneT > TICK * 3) collapse();
     }
     // hairs: stiff while rooted (they stand out from the line), loose once plucked
     for (const h of hairs) {
@@ -403,22 +373,35 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   function puff(x, y, n) {
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = fr(20, 90) * S; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20 * S, life: fr(0.3, 0.6), max: 0.6, r: fr(0.6, 1.4) * S }); }
   }
-  // Take letters (indices into the original text) out of the tapeworm. What is outside closes up
-  // by itself (its links get shorter); what is still inside keeps its place, so nothing jumps.
-  function closeUp(remove) {
-    const w = worm, keep = [];
-    w.glyphs.forEach((gl, i) => {
-      if (!remove.has(w.src[i])) keep.push(i);
-      else if (w.dOut[i] <= w.out && i > 0) { const p = w.nodes[i]; puff(p.x, p.y, 3); }
-    });
-    if (keep.length === w.glyphs.length || !keep.length) return;
-    const n = keep.length, glyphs = keep.map(i => w.glyphs[i]), rest = [], dOut = new Array(n).fill(0);
-    for (let k = 0; k < n - 1; k++) rest.push(KW * (glyphs[k].w + glyphs[k + 1].w) / 2);
-    for (let k = n - 2; k >= 0; k--) dOut[k] = dOut[k + 1] + rest[k];
-    let b = -1; keep.forEach((i, k) => { if (w.dOut[i] > w.out) b = k; }); // the letter inside nearest the crack
-    const out = b >= 0 ? Math.max(0, dOut[b] - (w.dOut[keep[b]] - w.out)) : dOut[0];
-    keep.forEach(i => { const p = w.nodes[i]; if (!p.pin) p.px += fr(-0.6, 0.6); }); // the jolt sets it swaying
-    Object.assign(w, { glyphs, nodes: keep.map(i => w.nodes[i]), src: keep.map(i => w.src[i]), rest, dOut, len: dOut[0], out, target: Math.min(w.target, dOut[0]) });
+  // A plucked hair's words join the tapeworm at the crack: just above what is already out,
+  // so they are the next thing to come out. Nothing that is out moves.
+  function addToWorm(text) {
+    const w = worm, n0 = w.glyphs.length;
+    let b = 0; if (w.out > 0) while (b < n0 && w.dOut[b] > w.out + 0.5) b++; else b = n0; // the first letter that is out
+    while (b > 0 && b < n0 && w.glyphs[b - 1].ch !== ' ') b--; // never inside a word: before the one at the crack
+    let t = text;
+    if (b < n0 && w.glyphs[b].ch !== ' ') t += ' ';
+    if (b > 0 && w.glyphs[b - 1].ch !== ' ') t = ' ' + t;
+    const add = measure(t, F).glyphs, k = add.length;
+    const glyphs = [...w.glyphs.slice(0, b), ...add, ...w.glyphs.slice(b)];
+    const own = [...w.own.slice(0, b), ...add.map(() => false), ...w.own.slice(b)];
+    const n = glyphs.length, rest = [], dOut = new Array(n).fill(0);
+    for (let i = 0; i < n - 1; i++) rest.push(KW * (glyphs[i].w + glyphs[i + 1].w) / 2);
+    for (let i = n - 2; i >= 0; i--) dOut[i] = dOut[i + 1] + rest[i];
+    const A = curve.nodes[w.anchorIdx];
+    const nodes = [...w.nodes.slice(0, b), ...add.map((_, j) => node(A.x, A.y - (dOut[b + j] - w.out))), ...w.nodes.slice(b)];
+    Object.assign(w, { glyphs, own, nodes, rest, dOut, len: dOut[0] });
+  }
+  // How far out it should be: everything plucked, plus a share of its own text (all of it with
+  // outWithLeft hairs still on the line). Its own letters still owed stay at the top, inside.
+  function wormTarget() {
+    const w = worm, frac = Math.min(1, plucked / Math.max(1, collapseAfter() - cfg.outWithLeft));
+    const hide = w.ownW * (1 - frac);
+    let acc = 0, h = 0;
+    while (h < w.glyphs.length && acc < hide - 1e-6) { if (w.own[h]) acc += KW * w.glyphs[h].w; h++; }
+    const added = w.own.indexOf(false); if (added >= 0 && added < h) h = added; // what was plucked always comes out
+    while (h > 0 && h < w.glyphs.length && w.glyphs[h - 1].ch !== ' ') h--; // stop between words
+    return Math.max(w.out, h < w.glyphs.length ? w.dOut[h] : 0);
   }
   // a hair come loose: its letters go back to reading order (a backwards-laid hair is flipped round)
   function loosePiece(h) {
@@ -438,8 +421,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const R = curve.nodes[h.rootIdx]; puff(R.x, R.y, 4);
     plucked++;
     if (worm) {
-      closeUp(new Set(h.claim)); // its letters leave the tapeworm, which closes up behind them
-      worm.target = Math.max(worm.out, worm.len * Math.min(1, plucked / Math.max(1, collapseAfter() - cfg.outWithLeft))); // and it comes further out (all of it with a few hairs still left)
+      addToWorm(cfg.hairs[h.idx]?.text || h.glyphs.map(q => q.ch).join('')); // its words join the tapeworm
+      worm.target = wormTarget(); // and it comes further out
       if (!worm.lurch) worm.pause = Math.max(worm.pause, Math.round(0.18 * TICK));
     }
   }
@@ -449,18 +432,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const peak = worm ? worm.anchorIdx : anchorIndex();
     collapsed = true; collapseT = 0; shake = 0.45;
     sfx.burst(180, 0.5, 0.35, 0, 0.7); sfx.beep(120, 50, 0.6, 'sine', 0.2);
-    // the tapeworm lets go and falls apart word by word
+    // the tapeworm lets go and falls in one piece, so what you made can still be read
     if (worm) {
-      let run = [];
-      const flush = () => {
-        if (run.length) {
-          const nodes = run.map(i => worm.nodes[i]), rest = []; for (let k = 0; k < run.length - 1; k++) rest.push(worm.rest[run[k]]);
-          strands.push({ kind: 'piece', glyphs: run.map(i => worm.glyphs[i]), px: F, nodes, rest, still: 0 });
-        }
-        run = [];
-      };
-      worm.glyphs.forEach((gl, i) => { if (gl.ch === ' ') flush(); else run.push(i); });
-      flush();
+      if (worm.glyphs.length) strands.push({ kind: 'piece', glyphs: worm.glyphs, px: F, nodes: worm.nodes, rest: worm.rest, still: 0 });
       strands.forEach(s => s.nodes.forEach(p => { p.pin = null; if (p.held && ptr?.node !== p) p.held = null; }));
       worm = null;
     }
@@ -620,16 +594,26 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Loop ──
+  // Area height: cfg.height, or (0) one screen, or taller if the whole tapeworm (its text plus
+  // every hair's words) would not hang free below the crack.
+  function fitHeight(w, vh) {
+    const f = cfg.fontSize * clamp(Math.min(w, vh) / 700, 0.72, 1.15);
+    let len = measure(cfg.text, f).L;
+    for (const h of cfg.hairs) if (h.text) len += measure(h.text + ' ', f).L;
+    const bh = Math.min(vh, w * 0.8), top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
+    return Math.ceil(top + KW * len + f * 3);
+  }
   function resize() {
-    const want = cfg.height > 0 ? cfg.height : Math.max(420, window.innerHeight);
+    const vh = Math.max(420, window.innerHeight), w0 = host.clientWidth;
+    const want = cfg.height > 0 ? cfg.height : Math.max(vh, w0 > 1 ? fitHeight(w0, vh) : vh);
     if (Math.abs(host.clientHeight - want) > 1) host.style.height = `${want}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
-    if (nw === W && nh === H && curve) return true;
-    W = nw; H = nh; DPR = Math.min(window.devicePixelRatio || 1, 2);
+    if (nw === W && nh === H && vh === VH && curve) return true;
+    W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    S = clamp(Math.min(W, H) / 500, 0.8, 1.4);
-    F = cfg.fontSize * clamp(Math.min(W, H) / 700, 0.72, 1.15);
+    S = clamp(Math.min(W, VH) / 500, 0.8, 1.4);
+    F = cfg.fontSize * clamp(Math.min(W, VH) / 700, 0.72, 1.15);
     build();
     return true;
   }
@@ -678,6 +662,6 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     setEditTool(tool) { editTool = ['curve', 'hairs', 'anchor'].includes(tool) ? tool : 'off'; editDrag = null; if (ptr) { ptr.node.held = null; ptr = null; } build(); },
     get editTool() { return editTool; },
     select(i) { editSel = i; },
-    debug: () => ({ W, H, F, plucked, collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], claim: h.claim })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
+    debug: () => ({ W, H, F, plucked, collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1] })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
   };
 }

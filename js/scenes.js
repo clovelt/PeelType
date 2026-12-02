@@ -2346,10 +2346,11 @@ export function buildExampleScenes(defaultPieceConfig) {
     }
     ,
     // ── Tapeworm: take enough of something and the whole piece comes down ─────
-    // No blocks: a line rising to a sharp crack with a strand of text hidden inside
-    // it, and hairs along the line made of the strand's own letters (js/tapeworm.js).
-    // Each plucked hair takes its letters and lets the tapeworm lurch further out;
-    // pluck enough and it is all out, falls apart, and the line crumbles after it.
+    // No blocks: a line rising to a sharp crack with a tapeworm inside, and hairs
+    // along the line (js/tapeworm.js). Each plucked hair joins the tapeworm at the
+    // crack and lets it lurch further out; pluck them all and it comes down.
+    // Here the tapeworm starts empty: it ends up being whatever you plucked, in
+    // your order, a little poem of your own.
     tapeworm: {
       label: 'Tapeworm',
       config: {
@@ -2360,22 +2361,53 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          text: 'Una tenia bajando con el pegamento y el jabón, así',
-          textEn: 'A tapeworm sliding down with the glue, the soap, like this',
+          text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2,
           hairs: [
-            { text: 'peg', textEn: 'glu', at: 0.04, side: 'above' },
-            { text: 'jab', textEn: 'soa', at: 0.1, side: 'below' },
-            { text: 'as', textEn: 'lik', at: 0.17, side: 'below' },
-            { text: 'ba', textEn: 'dow', at: 0.24, side: 'below' },
-            { text: 'ndo', textEn: 'wit', at: 0.31, side: 'above' },
-            { text: 'co', textEn: 'tap', at: 0.38, side: 'below' },
-            { text: 'ten', textEn: 'sli', at: 0.44, side: 'above' },
-            { text: 'men', textEn: 'wor', at: 0.56, side: 'above' },
-            { text: 'ja', textEn: 'the', at: 0.63, side: 'below' },
-            { text: 'el', textEn: 'di', at: 0.71, side: 'below' },
-            { text: 'ón', textEn: 'is', at: 0.79, side: 'below' },
-            { text: 'to', textEn: 'ng', at: 0.87, side: 'below' }
+            { text: 'una tenia', textEn: 'a tapeworm', at: 0.04, side: 'above' },
+            { text: 'mi médico', textEn: 'my doctor', at: 0.1, side: 'below' },
+            { text: 'sale', textEn: 'slides out', at: 0.17, side: 'below' },
+            { text: 'con dignidad', textEn: 'with dignity', at: 0.24, side: 'below' },
+            { text: 'ay no', textEn: 'oh no', at: 0.31, side: 'above' },
+            { text: 'como jabón', textEn: 'like soap', at: 0.38, side: 'below' },
+            { text: 'la abuela', textEn: 'grandma', at: 0.44, side: 'above' },
+            { text: 'aplaude', textEn: 'applauds', at: 0.56, side: 'above' },
+            { text: 'en la bañera', textEn: 'in the bath', at: 0.63, side: 'below' },
+            { text: 'otra vez', textEn: 'again', at: 0.71, side: 'below' },
+            { text: 'educadamente', textEn: 'politely', at: 0.79, side: 'below' },
+            { text: 'adiós', textEn: 'goodbye', at: 0.87, side: 'below' }
+          ]
+        },
+        blocks: []
+      }
+    },
+    // The same, with a text of its own hidden inside: each plucked word is spliced
+    // into it wherever it is coming out of the crack.
+    tapewormSlug: {
+      label: 'Slugging fibers',
+      config: {
+        ...structuredClone(defaultPieceConfig),
+        id: 'tirita-tapeworm-slug',
+        behaviors: {
+          fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+          stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
+        },
+        tapeworm: {
+          text: 'slugging fibers like these require the tardiest of contacts human-made is human-made even is slightly sluggish moisturised hands oppose guns guns that oppose them',
+          fontSize: 16, hairScale: 0.92, outWithLeft: 2,
+          hairs: [
+            { text: 'slowly', at: 0.04, side: 'above' },
+            { text: 'allegedly', at: 0.1, side: 'below' },
+            { text: 'with lotion', at: 0.17, side: 'below' },
+            { text: 'too late', at: 0.24, side: 'below' },
+            { text: 'unarmed', at: 0.31, side: 'above' },
+            { text: 'politely', at: 0.38, side: 'below' },
+            { text: 'moist', at: 0.44, side: 'above' },
+            { text: 'bang bang', at: 0.56, side: 'above' },
+            { text: 'in gloves', at: 0.63, side: 'below' },
+            { text: 'eventually', at: 0.71, side: 'below' },
+            { text: 'probably', at: 0.79, side: 'below' },
+            { text: 'hmm', at: 0.87, side: 'below' }
           ]
         },
         blocks: []

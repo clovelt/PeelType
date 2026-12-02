@@ -75,6 +75,8 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Hair size', 'Hair letters relative to the tapeworm\'s (×).', numIn('hairScale', cfg.hairScale ?? 0.85, 0.4, 1.5, 0.05))}
         ${row('Gravity', 'Gravity on the letters (× PeelType letters).', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.1))}
         ${row('Area height', 'Height of the area in px. 0 = one screen.', numIn('height', cfg.height ?? 0, 0, 6000, 10))}
+        ${row('Pointy crack', 'The line comes to a sharp point where the tapeworm comes out (the highest point in the middle, or the control point at the anchor).', `<input data-k="pointy" type="checkbox" ${cfg.pointy !== false ? 'checked' : ''}>`)}
+        ${row('Wave', 'A slight cartoon wave along the line, in px (0 = smooth).', numIn('wave', cfg.wave ?? 3, 0, 14, 0.5))}
         ${row('Sound', 'Plucks, knocks and the collapse.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
         ${row('On collapse', 'What happens when everything comes down.', `<select data-k="collapseAction">${ACTIONS.map(a => `<option value="${a}" ${a === complete.action ? 'selected' : ''}>${a}</option>`).join('')}</select>`)}
         <div class="editor-row inline" style="display:${complete.action === 'none' ? 'none' : 'grid'}"><label>Target</label><input data-k="collapseTarget" type="text" list="${dl}" value="${esc(complete.target)}"></div>
@@ -92,6 +94,7 @@ export function renderTapewormEditor(root, cfg, api) {
             <div class="editor-grid-2">
               ${row('Along', 'Where on the line it grows (0 = left end, 1 = right end). Or drag it with the Hairs tool.', `<input data-hk="at" type="number" min="0" max="1" step="0.01" value="${h.at ?? 0.5}">`)}
               ${row('Side', 'Which side of the line it grows from.', `<select data-hk="side"><option value="below" ${h.side !== 'above' ? 'selected' : ''}>below</option><option value="above" ${h.side === 'above' ? 'selected' : ''}>above</option></select>`)}
+              ${row('Lean', 'How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = a slight lean of its own.', `<input data-hk="lean" type="number" min="-80" max="80" step="5" value="${h.lean ?? ''}" placeholder="auto">`)}
             </div>
             <div class="tw-hair-status${c.length || !frag ? '' : ' warn'}">${status}</div>
           </div>`;
@@ -130,9 +133,10 @@ export function renderTapewormEditor(root, cfg, api) {
     item.querySelectorAll('[data-hk]').forEach(el => el.addEventListener(evName(el), e => {
       const k = el.dataset.hk, v = el.value;
       if (k === 'at') h.at = Math.max(0, Math.min(1, Number(v) || 0));
+      else if (k === 'lean') { if (v === '') delete h.lean; else h.lean = Math.max(-80, Math.min(80, Number(v) || 0)); }
       else if (k === 'textEn' && !v.trim()) delete h.textEn;
       else h[k] = k === 'side' ? v : v.replace(/\s+/g, '');
-      changed(true, k !== 'at', e.type === 'input' ? 500 : 0);
+      changed(true, k !== 'at' && k !== 'lean', e.type === 'input' ? 500 : 0);
     }));
     item.querySelector('.tw-hair-del').addEventListener('click', () => { cfg.hairs.splice(i, 1); ui.hairIdx = -1; changed(true, true); });
   });

@@ -2346,10 +2346,10 @@ export function buildExampleScenes(defaultPieceConfig) {
     }
     ,
     // ── Tapeworm: take enough of something and the whole piece comes down ─────
-    // No blocks: a line rising to a peak, a strand of text hanging from it, and
-    // hairs along the line made of the strand's own letters (js/tapeworm.js).
-    // Each plucked hair takes its letters from the tapeworm; pluck enough and it
-    // lets go and breaks apart, and the line crumbles after it.
+    // No blocks: a line rising to a sharp crack with a strand of text hidden inside
+    // it, and hairs along the line made of the strand's own letters (js/tapeworm.js).
+    // Each plucked hair takes its letters and lets the tapeworm lurch further out;
+    // pluck enough and it is all out, falls apart, and the line crumbles after it.
     tapeworm: {
       label: 'Tapeworm',
       config: {
@@ -2362,16 +2362,20 @@ export function buildExampleScenes(defaultPieceConfig) {
         tapeworm: {
           text: 'Una tenia bajando con el pegamento y el jabón, así',
           textEn: 'A tapeworm sliding down with the glue, the soap, like this',
-          fontSize: 18, hairScale: 0.92, collapseAfter: 5,
+          fontSize: 18, hairScale: 0.92, collapseAfter: 10,
           hairs: [
-            { text: 'pega', textEn: 'glu', at: 0.05, side: 'above' },
-            { text: 'jabó', textEn: 'soa', at: 0.14, side: 'below' },
-            { text: 'as', textEn: 'lik', at: 0.24, side: 'below' },
-            { text: 'baja', textEn: 'dow', at: 0.36, side: 'below' },
-            { text: 'con', textEn: 'wit', at: 0.44, side: 'above' },
-            { text: 'ndo', textEn: 'the', at: 0.57, side: 'above' },
-            { text: 'ment', textEn: 'slidi', at: 0.7, side: 'below' },
-            { text: 'teni', textEn: 'pewor', at: 0.87, side: 'below' }
+            { text: 'peg', textEn: 'glu', at: 0.04, side: 'above' },
+            { text: 'jab', textEn: 'soa', at: 0.1, side: 'below' },
+            { text: 'as', textEn: 'lik', at: 0.17, side: 'below' },
+            { text: 'ba', textEn: 'dow', at: 0.24, side: 'below' },
+            { text: 'ndo', textEn: 'wit', at: 0.31, side: 'above' },
+            { text: 'co', textEn: 'tap', at: 0.38, side: 'below' },
+            { text: 'ten', textEn: 'sli', at: 0.44, side: 'above' },
+            { text: 'men', textEn: 'wor', at: 0.56, side: 'above' },
+            { text: 'ja', textEn: 'the', at: 0.63, side: 'below' },
+            { text: 'el', textEn: 'di', at: 0.71, side: 'below' },
+            { text: 'ón', textEn: 'is', at: 0.79, side: 'below' },
+            { text: 'to', textEn: 'ng', at: 0.87, side: 'below' }
           ]
         },
         blocks: []

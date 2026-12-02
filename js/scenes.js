@@ -2362,7 +2362,7 @@ export function buildExampleScenes(defaultPieceConfig) {
         },
         tapeworm: {
           text: '',
-          fontSize: 18, hairScale: 0.92, outWithLeft: 2,
+          fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
             { text: 'una tenia', textEn: 'a tapeworm', at: 0.04, side: 'above' },
             { text: 'mi médico', textEn: 'my doctor', at: 0.1, side: 'below' },

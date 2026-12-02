@@ -68,7 +68,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     curve: curve.length >= 2 ? curve : DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     pointy: raw.pointy !== false,
     wave: clamp(num(raw.wave, 3), 0, 14),
-    lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // the butt line's thickness, px on a big screen (it scales down with the letters on smaller ones)
+    lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // the butt line's thickness, px when the drawing is 900px tall (it scales with the drawing, so it looks the same on every screen)
     anchor: raw.anchor === undefined || raw.anchor === null || raw.anchor === '' ? null : clamp(num(raw.anchor, 0.5), 0, 1),
     hairs,
     collapseAfter: raw.collapseAfter === undefined || raw.collapseAfter === null || raw.collapseAfter === '' ? null : Math.max(1, Math.round(num(raw.collapseAfter, 5))),
@@ -178,20 +178,21 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // (~20-40px) and off the curve by uneven amounts, fading out at the crack and the ends. The
   // corners come from a fixed seed, so the line looks the same every time.
   function wobble(pts, crack) {
-    const amp = cfg.wave * 0.85 * clamp(Math.min(W, VH) / 700, 0.6, 1.2); if (!amp || pts.length < 5) return pts;
+    // everything here scales with the drawing, so the line has the same corners on every screen
+    const u = boxH() / 900, amp = cfg.wave * 0.85 * 1.2 * u; if (!amp || pts.length < 5) return pts;
     const n = pts.length, s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const tot = s[n - 1], sc = crack >= 0 ? s[crack] : -1e9;
     let seed = 1234567; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const normalOf = i => { const a = pts[Math.max(0, i - 2)], b = pts[Math.min(n - 1, i + 2)]; const nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1; return { x: nx / l, y: ny / l }; };
     // corners: both ends, the crack, and uneven steps in between
-    const idx = [0]; let next = 22 + rnd() * 18;
+    const idx = [0]; let next = (22 + rnd() * 18) * u;
     for (let i = 1; i < n - 1; i++) {
-      if (i === crack) { idx.push(i); next = s[i] + 22 + rnd() * 18; continue; }
-      if (s[i] >= next && Math.abs(s[i] - sc) > 12 && tot - s[i] > 12) { idx.push(i); next = s[i] + 20 + rnd() * 20; }
+      if (i === crack) { idx.push(i); next = s[i] + (22 + rnd() * 18) * u; continue; }
+      if (s[i] >= next && Math.abs(s[i] - sc) > 12 * u && tot - s[i] > 12 * u) { idx.push(i); next = s[i] + (20 + rnd() * 20) * u; }
     }
     idx.push(n - 1);
     const knot = idx.map(i => {
-      const taper = i === crack ? 0 : clamp(Math.min(Math.abs(s[i] - sc) / 45, s[i] / 30, (tot - s[i]) / 30));
+      const taper = i === crack ? 0 : clamp(Math.min(Math.abs(s[i] - sc) / (45 * u), s[i] / (30 * u), (tot - s[i]) / (30 * u)));
       const o = amp * taper * (rnd() * 2 - 1) * (0.5 + 0.5 * rnd()) * 1.6, nv = normalOf(i);
       return { x: pts[i].x + nv.x * o, y: pts[i].y + nv.y * o };
     });
@@ -739,7 +740,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     // the hole in the floor
     if (hole) { g.fillStyle = '#111'; holePath(); g.fill(); } // near-black, so letters inside show as faint ink sinking into the dark
     // the line (bits of it that fell into the hole show only through the opening)
-    g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth * F / cfg.fontSize / 1.15; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth * boxH() / 900; g.lineCap = 'round'; g.lineJoin = 'round';
     const strokeLine = keep => {
       g.beginPath(); let on = false;
       curve.nodes.forEach((p, i) => { const ok = i > 0 && curve.rest[i - 1] !== null && keep(p) && keep(curve.nodes[i - 1]); if (ok) { if (!on) g.moveTo(curve.nodes[i - 1].x, curve.nodes[i - 1].y); g.lineTo(p.x, p.y); } on = ok; });

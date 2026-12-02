@@ -126,8 +126,11 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // (The box is one screen tall even when the area is taller, so the tapeworm has room to hang.)
   let VH = 1;
   const boxH = () => Math.min(VH, W * 0.8), boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
-  const toPx = ([x, y]) => ({ x: x * W, y: boxTop() + y * boxH() });
-  const fromPx = (x, y) => [+(x / W).toFixed(4), +((y - boxTop()) / boxH()).toFixed(4)];
+  // the drawing keeps its shape on every screen: as wide as the page when the page is narrow,
+  // centred (and no wider than its height allows) on a wide one
+  const boxW = () => boxH() / 0.8;
+  const toPx = ([x, y]) => ({ x: W / 2 + (x - 0.5) * boxW(), y: boxTop() + y * boxH() });
+  const fromPx = (x, y) => [+((x - W / 2) / boxW() + 0.5).toFixed(4), +((y - boxTop()) / boxH()).toFixed(4)];
   // The crack: a control point where the line comes to a sharp point instead of a curve. By
   // default the highest control point away from the ends; with an anchor set, the control
   // point nearest to it.
@@ -162,7 +165,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     }
     out.push({ ...P[P.length - 1] });
     // resample evenly, keeping the sharp point itself
-    const step = 7, res = [out[0]]; let carry = 0, sharpRes = -1;
+    const step = 7 * boxH() / 900, res = [out[0]]; let carry = 0, sharpRes = -1; // same number of points on every screen
     for (let i = 1; i < out.length; i++) {
       const a = out[i - 1], b = out[i], d = Math.hypot(b.x - a.x, b.y - a.y); if (d < 1e-6) continue;
       let t = step - carry;
@@ -294,7 +297,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   let hole = null;
   function buildHole() {
     if (!cfg.hole) { hole = null; return; }
-    const rx = W * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10 - H * 0.07; // a bit up from the bottom
+    const rx = boxW() * cfg.holeWidth / 2, ry = Math.max(8, rx * 0.2), cx = curvePts[crackIdx]?.x ?? W / 2, cy = H - ry - 10 - H * 0.07; // a bit up from the bottom
     let seed = 7654321; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const poly = []; for (let k = 0; k < 16; k++) { const a = TAU * k / 16, j = 1 + (rnd() - 0.5) * 0.08; poly.push({ x: cx + Math.cos(a) * rx * j, y: cy + Math.sin(a) * ry * j }); }
     const m = Math.max(8, F * 0.8); // a letter in from the rim, so nothing pokes out past it
@@ -790,10 +793,10 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // Area height: cfg.height, or (0) one screen, or taller if the whole tapeworm (its text plus
   // every hair's words) would not hang free below the crack.
   function fitHeight(w, vh) {
-    const f = cfg.fontSize * clamp(Math.min(w, vh) / 700, 0.72, 1.15);
+    const bh = Math.min(vh, w * 0.8), f = cfg.fontSize * Math.max(0.6, 1.15 * bh / 900); // as in resize()
     let len = 0;
     for (const st of cfg.stages) { let l = measure(st.text, f).L; if (cfg.addPlucked) for (const h of cfg.hairs) if (h.text) l += measure(h.text + ' ', f).L; len = Math.max(len, l); }
-    const bh = Math.min(vh, w * 0.8), top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
+    const top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
     return Math.ceil(top + KWt * len + f * 3);
   }
   function resize() {
@@ -805,8 +808,11 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (nw === W && nh === H && vh === VH && curve) return true;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    S = clamp(Math.min(W, VH) / 500, 0.8, 1.4);
-    F = cfg.fontSize * clamp(Math.min(W, VH) / 700, 0.72, 1.15);
+    // everything scales with the drawing (letters, line, corners, dust), so it looks the same on
+    // every screen; only on very small ones the letters stop shrinking, to stay readable
+    const u = boxH() / 900;
+    S = Math.max(0.6, 1.4 * u);
+    F = cfg.fontSize * Math.max(0.6, 1.15 * u);
     build();
     return true;
   }

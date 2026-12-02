@@ -47,7 +47,8 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     side: h.side === 'above' ? 'above' : 'below',
     lean: opt(h.lean, -80, 80),
     curl: opt(h.curl, -180, 180),
-    sink: clamp(num(h.sink, 0), -1, 0.9) // >0: part of the hair starts past the line (its word crosses it); <0: it sits a little away from the line, on the skin
+    angle: opt(h.angle, -360, 360), // a fixed direction on the page (degrees, -90 = straight up) instead of out of the line
+    sink: clamp(num(h.sink, 0), -3, 0.9) // >0: part of the hair starts past the line (its word crosses it); <0: it sits a little away from the line, on the skin
   })); // empty ones are kept (and skipped when built) so indices match the editor's list
   const hairs = normHairs(raw.hairs), text = String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim();
   // the tapeworms, one after another: this one, then each of `then`
@@ -179,7 +180,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   const curveIndexAt = t => clamp(Math.round(t * (curvePts.length - 1)), 0, curvePts.length - 1);
   function normalAt(i, side) {
-    const a = curvePts[Math.max(0, i - 2)], b = curvePts[Math.min(curvePts.length - 1, i + 2)];
+    const a = curvePts[Math.max(0, i - 6)], b = curvePts[Math.min(curvePts.length - 1, i + 6)]; // wide, so the wave doesn't turn hairs
     let nx = -(b.y - a.y), ny = b.x - a.x; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     if ((side === 'above') === (ny > 0)) { nx = -nx; ny = -ny; }
     return { x: nx, y: ny };
@@ -224,13 +225,15 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       let hash = 0; for (const ch of h.text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
       const lean = (h.lean ?? ((hash % 2 ? 1 : -1) * (hash % 7))) * Math.PI / 180; // nearly straight out from the line
       const bend = (h.curl ?? (((hash >> 3) % 2 ? 1 : -1) * (12 + (hash >> 5) % 19))) * Math.PI / 180;
-      const th0 = Math.atan2(nr.y, nr.x) + lean, len0 = K * measure(h.text, F * cfg.hairScale).L;
+      const th0 = h.angle !== null ? h.angle * Math.PI / 180 : Math.atan2(nr.y, nr.x) + lean, len0 = K * measure(h.text, F * cfg.hairScale).L;
       const flip = Math.cos(th0 + bend / 2) < -0.05;
       const m = measure(flip ? graphemes(h.text).reverse().join('') : h.text, F * cfg.hairScale);
-      const c = bend / Math.max(1, len0);
-      const at = d => (Math.abs(c) < 1e-6 ? { x: Math.cos(th0) * d, y: Math.sin(th0) * d }
-        : { x: (Math.sin(th0 + c * d) - Math.sin(th0)) / c, y: (Math.cos(th0) - Math.cos(th0 + c * d)) / c });
-      const sunk = h.sink * len0, off = m.glyphs.map(gl => at(K * gl.sc + 1 - sunk)), g0 = grow ? 0.02 : 1;
+      // straight out to where the word starts (past the line if sunk, out on the skin if negative),
+      // then the word itself curls
+      const c = bend / Math.max(1, len0), s0 = 1 - h.sink * len0, bx = Math.cos(th0) * s0, by = Math.sin(th0) * s0;
+      const at = u => (Math.abs(c) < 1e-6 ? { x: bx + Math.cos(th0) * u, y: by + Math.sin(th0) * u }
+        : { x: bx + (Math.sin(th0 + c * u) - Math.sin(th0)) / c, y: by + (Math.cos(th0) - Math.cos(th0 + c * u)) / c });
+      const off = m.glyphs.map(gl => at(K * gl.sc)), g0 = grow ? 0.02 : 1;
       const nodes = off.map(o => node(R.x + o.x * g0, R.y + o.y * g0));
       const rest = []; for (let i = 0; i < off.length - 1; i++) rest.push(Math.hypot(off[i + 1].x - off[i].x, off[i + 1].y - off[i].y));
       return { kind: 'hair', idx: hi, glyphs: m.glyphs, px: F * cfg.hairScale, nodes, rest, off, r0: Math.hypot(off[0].x, off[0].y), rootIdx: ri, flip, rooted: true, g: 0.3, grow: grow ? 0 : 1 };
@@ -319,7 +322,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
             worm.lurch = worm.lurchLen = Math.min(worm.target - worm.out, fr(0.6, 1.5) * F); sfx.tap?.(0.025);
             worm.side = -worm.side;
             let c = 1; while (c < worm.nodes.length && worm.dOut[c] > worm.out) c++; // the letter at the crack
-            for (let k = 0; k < 4 && c + k < worm.nodes.length; k++) { const p = worm.nodes[c + k]; if (!p.pin && !p.held) p.px -= worm.side * F * 0.1 * (1 - k * 0.25); }
+            const kick = F * 0.1 * clamp(worm.out / (F * 6), 0.15, 1); // gentle while little is out, or a short worm flips over
+            for (let k = 0; k < 4 && c + k < worm.nodes.length; k++) { const p = worm.nodes[c + k]; if (!p.pin && !p.held) p.px -= worm.side * kick * (1 - k * 0.25); }
           }
           const prog = 1 - worm.lurch / Math.max(1e-6, worm.lurchLen);
           const st = Math.min(worm.lurch, F * 0.085 * (0.3 + 0.7 * Math.sin(Math.PI * clamp(prog, 0.05, 0.95))));
@@ -349,6 +353,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       // what is out stays out: it can't swing back up into the body
       for (let i = 0; i < nn; i++) {
         const p = worm.nodes[i]; if (p.pin || p.held) continue;
+        if (p.y < ey + 2) { p.y = ey + 2; if (p.py < p.y) p.py = p.y; } // nothing that is out goes back above the crack
         if (Math.abs(p.x - ex) < F * 0.6 && p.y < ey + F * 1.2) continue; // the letters passing through the crack
         const by = bodyAt(p.x) + F * 0.4; if (p.y < by) { p.y = by; if (p.py < by) p.py = by; }
       }
@@ -430,6 +435,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     while (h < w.glyphs.length && acc < hide - 1e-6) { if (w.own[h]) acc += KW * w.glyphs[h].w; h++; }
     const added = w.own.indexOf(false); if (added >= 0 && added < h) h = added; // what was plucked always comes out
     while (h > 0 && h < w.glyphs.length && w.glyphs[h - 1].ch !== ' ') h--; // stop between words
+    // every pluck lets out at least one more word
+    if (h > 0 && h < w.glyphs.length && w.dOut[h] <= w.out + 0.5) { h--; while (h > 0 && w.glyphs[h].ch === ' ') h--; while (h > 0 && w.glyphs[h - 1].ch !== ' ') h--; }
     return Math.max(w.out, h < w.glyphs.length ? w.dOut[h] : 0);
   }
   // a hair come loose: its letters go back to reading order (a backwards-laid hair is flipped round)

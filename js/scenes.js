@@ -2362,23 +2362,23 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 7, // bump when changing this preset: replaces stored copies of the old one
+          rev: 10, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
-            { text: 'tenia', textEn: 'worm', at: 0.05, side: 'above' },
-            { text: 'doc', textEn: 'doc', at: 0.12, side: 'below' },
-            { text: 'sale', textEn: 'slid', at: 0.19, side: 'below' },
-            { text: 'ups', textEn: 'oops', at: 0.26, side: 'below', sink: 0.45 },
-            { text: 'culo', textEn: 'butt', at: 0.33, side: 'above' },
-            { text: 'jabón', textEn: 'soap', at: 0.4, side: 'below' },
-            { text: 'yaya', textEn: 'nana', at: 0.6, side: 'above', sink: 0.45 },
-            { text: 'olé', textEn: 'yay', at: 0.67, side: 'above' },
-            { text: 'baño', textEn: 'bath', at: 0.74, side: 'below' },
-            { text: 'bis', textEn: 'again', at: 0.81, side: 'below', sink: 0.45 },
-            { text: 'lento', textEn: 'slow', at: 0.88, side: 'below' },
-            { text: 'chao', textEn: 'bye', at: 0.95, side: 'below' }
+            { text: 'tenia', textEn: 'worm', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
+            { text: 'doc', textEn: 'doc', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
+            { text: 'sale', textEn: 'slid', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'ups', textEn: 'oops', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'culo', textEn: 'butt', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'jabón', textEn: 'soap', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
+            { text: 'yaya', textEn: 'nana', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
+            { text: 'olé', textEn: 'yay', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+            { text: 'baño', textEn: 'bath', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'bis', textEn: 'again', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+            { text: 'lento', textEn: 'slow', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
+            { text: 'chao', textEn: 'bye', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
           ]
         },
         blocks: []
@@ -2397,40 +2397,40 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 7, // bump when changing this preset: replaces stored copies of the old one
+          rev: 10, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false,
           hairs: [
-            { text: 'slow', at: 0.05, side: 'above' },
-            { text: 'late', at: 0.12, side: 'below' },
-            { text: 'meh', at: 0.19, side: 'below' },
-            { text: 'hmm', at: 0.26, side: 'below', sink: 0.45 },
-            { text: 'slimy', at: 0.33, side: 'above' },
-            { text: 'goo', at: 0.4, side: 'below' },
-            { text: 'oops', at: 0.6, side: 'above', sink: 0.45 },
-            { text: 'lazy', at: 0.67, side: 'above' },
-            { text: 'ugh', at: 0.74, side: 'below' },
-            { text: 'soon', at: 0.81, side: 'below', sink: 0.45 },
-            { text: 'wait', at: 0.88, side: 'below' },
-            { text: 'ooze', at: 0.95, side: 'below' }
+            { text: 'slow', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
+            { text: 'late', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
+            { text: 'meh', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'hmm', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'slimy', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
+            { text: 'goo', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
+            { text: 'oops', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
+            { text: 'lazy', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+            { text: 'ugh', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
+            { text: 'soon', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+            { text: 'wait', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
+            { text: 'ooze', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
           ],
           // once the first one has fallen, the second grows in
           then: [{
             text: 'even if slightly sluggish moisturised hands oppose guns guns that oppose them paved to rubbish',
             hairs: [
-              { text: 'moist', at: 0.05, side: 'above' },
-              { text: 'oil', at: 0.12, side: 'below' },
-              { text: 'bang', at: 0.19, side: 'below' },
-              { text: 'pew', at: 0.26, side: 'below', sink: 0.45 },
-              { text: 'damp', at: 0.33, side: 'above' },
-              { text: 'clap', at: 0.4, side: 'below' },
-              { text: 'glove', at: 0.6, side: 'above', sink: 0.45 },
-              { text: 'nope', at: 0.67, side: 'above' },
-              { text: 'soft', at: 0.74, side: 'below' },
-              { text: 'trash', at: 0.81, side: 'below', sink: 0.45 },
-              { text: 'wet', at: 0.88, side: 'below' },
-              { text: 'pow', at: 0.95, side: 'below' }
+              { text: 'moist', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
+              { text: 'oil', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
+              { text: 'bang', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
+              { text: 'pew', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
+              { text: 'damp', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
+              { text: 'clap', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
+              { text: 'glove', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
+              { text: 'nope', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+              { text: 'soft', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
+              { text: 'trash', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+              { text: 'wet', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
+              { text: 'pow', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
             ]
           }]
         },

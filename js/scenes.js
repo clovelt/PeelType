@@ -2362,21 +2362,21 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 11, // bump when changing this preset: replaces stored copies of the old one
+          rev: 13, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: '',
           fontSize: 18, hairScale: 0.92, outWithLeft: 2, wave: 0,
           hairs: [
-            { text: 'tenia', textEn: 'worm', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
-            { text: 'doc', textEn: 'doc', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
+            { text: 'tenia', textEn: 'worm', at: 0.27, side: 'above', angle: 102, sink: 2.0 },
+            { text: 'doc', textEn: 'doc', at: 0.117, side: 'above', angle: 130, sink: 1.75 },
             { text: 'sale', textEn: 'slid', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
             { text: 'ups', textEn: 'oops', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
             { text: 'culo', textEn: 'butt', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
             { text: 'jabón', textEn: 'soap', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
-            { text: 'yaya', textEn: 'nana', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
-            { text: 'olé', textEn: 'yay', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+            { text: 'yaya', textEn: 'nana', at: 0.399, side: 'above', angle: 90, sink: 1.95 },
+            { text: 'olé', textEn: 'yay', at: 0.613, side: 'above', angle: 125, sink: 1.66 },
             { text: 'baño', textEn: 'bath', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
-            { text: 'bis', textEn: 'again', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+            { text: 'bis', textEn: 'again', at: 0.8, side: 'above', angle: 68, sink: 1.95 },
             { text: 'lento', textEn: 'slow', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
             { text: 'chao', textEn: 'bye', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
           ]
@@ -2397,21 +2397,21 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 12, // bump when changing this preset: replaces stored copies of the old one
+          rev: 13, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88,
           hairs: [
-            { text: 'slow', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
-            { text: 'late', at: 0.117, side: 'above', angle: -50, sink: -0.75 },
+            { text: 'slow', at: 0.27, side: 'above', angle: 102, sink: 2.0 },
+            { text: 'late', at: 0.117, side: 'above', angle: 130, sink: 1.75 },
             { text: 'meh', at: 0.166, side: 'below', lean: 0, sink: 0.45 },
             { text: 'slimy', at: 0.218, side: 'below', lean: 0, sink: -0.1 },
             { text: 'goo', at: 0.29, side: 'below', lean: 0, sink: -0.1 },
             { text: 'ooze', at: 0.361, side: 'above', lean: 0, sink: 0.5 },
-            { text: 'moist', at: 0.399, side: 'above', angle: -90, sink: -0.95 },
-            { text: 'oil', at: 0.613, side: 'above', angle: -55, sink: -0.66 },
+            { text: 'moist', at: 0.399, side: 'above', angle: 90, sink: 1.95 },
+            { text: 'oil', at: 0.613, side: 'above', angle: 125, sink: 1.66 },
             { text: 'bang', at: 0.743, side: 'below', lean: 0, sink: 0.45 },
-            { text: 'pew', at: 0.8, side: 'above', angle: -112, sink: -0.95 },
+            { text: 'pew', at: 0.8, side: 'above', angle: 68, sink: 1.95 },
             { text: 'damp', at: 0.866, side: 'below', lean: 0, sink: 0.35 },
             { text: 'trash', at: 0.94, side: 'below', lean: 0, sink: 0.4 }
           ],

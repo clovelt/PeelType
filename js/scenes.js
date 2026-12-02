@@ -2397,10 +2397,10 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 11, // bump when changing this preset: replaces stored copies of the old one
+          rev: 12, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
-          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false,
+          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88,
           hairs: [
             { text: 'slow', at: 0.27, side: 'above', angle: -78, sink: -1.0 },
             { text: 'late', at: 0.117, side: 'above', angle: -50, sink: -0.75 },

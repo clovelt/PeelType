@@ -4302,6 +4302,7 @@ function initSceneGallery() {
     if (!built) build();
     refreshActive();
     overlay.removeAttribute('hidden');
+    grid.querySelector('.scene-gallery-card.active')?.scrollIntoView({ block: 'center' }); // open at the selected scene
   }
   function close() {
     overlay.setAttribute('hidden', '');

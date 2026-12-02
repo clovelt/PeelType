@@ -2397,10 +2397,10 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 14, // bump when changing this preset: replaces stored copies of the old one
+          rev: 15, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
-          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.34,
+          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.24,
           hairs: [
             { text: 'slow', at: 0.27, side: 'above', angle: 102, sink: 2.0 },
             { text: 'late', at: 0.117, side: 'above', angle: 130, sink: 1.75 },
@@ -2434,10 +2434,10 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 2, // bump when changing this preset: replaces stored copies of the old one
+          rev: 3, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
-          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.34,
+          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.24,
           lineWidth: 3.6, bold: true,
           // the default butt, squeezed in to 72% of its width
           curve: [[0.234, 0.17], [0.27, 0.24], [0.313, 0.29], [0.37, 0.32], [0.428, 0.31], [0.471, 0.26], [0.5, 0.18], [0.529, 0.26], [0.572, 0.31], [0.63, 0.32], [0.687, 0.29], [0.73, 0.24], [0.766, 0.17]],

@@ -405,7 +405,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       // its rest pose sways about the root: very slightly on its own, a quick wiggle when hovered
       const ht = tickNo / TICK, ph = h.idx * 1.7;
       h.hov = (h.hov || 0) * 0.985;
-      const sway = 0.035 * Math.sin(ht * 1.3 + ph) + 0.28 * h.hov * Math.sin(ht * 15 + ph);
+      const sway = 0.035 * Math.sin(ht * 1.3 + ph) + 0.07 * h.hov * Math.sin(ht * 10 + ph);
       if (!h.nodes.some(p => p.held)) h.nodes.forEach((p, i) => { // spring back towards its rest pose
         const a = sway * (0.35 + 0.65 * i / Math.max(1, h.nodes.length - 1)), ca = Math.cos(a), sa = Math.sin(a);
         const ox = h.off[i].x * ca - h.off[i].y * sa, oy = h.off[i].x * sa + h.off[i].y * ca;

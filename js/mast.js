@@ -1,19 +1,18 @@
 // Telephone mast — a hill with a telephone mast on it. It is silent.
 //
-// The telephone line comes in from a mast off the page on the left, runs over
-// this mast's crossarm and goes on to another mast off the page on the right. A
-// stretch of it, across the page, is the poem. Grab the line and pull: pull hard
-// enough and you rip it off the mast (with a snap). It sags down onto the hill,
-// still strung between the far masts, and a moment later, somewhere, a phone
-// starts to ring.
+// The telephone line runs from this mast's crossarm to the right, off the page,
+// to the next mast (never seen). The poem is the line across the page. Grab it
+// and pull: pull hard enough and you rip it off the mast (with a snap). It falls
+// and hangs from the mast off the page down onto the hill, and a moment later,
+// somewhere, a phone starts to ring.
 //
 // Everything is ink on the page: the hill, the mast and its crossarm are single
 // strokes, the line is an ink stroke, and every letter of the poem on it is a node of a Verlet chain with
 // PeelType's letter physics (120 Hz, gravity 0.15, damping 0.97, 1.2× spacing),
 // reading along the line. Nothing makes a sound until you rip it.
 //
-// Like the tapeworm, the whole drawing scales as one picture with the screen
-// (letters, lines, mast), so it looks the same on every screen.
+// The hill and the mast are placed across the screen's width; letters, lines and the mast's
+// height scale with the screen's height (capped on narrow screens), like the tapeworm.
 //
 // Config: pieceConfig.mast (schema: normalizeMastConfig). The game owns one
 // full-bleed canvas and its rAF loop, and sleeps while off-screen.
@@ -28,14 +27,14 @@ function rgbArr(hex) {
   if (!/^[0-9a-f]{6}$/i.test(h)) return [74, 74, 74];
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
-const TICK = 120, DAMP = 0.97, ITER = 24, K = 1.2; // more passes than loose letters: a long wire between two fixed ends stays taut
+const TICK = 120, DAMP = 0.97, ITER = 60, K = 1.2; // more passes than loose letters: a long wire between two fixed ends stays taut
 const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment)
   : Array.from(text));
 
-// The hill, in the drawing's box (x: 0..1 across the box, which is centred and as wide as the
-// page on a narrow screen; y: 0..1 down it). The ends run past the box so it reaches both edges.
-export const DEFAULT_MAST_HILL = [[-1.8, 0.9], [-0.8, 0.9], [-0.15, 0.88], [0.1, 0.83], [0.26, 0.72], [0.36, 0.62], [0.44, 0.585], [0.53, 0.61], [0.66, 0.7], [0.82, 0.79], [1.05, 0.85], [1.8, 0.88], [2.8, 0.88]];
+// The hill: x across the screen (0 = left edge, 1 = right edge), y down the drawing's box
+// (0..1 of its height). The ends run past the edges.
+export const DEFAULT_MAST_HILL = [[-0.05, 0.9], [0.1, 0.86], [0.2, 0.76], [0.28, 0.64], [0.36, 0.585], [0.45, 0.61], [0.58, 0.7], [0.74, 0.79], [0.92, 0.85], [1.1, 0.88]];
 
 // ── Config ────────────────────────────────────────────────────────────────────
 export function normalizeMastConfig(raw = {}, lang = 'es') {
@@ -46,9 +45,8 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
     fontFamily: String(raw.fontFamily ?? ''),
     lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // ink lines, px when the drawing is 900px tall
     hill: hill.length >= 3 ? hill : DEFAULT_MAST_HILL.map(p => p.slice()),
-    mastAt: clamp(num(raw.mastAt, 0.44), 0, 1),         // where on the hill the mast stands (box x)
+    mastAt: clamp(num(raw.mastAt, 0.36), 0, 1),         // where the mast stands, across the screen (0..1 of its width)
     mastHeight: clamp(num(raw.mastHeight, 0.32), 0.05, 0.8), // of the box's height
-    span: clamp(num(raw.span, 1.25), 0.3, 3),            // how far the next masts stand, each side (box widths; off the page)
     sag: clamp(num(raw.sag, 0.004), 0, 0.5),             // how much longer the line is than straight between the masts
     rip: clamp(num(raw.rip, 3.5), 0.5, 20),             // how hard (letters of stretch) it takes to rip it out
     ringAfter: clamp(num(raw.ringAfter, 1.2), 0, 10),   // seconds of silence before the phone rings
@@ -74,7 +72,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   let hillPts = [], mast = null, masts = [], wire = null, ptr = null, ripped = false, ripT = 0, ringing = null;
   const font = px => `${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
   const boxH = () => Math.min(VH, W * 0.8), boxW = () => boxH() / 0.8, boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
-  const toPx = ([x, y]) => ({ x: W / 2 + (x - 0.5) * boxW(), y: boxTop() + y * boxH() });
+  const toPx = ([x, y]) => ({ x: x * W, y: boxTop() + y * boxH() });
 
   // ── The hill: control points smoothed (Catmull-Rom), sampled finely; also the ground ──
   function sampleHill() {
@@ -108,28 +106,28 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   }
   const node = (x, y) => ({ x, y, px: x, py: y });
 
-  // ── Build: three masts (this one, and one far off each side) and the line over them ──
-  function makeMast(bx) {
+  // ── Build: the mast on the hill, and the line from it to the next mast, off the page ──
+  function makeMast(x) {
     const bh = boxH(), bw = boxW();
-    const base = toPx([bx, 0]); base.y = groundY(base.x);
+    const base = { x, y: groundY(x) };
     const top = { x: base.x, y: base.y - cfg.mastHeight * bh };
     const armY = top.y + bh * 0.03, armW = bw * 0.055, insH = bh * 0.018;
     return { base, top, armY, armL: base.x - armW, armR: base.x + armW, insH, tie: { x: base.x + armW, y: armY - insH } };
   }
   function build() {
     hillPts = sampleHill();
-    masts = [makeMast(cfg.mastAt - cfg.span), makeMast(cfg.mastAt), makeMast(cfg.mastAt + cfg.span)];
-    mast = masts[1];
+    mast = makeMast(cfg.mastAt * W);
+    const next = makeMast(W + boxW() * 0.12); // just past the right edge
+    masts = [mast, next];
     ripped = false; ripT = 0; stopRing(); ringing = null; ptr = null;
-    // the line runs over each mast's right insulator
-    const P = masts.map(m => m.tie);
-    const seg0 = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y), seg1 = Math.hypot(P[2].x - P[1].x, P[2].y - P[1].y), S = seg0 + seg1;
+    // the line: from this mast's right insulator to the next one
+    const P = [mast.tie, next.tie];
+    const S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
     const Lr = S * (1 + cfg.sag), sp = F * 0.5 * K; // its length; the spacing of its plain (letterless) nodes
     const m = measure(cfg.text, F), Lt = m.glyphs.reduce((a, gl) => a + gl.w * K, 0);
-    // the poem is the stretch of line across the middle of the page
-    const xc = W / 2;
-    const fc = xc <= P[1].x ? seg0 * clamp((xc - P[0].x) / (P[1].x - P[0].x)) / S : (seg0 + seg1 * clamp((xc - P[1].x) / (P[2].x - P[1].x))) / S;
-    const start = clamp(fc * Lr - Lt / 2, sp, Math.max(sp, Lr - Lt - sp));
+    // the poem: centred on the part of the line that is on the page
+    const vis = S * clamp((W - P[0].x) / Math.max(1, P[1].x - P[0].x)) * (1 + cfg.sag);
+    const start = clamp(vis / 2 - Lt / 2, sp, Math.max(sp, Lr - Lt - sp));
     const glyphs = [], half = [];
     const plain = n => { for (let i = 0; i < n; i++) { glyphs.push(null); half.push(sp / 2); } };
     plain(Math.max(1, Math.round(start / sp)));
@@ -138,17 +136,11 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     plain(Math.max(1, Math.round((Lr - sofar) / sp)));
     const rest = []; for (let i = 0; i < glyphs.length - 1; i++) rest.push(half[i] + half[i + 1]);
     const total = rest.reduce((a, r) => a + r, 0);
-    // laid out along the straight line over the masts first, then left to settle
-    const at = d => { const u = d / total * S; if (u <= seg0) return { x: lerp(P[0].x, P[1].x, u / seg0), y: lerp(P[0].y, P[1].y, u / seg0) }; const v = (u - seg0) / seg1; return { x: lerp(P[1].x, P[2].x, v), y: lerp(P[1].y, P[2].y, v) }; };
-    const nodes = []; let d = 0, mid = 0, best = Infinity;
-    for (let i = 0; i < glyphs.length; i++) {
-      const q = at(d); nodes.push(node(q.x, q.y));
-      const off = Math.abs(d / total * S - seg0); if (off < best) { best = off; mid = i; }
-      if (i < rest.length) d += rest[i];
-    }
-    nodes[0].pin = { ...P[0] }; nodes[nodes.length - 1].pin = { ...P[2] }; nodes[mid].pin = { ...P[1] };
+    const nodes = []; let d = 0;
+    for (let i = 0; i < glyphs.length; i++) { const t = d / total; nodes.push(node(lerp(P[0].x, P[1].x, t), lerp(P[0].y, P[1].y, t))); if (i < rest.length) d += rest[i]; }
+    nodes[0].pin = { ...P[0] }; nodes[nodes.length - 1].pin = { ...P[1] };
     const lettered = []; glyphs.forEach((gl, i) => { if (gl) lettered.push(i); });
-    wire = { glyphs, nodes, rest, mid, lettered, P };
+    wire = { glyphs, nodes, rest, mid: 0, lettered, P };
     for (let k = 0; k < 400; k++) step(); // let it settle before it shows
   }
 

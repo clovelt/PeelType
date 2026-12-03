@@ -1278,6 +1278,136 @@ function uxEndHandleDrag(e) {
 uxHandleLayer.addEventListener('pointerup', uxEndHandleDrag);
 uxHandleLayer.addEventListener('pointercancel', uxEndHandleDrag);
 
+// ── 14. "Add to this paragraph" / "Add to the scene": a real menu ────────────
+// Everything a paragraph can take lives in different tabs (peel, motion, illustration, events…);
+// this menu lists all of it with a line on what it does, marks what is already on, switches the
+// thing on and jumps to its settings.
+const uxById = id => document.getElementById(id);
+const uxCheck = id => ({ target: () => uxById(id), on: () => Boolean(uxById(id)?.checked), add: () => { const el = uxById(id); if (!el.checked) { el.checked = true; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } return el; } });
+const uxClick = (id, on) => ({ target: () => uxById(id), on, add: () => { const el = uxById(id); el.click(); return el; } });
+const UX_PARAGRAPH_ADDS = [
+  { group: 'Peeling', label: 'Peel point (peels left)', desc: 'Another place this paragraph starts peeling from, going left.', ...uxClick('peelPointAddLeft', () => currentPeelPoints.some(p => p.direction === 'left')) },
+  { group: 'Peeling', label: 'Peel point (peels right)', desc: 'Another place this paragraph starts peeling from, going right.', ...uxClick('peelPointAddRight', () => currentPeelPoints.some(p => p.direction !== 'left')) },
+  { group: 'Peeling', label: 'Seam', desc: 'The strip stops at a letter until you pull hard enough to rip past it.', ...uxClick('breakPointAdd', () => currentBreakPoints.length > 0) },
+  { group: 'Peeling', label: 'All loose at once (grid)', desc: 'Every letter is loose from the start; popping one makes the ones above fall.', ...uxCheck('popGridInput') },
+  { group: 'Peeling', label: 'Shrink gaps', desc: 'Big gaps in the peeled strip slowly close up.', ...uxCheck('shrinkGapsInput') },
+  { group: 'Peeling', label: 'Letters fade when done', desc: 'Once the paragraph is peeled, its letters fade away.', ...uxCheck('eraseCompletedInput') },
+  { group: 'Movement', label: 'Orbit', desc: 'Loose letters circle around a centre (drag its handle on the page).', ...uxCheck('motionOrbitInput') },
+  { group: 'Movement', label: 'Buoyancy', desc: 'Loose letters float up, swaying a little.', ...uxCheck('motionBuoyancyInput') },
+  { group: 'Movement', label: 'Stay on its line', desc: 'Loose letters slide sideways but are pulled back to their line.', ...uxCheck('motionLineLockInput') },
+  { group: 'Movement', label: 'Drain from a hole', desc: 'The text comes out of a plughole like a strand of hair.', ...uxCheck('drainEnabledInput') },
+  { group: 'Shape & pictures', label: 'Illustration', desc: 'A picture or a peelable line drawing under the paragraph.', target: () => uxById('attachTypeSelect'), on: () => Boolean(uxById('attachTypeSelect')?.value), add: () => { const el = uxById('attachTypeSelect'); if (!el.value) { el.value = 'placeholder'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } return el; } },
+  { group: 'Shape & pictures', label: 'Text inside a shape', desc: 'The letters fill a circle, heart, star… instead of lines.', ...uxCheck('shapeToggle') },
+  { group: 'Shape & pictures', label: 'Text on a path', desc: 'The text follows a curve you draw, or a ring.', ...uxCheck('textPathEnabled') },
+  { group: 'Shape & pictures', label: 'Chat bubble', desc: 'The paragraph becomes a chat message, bubble and ticks included.', ...uxCheck('chatEnabled') },
+  { group: 'Story', label: 'Event', desc: 'When something happens here (a word peeled, the paragraph done…), do something: sound, colour, reveal…', ...uxClick('eventTriggerAdd', () => currentTriggers.length > 0) },
+  { group: 'Story', label: 'Timed button', desc: 'A button shows up after a while (to go on, or to choose).', ...uxCheck('timedBtnEnabled') },
+  { group: 'Story', label: 'Starts hidden', desc: 'The paragraph is invisible until an event reveals it.', ...uxCheck('blockHiddenToggle') },
+  { group: 'Story', label: 'Drag hint', desc: 'An arrow points at where to start pulling.', ...uxCheck('dragHintInput') }
+];
+const uxAddMenu = document.createElement('div');
+uxAddMenu.className = 'ux-menu ux-add-menu';
+uxAddMenu.hidden = true;
+document.body.appendChild(uxAddMenu);
+let uxAddItems = [], uxAddActive = 0, uxAddAnchor = null;
+const UX_SCENE_ADD_DESC = {
+  wind: 'Blows loose letters one way, over the whole page or inside an area.',
+  magnet: 'Pulls (or pushes) loose letters toward a point you can drag on the page.',
+  'cursor repel': 'Loose letters get out of the way of the pointer.',
+  knot: 'Two lines tied together; the reader pulls them apart to undo the knot.',
+  cable: 'A cable joining two lines, to loosen until it lets go.',
+  bow: 'A bow tying two lines; pull an end to undo it.',
+  tangle: 'Loose strands knotted together; slip or fidget the knot to free them.',
+  'ingrown lines': 'Lines buried under the page: rub a pore open, then pull them out slowly.',
+  tapeworm: 'A line with a tapeworm of text inside; pluck its hairs to let it out.',
+  'telephone mast': 'A mast whose telephone line is the poem; rip it off and a phone rings.',
+  event: 'When something happens (a word peeled, a paragraph done…), do something.'
+};
+function uxSceneAddItems(select) {
+  // the scene menu stays built by editor.js (from each section's own Add buttons)
+  const items = [];
+  for (const og of select.querySelectorAll('optgroup')) {
+    for (const opt of og.querySelectorAll('option')) {
+      const section = specialAddButtons[Number(opt.value)]?.closest('.editor-section');
+      const help = section?.querySelector('summary')?.dataset.help || '';
+      items.push({ group: og.label, label: opt.textContent, desc: UX_SCENE_ADD_DESC[opt.textContent.trim().toLowerCase()] || help.split(/(?<=\.)\s/)[0], on: () => false, target: () => section,
+        add: () => { select.value = opt.value; select.dispatchEvent(new Event('change', { bubbles: true })); return section; } });
+    }
+  }
+  return items;
+}
+function uxRenderAddMenu(filter = '') {
+  const q = filter.trim().toLowerCase();
+  const shown = uxAddItems.filter(it => !q || `${it.label} ${it.desc} ${it.group}`.toLowerCase().includes(q));
+  uxAddActive = Math.min(uxAddActive, Math.max(0, shown.length - 1));
+  let html = '', lastGroup = '';
+  shown.forEach((it, k) => {
+    if (it.group !== lastGroup) { lastGroup = it.group; html += `<div class="ux-add-group">${uxEsc(it.group)}</div>`; }
+    const on = (() => { try { return it.on(); } catch { return false; } })();
+    html += `<button type="button" class="ux-add-item${k === uxAddActive ? ' active' : ''}${on ? ' on' : ''}" data-k="${uxAddItems.indexOf(it)}"><b>${uxEsc(it.label)}${on ? '<i>on</i>' : ''}</b><span>${uxEsc(it.desc || '')}</span></button>`;
+  });
+  uxAddMenu.querySelector('.ux-add-list').innerHTML = html || '<em>Nothing matches.</em>';
+}
+function uxOpenAddMenu(anchor, items, title) {
+  uxAddItems = items; uxAddActive = 0;
+  uxAddMenu.innerHTML = `<input type="search" class="ux-add-filter" placeholder="${uxEsc(title)}… type to filter" autocomplete="off" spellcheck="false"><div class="ux-add-list"></div>`;
+  uxRenderAddMenu();
+  uxAddMenu.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = uxAddMenu.offsetWidth, h = Math.min(uxAddMenu.offsetHeight, window.innerHeight - 16);
+  uxAddMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
+  uxAddMenu.style.top = `${r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4}px`;
+  const filter = uxAddMenu.querySelector('.ux-add-filter');
+  filter.addEventListener('input', () => { uxAddActive = 0; uxRenderAddMenu(filter.value); });
+  filter.addEventListener('keydown', (e) => {
+    const buttons = [...uxAddMenu.querySelectorAll('.ux-add-item')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); uxAddActive = (uxAddActive + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % Math.max(1, buttons.length); uxRenderAddMenu(filter.value); uxAddMenu.querySelector('.ux-add-item.active')?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'Enter') { e.preventDefault(); buttons[uxAddActive]?.click(); }
+    if (e.key === 'Escape') { e.preventDefault(); uxAddMenu.hidden = true; anchor.focus(); }
+  });
+  requestAnimationFrame(() => filter.focus());
+}
+uxAddMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('.ux-add-item');
+  if (!b) return;
+  const it = uxAddItems[Number(b.dataset.k)];
+  uxAddMenu.hidden = true;
+  if (!it) return;
+  let target;
+  try { target = it.on() ? it.target() : it.add(); } catch (err) { console.warn('add:', err); }
+  // jump to its settings
+  setTimeout(() => {
+    const el = target;
+    const section = el?.closest?.('.editor-section');
+    const lastItem = section?.querySelector('.event-trigger-item:last-of-type, .peel-point-item:last-of-type, .seam-point-item:last-of-type');
+    uxRevealElement(lastItem || el);
+    uxQueueDots();
+  }, 80);
+});
+document.addEventListener('pointerdown', (e) => { if (!uxAddMenu.hidden && !uxAddMenu.contains(e.target) && !e.target.closest('.ux-add-open')) uxAddMenu.hidden = true; });
+window.addEventListener('resize', () => { uxAddMenu.hidden = true; });
+for (const select of document.querySelectorAll('select.special-add-select')) {
+  const scene = select.id === 'specialAddScene';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ux-add-open';
+  btn.textContent = scene ? '+ Add to the scene…' : '+ Add to this paragraph…';
+  btn.dataset.help = scene
+    ? 'Scene-wide mechanics: force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast…'
+    : 'Everything this paragraph can have: peel points, seams, orbit, drain, illustration, shape, chat bubble, events… Picking one switches it on and takes you to its settings.';
+  select.classList.add('ux-add-native');
+  select.after(btn);
+  const label = select.closest('.special-add-row')?.querySelector('label');
+  if (label) label.classList.add('ux-add-native');
+  btn.addEventListener('click', () => {
+    if (!uxAddMenu.hidden && uxAddAnchor === btn) { uxAddMenu.hidden = true; return; }
+    uxAddAnchor = btn;
+    refreshSpecialAdd();
+    const items = scene ? uxSceneAddItems(select) : [...UX_PARAGRAPH_ADDS, ...uxSceneAddItems(select).filter(it => !/^event$/i.test(it.label))];
+    uxOpenAddMenu(btn, items, scene ? 'Add to the scene' : 'Add to this paragraph');
+  });
+}
+
 // the editor may have opened (and rendered) before this layer was installed
 if (uxEditorOpen()) for (const hook of uxAfterRefreshHooks) { try { hook(); } catch (e) { console.warn('editor-ux hook:', e); } }
 

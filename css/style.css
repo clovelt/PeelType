@@ -2914,3 +2914,16 @@ body.editor-open #reloadButton { display: inline-block; }
 #container.no-paragraphs > .transform-handle,
 #container.no-paragraphs > .add-paragraph-gizmo,
 #container.no-paragraphs > .overflow-gizmo { display: none !important; }
+/* Add to this paragraph / the scene: a menu instead of a dropdown */
+.special-add-row .ux-add-native { display: none !important; }
+.ux-add-open { width: 100%; padding: 6px 10px; text-align: left; cursor: pointer; border: 1px dashed rgba(31, 111, 82, 0.55); background: rgba(31, 111, 82, 0.05); color: #1f6f52; font: 12px Georgia, serif; }
+.ux-add-open:hover, .ux-add-open:focus-visible { background: rgba(31, 111, 82, 0.12); outline: none; }
+.ux-add-menu { width: 330px; max-height: min(520px, calc(100vh - 16px)); grid-template-rows: auto minmax(0, 1fr); padding: 6px; }
+.ux-add-filter { box-sizing: border-box; width: 100%; padding: 5px 8px; border: 1px solid rgba(74, 74, 74, 0.22); background: rgba(255, 252, 246, 0.9); font: 12px Georgia, serif; color: #333; outline: none; }
+.ux-add-filter:focus { border-color: rgba(31, 111, 82, 0.6); }
+.ux-add-list { overflow-y: auto; display: grid; gap: 1px; align-content: start; }
+.ux-add-group { padding: 8px 8px 2px; font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(74, 74, 74, 0.55); }
+.ux-add-menu .ux-add-item.active { background: rgba(31, 111, 82, 0.1); }
+.ux-add-item b i { margin-left: 6px; padding: 0 5px; border-radius: 8px; font: normal 10px ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f6f52; background: rgba(31, 111, 82, 0.12); }
+.ux-add-item.on b { color: rgba(51, 51, 51, 0.75); }
+.ux-add-list em { padding: 6px 8px; font: italic 12px Georgia, serif; color: rgba(74, 74, 74, 0.6); }

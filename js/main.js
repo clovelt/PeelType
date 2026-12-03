@@ -10,8 +10,10 @@ const _fetchText = (url) => fetch(url).then((response) => {
   return response.text();
 });
 const editorSourcePromise = _fetchText(`./js/editor.js?v=${_v}`);
+// editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
+const editorUxSourcePromise = _fetchText(`./js/editor-ux.js?v=${_v}`);
 const atmosphereSourcePromise = _fetchText(`./js/atmosphere.js?v=${_v}`);
-editorSourcePromise.catch(() => {}); atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
+editorSourcePromise.catch(() => {}); editorUxSourcePromise.catch(() => {}); atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
 // storage.js has no imports, so the poem downloads can start as soon as it arrives.
 const poemSourcesPromise = import(`./storage.js?v=${_v}`).then(m => m.fetchPoemSources());
 poemSourcesPromise.catch(() => {});
@@ -5231,7 +5233,9 @@ let refreshVisualEditor = null;
 let toggleEditor = null;
 let restorePeelState = null;
 
-const editorRuntimeSource = await editorSourcePromise; // fetched at the top of initTirita
+const [editorCoreSource, editorUxSource] = await Promise.all([editorSourcePromise, editorUxSourcePromise.catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; })]); // fetched at the top of initTirita
+// one eval, so editor-ux.js sees editor.js's functions and controls
+const editorRuntimeSource = `${editorCoreSource}\n;\n${editorUxSource}`;
 eval(editorRuntimeSource);
 
 let atmosphereRuntimeSource = '';

@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module: bump the number after editing anything in js/.
-    var PEELTYPE_MAIN = './js/main.js?v=247';
+    var PEELTYPE_MAIN = './js/main.js?v=248';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -240,7 +240,7 @@
   </div>
   <select id="languageSelect" title="Language"></select>
   <button id="editorToggle" title="Editor">✎</button>
-  <button id="reloadButton" title="Reload scene">Reload</button>
+  <button id="reloadButton" title="Restart the scene" aria-haspopup="menu">Restart</button>
   <button id="headerApply" type="button" data-help="Apply changes and reload physics simulation">Apply & Reset</button>
   <button id="muteButton" title="Mute sound">Mute</button>
   <button id="skipButton" title="Skip paragraph">Skip</button>
@@ -275,6 +275,7 @@
         <button type="button" data-tab="content" class="active">Content</button>
         <button type="button" data-tab="design">Design</button>
         <button type="button" data-tab="behavior">Behavior</button>
+        <button type="button" data-tab="scene" data-help="Settings for the whole scene: the page, how paragraphs appear, the camera, and scene-wide mechanics (force fields, ties, tapeworm, mast…).">Scene</button>
       </div>
       <div class="content-meta-row" id="contentMetaRow">
         <div class="editor-row">
@@ -323,9 +324,9 @@
         <summary>Peel</summary>
         <div class="editor-section-body">
           <div class="editor-grid-2" id="peelAutoRow">
-            <label id="peelStartLabel" class="editor-checkbox-field" data-help="If checked, the block is peeled from the start of the text; otherwise, from the end."><input id="peelFromBeginningInput" type="checkbox"> Block peel start</label>
+            <label id="peelStartLabel" class="editor-checkbox-field" data-help="Checked: the loose end is at the first letter of the paragraph. Unchecked: at the last letter."><input id="peelFromBeginningInput" type="checkbox"> Peel from the beginning</label>
             <div class="editor-row inline">
-              <label for="starterLettersInput" data-help="How many letters are automatically detached when a paragraph appears.">Initially loose</label>
+              <label for="starterLettersInput" data-help="How many letters are already loose (the handle you grab) when a paragraph appears.">Loose at start</label>
               <input id="starterLettersInput" type="number" min="0" max="200" step="1">
             </div>
           </div>
@@ -348,7 +349,7 @@
                 <option value="vowels-first">Vowels First</option>
                 <option value="punctuation-last">Punctuation Last</option>
                 <option value="odd-even">Odd / Even</option>
-                <option value="first-letters">Nth Letter Of Words</option>
+                <option value="first-letters">First Letters Of Words</option>
                 <option value="syllables-in-order">Syllables In Order</option>
                 <option value="first-syllables">First Syllables</option>
                 <option value="last-syllables">Last Syllables</option>
@@ -371,7 +372,7 @@
               </div>
             </div>
             <label class="editor-checkbox-field shrink-gaps-cell" data-help="Gradually tightens large gaps in the peel strip over time — works for any peel mode or shape-constrained paragraph."><input id="shrinkGapsInput" type="checkbox"> Shrink gaps</label>
-            <label class="editor-checkbox-field" data-help="Unlocks the whole block as a grid and cascades letters above a popped cell."><input id="popGridInput" type="checkbox"> Pop grid</label>
+            <label class="editor-checkbox-field" data-help="Unlocks the whole block as a grid and cascades letters above a popped cell."><input id="popGridInput" type="checkbox"> All loose at once (grid)</label>
           </div>
           <div class="editor-row letter-motion-row">
             <label data-help="Motion applied to loose letters after they peel. Multiple supported motions can be combined.">Letter motion</label>
@@ -398,7 +399,7 @@
                 </div>
               </div>
               <div class="letter-motion-item">
-                <label class="editor-checkbox-field" data-help="Loose letters can move sideways, but are pulled back to their original text line vertically."><input id="motionLineLockInput" type="checkbox"> Line-lock</label>
+                <label class="editor-checkbox-field" data-help="Loose letters can move sideways, but are pulled back to their original text line vertically."><input id="motionLineLockInput" type="checkbox"> Stay on its line</label>
                 <div class="editor-grid-2 letter-motion-fields" id="motionLineLockFields">
                   <div class="editor-row inline"><label for="motionLineLockStrength" data-help="How strongly each loose letter returns to its original line.">Strength</label><input id="motionLineLockStrength" type="number" min="0" step="0.01"></div>
                   <div class="editor-row inline"><label for="motionLineLockDamping" data-help="Horizontal velocity damping while the letter is line-locked.">Damping</label><input id="motionLineLockDamping" type="number" min="0" max="1" step="0.01"></div>
@@ -446,7 +447,7 @@
             </div>
           </div>
           <div class="editor-row">
-            <label id="peelPointsLabel" data-help="Manual points override 'Block peel start'.">Peel points</label>
+            <label id="peelPointsLabel" data-help="Manual peel points replace 'Peel from the beginning'. Drag their markers on the page to move them.">Peel points</label>
             <div class="peel-point-header"><span>Line</span><span>From</span><span>To</span><span>Dir</span><span>Starters</span></div>
             <div id="peelPointsList"></div>
           </div>
@@ -467,43 +468,6 @@
       <details class="editor-section" open>
         <summary>Dynamics</summary>
         <div class="editor-section-body">
-          <div class="effect-item">
-            <label data-help="Only reveal letters within a certain distance of the active peel point."><input id="fadeRevealInput" type="checkbox"> Fade reveal</label>
-            <div id="fadeRevealFields" class="editor-grid-2 effect-fields">
-              <div class="editor-row inline">
-                <label for="fadeRevealVisible" data-help="Number of letters fully visible behind the active peel handle.">Reveal letters</label>
-                <input id="fadeRevealVisible" type="number" min="1" max="2000" step="1">
-              </div>
-              <div class="editor-row inline">
-                <label for="fadeRevealSteps" data-help="Number of letters transitioning through partial opacity.">Fade steps</label>
-                <input id="fadeRevealSteps" type="number" min="0" max="2000" step="1">
-              </div>
-            </div>
-          </div>
-          <div class="effect-item">
-            <label data-help="Hides future paragraphs until the previous ones are completed."><input id="stepParagraphsInput" type="checkbox"> Step paragraphs</label>
-            <div id="stepParagraphFields" class="editor-grid-2 effect-fields">
-              <div class="editor-row inline">
-                <label for="visibleParagraphs" data-help="How many uncompleted blocks are shown at once.">Visible blocks</label>
-                <input id="visibleParagraphs" type="number" min="1" max="20" step="1">
-              </div>
-              <div class="editor-row inline">
-                <label for="blockVisibleOverride" data-help="Optional visible-block count while this paragraph is the active incomplete one.">This block</label>
-                <input id="blockVisibleOverride" type="number" min="1" max="20" step="1" placeholder="global">
-              </div>
-              <div class="editor-row inline">
-                <label for="globalStepAdvanceDelay" data-help="Default seconds to wait after a completed paragraph before revealing the next paragraph.">Global delay</label>
-                <input id="globalStepAdvanceDelay" type="number" min="0" max="120" step="0.1">
-              </div>
-              <div class="editor-row inline">
-                <label for="stepAdvanceDelay" data-help="Optional seconds to wait after this paragraph completes before revealing the next paragraph.">This delay</label>
-                <input id="stepAdvanceDelay" type="number" min="0" max="120" step="0.1" placeholder="global">
-              </div>
-              <div class="editor-row inline">
-                <label data-help="Keeps the active paragraph centered vertically on the screen."><input id="compactFlowInput" type="checkbox"> Center visible</label>
-              </div>
-            </div>
-          </div>
           <div class="effect-item">
             <label data-help="Shows an arrow pointing to the handle of the first active paragraph."><input id="dragHintInput" type="checkbox"> Drag hint</label>
             <div id="dragHintFields" class="editor-grid-2 effect-fields">
@@ -526,7 +490,7 @@
             </div>
           </div>
           <div class="effect-item">
-            <label data-help="When enabled, this block's letters fade out when the block is fully peeled. Without this, peeled letters stay visible permanently."><input id="eraseCompletedInput" type="checkbox"> Erase peel when completed</label>
+            <label data-help="When enabled, this block's letters fade out when the block is fully peeled. Without this, peeled letters stay visible permanently."><input id="eraseCompletedInput" type="checkbox"> Letters fade when done</label>
           </div>
           <div class="effect-item">
             <label data-help="Block starts invisible and cannot be interacted with until a revealBlock trigger makes it appear."><input id="blockHiddenToggle" type="checkbox"> Starts hidden</label>
@@ -534,7 +498,7 @@
           <div class="effect-item">
             <div class="editor-grid-2">
               <div class="editor-row inline">
-                <label for="groupNextInput" data-help="Group the next N blocks with this one. All share the same page position. Use the numbered handles above the bounding box to select individual blocks; numbered handles navigate between them.">Group next</label>
+                <label for="groupNextInput" data-help="Group the next N blocks with this one. All share the same page position. Use the numbered handles above the bounding box to select individual blocks; numbered handles navigate between them.">Group with next</label>
                 <input id="groupNextInput" type="number" min="0" max="20" step="1" placeholder="0">
               </div>
               <div class="editor-row inline">
@@ -547,40 +511,6 @@
               </div>
               <div class="editor-row inline">
                 <label for="groupPeelRevealInput" data-help="Ghost opacity starts faint and increases as you peel the active block — the deeper layer bleeds through as you strip the surface."><input id="groupPeelRevealInput" type="checkbox"> Peel reveal</label>
-              </div>
-            </div>
-          </div>
-          <div class="effect-item">
-            <label data-help="Pans the camera horizontally as letters are peeled along cable blocks, turning the scene into a pull-to-reveal horizontal scroll."><input id="cablePullInput" type="checkbox"> Camera (pull-to-pan)</label>
-            <div id="cablePullFields" class="editor-grid-2 effect-fields">
-              <div class="editor-row inline">
-                <label for="cablePullMode" data-help="Frontier: camera follows the most-recently-peeled letter in order (sequential per cable). Progress: camera advances proportionally to total peel progress.">Mode</label>
-                <select id="cablePullMode">
-                  <option value="frontier">frontier</option>
-                  <option value="progress">progress</option>
-                </select>
-              </div>
-              <div class="editor-row inline">
-                <label for="cablePullEase" data-help="How quickly the camera catches up to its target (0.02 = sluggish, 0.4 = snappy).">Ease</label>
-                <input id="cablePullEase" type="number" min="0.01" max="1" step="0.01" value="0.12">
-              </div>
-              <div class="editor-row inline">
-                <label for="cablePullLead" data-help="How many pixels of the cable stay visible ahead of the camera's target position.">Lead margin</label>
-                <input id="cablePullLead" type="number" min="0" max="2000" step="20" value="380">
-              </div>
-              <div class="editor-row inline">
-                <label for="cablePullMaxPan" data-help="Maximum horizontal pan in pixels. 0 = auto (derived from the rightmost cable letter).">Max pan</label>
-                <input id="cablePullMaxPan" type="number" min="0" max="20000" step="100" value="0">
-              </div>
-              <div class="editor-row inline">
-                <label data-help="Prevents vertical scrolling while the cable camera is active."><input id="cablePullLockY" type="checkbox"> Lock vertical scroll</label>
-              </div>
-              <div class="editor-row inline">
-                <label data-help="Freeze the camera once all cable letters are fully peeled. Prevents dragging loose letters from moving the camera."><input id="cablePullLockOnComplete" type="checkbox"> Freeze on complete</label>
-              </div>
-              <div class="editor-row inline">
-                <label for="cablePullBlockIds" data-help="Comma-separated block IDs to follow as cables, in peel order. Camera follows each cable in sequence until complete, then advances to the next.">Cable block IDs</label>
-                <input id="cablePullBlockIds" type="text" placeholder="block-id-1, block-id-2">
               </div>
             </div>
           </div>
@@ -689,12 +619,8 @@
 
           <div class="color-section">
             <div class="color-pair">
-              <label for="blockColor">Txt</label>
+              <label for="blockColor">Text</label>
               <input id="blockColor" type="color" data-help="Primary color for the text">
-            </div>
-            <div class="color-pair">
-              <label for="backgroundColor">Bg</label>
-              <input id="backgroundColor" type="color" data-help="Page background color">
             </div>
             <div class="palette-container">
               <label class="palette-label">Palette</label>
@@ -1010,8 +936,8 @@
         </div>
       </details>
       <div id="specialAddRow" class="editor-row special-add-row">
-        <label for="specialAdd" data-help="Everything special a scene can have, in one menu: events, force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast… Pick one to add it; its section shows up below.">Add special</label>
-        <select id="specialAdd"><option value="">Choose…</option></select>
+        <label for="specialAdd" data-help="Extras for this paragraph, in one menu (events and effects…). Pick one to add it; its section shows up below. Scene-wide mechanics (force fields, ties, the tapeworm…) are in the Scene tab.">Add to this paragraph</label>
+        <select id="specialAdd" class="special-add-select"><option value="">Choose…</option></select>
       </div>
       <details class="editor-section" open data-special>
         <summary data-help="Trigger visual, audio, color, and physics effects from paragraph events.">Events & effects</summary>
@@ -1022,6 +948,96 @@
           </div>
         </div>
       </details>
+      <details class="editor-section" open>
+        <summary data-help="The page and how the paragraphs come in: background, spacing, step-by-step reveal, the camera.">Page</summary>
+        <div class="editor-section-body">
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="backgroundColor" data-help="Page background colour for the whole scene.">Page colour</label>
+              <input id="backgroundColor" type="color" data-help="Page background colour for the whole scene.">
+            </div>
+            <div class="editor-row inline">
+              <label for="paragraphGapInput" data-help="Vertical distance between paragraphs in pixels.">Paragraph gap</label>
+              <input id="paragraphGapInput" type="number" min="0" max="240" step="1">
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Only reveal letters within a certain distance of the active peel point."><input id="fadeRevealInput" type="checkbox"> Fade reveal</label>
+            <div id="fadeRevealFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="fadeRevealVisible" data-help="Number of letters fully visible behind the active peel handle.">Reveal letters</label>
+                <input id="fadeRevealVisible" type="number" min="1" max="2000" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="fadeRevealSteps" data-help="Number of letters transitioning through partial opacity.">Fade steps</label>
+                <input id="fadeRevealSteps" type="number" min="0" max="2000" step="1">
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Hides future paragraphs until the previous ones are completed."><input id="stepParagraphsInput" type="checkbox"> Step paragraphs</label>
+            <div id="stepParagraphFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="visibleParagraphs" data-help="How many uncompleted blocks are shown at once.">Visible blocks</label>
+                <input id="visibleParagraphs" type="number" min="1" max="20" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="blockVisibleOverride" data-help="Optional visible-block count while this paragraph is the active incomplete one.">This block</label>
+                <input id="blockVisibleOverride" type="number" min="1" max="20" step="1" placeholder="global">
+              </div>
+              <div class="editor-row inline">
+                <label for="globalStepAdvanceDelay" data-help="Default seconds to wait after a completed paragraph before revealing the next paragraph.">Global delay</label>
+                <input id="globalStepAdvanceDelay" type="number" min="0" max="120" step="0.1">
+              </div>
+              <div class="editor-row inline">
+                <label for="stepAdvanceDelay" data-help="Optional seconds to wait after this paragraph completes before revealing the next paragraph.">This delay</label>
+                <input id="stepAdvanceDelay" type="number" min="0" max="120" step="0.1" placeholder="global">
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Keeps the active paragraph centered vertically on the screen."><input id="compactFlowInput" type="checkbox"> Keep the active one centred</label>
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Pans the camera horizontally as letters are peeled along cable blocks, turning the scene into a pull-to-reveal horizontal scroll."><input id="cablePullInput" type="checkbox"> Camera (pull-to-pan)</label>
+            <div id="cablePullFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="cablePullMode" data-help="Frontier: camera follows the most-recently-peeled letter in order (sequential per cable). Progress: camera advances proportionally to total peel progress.">Mode</label>
+                <select id="cablePullMode">
+                  <option value="frontier">frontier</option>
+                  <option value="progress">progress</option>
+                </select>
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullEase" data-help="How quickly the camera catches up to its target (0.02 = sluggish, 0.4 = snappy).">Ease</label>
+                <input id="cablePullEase" type="number" min="0.01" max="1" step="0.01" value="0.12">
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullLead" data-help="How many pixels of the cable stay visible ahead of the camera's target position.">Lead margin</label>
+                <input id="cablePullLead" type="number" min="0" max="2000" step="20" value="380">
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullMaxPan" data-help="Maximum horizontal pan in pixels. 0 = auto (derived from the rightmost cable letter).">Max pan</label>
+                <input id="cablePullMaxPan" type="number" min="0" max="20000" step="100" value="0">
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Prevents vertical scrolling while the cable camera is active."><input id="cablePullLockY" type="checkbox"> Lock vertical scroll</label>
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Freeze the camera once all cable letters are fully peeled. Prevents dragging loose letters from moving the camera."><input id="cablePullLockOnComplete" type="checkbox"> Freeze on complete</label>
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullBlockIds" data-help="Comma-separated block IDs to follow as cables, in peel order. Camera follows each cable in sequence until complete, then advances to the next.">Cable block IDs</label>
+                <input id="cablePullBlockIds" type="text" placeholder="block-id-1, block-id-2">
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div id="specialAddSceneRow" class="editor-row special-add-row">
+        <label for="specialAddScene" data-help="Scene-wide mechanics: force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast… Pick one to add it; its section shows up below.">Add to the scene</label>
+        <select id="specialAddScene" class="special-add-select"><option value="">Choose…</option></select>
+      </div>
       <details class="editor-section" open data-special>
         <summary data-help="Invisible fields that push loose letters during the physics simulation.">Force Fields</summary>
         <div class="editor-section-body">
@@ -1074,9 +1090,9 @@
     </div>
     <textarea id="editorJson" spellcheck="false"></textarea>
     <footer>
-      <button id="editorReset" data-help="Wipe all local changes and revert to default scene.">Reset</button>
+      <button id="editorReset" data-help="Go back to the original version of this scene. Your edited version is kept in History, and Undo brings it back.">Original…</button>
       <button id="editorDownload" data-help="Download current configuration as a .json file.">Download JSON</button>
-      <button id="editorApply" data-help="Save current state and reload the entire simulation.">Save + Reload</button>
+      <button id="editorApply" data-help="Save and start the piece again from the top.">Save + Replay</button>
     </footer>
   </section>
 
@@ -1131,23 +1147,19 @@
         <div class="editor-section-body">
           <div class="editor-grid-2">
             <div class="editor-row inline">
-              <label for="paragraphGapInput" data-help="Vertical distance between paragraphs in pixels.">Block gap</label>
-              <input id="paragraphGapInput" type="number" min="0" max="240" step="1">
-            </div>
-            <div class="editor-row inline">
-              <label for="desktopDynamicLimit" data-help="Max number of loose letters allowed on screen before they start disappearing.">Max loose PC</label>
+              <label for="desktopDynamicLimit" data-help="Max number of loose letters allowed on screen before they start disappearing.">Max loose (desktop)</label>
               <input id="desktopDynamicLimit" type="number" min="1" max="1000" step="1">
             </div>
             <div class="editor-row inline">
-              <label for="mobileDynamicLimit" data-help="Max number of loose letters for mobile/narrow screens.">Max loose Mobile</label>
+              <label for="mobileDynamicLimit" data-help="Max number of loose letters for mobile/narrow screens.">Max loose (phone)</label>
               <input id="mobileDynamicLimit" type="number" min="1" max="1000" step="1">
             </div>
             <div class="editor-row inline">
-              <label for="initialPeelActiveBlocks" data-help="Max number of paragraphs that can have active handles on start.">Active starters</label>
+              <label for="initialPeelActiveBlocks" data-help="Max number of paragraphs that can have active handles on start.">Handles at start</label>
               <input id="initialPeelActiveBlocks" type="number" min="1" max="100" step="1">
             </div>
             <div class="editor-row inline">
-              <label for="historySnapshotMinutes" data-help="Minutes between automatic history snapshots while the editor is open.">Snapshot min</label>
+              <label for="historySnapshotMinutes" data-help="Minutes between automatic history snapshots while the editor is open.">Snapshot every (min)</label>
               <input id="historySnapshotMinutes" type="number" min="1" max="120" step="1">
             </div>
           </div>

@@ -911,7 +911,7 @@ function renderTangledLinesList() {
 }
 
 let activeEditorTab = localStorage.getItem('tirita.editorTab') || 'content';
-if (!['content', 'design', 'behavior'].includes(activeEditorTab)) activeEditorTab = 'content';
+if (!['content', 'design', 'behavior', 'scene'].includes(activeEditorTab)) activeEditorTab = 'content';
 function assignEditorTabs() {
   document.querySelectorAll('[data-editor-tab]').forEach(el => el.removeAttribute('data-editor-tab'));
   document.querySelector('#contentMetaRow')?.setAttribute('data-editor-tab', 'content');
@@ -921,10 +921,13 @@ function assignEditorTabs() {
     const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
     if (title === 'peel') section.dataset.editorTab = 'content';
     if (title === 'color' || title === 'illustration' || title === 'chat bubble' || title === 'modifiers') section.dataset.editorTab = 'design';
-    if (title === 'dynamics' || title === 'camera' || title === 'timed button' || title === 'events & effects' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
+    if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
+    // Scene tab: what belongs to the whole scene, not to the selected paragraph
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
+  document.getElementById('specialAddSceneRow')?.setAttribute('data-editor-tab', 'scene');
 }
 
 // ── Add special: one menu instead of an "Add …" button per feature ───────────
@@ -932,13 +935,17 @@ function assignEditorTabs() {
 // lists them, grouped by section, and clicks the chosen one. A special section with nothing in
 // it yet is hidden, so the Behavior tab shows only what the scene uses.
 const specialAdd = document.getElementById('specialAdd');
+// one menu per tab (Behavior: this paragraph's extras; Scene: scene-wide mechanics); each lists
+// the special sections of its own tab
+const specialAddSelects = [...editorPanel.querySelectorAll('select.special-add-select')];
 const SPECIAL_ADD_SOURCES = ':scope > .editor-section-body > .editor-actions, :scope > .editor-section-body > [id$="EditorRoot"] > .editor-actions';
 let specialAddButtons = [], specialAddQueued = false;
 function refreshSpecialAdd() {
   specialAddQueued = false;
-  if (!specialAdd) return;
+  if (!specialAddSelects.length) return;
+  assignEditorTabs(); setEditorTab(activeEditorTab); // the menus go by each section's tab
   specialAddButtons = [];
-  const groups = [];
+  const groupsByTab = new Map();
   for (const section of editorPanel.querySelectorAll('.editor-section[data-special]')) {
     const title = section.querySelector('summary')?.textContent?.trim() || '';
     const sources = [...section.querySelectorAll(SPECIAL_ADD_SOURCES)];
@@ -952,20 +959,24 @@ function refreshSpecialAdd() {
     const body = section.querySelector('.editor-section-body');
     const inUse = body && [...body.querySelectorAll('input, select, textarea, button')].some(el => !el.closest('.special-add-source'));
     section.classList.toggle('special-empty', !inUse);
-    if (buttons.length) groups.push({ title, buttons });
+    const tab = section.dataset.editorTab || 'behavior';
+    if (buttons.length) { if (!groupsByTab.has(tab)) groupsByTab.set(tab, []); groupsByTab.get(tab).push({ title, buttons }); }
   }
-  const keep = specialAdd.value;
-  specialAdd.innerHTML = '<option value="">Choose…</option>' + groups.map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
-    specialAddButtons.push(b);
-    const label = b.textContent.trim().replace(/^add\s+/i, '');
-    return `<option value="${specialAddButtons.length - 1}">${label.charAt(0).toUpperCase() + label.slice(1)}</option>`;
-  }).join('')}</optgroup>`).join('');
-  if (keep && specialAdd.querySelector(`option[value="${keep}"]`)) specialAdd.value = keep;
+  for (const select of specialAddSelects) {
+    const tab = select.closest('[data-editor-tab]')?.dataset.editorTab || 'behavior';
+    const keep = select.value;
+    select.innerHTML = '<option value="">Choose…</option>' + (groupsByTab.get(tab) || []).map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
+      specialAddButtons.push(b);
+      const label = b.textContent.trim().replace(/^add\s+/i, '');
+      return `<option value="${specialAddButtons.length - 1}">${label.charAt(0).toUpperCase() + label.slice(1)}</option>`;
+    }).join('')}</optgroup>`).join('');
+    if (keep && select.querySelector(`option[value="${keep}"]`)) select.value = keep;
+  }
 }
 function queueSpecialAdd() { if (!specialAddQueued) { specialAddQueued = true; requestAnimationFrame(refreshSpecialAdd); } }
-specialAdd?.addEventListener('change', () => {
-  const b = specialAddButtons[Number(specialAdd.value)];
-  specialAdd.value = '';
+for (const select of specialAddSelects) select.addEventListener('change', () => {
+  const b = specialAddButtons[Number(select.value)];
+  select.value = '';
   if (!b) return;
   const section = b.closest('.editor-section');
   b.click();
@@ -973,7 +984,7 @@ specialAdd?.addEventListener('change', () => {
   queueSpecialAdd();
 });
 // the sections re-render themselves (lists, feature panels): keep the menu in step
-new MutationObserver(muts => { if (muts.some(m => !specialAdd?.contains(m.target))) queueSpecialAdd(); })
+new MutationObserver(muts => { if (muts.some(m => !specialAddSelects.some(sel => sel.contains(m.target)))) queueSpecialAdd(); })
   .observe(editorPanel, { childList: true, subtree: true });
 queueSpecialAdd();
 
@@ -4972,18 +4983,31 @@ if (mobileRuntime) {
 }
 sceneSelect.addEventListener('change', () => loadScene(sceneSelect.value));
 
-sceneResetBtn.addEventListener('click', async () => {
-  if (await showConfirm('Reset this example to its default state?\nYour local changes to this scene will be lost.', 'Reset', true)) {
-    persistEditorPrefs();
-    preserveSceneScrollForReload();
-    removeStoredSceneConfig();
-    clearLocaleSyncStores();
-    clearAllPeelStates();
-    clearEditorHistory(); clearUndoRedo();
-    if (window.location.search) window.location.replace(`${window.location.pathname}${window.location.hash || ''}`);
-    else window.location.reload();
+// Back to the bundled original of this scene. Nothing is lost: the edited version goes into
+// History, and Ctrl+Z (undo) brings it back.
+async function resetSceneToOriginal() {
+  if (!await showConfirm('Go back to the original version of this scene?\nYour edited version is kept in History, and Undo (Ctrl+Z) brings it back.', 'Back to the original', true)) return;
+  flushLiveUndoStep();
+  const current = localStorage.getItem('tirita.pieceConfig');
+  if (current) {
+    const h = getEditorHistory();
+    if (!h.snapshots.some(snap => snap.config === current)) { h.snapshots.push({ ts: Date.now(), config: current }); if (h.snapshots.length > EDITOR_HISTORY_MAX) h.snapshots.shift(); saveEditorHistory(h); }
+    const ur = getUndoRedo();
+    if (ur.past[ur.past.length - 1] !== current) ur.past.push(current);
+    if (ur.past.length > EDITOR_UNDO_MAX) ur.past.shift();
+    ur.future = [];
+    saveUndoRedo(ur);
   }
-});
+  persistEditorPrefs();
+  preserveSceneScrollForReload();
+  removeStoredSceneConfig();
+  clearLocaleSyncStores();
+  clearAllPeelStates();
+  if (window.location.search) window.location.replace(`${window.location.pathname}${window.location.hash || ''}`);
+  else window.location.reload();
+}
+state.resetSceneToOriginal = resetSceneToOriginal;
+sceneResetBtn.addEventListener('click', resetSceneToOriginal);
 
 sceneClearOnceBtn?.addEventListener('click', async () => {
   const currentScene = localStorage.getItem('tirita.scene') || sceneSelect.value || 'default';
@@ -5020,6 +5044,8 @@ sceneNewBtn.addEventListener('click', async () => {
 });
 
 reloadButton.addEventListener('click', () => {
+  // desktop: a menu (Replay / forget my peeling / back to the original), see editor-ux.js
+  if (!mobileRuntime && state.openRestartMenu) { state.openRestartMenu(reloadButton); return; }
   persistEditorPrefs();
   saveSceneScroll();
   window.location.reload();
@@ -5512,19 +5538,20 @@ peelSeqSelector?.querySelectorAll('button').forEach(btn => {
   });
 });
 
-// Controls that require a full physics re-indexing
-[
+// Controls that require a full physics re-indexing (the piece restarts; they carry a ↻ mark).
+// Letter-motion numbers (orbit centre/radius/strength…, buoyancy, line-lock) are read by the
+// physics every frame, so they apply live without restarting.
+const controlsNeedingRestart = [
   peelModeInput, peelFromBeginningInput, starterLettersInput, 
-  popGridInput, motionOrbitInput, motionOrbitCx, motionOrbitCy, motionOrbitRadius, motionOrbitStrength, motionOrbitSpin, motionOrbitBand,
-  motionBuoyancyInput, motionBuoyancyStrength, motionBuoyancyLift, motionBuoyancyWave, motionBuoyancyDrift, motionBuoyancyFrequency,
-  motionLineLockInput, motionLineLockStrength, motionLineLockDamping,
+  popGridInput, motionOrbitInput,
+  motionBuoyancyInput,
+  motionLineLockInput,
   drainEnabledInput, drainX, drainY,
   dragHintPeelPoint, shapeToggle, shapeTypeSelect, shapeScale, shapeRotation, shapeClipOverflow, fontSearch,
   drawTextEnabled, drawTextSpacing, drawTextAngleMix,
   attachTypeSelect, attachSrc, attachLooseSrc, attachScale, attachScaleValue, attachOpacity, attachOpacityValue, attachWidth, attachHeight, attachGap, attachOffsetY, roughPresetSelect, roughLineQuantity, roughLineQuantityValue, roughLinePrecision, roughLinePrecisionValue, roughInitialPeeled, roughInitialPeeledValue, roughStrokeWidth, roughStrokeWidthValue
-].forEach(c => {
-  if (c) c.addEventListener('change', triggerAutoReload);
-});
+].filter(Boolean);
+controlsNeedingRestart.forEach(c => c.addEventListener('change', triggerAutoReload));
 
 blockText.addEventListener('input', () => {
   updatePeelHandlesRowVisibility();
@@ -5583,19 +5610,8 @@ editorApply.addEventListener('click', () => {
   }
 });
 editorReset.addEventListener('click', () => {
-  const currentAutoReload = autoReloadHeader.checked ? '1' : '0';
-  const currentFreezeEditor = pauseInput.checked ? '1' : '0';
-
   saveEditorScrollState();
-  preserveSceneScrollForReload();
-  removeStoredSceneConfig();
-  clearLocaleSyncStores();
-  clearAllPeelStates();
-  clearEditorHistory(); clearUndoRedo();
-
-  localStorage.setItem('tirita.autoReload', currentAutoReload);
-  localStorage.setItem('tirita.freezeEditor', currentFreezeEditor);
-  window.location.reload();
+  resetSceneToOriginal(); // asks first; the edited version stays in History and Undo
 });
 editorDownload.addEventListener('click', () => {
   try {

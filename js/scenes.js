@@ -2484,7 +2484,7 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
         },
         mast: {
-          rev: 1, // bump when changing this preset: replaces stored copies of the old one
+          rev: 2, // bump when changing this preset: replaces stored copies of the old one
           fontSize: 18,
           text: 'ya nadie llama a esta colina; el cable solo lleva silencio',
           textEn: 'nobody calls this hill anymore; the line carries only silence'

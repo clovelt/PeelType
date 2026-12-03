@@ -5026,6 +5026,8 @@ sceneClearOnceBtn?.addEventListener('click', async () => {
 });
 
 sceneNewBtn.addEventListener('click', async () => {
+  // a dialog with templates (editor-ux.js); it keeps History and backs up an earlier New scene
+  if (state.uxNewScene) { state.uxNewScene(); return; }
   const name = await showPrompt('Enter a name for your new scene:', 'my-new-scene');
   if (!name) return;
   const newConfig = structuredClone(defaultPieceConfig);

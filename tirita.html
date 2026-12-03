@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module: bump the number after editing anything in js/.
-    var PEELTYPE_MAIN = './js/main.js?v=248';
+    var PEELTYPE_MAIN = './js/main.js?v=249';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -227,7 +227,7 @@
   <select id="sceneSelect" title="Scene" aria-hidden="true"></select>
   <button id="sceneResetBtn" title="Reset current scene to default">Reset</button>
   <button id="sceneClearOnceBtn" title="Clear saved local state for this scene once">Clean once</button>
-  <button id="sceneNewBtn" title="Create a new blank scene">New</button>
+  <button id="sceneNewBtn" title="Create a new scene: blank, or a copy of one of the examples" data-help="Create a new scene: blank, or a copy of one of the examples.">New</button>
   <button id="sceneGalleryBtn" type="button" title="Browse all examples" aria-label="Browse all example scenes">▦</button>
   <button id="atmosphereBtn" type="button" title="Atmosphere: peel your Bluesky posts" aria-label="Open Atmosphere">🦋</button>
   <div id="sceneSelectCustom">

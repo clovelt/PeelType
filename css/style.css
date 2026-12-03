@@ -2864,3 +2864,48 @@ body.editor-open #reloadButton { display: inline-block; }
 #editorPanel input.ux-scrub-fill, #editorUtilityPanel input.ux-scrub-fill {
   background-image: linear-gradient(to right, rgba(31, 111, 82, 0.14) var(--ux-fill, 0%), transparent var(--ux-fill, 0%));
 }
+/* Changed from the original: a small dot after the label; right-click goes back */
+.ux-changed-label::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: #c1a35f; vertical-align: middle; }
+/* Steps (undo list) */
+.ux-steps-list { display: grid; gap: 1px; max-height: 240px; overflow-y: auto; }
+.ux-step { text-align: left; border: 0; background: transparent; padding: 4px 6px; cursor: pointer; font: 12px Georgia, serif; color: #4a4a4a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ux-step:hover { background: rgba(31, 111, 82, 0.1); }
+/* The bundled original changed since you edited it */
+.ux-preset-banner { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid rgba(193, 163, 95, 0.6); background: rgba(193, 163, 95, 0.14); font: 12px Georgia, serif; color: #4a4a4a; }
+.ux-preset-banner[hidden] { display: none; }
+.ux-preset-banner p { margin: 0; }
+.ux-preset-banner div { display: flex; gap: 6px; flex-wrap: wrap; }
+/* New scene from a template */
+.ux-new-dialog { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgba(74, 74, 74, 0.25); }
+.ux-new-dialog[hidden] { display: none; }
+.ux-new-box { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 8px; padding: 16px; background: #f5f0e8; border: 1px solid rgba(74, 74, 74, 0.28); box-shadow: 0 18px 50px rgba(74, 74, 74, 0.25); font: 13px Georgia, serif; color: #4a4a4a; }
+.ux-new-title { margin: 0; font-size: 16px; color: #333; }
+.ux-new-sub { margin: 4px 0 0; }
+.ux-new-name { display: flex; gap: 8px; align-items: center; }
+.ux-new-name input { flex: 1; font: 13px Georgia, serif; padding: 4px 6px; border: 1px solid rgba(74, 74, 74, 0.3); background: rgba(255, 252, 246, 0.9); color: #333; }
+.ux-template-grid { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; padding: 2px; min-height: 0; }
+.ux-template { display: grid; gap: 4px; padding: 4px; border: 1px solid transparent; background: transparent; cursor: pointer; text-align: left; font: 11px Georgia, serif; color: #4a4a4a; }
+.ux-template img, .ux-template-blank { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: top; background: #efe9df; border: 1px solid rgba(74, 74, 74, 0.15); }
+.ux-template span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux-template:hover { background: rgba(31, 111, 82, 0.06); }
+.ux-template.active { border-color: rgba(31, 111, 82, 0.6); background: rgba(31, 111, 82, 0.1); }
+.ux-new-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* BBCode in colour: a mirror behind the Text box */
+.ux-bb-wrap { position: relative; }
+.ux-bb-mirror { position: absolute; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: #333; background: rgba(255, 252, 246, 0.88); z-index: 0; }
+#blockText.ux-bb-on { position: relative; z-index: 1; color: transparent; caret-color: #333; background: transparent !important; }
+#blockText.ux-bb-on::selection { color: transparent; background: rgba(31, 111, 82, 0.22); }
+.ux-bb-tag { color: rgba(31, 111, 82, 0.55); }
+.ux-bb-name { color: #1f6f52; }
+/* Preview peeling */
+#uxPeelScrub { width: 100%; accent-color: #1f6f52; }
+.ux-scrub-pct { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: rgba(74, 74, 74, 0.7); min-width: 34px; text-align: right; }
+#uxPreviewSection .editor-row.inline { grid-template-columns: auto 1fr auto; align-items: center; }
+/* Handles on the page (editor open only) */
+.ux-handle-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 20; } /* over the paragraph outline (19), under the editor panels (31) */
+.ux-handle { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; cursor: grab; touch-action: none; box-sizing: border-box; border: 1.5px solid #1f6f52; background: rgba(245, 240, 232, 0.85); box-shadow: 0 1px 4px rgba(74, 74, 74, 0.25); }
+.ux-handle:hover, .ux-handle.dragging { background: #1f6f52; cursor: grabbing; }
+.ux-handle-seam { border-color: #a0522d; border-radius: 2px; transform-origin: center; width: 10px; height: 10px; left: -5px; top: -5px; }
+.ux-handle-seam:hover, .ux-handle-seam.dragging { background: #a0522d; }
+.ux-handle-centre::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #1f6f52; }
+.ux-handle-centre:hover::after, .ux-handle-centre.dragging::after { background: #f5f0e8; }

@@ -78,7 +78,7 @@ Chat bubbles are a block prefab: turn any paragraph into an incoming or outgoing
 
 In *Tapeworm*, a line rises to a sharp crack with a tapeworm of text hidden inside, and short hairs of words grow along the line. Each hair you pluck joins the tapeworm at the crack and lets it lurch further out (with a text of its own, a share of that comes out too), so what hangs in the end is your own remix, in the order you plucked; pluck every hair and it comes down. *Tapeworm* starts empty, so it ends up a little poem made only of what you plucked; *Slugging fibers* lets two phrases out, one tapeworm after the other, with one set of hairs split between them; there, plucking only lets the text out, and a hole in the floor swallows whatever falls in. *Slugging fibers (thick)* is the same with a thicker line, a narrower butt, black ink and twenty hairs; pull its tapeworm hard and let go and it whips the butt (a scream, a second of static snow, and the poem starts over). Set it up in the editor's **Tapeworm** section (tapeworms one after another, curve, hairs and anchor tools, pointy crack, wave, lean and curl per hair, collapse threshold).
 
-In *Telephone mast*, a hill with a telephone mast on it, and silence. The telephone line runs from the mast's crossarm to the right edge of the page, on to the next (unseen) mast, and the line is the poem: it starts at the mast and ends at the edge, the mast (with its hill) standing wherever that makes it fit (js/mast.js). Pull the line hard enough and you rip it off the mast with a snap; it falls from the edge down onto the hill, and a moment later, somewhere, a phone rings. Set it up in the editor's **Telephone mast** section (Behavior → Add special), or in `pieceConfig.mast`: text, font size, line width, mast height, sag, how hard it takes to rip, how long before it rings and how many times.
+In *Telephone mast*, a hill with a telephone mast on it, and silence. The telephone line runs from the mast's crossarm to the right edge of the page, on to the next (unseen) mast, and the line is the poem: it starts at the mast and ends at the edge, the mast (with its hill) standing wherever that makes it fit (js/mast.js). Pull the line hard enough and you rip it off the mast with a snap; it falls from the edge down onto the hill, and a moment later, somewhere, a phone rings. Set it up in the editor's **Telephone mast** section (Scene → Add to the scene), or in `pieceConfig.mast`: text, font size, line width, mast height, sag, how hard it takes to rip, how long before it rings and how many times.
 
 Check out the rest of the examples for much, much more ways you can use interactive text and apply it to your own stories.
 
@@ -149,9 +149,17 @@ Useful authoring controls:
 
 - **Scene selector**: load the included examples and experiments.
 - **Examples grid (▦)**: the button left of the scene selector opens a grid of every example with a live preview; click a card to load it. On the local server, **Generate thumbnails** captures a real screenshot of each scene and saves it to `thumbs/` as a small JPEG so previews stay faithful (including SVG line art and generated shapes) on static hosting too.
-- **Content**: edit text, BBCode tags, paragraph behavior, language/localized strings, and raw JSON.
+- **Content**: edit text (BBCode tags shown in colour), the paragraph's peel (peel modes have pictures), language/localized strings, and raw JSON.
 - **Design**: change typography, gradients, layout, paths, shapes, and illustration rendering.
-- **Behavior**: configure peel modes, physics, force fields, events, step progression, persistence, and conditional narrative.
+- **Behavior**: dynamics, events, timed buttons and the paragraph's special features (**Add to this paragraph**).
+- **Scene**: the page itself (page colour, paragraph gap, fade reveal, step paragraphs, camera) and scene-wide features: force fields, ties & knots, tangled lines, ingrown lines, tapeworm, telephone mast (**Add to the scene**).
+- **Find a setting** (or press `/`): type a word (hole, orbit, gap…) and jump to the field. A dot on a section title means something in it is switched on for this paragraph.
+- **On the page**: click a paragraph to select it, double-click it to type its text where it sits. Seams, peel-point starts, the orbit centre, the drain hole and magnet centres get small handles you can drag.
+- **Restart**: replay the piece, replay forgetting your peeling, or go back to the original scene (your version goes to History first). Fields marked ↻ restart the piece when changed; the rest apply live. Number fields can be dragged sideways.
+- **Changed fields**: a dot after a label means it differs from the original scene; right-click it to put the original value back.
+- **Undo / Steps**: Ctrl+Z / Ctrl+Shift+Z, and Tools → **Steps** lists every change by name (“Peel mode: Spiral”); click one to go back to just before it.
+- **Preview peeling** (Tools): drag to see the piece half-way or at the end without peeling by hand; **Peel next paragraph**, **Peel everything**, **Start over**.
+- **New**: a blank page or a copy of any example as a template. If a bundled scene you edited gets a newer original, the editor says so and lets you keep yours or take the new one (yours is kept in History).
 - **Freeze**: pause physics while editing.
 - **JSON**: inspect or export the current scene data.
 - **Save (↓)**: when running the local Node server, write the active scene straight to its `js/*.json` file (and register it in `js/poems.json` if it is new). On static hosting this is unavailable — use the JSON export instead.
@@ -251,6 +259,7 @@ illustrations/           SVG and image assets used by scenes
 thumbs/                  Pre-rendered scene preview thumbnails (generated)
 js/main.js               App bootstrap and orchestration
 js/editor.js             Runtime editor UI
+js/editor-ux.js          Editor helpers: peel-mode pictures, search, on-page picking and handles, undo steps, templates, peel preview
 js/peel-after-reading.json
 js/poems.json            Story manifest
 js/scenes.js             Example scenes and experiments

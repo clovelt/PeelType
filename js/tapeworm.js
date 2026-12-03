@@ -83,6 +83,8 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     // pull the tapeworm hard and let go: it whips the butt, a scream, a second of static, and the
     // poem starts over
     whipFail: Boolean(raw.whipFail),
+    hairUpright: Boolean(raw.hairUpright), // hairs written vertically: upright letters stacked along the hair
+    parallax: clamp(num(raw.parallax, 0), 0, 60), // the scene shifts a little with the cursor (px at the top, when the drawing is 900px tall)
     whipSound: String(raw.whipSound ?? 'sounds/tapeworm-whip.mp3'), painSound: String(raw.painSound ?? 'sounds/tapeworm-pain.mp3'),
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
   };
@@ -263,7 +265,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       let hash = 0; for (const ch of h.text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
       const lean = (h.lean ?? ((hash % 2 ? 1 : -1) * (hash % 7))) * Math.PI / 180; // nearly straight out from the line
       const bend = (h.curl ?? (((hash >> 3) % 2 ? 1 : -1) * (12 + (hash >> 5) % 19))) * Math.PI / 180;
-      const th0 = h.angle !== null ? h.angle * Math.PI / 180 : Math.atan2(nr.y, nr.x) + lean, len0 = Kt * measure(h.text, F * cfg.hairScale).L;
+      // upright letters stack a line apart; otherwise they sit along the hair a letter's width apart
+      const hpx = F * cfg.hairScale, step = hpx * 0.92, n0 = graphemes(h.text).length;
+      const th0 = h.angle !== null ? h.angle * Math.PI / 180 : Math.atan2(nr.y, nr.x) + lean, len0 = cfg.hairUpright ? step * n0 : Kt * measure(h.text, hpx).L;
       const flip = false; // every word starts at the skin and reads outwards (left-pointing ones end up upside down, like in the sketch)
       const m = measure(flip ? graphemes(h.text).reverse().join('') : h.text, F * cfg.hairScale);
       // straight out to where the word starts (past the line if sunk, out on the skin if negative),
@@ -271,10 +275,14 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const c = bend / Math.max(1, len0), s0 = 1 - h.sink * len0, bx = Math.cos(th0) * s0, by = Math.sin(th0) * s0;
       const at = u => (Math.abs(c) < 1e-6 ? { x: bx + Math.cos(th0) * u, y: by + Math.sin(th0) * u }
         : { x: bx + (Math.sin(th0 + c * u) - Math.sin(th0)) / c, y: by + (Math.cos(th0) - Math.cos(th0 + c * u)) / c });
-      const off = m.glyphs.map(gl => at(Kt * gl.sc)), g0 = grow ? 0.02 : 1;
+      const off = m.glyphs.map((gl, i) => at(cfg.hairUpright ? step * (i + 0.5) : Kt * gl.sc)), g0 = grow ? 0.02 : 1;
       const nodes = off.map(o => node(R.x + o.x * g0, R.y + o.y * g0));
+      // upright letters read down or to the right: a hair that heads up or left shows its word
+      // the other way round (it is still held at the root end)
+      const dX = off[off.length - 1].x - off[0].x, dY = off[off.length - 1].y - off[0].y;
+      const revUp = cfg.hairUpright && off.length > 1 && (dY < -Math.abs(dX) * 0.3 || (dX < 0 && Math.abs(dX) > Math.abs(dY)));
       const rest = []; for (let i = 0; i < off.length - 1; i++) rest.push(Math.hypot(off[i + 1].x - off[i].x, off[i + 1].y - off[i].y));
-      return { kind: 'hair', idx: hi, glyphs: m.glyphs, px: F * cfg.hairScale, nodes, rest, off, r0: Math.hypot(off[0].x, off[0].y), rootIdx: ri, flip, rooted: true, g: 0.3, grow: grow ? 0 : 1 };
+      return { kind: 'hair', upright: cfg.hairUpright, revUp, idx: hi, glyphs: revUp ? m.glyphs.slice().reverse() : m.glyphs, px: F * cfg.hairScale, nodes, rest, off, r0: Math.hypot(off[0].x, off[0].y), rootIdx: ri, flip, rooted: true, g: 0.3, grow: grow ? 0 : 1 };
     }).filter(Boolean);
   }
 
@@ -309,7 +317,12 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   const inHoleX = x => hole && x > hole.l && x < hole.r;
   const deep = p => hole && p.y > hole.cy && (p.inHole || inHoleX(p.x)); // fallen in: seen only through the opening
-  const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); };
+  const holePath = () => { g.beginPath(); hole.poly.forEach((q, k) => (k ? g.lineTo(q.x + PX(q.y), q.y + PY(q.y)) : g.moveTo(q.x + PX(q.y), q.y + PY(q.y)))); g.closePath(); };
+  // Parallax (cfg.parallax): what is drawn shifts a little against the cursor, more the higher up
+  // it is (the butt is nearer than the floor). Drawing only: the physics never moves.
+  let parX = 0, parY = 0, parTX = 0, parTY = 0;
+  const parK = y => 1 - 0.75 * clamp(y / Math.max(1, H));
+  const PX = y => parX * parK(y), PY = y => parY * parK(y);
   const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
   const nearHole = (p, m) => Math.abs(p.x - hole.cx) < hole.rx + m && Math.abs(p.y - hole.cy) < hole.ry + m; // its box, plus a letter
   const HOLE_INK = '#ffffff'; // inside the hole everything is inverted: white on black
@@ -557,8 +570,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   // a hair come loose: its letters go back to reading order (a backwards-laid hair is flipped round)
   function loosePiece(h) {
-    const st = { kind: 'piece', glyphs: h.glyphs.slice(), px: h.px, nodes: h.nodes.slice(), rest: h.rest.slice(), still: 0 };
-    if (h.flip) {
+    const st = { kind: 'piece', upright: h.upright, glyphs: h.glyphs.slice(), px: h.px, nodes: h.nodes.slice(), rest: h.rest.slice(), still: 0 };
+    if (h.flip || h.revUp) { // back in reading order from its first node
       st.nodes.reverse(); st.glyphs.reverse(); st.rest.reverse();
       st.nodes.forEach((p, i) => { p.a = alongAngle({ nodes: st.nodes }, i); }); // same look as it had on the line
     }
@@ -694,7 +707,10 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Input ──
-  const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const local = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - PX(y), y: y - PY(y) }; };
+  // the cursor, anywhere on the page, sets where the parallax heads (mouse only; no hover on touch)
+  const onParMove = e => { if (e.pointerType !== 'mouse' || !cfg.parallax) return; const a = cfg.parallax * boxH() / 900; parTX = -(e.clientX / Math.max(1, innerWidth) - 0.5) * 2 * a; parTY = -(e.clientY / Math.max(1, innerHeight) - 0.5) * 2 * a * 0.6; };
+  if (cfg.parallax) window.addEventListener('pointermove', onParMove, { passive: true });
   function nearest(x, y) {
     let best = null, bd = F * 0.9;
     const scan = (c, grabbable) => { if (!grabbable) return; c.nodes.forEach((p, i) => { if (c.kind === 'worm' && worm.dOut[i] > worm.out) return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { chain: c, node: p }; } }); };
@@ -795,7 +811,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       const dx = c.nodes[n - 1].x - c.nodes[0].x, span = c.span ??= c.rest.reduce((a, b) => a + b, 0);
       if (dx < -0.35 * span) c.rev = true; else if (dx > 0.35 * span) c.rev = false;
     }
-    const put = (gl, p, ang, al) => { g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx), DPR * (p.y + shy)); g.fillText(gl.ch, 0, 0); };
+    const put = (gl, p, ang, al) => { if (c.upright) ang = 0; g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx + PX(p.y)), DPR * (p.y + shy + PY(p.y))); g.fillText(gl.ch, 0, 0); };
     for (let i = 0; i < n; i++) {
       const gl = c.glyphs[c.rev ? n - 1 - i : i]; if (!gl || gl.ch === ' ') continue;
       const p = c.nodes[i];
@@ -811,6 +827,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   function draw(now, dt) {
     shake = Math.max(0, shake - dt);
     shx = shake > 0 ? Math.sin(now * 0.09) * shake * 8 * S : 0; shy = shake > 0 ? Math.cos(now * 0.11) * shake * 6 * S : 0;
+    if (cfg.parallax) { const on = editTool === 'off'; parX += ((on ? parTX : 0) - parX) * 0.06; parY += ((on ? parTY : 0) - parY) * 0.06; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
     // the hole in the floor
@@ -819,7 +836,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth * boxH() / 900; g.lineCap = 'round'; g.lineJoin = 'round';
     const strokeLine = keep => {
       g.beginPath(); let on = false;
-      curve.nodes.forEach((p, i) => { const ok = i > 0 && curve.rest[i - 1] !== null && keep(p) && keep(curve.nodes[i - 1]); if (ok) { if (!on) g.moveTo(curve.nodes[i - 1].x, curve.nodes[i - 1].y); g.lineTo(p.x, p.y); } on = ok; });
+      curve.nodes.forEach((p, i) => { const ok = i > 0 && curve.rest[i - 1] !== null && keep(p) && keep(curve.nodes[i - 1]); if (ok) { const q = curve.nodes[i - 1]; if (!on) g.moveTo(q.x + PX(q.y), q.y + PY(q.y)); g.lineTo(p.x + PX(p.y), p.y + PY(p.y)); } on = ok; });
       g.stroke();
     };
     strokeLine(p => !deep(p));
@@ -827,13 +844,13 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     const wormAlpha = i => (worm.dOut[i] > worm.out + F ? 0 : 1);
     const clipBelowLine = () => {
       g.beginPath(); const c0 = curvePts[0], c1 = curvePts[curvePts.length - 1];
-      g.moveTo(-50, H + 50); g.lineTo(-50, c0.y); curvePts.forEach(p => g.lineTo(p.x, p.y)); g.lineTo(W + 50, c1.y); g.lineTo(W + 50, H + 50); g.closePath();
+      g.moveTo(-50, H + 50); g.lineTo(-50, c0.y + PY(c0.y)); curvePts.forEach(p => g.lineTo(p.x + PX(p.y), p.y + PY(p.y))); g.lineTo(W + 50, c1.y + PY(c1.y)); g.lineTo(W + 50, H + 50); g.closePath();
       g.clip();
     };
     if (worm && worm.out > 0) { g.save(); clipBelowLine(); drawGlyphs(worm, F, wormAlpha); g.restore(); }
     for (const h of hairs) drawGlyphs(h, h.px);
     for (const s of strands) drawGlyphs(s, s.px);
-    const dot = p => { g.globalAlpha = clamp(p.life / p.max * 1.5); g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); g.globalAlpha = 1; };
+    const dot = p => { g.globalAlpha = clamp(p.life / p.max * 1.5); g.beginPath(); g.arc(p.x + PX(p.y), p.y + PY(p.y), p.r, 0, 7); g.fill(); g.globalAlpha = 1; };
     g.fillStyle = INK_S;
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
@@ -927,7 +944,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     io.observe(host);
   }
   raf = requestAnimationFrame(frame);
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; window.removeEventListener('pointermove', onParMove); if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close(); cv.remove(); }
 
   return {
     destroy,

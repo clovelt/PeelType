@@ -1,10 +1,11 @@
 // Telephone mast — a hill with a telephone mast on it. It is silent.
 //
-// The telephone line runs from this mast's crossarm to the right, off the page,
-// to the next mast (never seen). The poem is the line across the page. Grab it
-// and pull: pull hard enough and you rip it off the mast (with a snap). It falls
-// and hangs from the mast off the page down onto the hill, and a moment later,
-// somewhere, a phone starts to ring.
+// The telephone line runs from this mast's crossarm to the right edge of the
+// page, where it goes on to the next mast (never seen), and the line is the poem:
+// it starts at the mast and ends at the edge. The mast (with the hill under it)
+// stands wherever that makes the poem fit. Grab the line and pull: pull hard
+// enough and you rip it off the mast (with a snap). It falls from the edge down
+// onto the hill, and a moment later, somewhere, a phone starts to ring.
 //
 // Everything is ink on the page: the hill, the mast and its crossarm are single
 // strokes, the line is an ink stroke, and every letter of the poem on it is a node of a Verlet chain with
@@ -34,7 +35,7 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
 
 // The hill: x across the screen (0 = left edge, 1 = right edge), y down the drawing's box
 // (0..1 of its height). The ends run past the edges.
-export const DEFAULT_MAST_HILL = [[-0.05, 0.9], [0.1, 0.86], [0.2, 0.76], [0.28, 0.64], [0.36, 0.585], [0.45, 0.61], [0.58, 0.7], [0.74, 0.79], [0.92, 0.85], [1.1, 0.88]];
+export const DEFAULT_MAST_HILL = [[-0.9, 0.915], [-0.65, 0.912], [-0.42, 0.908], [-0.22, 0.903], [-0.05, 0.893], [0.1, 0.86], [0.2, 0.76], [0.28, 0.64], [0.36, 0.585], [0.45, 0.61], [0.58, 0.7], [0.74, 0.79], [0.92, 0.85], [1.1, 0.88], [1.3, 0.892], [1.55, 0.898], [1.9, 0.902]];
 
 // ── Config ────────────────────────────────────────────────────────────────────
 export function normalizeMastConfig(raw = {}, lang = 'es') {
@@ -45,7 +46,8 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
     fontFamily: String(raw.fontFamily ?? ''),
     lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // ink lines, px when the drawing is 900px tall
     hill: hill.length >= 3 ? hill : DEFAULT_MAST_HILL.map(p => p.slice()),
-    mastAt: clamp(num(raw.mastAt, 0.36), 0, 1),         // where the mast stands, across the screen (0..1 of its width)
+    mastAt: clamp(num(raw.mastAt, 0.36), 0, 1),         // the hill's top (where the mast stands in the hill as drawn); the hill moves with the mast
+    minMastX: clamp(num(raw.minMastX, 0.06), 0, 0.9),    // the mast never stands further left than this (of the screen's width)
     mastHeight: clamp(num(raw.mastHeight, 0.32), 0.05, 0.8), // of the box's height
     sag: clamp(num(raw.sag, 0.004), 0, 0.5),             // how much longer the line is than straight between the masts
     rip: clamp(num(raw.rip, 3.5), 0.5, 20),             // how hard (letters of stretch) it takes to rip it out
@@ -72,7 +74,8 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   let hillPts = [], mast = null, masts = [], wire = null, ptr = null, ripped = false, ripT = 0, ringing = null;
   const font = px => `${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
   const boxH = () => Math.min(VH, W * 0.8), boxW = () => boxH() / 0.8, boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
-  const toPx = ([x, y]) => ({ x: x * W, y: boxTop() + y * boxH() });
+  let hillShift = 0; // the hill moves sideways with the mast (screen widths)
+  const toPx = ([x, y]) => ({ x: (x + hillShift) * W, y: boxTop() + y * boxH() });
 
   // ── The hill: control points smoothed (Catmull-Rom), sampled finely; also the ground ──
   function sampleHill() {
@@ -115,32 +118,30 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     return { base, top, armY, armL: base.x - armW, armR: base.x + armW, insH, tie: { x: base.x + armW, y: armY - insH } };
   }
   function build() {
-    hillPts = sampleHill();
-    mast = makeMast(cfg.mastAt * W);
-    const next = makeMast(W + boxW() * 0.12); // just past the right edge
-    masts = [mast, next];
     ripped = false; ripT = 0; stopRing(); ringing = null; ptr = null;
-    // the line: from this mast's right insulator to the next one
-    const P = [mast.tie, next.tie];
-    const S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
-    const Lr = S * (1 + cfg.sag), sp = F * 0.5 * K; // its length; the spacing of its plain (letterless) nodes
-    const m = measure(cfg.text, F), Lt = m.glyphs.reduce((a, gl) => a + gl.w * K, 0);
-    // the poem: centred on the part of the line that is on the page
-    const vis = S * clamp((W - P[0].x) / Math.max(1, P[1].x - P[0].x)) * (1 + cfg.sag);
-    const start = clamp(vis / 2 - Lt / 2, sp, Math.max(sp, Lr - Lt - sp));
-    const glyphs = [], half = [];
-    const plain = n => { for (let i = 0; i < n; i++) { glyphs.push(null); half.push(sp / 2); } };
-    plain(Math.max(1, Math.round(start / sp)));
-    for (const gl of m.glyphs) { glyphs.push(gl); half.push(gl.w * K / 2); }
-    const sofar = half.reduce((a, h) => a + 2 * h, 0);
-    plain(Math.max(1, Math.round((Lr - sofar) / sp)));
-    const rest = []; for (let i = 0; i < glyphs.length - 1; i++) rest.push(half[i] + half[i + 1]);
-    const total = rest.reduce((a, r) => a + r, 0);
+    const m = measure(cfg.text, F);
+    const rest = []; for (let i = 0; i < m.glyphs.length - 1; i++) rest.push((m.glyphs[i].w + m.glyphs[i + 1].w) / 2 * K);
+    const Lr = rest.reduce((a, r) => a + r, 0), D = Lr / (1 + cfg.sag);
+    // the line ends at the right edge (its last letter just inside it); the mast stands where the
+    // poem, starting at its crossarm, reaches exactly there. The hill moves with it, so it stands
+    // on the top. A few passes, since the edge's height depends on where the hill is.
+    let mx = cfg.mastAt * W, end = null;
+    for (let pass = 0; pass < 4; pass++) {
+      hillShift = mx / W - cfg.mastAt; hillPts = sampleHill();
+      mast = makeMast(mx);
+      const next = makeMast(W + boxW() * 0.12);
+      end = { x: W - (m.glyphs[m.glyphs.length - 1]?.w || F) * 0.6, y: lerp(mast.tie.y, next.tie.y, clamp((W - mast.tie.x) / Math.max(1, next.tie.x - mast.tie.x))) };
+      const dy = end.y - mast.tie.y, dx = Math.sqrt(Math.max(0, D * D - dy * dy));
+      mx = Math.max(cfg.minMastX * W, end.x - dx - (mast.tie.x - mast.base.x));
+    }
+    hillShift = mx / W - cfg.mastAt; hillPts = sampleHill();
+    mast = makeMast(mx); masts = [mast];
+    if (!cfg.text) { wire = null; return; }
+    const P = [mast.tie, end], S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
     const nodes = []; let d = 0;
-    for (let i = 0; i < glyphs.length; i++) { const t = d / total; nodes.push(node(lerp(P[0].x, P[1].x, t), lerp(P[0].y, P[1].y, t))); if (i < rest.length) d += rest[i]; }
+    for (let i = 0; i < m.glyphs.length; i++) { const t = d / Math.max(1, Lr); nodes.push(node(lerp(P[0].x, P[1].x, t), lerp(P[0].y, P[1].y, t))); if (i < rest.length) d += rest[i]; }
     nodes[0].pin = { ...P[0] }; nodes[nodes.length - 1].pin = { ...P[1] };
-    const lettered = []; glyphs.forEach((gl, i) => { if (gl) lettered.push(i); });
-    wire = { glyphs, nodes, rest, mid: 0, lettered, P };
+    wire = { glyphs: m.glyphs, nodes, rest, mid: 0, lettered: m.glyphs.map((_, i) => i), P, S };
     for (let k = 0; k < 400; k++) step(); // let it settle before it shows
   }
 

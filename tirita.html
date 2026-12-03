@@ -9,13 +9,13 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module: bump the number after editing anything in js/.
-    var PEELTYPE_MAIN = './js/main.js?v=246';
+    var PEELTYPE_MAIN = './js/main.js?v=247';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'tapeworm', 'ties', 'vendor/geometry'];
+        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'tapeworm', 'ties', 'vendor/geometry'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');
@@ -1009,7 +1009,11 @@
           </div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <div id="specialAddRow" class="editor-row special-add-row">
+        <label for="specialAdd" data-help="Everything special a scene can have, in one menu: events, force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast… Pick one to add it; its section shows up below.">Add special</label>
+        <select id="specialAdd"><option value="">Choose…</option></select>
+      </div>
+      <details class="editor-section" open data-special>
         <summary data-help="Trigger visual, audio, color, and physics effects from paragraph events.">Events & effects</summary>
         <div class="editor-section-body">
           <div id="eventTriggerList" class="event-trigger-list"></div>
@@ -1018,7 +1022,7 @@
           </div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <details class="editor-section" open data-special>
         <summary data-help="Invisible fields that push loose letters during the physics simulation.">Force Fields</summary>
         <div class="editor-section-body">
           <div id="forceFieldList" class="force-field-list"></div>
@@ -1029,7 +1033,7 @@
           </div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <details class="editor-section" open data-special>
         <summary data-help="Transversal links between lines that the reader unties instead of peeling. Pull two strands apart to loosen the knot until it comes undone.">Ties &amp; knots</summary>
         <div class="editor-section-body">
           <div id="tieList" class="tie-list"></div>
@@ -1040,7 +1044,7 @@
           </div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <details class="editor-section" open data-special>
         <summary data-help="Loose rope strands anchored at block endpoints and knotted together. Pull one end while keeping the other slack to slip the knot, or fidget the knot centre to loosen it.">Tangled lines</summary>
         <div class="editor-section-body">
           <div id="tangledLinesList" class="tie-list"></div>
@@ -1049,16 +1053,22 @@
           </div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <details class="editor-section" open data-special>
         <summary data-help="Lines of text buried under the page. Rub a line's dark tip to open its pore, then pull it out slowly: too fast and it snaps; go back toward the pore to grip lower and reel the rest in. What comes out is a physical strand of letters.">Ingrown lines</summary>
         <div class="editor-section-body">
           <div id="ingrownEditorRoot"></div>
         </div>
       </details>
-      <details class="editor-section" open>
+      <details class="editor-section" open data-special>
         <summary data-help="A line with a strand of text hanging from it — the tapeworm. Hairs along the line are made of its letters; pluck enough of them and it lets go, and the whole piece comes down.">Tapeworm</summary>
         <div class="editor-section-body">
           <div id="tapewormEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A hill with a telephone mast; its line is the poem, from the mast to the right edge of the page. Rip it off the mast and, a moment later, a phone rings.">Telephone mast</summary>
+        <div class="editor-section-body">
+          <div id="mastEditorRoot"></div>
         </div>
       </details>
     </div>

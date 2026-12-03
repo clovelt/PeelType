@@ -86,7 +86,8 @@ const [
   { renderIngrownEditor, defaultIngrownConfig },
   { createTapewormGame },
   { renderTapewormEditor, defaultTapewormConfig },
-  { createMastGame }
+  { createMastGame },
+  { renderMastEditor, defaultMastConfig }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -118,7 +119,8 @@ const [
   import(`./ingrown-editor.js?v=${_v}`),
   import(`./tapeworm.js?v=${_v}`),
   import(`./tapeworm-editor.js?v=${_v}`),
-  import(`./mast.js?v=${_v}`)
+  import(`./mast.js?v=${_v}`),
+  import(`./mast-editor.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 

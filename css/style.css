@@ -2766,3 +2766,8 @@ body.mobile-runtime #atmospherePanel {
 .tw-editor .tw-hair.is-selected { border-color: rgba(31, 111, 82, 0.7); box-shadow: 0 0 0 2px rgba(31, 111, 82, 0.15); }
 .tw-editor .tw-hair-status { font-size: 11px; opacity: 0.7; }
 .tw-editor .tw-hair-status.warn { color: #b74040; opacity: 1; }
+
+/* Add special (Behavior tab): the features' own add buttons are listed in one menu */
+.special-add-source { display: none !important; }
+.editor-section.special-empty { display: none !important; }
+.special-add-row { margin: 8px 0 10px; }

@@ -737,6 +737,21 @@ state.onTapewormEdit = change => {
 };
 state.onTapewormEditSelect = idx => { tapewormUi.hairIdx = idx; renderTapewormPanel(); };
 
+// ── Telephone mast editor ────────────────────────────────────────────────────
+// Scene-level (pieceConfig.mast). Panel in mast-editor.js; changes go live (the layer remounts).
+const mastEditorRoot = document.getElementById('mastEditorRoot');
+let currentMast = null, mastLoaded = false;
+function commitMast() { applyLiveEditorState(); state.remountMast?.(); }
+function renderMastPanel() {
+  if (!mastEditorRoot) return;
+  renderMastEditor(mastEditorRoot, currentMast, {
+    onEnable: () => { currentMast = defaultMastConfig(); commitMast(); renderMastPanel(); },
+    onDisable: () => { currentMast = null; commitMast(); renderMastPanel(); },
+    onChange: () => commitMast(),
+    onRestart: () => state.mastGame?.restart()
+  });
+}
+
 // ── Tangled-lines editor ──────────────────────────────────────────────────────
 const TL_TYPES = ['knot', 'loop', 'braid'];
 const TL_ACTIONS = ['none', 'revealBlock', 'hideBlock', 'sound', 'particles', 'setFlag', 'bgColor'];
@@ -906,10 +921,61 @@ function assignEditorTabs() {
     const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
     if (title === 'peel') section.dataset.editorTab = 'content';
     if (title === 'color' || title === 'illustration' || title === 'chat bubble' || title === 'modifiers') section.dataset.editorTab = 'design';
-    if (title === 'dynamics' || title === 'camera' || title === 'timed button' || title === 'events & effects' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
+    if (title === 'dynamics' || title === 'camera' || title === 'timed button' || title === 'events & effects' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
+  document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
 }
+
+// ── Add special: one menu instead of an "Add …" button per feature ───────────
+// Every special section (data-special) keeps its own add buttons in the page, hidden; the menu
+// lists them, grouped by section, and clicks the chosen one. A special section with nothing in
+// it yet is hidden, so the Behavior tab shows only what the scene uses.
+const specialAdd = document.getElementById('specialAdd');
+const SPECIAL_ADD_SOURCES = ':scope > .editor-section-body > .editor-actions, :scope > .editor-section-body > [id$="EditorRoot"] > .editor-actions';
+let specialAddButtons = [], specialAddQueued = false;
+function refreshSpecialAdd() {
+  specialAddQueued = false;
+  if (!specialAdd) return;
+  specialAddButtons = [];
+  const groups = [];
+  for (const section of editorPanel.querySelectorAll('.editor-section[data-special]')) {
+    const title = section.querySelector('summary')?.textContent?.trim() || '';
+    const sources = [...section.querySelectorAll(SPECIAL_ADD_SOURCES)];
+    const buttons = [];
+    for (const row of sources) {
+      const adds = [...row.querySelectorAll('button')].filter(b => /^add\b/i.test(b.textContent.trim()));
+      if (adds.length && adds.length === row.querySelectorAll('button').length) row.classList.add('special-add-source');
+      buttons.push(...adds);
+    }
+    // what is left once its add buttons are hidden: anything to edit means the section is in use
+    const body = section.querySelector('.editor-section-body');
+    const inUse = body && [...body.querySelectorAll('input, select, textarea, button')].some(el => !el.closest('.special-add-source'));
+    section.classList.toggle('special-empty', !inUse);
+    if (buttons.length) groups.push({ title, buttons });
+  }
+  const keep = specialAdd.value;
+  specialAdd.innerHTML = '<option value="">Choose…</option>' + groups.map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
+    specialAddButtons.push(b);
+    const label = b.textContent.trim().replace(/^add\s+/i, '');
+    return `<option value="${specialAddButtons.length - 1}">${label.charAt(0).toUpperCase() + label.slice(1)}</option>`;
+  }).join('')}</optgroup>`).join('');
+  if (keep && specialAdd.querySelector(`option[value="${keep}"]`)) specialAdd.value = keep;
+}
+function queueSpecialAdd() { if (!specialAddQueued) { specialAddQueued = true; requestAnimationFrame(refreshSpecialAdd); } }
+specialAdd?.addEventListener('change', () => {
+  const b = specialAddButtons[Number(specialAdd.value)];
+  specialAdd.value = '';
+  if (!b) return;
+  const section = b.closest('.editor-section');
+  b.click();
+  if (section) { section.open = true; section.classList.remove('special-empty'); setTimeout(() => section.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60); }
+  queueSpecialAdd();
+});
+// the sections re-render themselves (lists, feature panels): keep the menu in step
+new MutationObserver(muts => { if (muts.some(m => !specialAdd?.contains(m.target))) queueSpecialAdd(); })
+  .observe(editorPanel, { childList: true, subtree: true });
+queueSpecialAdd();
 
 function setEditorTab(tab) {
   activeEditorTab = tab;
@@ -2058,6 +2124,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else delete config.ties;
   if (currentIngrown) config.ingrown = structuredClone(currentIngrown);
   else if (ingrownLoaded) delete config.ingrown;
+  if (currentMast) config.mast = structuredClone(currentMast);
+  else if (mastLoaded) delete config.mast;
   if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
   else if (tapewormLoaded) delete config.tapeworm;
   const tlFromEditor = getTangledLinesFromEditor();
@@ -3659,6 +3727,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentIngrown = config.ingrown ? structuredClone(config.ingrown) : null;
   ingrownLoaded = true;
   renderIngrownPanel();
+  currentMast = config.mast ? structuredClone(config.mast) : null;
+  mastLoaded = true;
+  renderMastPanel();
   currentTapeworm = config.tapeworm ? structuredClone(config.tapeworm) : null;
   tapewormLoaded = true;
   renderTapewormPanel();

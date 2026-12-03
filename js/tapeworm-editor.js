@@ -11,6 +11,8 @@
 // fields edit (and which one the page shows while editing).
 //   })
 import { DEFAULT_TAPEWORM_CURVE } from './tapeworm.js';
+// the editor turns number inputs into text inputs (for drag-to-change), marked data-number-input
+const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 
 const ACTIONS = ['none', 'revealBlock', 'hideBlock', 'skipBlock', 'setFlag', 'sound', 'particles', 'bgColor'];
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -145,7 +147,7 @@ export function renderTapewormEditor(root, cfg, api) {
       changed(true, k === 'collapseAction'); return;
     }
     if (k === 'text' || k === 'textEn') { if (k === 'textEn' && !String(v).trim()) delete so[k]; else so[k] = v; }
-    else if (el.type === 'number') { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
+    else if (isNum(el)) { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
     else cfg[k] = v;
     changed(true, k === 'text' || k === 'textEn', e.type === 'input' ? 500 : 0);
   }));

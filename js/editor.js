@@ -3214,6 +3214,7 @@ function updateUndoRedoButtons() {
   editorRedo.title = ur.future.length ? `Redo (${ur.future.length} step${ur.future.length !== 1 ? 's' : ''}) — Ctrl+Shift+Z` : 'Nothing to redo';
 }
 function undoConfig() {
+  flushLiveUndoStep(); // an edit still waiting to become a step counts
   const ur = getUndoRedo();
   if (!ur.past.length) return;
   const current = localStorage.getItem('tirita.pieceConfig');
@@ -3228,6 +3229,7 @@ function undoConfig() {
   window.location.reload();
 }
 function redoConfig() {
+  flushLiveUndoStep();
   const ur = getUndoRedo();
   if (!ur.future.length) return;
   const current = localStorage.getItem('tirita.pieceConfig');
@@ -3521,7 +3523,20 @@ function applyLiveEditorState() {
   lastBehaviorVisibilityKey = ''; state.lastBehaviorVisibilityKey = '';
   updateBehaviorVisibility();
   persistPieceConfig(nextConfig);
+  scheduleLiveUndoStep();
   return { nextConfig };
+}
+// Live edits (fields that apply without a reload) are undo steps too: one per pause in editing,
+// so dragging a number or typing a word is a single Ctrl+Z.
+let liveUndoTimer = null;
+function scheduleLiveUndoStep() {
+  clearTimeout(liveUndoTimer);
+  liveUndoTimer = setTimeout(flushLiveUndoStep, 700);
+}
+function flushLiveUndoStep() {
+  if (liveUndoTimer === null) return;
+  clearTimeout(liveUndoTimer); liveUndoTimer = null;
+  maybePushUndo(localStorage.getItem('tirita.pieceConfig'));
 }
 
 refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFromEditor(), { allowNonAnchor = false } = {}) {

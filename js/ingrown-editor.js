@@ -9,6 +9,8 @@
 //     onTool(tool), onShowPatch(idx), onSelectLine(idx), onRestart()
 //   })
 import { INGROWN_LINE_TYPES, INGROWN_CAMERA_MODES, normalizeIngrownLine } from './ingrown.js';
+// the editor turns number inputs into text inputs (for drag-to-change), marked data-number-input
+const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 
 const ACTIONS = ['none', 'revealBlock', 'hideBlock', 'skipBlock', 'setFlag', 'sound', 'particles', 'bgColor'];
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -165,7 +167,7 @@ export function renderIngrownEditor(root, cfg, api) {
       changed(true, k === 'completeAction'); return;
     }
     if (k === 'textPool' || k === 'textPoolEn') { const list = String(v).split('\n').map(s => s.trim()).filter(Boolean); if (list.length || k === 'textPool') cfg[k] = list; else delete cfg[k]; }
-    else if (el.type === 'number') { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
+    else if (isNum(el)) { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
     else if (el.type === 'text' && !String(v).trim()) delete cfg[k];
     else cfg[k] = v;
     changed(true, false, e.type === 'input' ? 450 : 0);
@@ -181,7 +183,7 @@ export function renderIngrownEditor(root, cfg, api) {
       if (ox === '' && oy === '') delete patch.offset; else patch.offset = { x: Number(ox) || 0, y: Number(oy) || 0 };
       changed(true, false, e.type === 'input' ? 450 : 0); return;
     }
-    patch[k] = el.type === 'number' ? Number(v) || 0 : v;
+    patch[k] = isNum(el) ? Number(v) || 0 : v;
     changed(true, false, e.type === 'input' ? 450 : 0);
   }));
   root.querySelectorAll('.ig-line').forEach(item => {
@@ -199,7 +201,7 @@ export function renderIngrownEditor(root, cfg, api) {
         changed(false); return;
       }
       if (el.type === 'checkbox') { if (v) line[k] = true; else delete line[k]; }
-      else if (el.type === 'number') { if (v === '') delete line[k]; else line[k] = Number(v); }
+      else if (isNum(el)) { if (v === '') delete line[k]; else line[k] = Number(v); }
       else if ((k === 'twin' || k === 'textEn' || k === 'twinEn') && !String(v).trim()) delete line[k];
       else line[k] = v;
       changed(true, false, e.type === 'input' ? 500 : 0);

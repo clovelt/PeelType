@@ -2434,13 +2434,13 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 8, // bump when changing this preset: replaces stored copies of the old one
+          rev: 9, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
-          fontSize: 16, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.2,
-          lineWidth: 3.1, bold: true, whipFail: true, hairUpright: true, parallax: 10,
-          // the default butt, squeezed in to 72% of its width
-          curve: [[0.234, 0.17], [0.27, 0.24], [0.313, 0.29], [0.37, 0.32], [0.428, 0.31], [0.471, 0.26], [0.5, 0.18], [0.529, 0.26], [0.572, 0.31], [0.63, 0.32], [0.687, 0.29], [0.73, 0.24], [0.766, 0.17]],
+          fontSize: 13, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.12,
+          lineWidth: 2.2, bold: true, whipFail: true, hairUpright: true, parallax: 10,
+          // the butt as drawn in the editor (Cheeks_Save_01)
+          curve: [[0.234, 0.17], [0.2631, 0.2453], [0.2982, 0.2871], [0.3467, 0.3171], [0.3835, 0.3108], [0.4041, 0.3122], [0.4153, 0.308], [0.4387, 0.2941], [0.4582, 0.2725], [0.4849, 0.2516], [0.505, 0.2167], [0.5184, 0.2418], [0.5463, 0.2711], [0.5753, 0.2739], [0.592, 0.2927], [0.6182, 0.3101], [0.6371, 0.2997], [0.6767, 0.2927], [0.699, 0.2725], [0.7118, 0.2676], [0.73, 0.24], [0.7525, 0.2111], [0.7698, 0.1533]],
           hairs: [
             { text: 'slow', at: 0.27, side: 'above', angle: 102, sink: 2.0 },
             { text: 'late', at: 0.117, side: 'above', angle: 130, sink: 1.75 },

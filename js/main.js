@@ -357,7 +357,11 @@ const mobileRuntime = isTouchMobile;
     uiToggle.title = hidden ? 'Show interface' : 'Hide interface';
     uiToggle.setAttribute('aria-label', uiToggle.title);
   };
-  setHidden(params.has('hideUI') && truthy(params.get('hideUI')));
+  // a link to a scene (?scene=…) opens with the interface hidden, unless ?hideUI=0 or the
+  // interface was shown again in this tab (the choice survives the editor's reloads)
+  const linked = ['scene', 'preset', 's'].some(k => params.has(k)) && !params.has('clearSceneStorage') && !params.has('clearScene');
+  let shown = null; try { shown = sessionStorage.getItem('tirita.uiShown'); } catch {}
+  setHidden(shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked);
   if (params.has('thumb')) {
     document.body.classList.add('thumb-mode');
     document.documentElement.classList.add('thumb-mode');
@@ -371,7 +375,9 @@ const mobileRuntime = isTouchMobile;
     };
   }
   uiToggle?.addEventListener('click', () => {
-    setHidden(!document.body.classList.contains('ui-hidden'));
+    const hide = !document.body.classList.contains('ui-hidden');
+    setHidden(hide);
+    try { sessionStorage.setItem('tirita.uiShown', hide ? '0' : '1'); } catch {}
   });
 })();
 const DEFAULT_PALETTE = ['#4a4a4a', '#1f6f52', '#784830', '#c1a35f', '#f5f0e8', '#e8ddd0', '#cfc2ac', '#b74040', '#1a1a1a', '#ffffff'];

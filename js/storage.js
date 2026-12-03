@@ -136,16 +136,37 @@ export function consumeClearSceneStorageQuery(sceneKey = localStorage.getItem('t
   return true;
 }
 
+// A link to a scene (?scene=…) shows its bundled version, but only once per tab: the ?scene= stays in
+// the address bar, and every editor action (apply, undo, redo…) reloads the page, so applying it on
+// each load wrote the preset over the local edits (people lost their work on Ctrl+Z). And before the
+// preset replaces a local copy that differs from it, that copy goes into the editor's History.
+const SCENE_LINK_APPLIED_KEY = 'tirita.sceneLinkApplied';
 export function applySceneQueryOverride(scenePresets) {
   const sceneKey = getSceneKeyFromQuery(scenePresets);
-  if (sceneKey) consumeClearSceneStorageQuery(sceneKey);
+  const cleared = sceneKey ? consumeClearSceneStorageQuery(sceneKey) : false;
   if (!sceneKey) return null;
-  if (new URLSearchParams(window.location.search).has('reset')) clearLocaleSyncStores();
+  const params = new URLSearchParams(window.location.search);
+  let applied = null; try { applied = sessionStorage.getItem(SCENE_LINK_APPLIED_KEY); } catch {}
+  localStorage.setItem('tirita.scene', sceneKey);
+  if (applied === sceneKey && !cleared && !params.has('reset')) return sceneKey; // a reload in this tab: keep the edits
+  if (params.has('reset')) clearLocaleSyncStores();
   const config = structuredClone(scenePresets[sceneKey].config);
   config.version = scenePresets[sceneKey].config.version;
-  localStorage.setItem('tirita.scene', sceneKey);
-  persistPieceConfig(config, sceneKey);
+  const configStr = JSON.stringify(config), existing = getStoredSceneConfigString(sceneKey);
+  if (existing && existing !== configStr) backupToEditorHistory(existing);
+  persistPieceConfig(configStr, sceneKey);
+  try { sessionStorage.setItem(SCENE_LINK_APPLIED_KEY, sceneKey); } catch {}
   return sceneKey;
+}
+// keeps a config in the editor's History list (Editor → History), so it can be restored
+export function backupToEditorHistory(configStr) {
+  try {
+    const key = 'tirita.editorHistory', h = JSON.parse(localStorage.getItem(key) || '{"snapshots":[]}');
+    if (h.snapshots.some(s => s.config === configStr)) return;
+    h.snapshots.push({ ts: Date.now(), config: configStr });
+    while (h.snapshots.length > 20) h.snapshots.shift(); // the editor keeps 20
+    try { localStorage.setItem(key, JSON.stringify(h)); } catch { h.snapshots.shift(); localStorage.setItem(key, JSON.stringify(h)); }
+  } catch {}
 }
 
 export function getSceneConfigStorageKey(sceneKey = localStorage.getItem('tirita.scene') || 'default') {

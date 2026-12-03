@@ -3658,7 +3658,11 @@ function positionBlockGizmos() {
       blockGizmos[i].style.display = '';
     }
   }
-  if (!blockRanges[selectedBlockIdx]) return;
+  // a scene with no text paragraphs (canvas scenes): no outline, handles or "add below" to show,
+  // else they sit in the top-left corner
+  const noParagraphs = !blockRanges[selectedBlockIdx];
+  if (container.classList.contains('no-paragraphs') !== noParagraphs) container.classList.toggle('no-paragraphs', noParagraphs);
+  if (noParagraphs) return;
   const bounds = getRenderedBlockBounds(selectedBlockIdx);
   blockOverlay.style.left = `${bounds.left - 6}px`;
   blockOverlay.style.top = `${bounds.top - 6}px`;

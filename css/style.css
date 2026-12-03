@@ -2909,3 +2909,8 @@ body.editor-open #reloadButton { display: inline-block; }
 .ux-handle-seam:hover, .ux-handle-seam.dragging { background: #a0522d; }
 .ux-handle-centre::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #1f6f52; }
 .ux-handle-centre:hover::after, .ux-handle-centre.dragging::after { background: #f5f0e8; }
+/* no text paragraphs in the scene: hide the paragraph outline and its handles */
+#container.no-paragraphs > .editor-overlay,
+#container.no-paragraphs > .transform-handle,
+#container.no-paragraphs > .add-paragraph-gizmo,
+#container.no-paragraphs > .overflow-gizmo { display: none !important; }

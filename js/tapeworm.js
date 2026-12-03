@@ -664,7 +664,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   }
   function staticNoise(dur) { // TV static: plain white noise, on and off with no fade
     const ctx = sfx.ctx; if (!ctx || !sfx.noiseBuf || !sfx.master) return;
-    const s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = sfx.noiseBuf; s.loop = true; gn.gain.value = 0.18;
+    const s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = sfx.noiseBuf; s.loop = true; gn.gain.value = 0.1;
     s.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
   }
   function whip() {

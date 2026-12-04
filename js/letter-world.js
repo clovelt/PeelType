@@ -6,8 +6,15 @@
 //  · links between particles: distance constraints with a stiffness 0..1, optionally breakable
 //    (breakAt = the pull it holds, in mass·px/tick²: past it, the link tears), optionally solid ('edge': a segment
 //    other particles can't pass, two-way: contents push their container and the other way round);
+//  · triangles that keep their area (and so can't fold inside out): cloth, film, soft bodies;
+//  · groups matched to their rest shape (shape matching): k = 1 is a true rigid body (a stick,
+//    a pot, a plate: it moves and turns as one, it never wobbles), k < 1 is a soft one; a group
+//    can be split in two (a stick that snaps);
 //  · static segments and one-way floors (the scenery), and the screen's edges;
 //  · a medium(p) hook the scene uses for water or anything else (extra drag, less gravity, forces).
+// A held particle follows its target exactly, or, with p.hold < 1 (per tick), is pulled toward
+// it like a hand: with held.f, a hand with that much force at most (heavy things accelerate
+// slowly, light things can't bulldoze heavy ones). p.drag overrides the world's damping.
 // Small-step position-based dynamics (XPBD style): each tick is split into substeps, each one
 // integrates, solves every link once (mass-weighted) and every contact (with Coulomb friction),
 // so heavy things really resist and friction really holds; links that carried more pull than
@@ -16,13 +23,15 @@
 //   const w = createLetterWorld({ gravity, damping, substeps, bounds: { x0, x1, y1 } });
 //   const p = w.add(x, y, { r, mass, gravity, friction, cat, mask, owner, idx });
 //   w.link(a, b, { k, rest, breakAt, edge: { cat, r }, tag });   w.seg(A, B, r);   w.floor(y, x0, x1);
+//   w.tri(a, b, c, { k });   const g = w.group(particles, { k });  g.k = …;  w.split(g, i) → [g1, g2];
+//   g.cx, g.cy, g.ang (its pose; w.toLocal(g, x, y) / w.toWorld(g, lx, ly));
 //   w.step();   w.vel(p) / w.setVel(p, vx, vy) / w.kick(p, dvx, dvy) (px per tick);   w.remove(p => …);   w.onBreak = link => …;   w.medium = p => ({ drag, gravity, fx, fy });
 
 export const STATIC = 1; // the scenery: every particle whose mask has it hits segments, floors, edges of the screen
 
 export function createLetterWorld(opt = {}) {
   const w = {
-    particles: [], links: [], edges: [], segs: [], floors: [],
+    particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [],
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null
@@ -33,7 +42,7 @@ export function createLetterWorld(opt = {}) {
     const p = {
       x, y, px: x, py: y, r: o.r ?? 4, w: mass > 0 ? 1 / mass : 0, gs: o.gravity ?? 1, fr: o.friction ?? 0.5,
       cat: o.cat ?? 0, mask: o.mask ?? STATIC, owner: o.owner ?? null, idx: o.idx ?? 0, near: o.near ?? 1,
-      held: null, pin: null, dead: false, data: o.data ?? null
+      held: null, hold: o.hold ?? 1, drag: o.drag ?? null, pin: null, dead: false, data: o.data ?? null, group: null
     };
     w.particles.push(p);
     return p;
@@ -44,6 +53,37 @@ export function createLetterWorld(opt = {}) {
     w.links.push(l);
     return l;
   };
+  const area = (a, b, c) => 0.5 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  w.tri = (a, b, c, o = {}) => { const t = { a, b, c, k: o.k ?? 1, A0: area(a, b, c) }; w.tris.push(t); return t; };
+  // a group's rest shape: each particle's offset from the (mass-weighted) centre, in the group's own frame
+  const massOf = p => (p.w > 0 ? 1 / p.w : 1e3);
+  function makeGroup(ps, rest, k, ang0 = 0) {
+    let M = 0, cx = 0, cy = 0;
+    ps.forEach((p, i) => { const m = massOf(p); M += m; cx += rest[i][0] * m; cy += rest[i][1] * m; });
+    cx /= M; cy /= M;
+    const g = { ps, r0: rest.map(([x, y]) => [x - cx, y - cy]), k, M, cx: 0, cy: 0, ang: ang0 };
+    for (const p of ps) p.group = g;
+    pose(g); w.groups.push(g); return g;
+  }
+  w.group = (ps, o = {}) => makeGroup(ps, ps.map(p => [p.x, p.y]), o.k ?? 1);
+  w.split = (g, i) => { // [0..i] and [i+1..]: two groups, each keeping its part of the rest shape
+    if (i < 0 || i >= g.ps.length - 1) return [g];
+    w.groups.splice(w.groups.indexOf(g), 1);
+    const c = Math.cos(g.ang), s = Math.sin(g.ang), worldRest = g.r0.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+    return [makeGroup(g.ps.slice(0, i + 1), worldRest.slice(0, i + 1), g.k, 0), makeGroup(g.ps.slice(i + 1), worldRest.slice(i + 1), g.k, 0)];
+  };
+  // where a group is now: centre and turn that best fit its rest shape onto its particles
+  function pose(g) {
+    let M = 0, cx = 0, cy = 0;
+    for (const p of g.ps) { const m = kin(p) ? 1e4 : massOf(p); M += m; cx += p.x * m; cy += p.y * m; }
+    cx /= M; cy /= M;
+    let A = 0, B = 0;
+    g.ps.forEach((p, i) => { const m = kin(p) ? 1e4 : massOf(p), [rx, ry] = g.r0[i], qx = p.x - cx, qy = p.y - cy; A += m * (rx * qx + ry * qy); B += m * (rx * qy - ry * qx); });
+    g.cx = cx; g.cy = cy; g.ang = Math.atan2(B, A);
+  }
+  w.pose = pose;
+  w.toLocal = (g, x, y) => { const c = Math.cos(g.ang), s = Math.sin(g.ang), dx = x - g.cx, dy = y - g.cy; return { x: dx * c + dy * s, y: -dx * s + dy * c }; };
+  w.toWorld = (g, x, y) => { const c = Math.cos(g.ang), s = Math.sin(g.ang); return { x: g.cx + x * c - y * s, y: g.cy + x * s + y * c }; };
   w.seg = (A, B, r = 1) => { const s = { A, B, r }; w.segs.push(s); return s; };
   w.floor = (y, x0 = -Infinity, x1 = Infinity) => { const f = { y, x0, x1 }; w.floors.push(f); return f; };
   w.cut = l => { if (l.broken) return; l.broken = true; if (l.edge) w.edges.splice(w.edges.indexOf(l.edge), 1); w.onBreak?.(l); };
@@ -54,8 +94,11 @@ export function createLetterWorld(opt = {}) {
     w.particles = w.particles.filter(p => !p.dead);
     w.links = w.links.filter(l => !(l.a.dead || l.b.dead));
     w.edges = w.edges.filter(e => !(e.link.a.dead || e.link.b.dead));
+    w.tris = w.tris.filter(t => !(t.a.dead || t.b.dead || t.c.dead));
+    for (const g of w.groups.slice()) if (g.ps.some(p => p.dead)) w.groups.splice(w.groups.indexOf(g), 1);
   };
-  const free = p => !p.held && !p.pin && p.w > 0;
+  const kin = p => !!(p.pin || (p.held && !(p.hold < 1))); // moved by hand or pinned: nothing else moves it
+  const free = p => !kin(p) && p.w > 0;
   const inv = p => (free(p) ? p.w : 0);
 
   // ── contacts (positional, with Coulomb friction: a contact pressed by d can hold up to μ·d of sliding) ──
@@ -164,6 +207,27 @@ export function createLetterWorld(opt = {}) {
     }
   }
 
+  // triangles keep their area (signed: a triangle folding over pushes back hard)
+  function solveTris() {
+    for (const t of w.tris) {
+      const { a, b, c } = t, wa = inv(a), wb = inv(b), wc = inv(c);
+      const C = area(a, b, c) - t.A0; if (Math.abs(C) < 1e-6) continue;
+      const gax = 0.5 * (b.y - c.y), gay = 0.5 * (c.x - b.x), gbx = 0.5 * (c.y - a.y), gby = 0.5 * (a.x - c.x), gcx = 0.5 * (a.y - b.y), gcy = 0.5 * (b.x - a.x);
+      const s = wa * (gax * gax + gay * gay) + wb * (gbx * gbx + gby * gby) + wc * (gcx * gcx + gcy * gcy); if (s < 1e-9) continue;
+      const ks = t.k >= 1 ? 1 : 1 - Math.pow(1 - t.k, 1 / sub), lam = -C * ks / s;
+      a.x += wa * lam * gax; a.y += wa * lam * gay; b.x += wb * lam * gbx; b.y += wb * lam * gby; c.x += wc * lam * gcx; c.y += wc * lam * gcy;
+    }
+  }
+  // groups: every particle moves toward where the best-fit pose of the rest shape puts it
+  function solveGroups() {
+    for (const g of w.groups) {
+      pose(g);
+      if (g.k <= 0) continue;
+      const ks = g.k >= 1 ? 1 : 1 - Math.pow(1 - g.k, 1 / sub), c = Math.cos(g.ang), s = Math.sin(g.ang);
+      g.ps.forEach((p, i) => { if (!free(p)) return; const [rx, ry] = g.r0[i]; p.x += (g.cx + rx * c - ry * s - p.x) * ks; p.y += (g.cy + rx * s + ry * c - p.y) * ks; });
+    }
+  }
+
   w.substeps = opt.substeps ?? 8;
   // velocities in px per tick (inside, a particle's speed is per substep)
   w.vel = p => { const n = Math.max(1, w.substeps | 0); return { x: (p.x - p.px) * n, y: (p.y - p.py) * n }; };
@@ -172,22 +236,34 @@ export function createLetterWorld(opt = {}) {
   w.step = () => {
     const ps = w.particles, n = sub = Math.max(1, w.substeps | 0), h2 = 1 / (n * n);
     const drag0 = Math.pow(w.damping, 1 / n), vmax = w.maxSpeed / n;
-    for (const p of ps) { p.m = w.medium ? w.medium(p) : null; p.hx = p.x; p.hy = p.y; }
+    for (const p of ps) { p.m = w.medium ? w.medium(p) : null; p.hx = p.x; p.hy = p.y; p.d0 = p.drag != null ? Math.pow(p.drag, 1 / n) : drag0; }
     for (const l of w.links) l.force = 0;
     for (let s = 1; s <= n; s++) {
       for (const p of ps) {
-        const T = p.held || p.pin;
-        if (T) { const f = s / n; p.px = p.x; p.py = p.y; p.x = p.hx + (T.x - p.hx) * f; p.y = p.hy + (T.y - p.hy) * f; continue; }
+        if (kin(p)) { const T = p.pin || p.held, f = s / n; p.px = p.x; p.py = p.y; p.x = p.hx + (T.x - p.hx) * f; p.y = p.hy + (T.y - p.hy) * f; continue; }
         if (!p.w) continue;
-        const m = p.m, drag = m?.drag ? drag0 * Math.pow(m.drag, 1 / n) : drag0;
+        const m = p.m, drag = m?.drag ? p.d0 * Math.pow(m.drag, 1 / n) : p.d0;
         let vx = (p.x - p.px) * drag + (m?.fx ?? 0) * h2, vy = (p.y - p.py) * drag + (m?.fy ?? 0) * h2;
         const sp = Math.hypot(vx, vy); if (sp > vmax) { vx *= vmax / sp; vy *= vmax / sp; }
         p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + w.gravity * p.gs * (m?.gravity ?? 1) * h2;
+        // a hand on something heavy: pulled toward the hand, not put there
+        // (p.held.f: the most force the hand has for it, mass·px/tick²; heavy things accelerate slowly)
+        if (p.held) {
+          const ks = 1 - Math.pow(1 - Math.max(0, p.hold), 1 / n), f = s / n, tx = p.hx + (p.held.x - p.hx) * f, ty = p.hy + (p.held.y - p.hy) * f;
+          let cx = (tx - p.x) * ks, cy = (ty - p.y) * ks; const cl = Math.hypot(cx, cy), lim = p.held.f != null ? p.held.f * p.w * h2 : Infinity;
+          if (cl > lim) { cx *= lim / cl; cy *= lim / cl; }
+          p.x += cx; p.y += cy;
+        }
       }
       solveLinks();
+      solveTris();
+      solveGroups();
       collide();
     }
     for (const l of w.links) if (!l.broken && l.breakAt !== Infinity && l.force > l.breakAt) w.cut(l);
+    // nothing may ever go NaN or fly off: back to where it was this tick, at rest
+    for (const p of ps) if (!Number.isFinite(p.x + p.y + p.px + p.py)) { p.x = p.px = Number.isFinite(p.hx) ? p.hx : 0; p.y = p.py = Number.isFinite(p.hy) ? p.hy : 0; }
+    for (const g of w.groups) pose(g);
   };
   // the particle a touch at (x, y) grabs: nearest relative to its own reach (p.grab, px)
   w.nearest = (x, y, ok = () => true) => {

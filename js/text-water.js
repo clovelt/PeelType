@@ -17,6 +17,10 @@
 //   and drags on the bottom (bedFriction px), so a thin film creeps instead of racing to the walls)
 //   water.add(x, volume); water.push(x, v); water.dip(x, d); const spill = water.step();
 //   water.surfaceY(x); water.volume(); water.level();   // level: mean depth in px
+//   water.slope = s;   // the container tilted or shoved: gravity's sideways part ÷ its downward part
+//                      // (in the container's frame), so the water leans, sloshes and pours out the low side
+//   water.remove(vol); // evaporation: off the whole surface evenly
+// Everything is in the container's own frame (x across, y down); the scene maps it to the screen.
 //   water.bubble(x, y, R, glyphs, spin); water.stepBubbles(dt, onPop);   water.bubbles
 
 export function createTextWater(o) {
@@ -26,7 +30,7 @@ export function createTextWater(o) {
   const h = new Float64Array(N), q = new Float64Array(N - 1);
   const C = o.flow ?? 0.2, damp = o.damping ?? 0.994, bed = o.bedFriction ?? 0.5, deep = Math.max(1, o.deep ?? (x1 - x0) * 0.2);
   const col = x => Math.max(0, Math.min(N - 1, Math.floor((x - x0) / dx)));
-  const water = { N, xs, dx, h, bubbles: [] };
+  const water = { N, xs, dx, h, bubbles: [], slope: 0 };
 
   // poured water lands spread over a few columns (a bump, not a spike)
   const spread = Math.max(1, o.spread ?? 3);
@@ -50,7 +54,8 @@ export function createTextWater(o) {
     // bottom (bed friction ∝ 1/depth), so a thin film spreads gently instead of racing to the walls
     for (let i = 0; i < N - 1; i++) {
       const d = Math.max(0.5, (h[i] + h[i + 1]) * 0.5);
-      q[i] = (q[i] * damp + C * Math.min(1, d / deep) * ((ref - bot[i] + h[i]) - (ref - bot[i + 1] + h[i + 1]))) / (1 + bed / d);
+      const lean = -water.slope * (xs[i] - xs[i + 1]);
+      q[i] = (q[i] * damp + C * Math.min(1, d / deep) * ((ref - bot[i] + h[i]) - (ref - bot[i + 1] + h[i + 1]) + lean)) / (1 + bed / d);
     }
     // no column gives more water than it has
     for (let i = 0; i < N; i++) {
@@ -59,7 +64,7 @@ export function createTextWater(o) {
     }
     for (let i = 0; i < N; i++) h[i] += (i > 0 ? q[i - 1] : 0) - (i < N - 1 ? q[i] : 0);
     // a little viscosity: neighbouring columns pull toward each other (volume stays; no saw-tooth)
-    for (let i = 0; i < N - 1; i++) { const f = visc * 0.5 * ((h[i] - bot[i]) - (h[i + 1] - bot[i + 1])); const m = f > 0 ? Math.min(f, h[i] * 0.25) : Math.max(f, -h[i + 1] * 0.25); h[i] -= m; h[i + 1] += m; }
+    for (let i = 0; i < N - 1; i++) { const f = visc * 0.5 * ((h[i] - bot[i]) - (h[i + 1] - bot[i + 1]) - water.slope * (xs[i] - xs[i + 1])); const m = f > 0 ? Math.min(f, h[i] * 0.25) : Math.max(f, -h[i + 1] * 0.25); h[i] -= m; h[i + 1] += m; }
   };
   water.step = () => {
     for (let s = 0; s < subs; s++) stepOnce();
@@ -74,6 +79,7 @@ export function createTextWater(o) {
     const t = (x - x0) / dx - 0.5, i = Math.max(0, Math.min(N - 2, Math.floor(t))), f = Math.max(0, Math.min(1, t - i));
     return (bot[i] - h[i]) * (1 - f) + (bot[i + 1] - h[i + 1]) * f;
   };
+  water.remove = vol => { let left = vol / dx; for (let pass = 0; pass < 3 && left > 1e-9; pass++) { let wet = 0; for (let i = 0; i < N; i++) if (h[i] > 0) wet++; if (!wet) break; const each = left / wet; left = 0; for (let i = 0; i < N; i++) if (h[i] > 0) { const t = Math.min(h[i], each); h[i] -= t; left += each - t; } } };
   water.volume = () => { let v = 0; for (let i = 0; i < N; i++) v += h[i]; return v * dx; };
   water.level = () => water.volume() / (dx * N);
   water.calm = () => { let e = 0; for (let i = 0; i < N - 1; i++) e += q[i] * q[i]; return e; };

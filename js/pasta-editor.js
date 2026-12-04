@@ -27,7 +27,7 @@ const TEXTS = [
   ['raw', 'Spaghetti', 'One line per strand, as they come out of the packet (up to ~32 letters).', 6],
   ['cooked', 'Cooked', 'The same strands once cooked, line for line (same length as the raw line reads best).', 6]
 ];
-const MAT_LABEL = { spaghetti: 'Spaghetti', packet: 'Packet', strip: 'Easy rip', water: 'Water', faucet: 'Faucet', knob: 'Knob' };
+const MAT_LABEL = { spaghetti: 'Spaghetti', packet: 'Packet', strip: 'Easy rip', water: 'Water', pot: 'Pot', plate: 'Plate', faucet: 'Faucet', knob: 'Knob' };
 
 export function renderPastaEditor(root, cfg, api) {
   if (!cfg) {

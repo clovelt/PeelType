@@ -158,6 +158,16 @@
      "note": "First version: clone of Slugging fibers with a thicker line, narrower butt, 20 hairs."
     }
    ]
+  },
+  "spaghetti": {
+   "label": "Spaghetti",
+   "versions": [
+    {
+     "sha": "9ce757395858f561d133a924d3cb79201709cbaa",
+     "date": "2026-12-04",
+     "note": "First version, from the kitchen sketch: faucet, pot, knob, packet with an easy-rip strip, plate. Any order; spaghetti cook (go limp, words change) in boiling water."
+    }
+   ]
   }
  }
 }

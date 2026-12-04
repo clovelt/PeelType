@@ -2516,9 +2516,9 @@ export function buildExampleScenes(defaultPieceConfig) {
   {
     const c = structuredClone(scenes.ingrownLines.config);
     c.id = 'game-ingrown-lines';
-    c.presetRev = 4; // bump when changing this preset: replaces stored copies (kept in History)
+    c.presetRev = 5; // bump when changing this preset: replaces stored copies (kept in History)
     c.style = gameStyle(c.style);
-    c.ingrown = { ...c.ingrown, rev: 1, fontFamily: GAME_FONT, bold: true, mono: true, meatyPores: true, paleInk: '#9a9a9a', fontSize: 18, parallax: 10 };
+    c.ingrown = { ...c.ingrown, rev: 1, fontFamily: GAME_FONT, bold: true, mono: true, meatyPores: true, colorScratches: true, hitScale: 1.6, touchHitScale: 1.5, paleInk: '#9a9a9a', fontSize: 18, parallax: 10 };
     scenes.gameIngrown = { label: 'Ingrown lines', group: 'game', order: 2, config: c };
   }
   scenes.tapewormSlugThick.group = 'game'; scenes.tapewormSlugThick.order = 3;

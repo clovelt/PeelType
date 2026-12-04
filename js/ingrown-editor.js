@@ -120,6 +120,9 @@ export function renderIngrownEditor(root, cfg, api) {
         ${row('Font', 'Font family. Empty = the scene’s font.', `<input data-k="fontFamily" type="text" value="${esc(cfg.fontFamily || '')}" placeholder="scene font">`)}
         ${row('Bold', 'Bold letters.', `<input data-k="bold" type="checkbox" ${cfg.bold ? 'checked' : ''}>`)}
         ${row('Black & white', 'Scratches and dust in ink instead of red.', `<input data-k="mono" type="checkbox" ${cfg.mono ? 'checked' : ''}>`)}
+        ${row('Pore reach', 'How far from a pore you can rub it open or grab its line (×).', numIn('hitScale', cfg.hitScale ?? 1, 0.5, 4, 0.1))}
+        ${row('Pore reach (touch)', 'Extra reach on touch screens, on top of Pore reach (×).', numIn('touchHitScale', cfg.touchHitScale ?? 1, 0.5, 4, 0.1))}
+        ${row('Red scratches', 'Scratch lines keep their red, even in black & white.', `<input data-k="colorScratches" type="checkbox" ${cfg.colorScratches ? 'checked' : ''}>`)}
         ${row('Meaty pores', 'Pores keep their red (even in black & white) and are a little bigger and stronger, so they read better.', `<input data-k="meatyPores" type="checkbox" ${cfg.meatyPores ? 'checked' : ''}>`)}
         ${row('Parallax', 'The page sways a little against the cursor (px; 0 = still).', numIn('parallax', cfg.parallax ?? 0, 0, 60, 1))}
         ${row('Sound', 'Scraping, sliding, strain and pop sounds.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}

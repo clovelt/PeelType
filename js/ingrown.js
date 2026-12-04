@@ -118,6 +118,9 @@ export function normalizeIngrownConfig(raw = {}, lang = 'es') {
     panTime: clamp(num(raw.panTime, 1.8), 0.3, 6),
     endless: Boolean(raw.endless),
     mono: Boolean(raw.mono),       // black and white: the red of the pores, scratches and dust drawn in ink
+    hitScale: clamp(num(raw.hitScale, 1), 0.5, 4),        // how far from a pore you can rub it open / grab it (×)
+    touchHitScale: clamp(num(raw.touchHitScale, 1), 0.5, 4), // and on touch screens, on top of that (×)
+    colorScratches: Boolean(raw.colorScratches), // scratch lines keep their original red even in black and white
     meatyPores: Boolean(raw.meatyPores), // the original red pores even when mono, slightly bigger and stronger
     bold: Boolean(raw.bold),       // bold letters
     parallax: clamp(num(raw.parallax, 0), 0, 60), // the page sways a little with the cursor (px)
@@ -676,7 +679,10 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
 
   // ── Input (world coordinates: the view looks at cam.x, cam.y) ──
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left + cam.x - parX, y: e.clientY - r.top + cam.y - parY }; };
-  const digR = () => Math.max(18 * S, F * 0.95);
+  // pores are hit within this radius (more generous with hitScale, and on touch screens)
+  const touchy = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const HIT = cfg.hitScale * (touchy ? cfg.touchHitScale : 1);
+  const digR = () => Math.max(18 * S, F * 0.95) * HIT;
   const live = h => h.state !== 'done' && h.appear > 0.5;
   function inNear(x, y) { let b = null, bd = digR(); for (const h of hairs) { if (h.state !== 'in' || !live(h)) continue; const d = Math.hypot(h.hole.x - x, h.hole.y - y); if (d < bd) { bd = d; b = h; } } return b; }
   function nearestNode(c, x, y, r) { let j = -1, bd = r; for (let i = c.i0 || 0; i < c.n; i++) { const p = c.nodes[i], d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; j = i; } } return { j, d: bd }; }
@@ -685,8 +691,8 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     for (const h of hairs) {
       if (h.state !== 'out' || !live(h)) continue;
       if (!h.surface) {
-        const dp = Math.hypot(h.hole.x - x, h.hole.y - y); if (dp < 24 * S && dp < bd) { bd = dp; best = { h, s: h.ext }; }
-        if (h.bridge) { const da = Math.hypot(h.holeA.x - x, h.holeA.y - y); if (da < 24 * S && da < bd) { bd = da; best = { h, s: h.sA }; } }
+        const dp = Math.hypot(h.hole.x - x, h.hole.y - y); if (dp < 24 * S * HIT && dp < bd) { bd = dp; best = { h, s: h.ext }; }
+        if (h.bridge) { const da = Math.hypot(h.holeA.x - x, h.holeA.y - y); if (da < 24 * S * HIT && da < bd) { bd = da; best = { h, s: h.sA }; } }
       }
       const nn = nearestNode(h, x, y, F * 0.8); if (nn.j >= 0 && nn.d < bd) { bd = nn.d; best = { h, s: h.glyphs[nn.j].sc }; }
     }
@@ -746,16 +752,16 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     const m = Math.hypot(p.x - p.px, p.y - p.py);
     if (m < 0.4) return;
     const h = inNear(p.x, p.y);
-    const nearAny = hairs.some(o => !o.surface && o.state !== 'done' && (Math.hypot(o.hole.x - p.x, o.hole.y - p.y) < 32 * S || (o.bridge && Math.hypot(o.holeA.x - p.x, o.holeA.y - p.y) < 32 * S)));
+    const nearAny = hairs.some(o => !o.surface && o.state !== 'done' && (Math.hypot(o.hole.x - p.x, o.hole.y - p.y) < 32 * S * HIT || (o.bridge && Math.hypot(o.holeA.x - p.x, o.holeA.y - p.y) < 32 * S * HIT)));
     if (h) {
       h.cover -= m / ((70 + 130 * h.depth) * S * cfg.openEffort);
-      scratch(p.px, p.py, p.x, p.y, 2.2 * S, accentPre(200, 90, 90));
+      scratch(p.px, p.py, p.x, p.y, 2.2 * S, cfg.colorScratches ? 'rgba(200,90,90,' : accentPre(200, 90, 90));
       p.sc += m;
       if (p.sc > 14 * S) { p.sc = 0; sfx.burst(fr(2400, 3600), 0.03, 0.16, 0, 2); }
       if (h.cover <= 0) { popOut(h); sfx.peek(); vibrate(8); }
     } else if (!nearAny && cfg.painRate > 0) {
       pain += m * 0.0013 / S * cfg.painRate;
-      scratch(p.px, p.py, p.x, p.y, 1.6 * S, accentPre(196, 48, 56));
+      scratch(p.px, p.py, p.x, p.y, 1.6 * S, cfg.colorScratches ? 'rgba(196,48,56,' : accentPre(196, 48, 56));
       p.sc += m;
       if (p.sc > 18 * S) { p.sc = 0; sfx.burst(1200, 0.04, 0.14, 0, 1); }
       if (pain >= 1) ouch();

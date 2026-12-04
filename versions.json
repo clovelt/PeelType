@@ -32,6 +32,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "18e55645ef4c10ff339f5b140437baa4c3508b68",
+     "date": "2026-12-04",
+     "note": "Same look, lighter to run: letters are copied from a sheet drawn once instead of redrawn every frame."
+    },
+    {
      "sha": "f36e47359004b773f5bd627d05f665adecc86140",
      "date": "2026-12-04",
      "note": "Scratch lines red again; you can rub a pore open from much further away (even more on phones)."
@@ -67,6 +72,11 @@
   "tapewormSlugThick": {
    "label": "Slugging fibers (thick)",
    "versions": [
+    {
+     "sha": "18e55645ef4c10ff339f5b140437baa4c3508b68",
+     "date": "2026-12-04",
+     "note": "Same look, lighter to run: letters are copied from a sheet drawn once instead of redrawn every frame."
+    },
     {
      "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
      "date": "2026-12-04",

@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "59093d6fd2fb997cc33a8e54e30af936e1c08102",
+     "date": "2026-12-04",
+     "note": "Looks the same, lighter to run: resting letters cost far less per frame, smoother while dragging."
+    },
+    {
      "sha": "cc542e2978a6522f41a130e65b04cfb95128ed5a",
      "date": "2026-12-04",
      "note": "Same peeling, lighter to run: far less work per frame once many letters are loose."

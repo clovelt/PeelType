@@ -8,8 +8,8 @@
   <title>peel after reading</title>
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
-    // Cache-busting for every JS module: bump the number after editing anything in js/.
-    var PEELTYPE_MAIN = './js/main.js?v=258';
+    // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
+    var PEELTYPE_MAIN = './js/main.js?v=259';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -27,11 +27,12 @@
       pre.rel = 'modulepreload';
       pre.href = PEELTYPE_MAIN;
       document.head.appendChild(pre);
+      // The stylesheet carries the same number, so a new version never shows with old cached CSS.
+      document.write('<link rel="stylesheet" href="css/style.css?v=' + v + '">');
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preload" href="fonts/eb-garamond-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=24">
   <style>
     /* Boot overlay: inline so it paints before anything else loads. Removed by main.js
        (hideBootOverlay) once the first scene frame is rendered. */

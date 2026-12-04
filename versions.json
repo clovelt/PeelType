@@ -32,6 +32,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "f36e47359004b773f5bd627d05f665adecc86140",
+     "date": "2026-12-04",
+     "note": "Scratch lines red again; you can rub a pore open from much further away (even more on phones)."
+    },
+    {
      "sha": "5233bbffdc6ac194b6077de27ffc317e9196cb63",
      "date": "2026-12-04",
      "note": "Pores open smoothly: the dark dot grows and turns red as you rub; bigger dot before you touch it."

@@ -1,0 +1,323 @@
+# Prefab document schema (v1)
+
+The format agreed in `docs/prefabs-proposal.md`, step 2. Written for the sessions that build on it
+(Spaghetti: the kitchen and the body/liquid components; Editor UX: the editor side). The shape is
+Mario von Rickenbach's scene document (read from his saved `scene.json` files and his engine bundle;
+we have his permission to remix). Where a component means the same thing as his, it has his name and
+his props. What his engine has no equivalent for (liquid, film, strands, tearing, text, heat) are our
+own components.
+
+**The reader is `js/world-doc.js`** (pure functions, no DOM). It covers:
+- `pickLayout` and `stageFit`: the stage rules, matching `pasta.js resize()` on 3000 random screen sizes;
+- `resolveWorld`: the flat entity list, with instances unfolded and overrides merged at any depth, materials and texts resolved, and connections checked against `exposed`;
+- `runConnections` / `applyMap`;
+- `validateWorld`: it catches numbers saved as strings, bad ids and unknown layouts.
+
+A game imports it and builds its bodies from `resolveWorld(...).entities`. When a module first imports it, add `'world-doc'` to the `shared` list in `tirita.html` and bump `PEELTYPE_MAIN`.
+
+Nothing else here is built yet. Step 3 (knob + burner, pixel-identical in all three layouts) is the test
+of this document: change the schema where the port shows it is wrong, and note the change in §10.
+
+---
+
+## 1. Conventions
+
+| | |
+|---|---|
+| **Ids** | Readable, `[a-z0-9_-]+` (`pot`, `water`, `knob`). Unique within their scene. Never UUIDs. |
+| **Paths** | An entity inside an instance is named by the path from the outside: `stove/knob`, `kitchen/stove/knob`. The separator is `/`. |
+| **Units** | **Sketch units.** The root scene's `stage.sketch` says how big its drawing is (Spaghetti: 2025 × 1073, today's `pasta.js` sketch pixels). Every position, length and radius in the document is in these units. The stage maps them to the screen (§3). Pixels are never stored. |
+| **Axes** | x to the right, y **down**, the same as the canvas and PeelType's blocks. |
+| **Angles** | **Degrees**, as in Mario's `pinJoint`/`bend` and PeelType's block `angle`. The engine converts. |
+| **Points** | `[x, y]` pairs in arrays (compact, as in `pasta.js`). Single points in props may also be `{x, y}` (Mario's form); readers accept both. |
+| **Texts** | Wherever the user sees text: `{ "es": …, "en": … }`, or a plain string used for both. A list is an array, or one string with a line per item. The game picks with today's `pick(raw, key, lang)` rule. |
+| **Numbers** | Real JSON numbers, never strings. Every number has a default and a clamp range in the code that reads it (`normalize…`); a missing or invalid value falls back to the default. |
+| **Order** | `order` (draw order, larger draws later) on `drawing` and `instance`, as in Mario's files. |
+
+## 2. The document
+
+```jsonc
+{
+  "format": 1,                  // this schema's version
+  "id": "game-spaghetti",
+  "name": { "es": "Espaguetis", "en": "Spaghetti" },
+  "rev": 1,                     // bumped whenever the bundled copy changes (see §8)
+  "root": "kitchen",            // the scene that is the page
+  "scenes":  { "<id>": Scene },  // the page and every prefab it uses
+  "assets":  { "<id>": Asset },  // drawings and materials (sounds later)
+  "settings": {}                // reserved, as in Mario's document
+}
+```
+
+Mario's top-level keys are `id, name, updatedAt, version, scenes, root, assets, sounds, audioEvents,
+settings, scripts…`. We keep the same keys for the same things and add `format` and `rev`.
+
+**Where it lives:** `pieceConfig.world`, scene-level like `pieceConfig.tapeworm`. A page's document
+carries copies of the prefabs it uses (§8), so a scene is self-contained: the JSON button, History,
+undo and shared links keep working unchanged.
+
+## 3. Scenes
+
+Every scene is a prefab. The root scene is also the page, and only the root scene has a `stage`.
+
+```jsonc
+"kitchen": {
+  "name": { "es": "Cocina", "en": "Kitchen" },
+  "rev": 1,
+  "stage": Stage,                    // root only
+  "entities": { "<id>": Entity },
+  "connections": [ Connection ],     // §6
+  "exposed": [ Exposed ]             // §7
+}
+```
+
+### Stage (root scene only)
+
+How sketch units reach the screen, and which layout a screen gets. These are today's numbers in
+`pasta.js resize()`, written down instead of hard-coded:
+
+```jsonc
+"stage": {
+  "sketch": [2025, 1073],
+  "layouts": {                         // each layout frames part of the sketch (x0, y0, x1, y1)
+    "wide": { "span": [20, 125, 1790, 990] },
+    "tall": { "span": [560, 125, 1330, 1380] },
+    "low":  { "span": [170, 125, 2010, 990] }
+  },
+  "pick": [                            // first rule that matches wins; the last one has no "when"
+    { "layout": "tall", "when": { "maxAspect": 0.85 } },              // W < VH × 0.85
+    { "layout": "low",  "when": { "maxHeight": 520, "minAspect": 1.5 } },
+    { "layout": "wide" }
+  ],
+  "fit": { "margin": [0.96, 0.94], "alignY": 0.45 },  // k = min(W·0.96 / spanW, VH·0.94 / spanH)
+  "text": { "size": 13, "mul": 1.15, "min": 0.75 },   // letter px = size × max(min, mul × k)
+  "line": { "width": 1.2 }                             // ink line px = width × k
+}
+```
+
+- `aspect` is W / VH, and `maxHeight` is VH in CSS px.
+- `k` is sketch units → CSS px.
+- The text and line rules are the house scaling rule (skill §4.3) with Spaghetti's constants. Another game writes its own.
+- Font family, bold and ink are **not** in the stage. Under the accepted proposal they are the scene-wide text style in the Page section. The stage only scales.
+
+## 4. Entities and components
+
+```jsonc
+"pot": {
+  "name": { "es": "Olla", "en": "Pot" },   // optional; what the editor shows
+  "components": { "<name>": { …props } }
+}
+```
+
+An entity is whatever its components say. There is no `kind` field.
+
+### 4.1 Components with Mario's names and meaning
+
+| Component | Props | Notes |
+|---|---|---|
+| `transform` | `pos {x,y}`, `rotation` (deg), `scale` (number or `{x,y}`) | Local to the scene. `{x,y}` scale is ours: `pasta.js` narrows the pot to 0.82 in `tall`. |
+| `drawing` | `asset`, `order` | The asset is a `drawing` (§5.1). |
+| `instance` | `scene`, `at {x,y}`, `rotation`, `scale`, `order`, `overrides`, `layouts` | §4.3. `scale` and `layouts` are ours. |
+| `pinJoint` | `parts: [{body, at, angle}, {body, at, angle}]`, `softness`, `damping`, `turnFriction`, `slideFriction` | Two bodies pinned at a point each. Reserved until a prefab needs one; no kitchen object does today. |
+| `bend` | `joint`, `a`, `b`, `limit`, `min`, `max`, `offset`, `mode`, `softness`, `damping` | Angle limit and spring on a pinJoint. Reserved, as above. |
+| `inputMapping` | `drives: [{component, prop, off, on, travel, speed}]` | Read only when importing Mario's files. Ours is `control` (§4.2). |
+| `polygonCollider`, `physicsBody`, `collision`, `group`, `collisionGroup`, `boundary`, `viewport`, `collisionSound` | as in his files | Accepted on import only. The importer turns them into our bodies and material overrides (§9). |
+
+### 4.2 Our components
+
+Bodies are built by `js/letter-world.js`, water by `js/text-water.js`. A component names a shape
+(a `drawing` asset, or one stroke of it) and a material; the numbers that make it feel like
+something come from the material (§5.2). No setting lives in two places.
+
+| Component | Props | Built as |
+|---|---|---|
+| `material` | `asset`, `overrides {field: value}` | Which material this entity is made of. Every body component reads its numbers from here. |
+| `rigidShell` | `stroke` (index into its drawing), `solid: "both"` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
+| `softFilm` | `outline` (stroke index), `spacing` (letters), `solidEdges: ["top","bottom","ends"]` | A triangle mesh that keeps its area: the packet's film. |
+| `strand` | `text` (slot), `count`, `state: "raw"` | A rod of letters, one strand per text line: spaghetti. Stiffness, snap and cooking come from the material. |
+| `tearSeam` | `between: [entityA, entityB]`, `along` (stroke index), `text` (slot) | A strip stitched to both sides; it tears with the material's `tear`/`toughness`: the packet's easy-rip strip. |
+| `container` | `inside` (stroke index; the open polyline whose inside holds things), `rim` | What liquid and floating things are "in". Requires a `rigidShell` on the same entity. |
+| `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
+| `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. |
+| `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
+| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
+| `cookable` | `time` (s at full boil), `from: "raw"`, `to: "cooked"` | Swaps the strand's text list and material state when cooked. Output prop: `done` (0–1). |
+| `text` | `slots: { "<name>": Text \| [Text] }` | The entity's texts. Other components refer to them by slot name (`"text": "raw"`). Letters made from them are real letters in the world. |
+
+**Output and input props** are what connections read and write: `control.value`, `liquid.level`,
+`liquid.temp`, `liquid.boiling`, `cookable.done` are outputs; `heater.heat` and `source.rate` are
+inputs. A new component lists its own in its row above.
+
+**Hand strength** is not on any entity. It is the scene's (`HAND` today; the proposal puts it in
+the scene panel). Materials keep `hand`, the multiplier for how many hands an object takes.
+
+### 4.3 Instances
+
+```jsonc
+"stove": {
+  "components": {
+    "instance": {
+      "scene": "stove",                     // a scene in this document
+      "at": { "x": 767, "y": 930 },         // wide (the default)
+      "rotation": 0,
+      "scale": 1,
+      "order": 2000,
+      "layouts": {                          // only what differs; missing fields fall back to the default
+        "low":  { "scale": { "x": 0.74, "y": 0.9 } },
+        "tall": { "at": { "x": 1115, "y": 964 }, "hidden": false }
+      },
+      "overrides": {                        // Mario's form: path → component → props (merged per component)
+        "knob": { "control": { "r": 38 } }
+      }
+    }
+  }
+}
+```
+
+- **Layouts:** `layouts.<name>` takes `at`, `rotation`, `scale`, `order` and `hidden`, and may also take `overrides`, merged over the instance's own. Layout names are the stage's (`wide`, `tall`, `low`). There is no per-layout copy of a scene.
+- **Overrides:** keyed by path inside the instance, any depth (`"stove/knob"` from two levels up). Any prop of any inner component can be overridden. Only exposed props appear in the instance's panel (§7).
+- **Merge order** for an inner entity's component: prefab value → overrides of the instance nearest the entity → overrides further out → the current layout's overrides at each level. Mario merges the same way (`Object.assign` per component, outer last).
+
+## 5. Assets
+
+### 5.1 `drawing`: ink strokes, never fills
+
+```jsonc
+"pot-shape": {
+  "kind": "drawing",
+  "content": {
+    "strokes": [
+      { "points": [[592,462],[640,458],[660,830],[1240,840],[1247,460],[1292,460]], "closed": false }
+    ]
+  }
+}
+```
+
+- Each stroke is one single ink line, drawn with the stage's line width in the scene's ink. There are no colours, no fills and no widths per stroke. That's the house style; another weight would need a request from the user first.
+- Points are in the prefab's local sketch units.
+- Components refer to strokes by index (`"stroke": 0`).
+- Mario's drawings are `content.layers[].faces[]`: filled RGBA polygons. The importer turns each face's outline into a closed stroke and drops the colour.
+
+### 5.2 `material`
+
+```jsonc
+"steel": {
+  "kind": "material",
+  "name": { "es": "Olla", "en": "Pot" },
+  "values": { "grab": 1.2, "hand": 1.8, "mass": 200, "friction": 0.3 }
+}
+```
+
+- The fields, their ranges and their one-sentence help are today's `PASTA_MATERIALS` / `PASTA_MATERIAL_FIELDS`. They move to a shared `js/materials.js` and keep the same names and meanings.
+- A material lists only the fields that apply to it. The material editor shows exactly those.
+- An entity's `material.overrides` changes fields for that entity only.
+- The built-in materials are spaghetti, packet, strip, water, pot, plate, faucet and knob, as today.
+
+## 6. Connections
+
+Mario's form, unchanged, plus an optional `map`:
+
+```jsonc
+"connections": [
+  {
+    "from": { "entity": "knob",   "component": "control", "prop": "value" },
+    "to":   { "entity": "burner", "component": "heater",  "prop": "heat" },
+    "map":  { "in": [0, 1], "out": [0, 1], "curve": "linear" }   // optional
+  }
+]
+```
+
+- `entity` is a path, so a connection can reach into an instance. It may only reach props that the instance's prefab lists in `exposed`.
+- `map`: clamp to `in`, rescale to `out`. `curve` is `linear` (the default), `ease`, or `steps` (with `n`).
+- Connections run once per tick, after controls read the hand and before bodies step. A prop driven by a connection is not also set from the panel.
+- Proximity (a burner heats what sits on it, water holds up what floats) is the component's own behaviour, never a connection.
+
+## 7. Exposed
+
+What an instance shows outward: its panel, and what outer connections may reach.
+
+```jsonc
+"exposed": [
+  { "path": "knob", "component": "control", "prop": "value",
+    "label": { "es": "Fuego", "en": "Heat" }, "help": { "es": "…", "en": "…" } },
+  { "path": "packet", "component": "text", "prop": "slots.stripText", "label": { "es": "Tira", "en": "Strip" } }
+]
+```
+
+- Mario's `exposed` lists entities (bodies, links, angles). Ours lists props, because what the user sets is a value or a text, not a body.
+- Every entry needs a `label` and a one-sentence `help`, the same as every editor field (`data-help`).
+- Right-click on an exposed field removes the override, so it shows the prefab's value again.
+
+## 8. Library, copies and revisions
+
+- **Built-in prefabs** ship as a library document (`js/prefabs.js`, like `scenes.js`). The user's own prefabs go in localStorage (`tirita.prefabs`).
+- **Placing a prefab copies its scene into the page's document**, with `"from": { "library": "builtin", "scene": "pot", "rev": 3 }`. So a scene never breaks when a library changes, and an exported JSON works anywhere.
+- **Updates:** when a library prefab's `rev` is newer than a copy's `from.rev`, the editor offers the update, the same as the "newer original" banner. Updating replaces the copied scene and keeps every instance's overrides and layouts. Nothing updates silently.
+- **Bundled scenes** (Spaghetti) bump the document `rev` when their preset changes. `loadPieceConfig` and `loadScene` replace a stored copy whose `world.rev` differs, and back it up to History first: the same rule as today's `rev` / `presetRev` checks.
+- **"Save as prefab"** copies an instance's scene, with its overrides baked in, into the user's library at `rev: 1`.
+
+## 9. Mario compatibility (last, optional: step 6)
+
+- **The same shape**, so one of his `scene.json` files reads as our document.
+- **The importer:**
+  - turns his bodies (`polygonCollider` + `physicsBody` + `collision`) into `rigidShell` + `material.overrides`;
+  - turns his drawings' faces into strokes;
+  - keeps `pinJoint`/`bend`;
+  - maps `inputMapping` drives to `control` + connections.
+- **His units** are normalised world units (around ±2) with y probably up. The importer scales them to sketch units and flips y if needed: check against a screenshot of the same scene in his player.
+- **His engine is not ours.** Our components keep running on letter-world and text-water.
+- **The PNG drop** (his `vmDc` chunk is this JSON, deflated) comes after all of this, as a debug aid.
+
+## 10. Worked example: knob + burner (step 3)
+
+```jsonc
+{
+  "format": 1, "id": "game-spaghetti", "rev": 1, "root": "kitchen",
+  "scenes": {
+    "kitchen": {
+      "stage": { /* §3 */ },
+      "entities": {
+        "stove": { "components": { "instance": { "scene": "stove", "at": { "x": 0, "y": 0 }, "order": 2000 } } }
+      },
+      "connections": [], "exposed": []
+    },
+    "stove": {
+      "name": { "es": "Fuego", "en": "Stove" }, "rev": 1,
+      "entities": {
+        "knob": { "components": {
+          "transform": { "pos": { "x": 767, "y": 930 } },
+          "control": { "kind": "dial", "r": 38, "texts": "steps" },
+          "text": { "slots": { "steps": {
+            "es": ["apagado · ", "fuego lento · ", "fuego medio · ", "fuego vivo · "],
+            "en": ["off · ", "simmer · ", "medium · ", "full boil · "] } } },
+          "material": { "asset": "knob" }
+        } },
+        "burner": { "components": {
+          "transform": { "pos": { "x": 0, "y": 0 } },
+          "heater": { "zone": [660, 1240, 840], "heat": 0 }   // today: the pot's bottom edge
+        } }
+      },
+      "connections": [
+        { "from": { "entity": "knob", "component": "control", "prop": "value" },
+          "to":   { "entity": "burner", "component": "heater", "prop": "heat" } }
+      ],
+      "exposed": [
+        { "path": "knob", "component": "text", "prop": "slots.steps",
+          "label": { "es": "Textos del mando", "en": "Knob texts" },
+          "help": { "es": "Un texto por posición del mando, repetido alrededor.", "en": "One text per knob position, repeated around it." } }
+      ]
+    }
+  },
+  "assets": { "knob": { "kind": "material", "values": { "grab": 1.2 } } }
+}
+```
+
+**The test for step 3:**
+- Build the knob and burner from this document instead of from `LAYOUTS` / `build()`.
+- Everything else stays as it is.
+- Take screenshots at 1548×1341@1 (wide), 816×757@2 (wide), 390×844@3 (tall) and 844×390@3 (low), turning the knob through every step.
+- They must match today's code pixel for pixel. Anything this schema couldn't express goes in the list below.
+
+### Changes found while porting
+
+(none yet)

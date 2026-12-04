@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "d3a1ef1fd73a035747b2bfcfe22458ec5d7354dd",
+     "date": "2026-12-04",
+     "note": "Sways slightly with the cursor, like the other game scenes; listed under Game."
+    },
+    {
      "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
      "date": "2026-12-04",
      "note": "First game version: white page, black ink, bold monospace, thicker bubble lines."

@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=268';
+    var PEELTYPE_MAIN = './js/main.js?v=269';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -1328,6 +1328,8 @@
       <span class="scene-gallery-title">Scenes</span>
       <div class="scene-gallery-actions">
         <a id="sceneGalleryVersions" href="versions.html" target="_blank" rel="noopener" title="Every saved version of the game scenes, with notes; play any of them">Versions</a>
+        <button id="sceneGalleryNew" type="button" title="Create a new scene: blank, or a copy of one of the examples">New scene</button>
+        <button id="sceneGalleryAtmosphere" type="button" title="Atmosphere: peel your Bluesky posts, publish this scene, or open one from a link">Atmosphere</button>
         <button id="sceneGalleryGenerate" type="button" title="Capture a screenshot of every scene and save it as a compressed thumbnail (needs the local server)">Generate thumbnails</button>
         <button id="sceneGalleryClose" type="button" aria-label="Close gallery">×</button>
       </div>
@@ -1435,8 +1437,26 @@
     var labelEl   = document.getElementById('sceneSelectCurrentLabel');
     var panel     = document.getElementById('sceneSelectDropdown');
 
+    // actions that live in the scene menu (the top bar keeps only the grid + this menu)
+    var ICON = function (d) { return '<svg class="scene-option-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    function actionOption(label, iconPath, help, run) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'scene-option scene-option-action';
+      b.innerHTML = ICON(iconPath) + '<span></span>';
+      b.lastChild.textContent = label;
+      b.setAttribute('data-help', help);
+      b.addEventListener('click', function () { closePanel(); run(); });
+      return b;
+    }
     function rebuild() {
       panel.innerHTML = '';
+      var actions = document.createElement('div');
+      actions.className = 'scene-menu-actions';
+      panel.appendChild(actions);
+      actions.appendChild(actionOption('New scene…', '<path d="M12 5v14M5 12h14"/>', 'Create a new scene: blank, or a copy of one of the examples.', function () { var n = document.getElementById('sceneNewBtn'); if (n) n.click(); }));
+      actions.appendChild(actionOption('All scenes…', '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>', 'Every scene as a picture (the gallery).', function () { var g = document.getElementById('sceneGalleryBtn'); if (g) g.click(); }));
+      actions.appendChild(actionOption('Atmosphere (Bluesky)…', '<path d="M12 8v12"/><path d="M12 10C10 6 6 3.5 4 4.5S2.5 10 6 11c-3 1-3 5 0 6s5-2 6-5c1 3 3 6 6 5s3-5 0-6c3.5-1 4-5.5 2-6.5S14 6 12 10z"/>', 'Atmosphere: peel your Bluesky posts, publish this scene, or open one from a link.', function () { var a = document.getElementById('atmosphereBtn'); if (a) a.click(); }));
       // scenes come in groups (<optgroup>: the game, the examples): a small header above each
       var lastGroup = null;
       Array.from(nativeSel.options).forEach(function (opt) {
@@ -1476,8 +1496,8 @@
       panel.removeAttribute('hidden');
       trigger.setAttribute('aria-expanded', 'true');
       // open at the selected scene
-      var a = panel.querySelector('.scene-option.active');
-      if (a) { var pr = panel.getBoundingClientRect(), ar = a.getBoundingClientRect(); panel.scrollTop += ar.top - pr.top - (pr.height - ar.height) / 2; }
+      var a = panel.querySelector('.scene-option.active'); var actions = panel.querySelector('.scene-menu-actions');
+      if (a) { var pr = panel.getBoundingClientRect(), ar = a.getBoundingClientRect(), top = actions && actions.offsetHeight || 0; panel.scrollTop += ar.top - pr.top - top - (pr.height - top - ar.height) / 2; }
     }
 
     function closePanel() {

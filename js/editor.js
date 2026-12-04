@@ -4432,6 +4432,9 @@ function initSceneGallery() {
   });
   closeBtn.addEventListener('click', close);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  // New scene and Atmosphere live here (and in the scene menu) instead of the top bar
+  document.getElementById('sceneGalleryNew')?.addEventListener('click', () => { close(); sceneNewBtn.click(); });
+  document.getElementById('sceneGalleryAtmosphere')?.addEventListener('click', () => { close(); document.getElementById('atmosphereBtn')?.click(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !overlay.hasAttribute('hidden')) close();
   });

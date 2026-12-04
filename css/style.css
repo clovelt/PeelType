@@ -3376,3 +3376,45 @@ body.mobile-runtime #atmosphereBtn { left: 122px; }
 .bbcode-toolbar .ux-icon-only { padding: 4px !important; }
 body.ux-noicons .ux-chk-ico { display: none !important; }
 body.ux-help-mode #uxTip { display: none !important; }
+
+/* ══ Top-left: [eye] [flag] [scenes grid | scene menu] — New and Atmosphere live inside the scene menu and the gallery ══ */
+#sceneNewBtn, #atmosphereBtn { display: none !important; }
+body:not(.mobile-runtime) #languageFlagBtn { top: 16px; left: 52px; }
+body:not(.mobile-runtime) #sceneGalleryBtn { left: 88px; }
+body:not(.mobile-runtime) #sceneSelectCustom { left: 115px; width: 28px; }
+body:not(.mobile-runtime) #sceneSelectTrigger { width: 28px; padding: 0; justify-content: center; gap: 0; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-label, body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron { display: none; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-icon { opacity: 1; display: flex; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-icon .ux-ico { width: 15px; height: 15px; }
+body:not(.mobile-runtime) #sceneSelectDropdown { width: 260px; left: -28px; }
+/* the two scene buttons read as one group */
+#sceneGalleryBtn { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+#sceneSelectTrigger { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
+#sceneSelectTrigger[aria-expanded="true"] { background: color-mix(in srgb, var(--ux-accent, #1f6f52) 10%, rgba(245, 240, 232, 0.96)); }
+body.mobile-runtime #sceneGalleryBtn { left: 50px; border-radius: 16px 0 0 16px !important; }
+body.mobile-runtime #sceneSelectCustom { left: 81px; }
+body.mobile-runtime #sceneSelectTrigger { border-radius: 0 16px 16px 0 !important; }
+body.mobile-runtime #sceneSelectDropdown { left: -31px; }
+/* actions at the top of the scene menu */
+.scene-option.scene-option-action { display: flex; align-items: center; gap: 8px; color: var(--ux-accent, #1f6f52); }
+.scene-option-action .scene-option-ico { width: 15px; height: 15px; flex: 0 0 auto; }
+.scene-option-action + .scene-option:not(.scene-option-action), .scene-option-action + .scene-option-group { border-top: 1px solid rgba(74, 74, 74, 0.14); }
+
+/* ══ No browser-default controls anywhere in the interface ══
+   :where() has no specificity, so any control with its own style keeps it; everything else
+   (dialog buttons, panel inputs…) gets the project's look instead of the browser's grey. */
+:where(body > :not(#container)) :where(button), :where(body > button) {
+  box-sizing: border-box; padding: 4px 10px; border: 1px solid rgba(74, 74, 74, 0.28); border-radius: 0;
+  background: rgba(255, 252, 246, 0.85); color: #4a4a4a; font: 12px Georgia, serif; cursor: pointer;
+}
+:where(body > :not(#container)) :where(button):hover:not(:disabled), :where(body > button):hover:not(:disabled) { background: rgba(238, 231, 219, 0.95); }
+:where(body > :not(#container)) :where(button):disabled { opacity: 0.55; cursor: default; }
+:where(body > :not(#container)) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea) {
+  box-sizing: border-box; border: 1px solid rgba(74, 74, 74, 0.28); border-radius: 0; background: rgba(255, 252, 246, 0.9);
+  color: #333; font: 12px Georgia, serif; padding: 4px 7px;
+}
+:where(body > :not(#container)) :where(input, select, textarea):focus { outline: none; border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 60%, transparent); }
+.ux-new-actions button[data-ux-new="ok"] { background: var(--ux-accent, #1f6f52); border-color: var(--ux-accent, #1f6f52); color: #fff; }
+.ux-new-actions button { padding: 5px 14px; }
+#sceneGalleryNew, #sceneGalleryAtmosphere { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+.scene-menu-actions { position: sticky; top: 0; z-index: 1; background: rgba(245, 240, 232, 0.99); border-bottom: 1px solid rgba(74, 74, 74, 0.18); }

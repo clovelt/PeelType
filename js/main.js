@@ -1109,6 +1109,29 @@ function applyLetterStyle(el, letter, style) {
   if (letter.inlineStyle?.url) el.style.color = letter.inlineStyle?.color || '#3b7abf';
 }
 
+// Where a letter's span sits. A letter at rest is placed with left/top and no transform; a moving one
+// with a transform. A transform on every letter made each its own paint chunk (and, with will-change,
+// its own GPU layer), and the browser re-grouped them all in some frames. Measured on the poem, CPU 4x
+// slower: idle 4.9 -> 2.2 ms/frame, dragging a strip 12.2 -> 8.1 ms with fewer dropped frames.
+// physics.js render() switches a letter to the transform while it moves and back once it is still.
+// `left` snaps the box to whole pixels, so the fraction of x goes in text-indent (the glyph keeps its
+// sub-pixel position): screenshots match the transform exactly at 1x and 2x. A fractional y lands on
+// the nearest device pixel, like any page text (under a transform, 2x/3x screens drew it up to half a
+// device pixel off the grid; side by side they look the same).
+function placeLetterEl(el, x, y, angle, settle) {
+  if (settle && !angle) {
+    if (el.ptSettled !== true) { el.style.transform = ''; el.ptSettled = true; }
+    const bx = Math.floor(x);
+    el.style.left = `${bx}px`;
+    el.style.top = `${y}px`;
+    el.style.textIndent = x === bx ? '' : `${x - bx}px`;
+    return;
+  }
+  if (el.ptSettled) { el.style.left = ''; el.style.top = ''; el.style.textIndent = ''; el.ptSettled = false; }
+  el.style.transform = `translate(${x}px, ${y}px) rotate(${angle || 0}rad)`;
+}
+state.placeLetterEl = placeLetterEl;
+
 // DOM elements – created eagerly but mounted lazily per block
 let els = [];
 let censorRevealEls = [];
@@ -1122,7 +1145,7 @@ for (const l of letters) {
   span.style.pointerEvents = 'none';
   span.style.fontFamily = quoteFontFamily(l.style.fontFamily);
   span.style.fontSize = `${Number.parseFloat(baseFontSize) * l.scale}px`;
-  span.style.transform = `translate(${l.x}px, ${l.y}px) rotate(${l.angle || 0}rad)`;
+  placeLetterEl(span, l.x, l.y, l.angle, true);
   applyLetterStyle(span, l, l.style);
   wireLetterPointerDown(span);
   els.push(span);
@@ -4662,8 +4685,9 @@ function updateBehaviorVisibility() {
     if (!range) continue;
     if (hiddenBlocks.has(blockIdx) && !isEditor) {
       for (let i = range.start; i <= range.end; i++) {
-        els[i].style.opacity = '0';
-        els[i].style.pointerEvents = 'none';
+        const st = els[i].style;
+        if (st.opacity !== '0') st.opacity = '0';
+        if (st.pointerEvents !== 'none') st.pointerEvents = 'none';
       }
       continue;
     }
@@ -4687,9 +4711,13 @@ function updateBehaviorVisibility() {
       }
       const finalOpacity = getLetterDisplayOpacity(letters[i], opacity);
       const url = letters[i].inlineStyle?.url;
-      els[i].style.opacity = String(finalOpacity);
-      els[i].style.pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
-      if (url) els[i].style.cursor = 'pointer';
+      // write only what changed: this pass reruns on every unlock and covers every letter, and
+      // rewriting thousands of inline styles made each drag frame recalculate style
+      const st = els[i].style, opacityStr = String(finalOpacity);
+      const pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
+      if (st.opacity !== opacityStr) st.opacity = opacityStr;
+      if (st.pointerEvents !== pointerEvents) st.pointerEvents = pointerEvents;
+      if (url && st.cursor !== 'pointer') st.cursor = 'pointer';
       const revealEl = censorRevealEls[i];
       if (revealEl && censorRevealedFlags[i]) {
         // Revealed censor text is pinned at its reading position, so once the block is done it must
@@ -5429,7 +5457,7 @@ async function performSoftReload() {
     s.style.pointerEvents = 'none';
     s.style.fontFamily = quoteFontFamily(l.style.fontFamily);
     s.style.fontSize = `${Number.parseFloat(baseFontSize) * l.scale}px`;
-    s.style.transform = `translate(${l.x}px, ${l.y}px) rotate(${l.angle || 0}rad)`;
+    placeLetterEl(s, l.x, l.y, l.angle, true);
     applyLetterStyle(s, l, l.style);
     wireLetterPointerDown(s);
     return s;

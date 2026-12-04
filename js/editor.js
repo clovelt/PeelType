@@ -4519,7 +4519,7 @@ function moveSelectedBlockLive(dx, dy) {
     letter.oy += dy;
     letter.px += dx;
     letter.py += dy;
-    els[idx].style.transform = `translate(${letter.x}px, ${letter.y}px) rotate(${letter.angle || 0}rad)`;
+    placeLetterEl(els[idx], letter.x, letter.y, letter.angle, false);
   }
   const origin = shapeOrigins.get(selectedBlockIdx);
   if (origin) {
@@ -4548,7 +4548,7 @@ function scaleSelectedBlockLive(factor) {
     letter.w *= factor;
     letter.scale *= factor;
     els[idx].style.fontSize = `${Number.parseFloat(baseFontSize) * letter.scale}px`;
-    els[idx].style.transform = `translate(${letter.x}px, ${letter.y}px) rotate(${letter.angle || 0}rad)`;
+    placeLetterEl(els[idx], letter.x, letter.y, letter.angle, false);
   }
   const origin = shapeOrigins.get(selectedBlockIdx);
   if (origin) {

@@ -295,6 +295,7 @@ function frozenMemo(i) {
 }
 const centerA = { x: 0, y: 0 }, centerB = { x: 0, y: 0 };
 let linkList = new Int32Array(1024);
+const SETTLE_FRAMES = 30; // frames a letter must stay put before it leaves its transform (see placeLetterEl)
 
 export function simulate() {
   if (state.simulationPaused) return;
@@ -730,7 +731,10 @@ export function render(now) {
       state.lastRenderedX[i] = renderX;
       state.lastRenderedY[i] = renderY;
       state.lastRenderedAngle[i] = renderAngle;
-      state.els[i].style.transform = `translate(${renderX}px, ${renderY}px) rotate(${renderAngle}rad)`;
+      state.placeLetterEl(el, renderX, renderY, renderAngle, false); // moving: transform
+      el.ptStill = 0;
+    } else if (!el.ptSettled && !renderAngle && (el.ptStill = (el.ptStill || 0) + 1) >= SETTLE_FRAMES) {
+      state.placeLetterEl(el, renderX, renderY, 0, true); // still for a moment: back to left/top
     }
     // Track reading position for censor reveal while block offset is still animating in.
     // Always use ox/oy (not physics position) so reveal text stays at reading position

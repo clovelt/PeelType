@@ -46,7 +46,8 @@ body.camera-pull-active #container {
   position: absolute;
   top: 0; left: 0;
   display: inline-block;
-  will-change: transform;
+  /* no will-change: one compositor layer per letter (thousands) made every frame regroup them all;
+     moving letters repaint instead, which measured cheaper everywhere (idle, drag, peel-all) */
   contain: layout style;
   transition: opacity 420ms ease;
   font-family: 'EB Garamond', serif;

@@ -166,6 +166,11 @@
      "sha": "9ce757395858f561d133a924d3cb79201709cbaa",
      "date": "2026-12-04",
      "note": "First version, from the kitchen sketch: faucet, pot, knob, packet with an easy-rip strip, plate. Any order; spaghetti cook (go limp, words change) in boiling water."
+    },
+    {
+     "sha": "f882ae1bc19ef85056182402c673a764ee2764d5",
+     "date": "2026-12-04",
+     "note": "Real physics. The packet is a stiff mesh and pulling the easy-rip tab tears its seams open; spaghetti stay straight rods until they cook; the water sloshes, can be stirred, spills over the rim and down the pot; the faucet drips after closing; bubbles spin and spread out of / fold into one point. Phones: packet on its own counter."
     }
    ]
   }

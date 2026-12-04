@@ -92,6 +92,8 @@ const [
   { renderTapewormEditor, defaultTapewormConfig },
   { createMastGame },
   { renderMastEditor, defaultMastConfig },
+  { createPastaGame },
+  { renderPastaEditor, defaultPastaConfig },
   { createPageParallax }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
@@ -126,6 +128,8 @@ const [
   import(`./tapeworm-editor.js?v=${_v}`),
   import(`./mast.js?v=${_v}`),
   import(`./mast-editor.js?v=${_v}`),
+  import(`./pasta.js?v=${_v}`),
+  import(`./pasta-editor.js?v=${_v}`),
   import(`./page-parallax.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
@@ -2182,6 +2186,28 @@ function mountMast() {
   return mastGame;
 }
 state.remountMast = mountMast;
+// The spaghetti kitchen (js/pasta.js): faucet, pot, knob, packet and plate, all handled as text. Same layer approach.
+let pastaGame = null;
+function mountPasta() {
+  pastaGame?.destroy(); pastaGame = null; state.pastaGame = null;
+  container.querySelectorAll('.pasta-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.pasta;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer pasta-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  pastaGame = createPastaGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: pieceConfig.style?.color || '#4a4a4a',
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    armAudio: () => armAudio()
+  });
+  state.pastaGame = pastaGame;
+  return pastaGame;
+}
+state.remountPasta = mountPasta;
 // Page parallax (pieceConfig.parallax, px; js/page-parallax.js): a text scene sways a little with the cursor.
 let pageParallax = null;
 function mountPageParallax() {
@@ -2277,6 +2303,7 @@ let attachments = textBlocks.map((block, blockIdx) => {
 mountIngrown();
 mountTapeworm();
 mountMast();
+mountPasta();
 mountPageParallax();
 const looseParts = [];
 const loosePartDrags = new Map();
@@ -5449,6 +5476,7 @@ async function performSoftReload() {
   mountIngrown();
   mountTapeworm();
   mountMast();
+  mountPasta();
   mountPageParallax();
 
   // Re-init loose parts

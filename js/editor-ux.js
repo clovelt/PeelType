@@ -1330,6 +1330,7 @@ const UX_SCENE_ADD_DESC = {
   'ingrown lines': 'Lines buried under the page: rub a pore open, then pull them out slowly.',
   tapeworm: 'A line with a tapeworm of text inside; pluck its hairs to let it out.',
   'telephone mast': 'A mast whose telephone line is the poem; rip it off and a phone rings.',
+  spaghetti: 'A kitchen in text: fill the pot, boil it, rip the packet, cook the spaghetti, plate them.',
   event: 'When something happens (a word peeled, a paragraph done…), do something.'
 };
 function uxSceneAddItems(select) {
@@ -1352,7 +1353,7 @@ const UX_ADD_ICONS = {
   'drain from a hole': 'drain', illustration: 'image', 'text inside a shape': 'heart', 'text on a path': 'curve', 'chat bubble': 'chat',
   event: 'zap', 'timed button': 'clock', 'starts hidden': 'eyeOff', 'drag hint': 'hand',
   wind: 'wind', magnet: 'magnet', 'cursor repel': 'pointer', knot: 'link', cable: 'cable', bow: 'bow', tangle: 'shuffle',
-  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower'
+  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot'
 };
 function uxAddIcon(it) {
   const name = UX_ADD_ICONS[String(it.label || '').trim().toLowerCase()] || UX_ADD_ICONS[String(it.group || '').trim().toLowerCase()] || 'plus';

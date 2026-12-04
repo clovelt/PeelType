@@ -515,6 +515,7 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
     // old tapeworm is replaced (stored copies are written just by switching scenes)
     if (baseConfig.tapeworm?.rev && merged.tapeworm?.rev !== baseConfig.tapeworm.rev) { merged.tapeworm = structuredClone(baseConfig.tapeworm); merged.style = structuredClone(baseConfig.style); }
     if (baseConfig.mast?.rev && merged.mast?.rev !== baseConfig.mast.rev) { merged.mast = structuredClone(baseConfig.mast); merged.style = structuredClone(baseConfig.style); }
+    if (baseConfig.pasta?.rev && merged.pasta?.rev !== baseConfig.pasta.rev) { merged.pasta = structuredClone(baseConfig.pasta); merged.style = structuredClone(baseConfig.style); }
     if (isTirita) seedAttachmentSyncFromConfig(merged, locale);
     return applyAttachmentSyncToConfig(merged, locale);
   } catch {

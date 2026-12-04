@@ -509,6 +509,52 @@ Reveal letters ⟶ Revelar letras
 Same change on ⟶ El mismo cambio en
 Sound on / off ⟶ Sonido sí / no
 Telephone mast ⟶ Poste de teléfono
+Spaghetti ⟶ Espaguetis
+Add spaghetti ⟶ Añadir espaguetis
+A kitchen in text: fill the pot, boil it, rip the packet, cook the spaghetti, plate them. ⟶ Una cocina de texto: llena la olla, hiérvela, rasga el paquete, cuece los espaguetis, sírvelos.
+A kitchen in text: fill the pot, turn up the heat, rip the packet, cook the spaghetti, plate them. ⟶ Una cocina de texto: llena la olla, sube el fuego, rasga el paquete, cuece los espaguetis, sírvelos.
+A kitchen where everything you handle is text: open the faucet to fill the pot, turn the knob to boil it, rip the packet open, cook the spaghetti (their words change) and carry them to the plate. ⟶ Una cocina donde todo lo que tocas es texto: abre el grifo para llenar la olla, gira el mando para hervirla, rasga el paquete, cuece los espaguetis (cambian sus palabras) y llévalos al plato.
+Put everything back: empty pot, closed packet, knob off ⟶ Volver a empezar: olla vacía, paquete cerrado, fuego apagado
+Remove the spaghetti kitchen from this scene ⟶ Quitar la cocina de espaguetis de esta escena
+Water ⟶ Agua
+Water EN ⟶ Agua EN
+Surface ⟶ Superficie
+Surface EN ⟶ Superficie EN
+Bubbles ⟶ Burbujas
+Bubbles EN ⟶ Burbujas EN
+Knob ⟶ Mando
+Knob EN ⟶ Mando EN
+Easy rip ⟶ Abre fácil
+Easy rip EN ⟶ Abre fácil EN
+Spaghetti EN ⟶ Espaguetis EN
+Cooked ⟶ Cocidos
+Cooked EN ⟶ Cocidos EN
+Faucet ⟶ Grifo
+Packet ⟶ Paquete
+Water flow ⟶ Caudal
+Letters to fill ⟶ Letras para llenar
+Full at ⟶ Se llena hasta
+Heat time ⟶ Tiempo de calor
+Boils at ⟶ Hierve en
+Cook time ⟶ Tiempo de cocción
+The stream from the faucet: these letters, over and over. ⟶ El chorro del grifo: estas letras, una y otra vez.
+The water's surface: a line of text across the pot (as much as fits). ⟶ La superficie del agua: una línea de texto de lado a lado de la olla (lo que quepa).
+Words for the boiling bubbles, one word per bubble. ⟶ Palabras para las burbujas del hervor, una palabra por burbuja.
+The knob's ring, one line per position from off to full heat; it changes letter by letter as it turns. ⟶ El anillo del mando, una línea por posición de apagado a fuego máximo; cambia letra a letra al girar.
+The tear strip across the packet (a column of text, about 16 letters). ⟶ La tira para rasgar el paquete (una columna de texto, unas 16 letras).
+One line per strand, as they come out of the packet (up to ~32 letters). ⟶ Una línea por espagueti, tal como salen del paquete (hasta ~32 letras).
+The same strands once cooked, line for line (same length as the raw line reads best). ⟶ Los mismos espaguetis ya cocidos, línea a línea (mejor con la misma longitud que la línea cruda).
+In English (empty: the same text). ⟶ En inglés (vacío: el mismo texto).
+How fast the water runs from the faucet (×). ⟶ Lo rápido que sale el agua del grifo (×).
+How many letters of water fill the pot. ⟶ Cuántas letras de agua llenan la olla.
+How full the pot gets (× its depth). ⟶ Hasta dónde se llena la olla (× su profundidad).
+Seconds for the water to warm up (or cool down) to where the knob is. ⟶ Segundos que tarda el agua en calentarse (o enfriarse) hasta donde marca el mando.
+Knob position (0 off … 1 full) where the water boils. ⟶ Posición del mando (0 apagado … 1 máximo) en la que hierve el agua.
+Seconds in boiling water for a strand to cook. ⟶ Segundos en agua hirviendo para que se cueza un espagueti.
+How heavy everything is. ⟶ Lo que pesa todo.
+The scene sways a little with the cursor (px when the drawing is 900px tall; 0 = still). ⟶ La escena se mece un poco con el cursor (px con el dibujo a 900px de alto; 0 = quieta).
+Water, bubbles, knob clicks, the tear. ⟶ Agua, burbujas, clics del mando, el rasgado.
+Thickness of the ink lines, px when the drawing is 900px tall. ⟶ Grosor de las líneas de tinta, px con el dibujo a 900px de alto.
 Text on a path ⟶ Texto en un trazo
 Visible blocks ⟶ Bloques visibles
 add text below ⟶ añadir texto debajo

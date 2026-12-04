@@ -2522,6 +2522,35 @@ export function buildExampleScenes(defaultPieceConfig) {
     scenes.gameIngrown = { label: 'Ingrown lines', group: 'game', order: 2, config: c };
   }
   scenes.tapewormSlugThick.group = 'game'; scenes.tapewormSlugThick.order = 3;
+  // Spaghetti (js/pasta.js): a kitchen from the user's sketch, where everything you handle is text.
+  // Faucet, pot, knob, packet with an easy-rip strip, plate; any order. Game look.
+  scenes.spaghetti = {
+    label: 'Spaghetti', group: 'game', order: 4,
+    config: {
+      ...structuredClone(defaultPieceConfig),
+      id: 'game-spaghetti',
+      style: gameStyle(defaultPieceConfig.style),
+      behaviors: {
+        fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+        stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
+      },
+      pasta: {
+        rev: 1, // bump when changing this preset: replaces stored copies of the old one
+        fontFamily: GAME_FONT, bold: true, fontSize: 15, lineWidth: 2.2, parallax: 10,
+        waterText: 'el agua cae y no pregunta por qué ', waterTextEn: 'water falls and never asks why ',
+        surfaceText: 'el agua se queda quieta hasta que ya no puede más', surfaceTextEn: 'the water keeps still until it cannot keep still',
+        bubbleText: 'plop blub glub sube aire hola uf voy', bubbleTextEn: 'plop blub glub rise air out oof hiss',
+        knobTexts: ['apagado · ', 'fuego lento · ', 'fuego medio · ', 'fuego vivo · '],
+        knobTextsEn: ['off · ', 'simmer · ', 'medium · ', 'full boil · '],
+        stripText: 'ábrase por aquí', stripTextEn: 'tear here to open',
+        raw: ['recto y seco como una regla', 'en esta casa nada se dobla', 'me guardé entero en un paquete', 'si me partes no me arreglas', 'un manojo de opiniones tiesas', 'consumir antes de un día mejor'],
+        rawEn: ['straight and dry as a ruler', 'nothing bends in this house', 'i kept myself in a packet', 'snap me and i stay snapped', 'a bundle of stiff opinions', 'best before a better day'],
+        cooked: ['blando y tibio como un domingo', 'al final todo se dobla un poco', 'me solté de golpe en la olla', 'si me sostienes me quedo aquí', 'un enredo de dudas tiernas', 'consumir ya, mientras quema'],
+        cookedEn: ['soft and warm as a sunday', 'everything bends in the end', 'i let myself go in the pot', 'hold me and i will hang on', 'a tangle of tender doubts', "best now, while it's hot"]
+      },
+      blocks: []
+    }
+  };
   return scenes;
 }
 

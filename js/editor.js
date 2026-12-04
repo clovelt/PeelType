@@ -752,6 +752,21 @@ function renderMastPanel() {
   });
 }
 
+// ── Spaghetti editor ─────────────────────────────────────────────────────────
+// Scene-level (pieceConfig.pasta). Panel in pasta-editor.js; changes go live (the layer remounts).
+const pastaEditorRoot = document.getElementById('pastaEditorRoot');
+let currentPasta = null, pastaLoaded = false;
+function commitPasta() { applyLiveEditorState(); state.remountPasta?.(); }
+function renderPastaPanel() {
+  if (!pastaEditorRoot) return;
+  renderPastaEditor(pastaEditorRoot, currentPasta, {
+    onEnable: () => { currentPasta = defaultPastaConfig(); commitPasta(); renderPastaPanel(); },
+    onDisable: () => { currentPasta = null; commitPasta(); renderPastaPanel(); },
+    onChange: () => commitPasta(),
+    onRestart: () => state.pastaGame?.restart()
+  });
+}
+
 // ── Tangled-lines editor ──────────────────────────────────────────────────────
 const TL_TYPES = ['knot', 'loop', 'braid'];
 const TL_ACTIONS = ['none', 'revealBlock', 'hideBlock', 'sound', 'particles', 'setFlag', 'bgColor'];
@@ -923,7 +938,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2137,6 +2152,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (ingrownLoaded) delete config.ingrown;
   if (currentMast) config.mast = structuredClone(currentMast);
   else if (mastLoaded) delete config.mast;
+  if (currentPasta) config.pasta = structuredClone(currentPasta);
+  else if (pastaLoaded) delete config.pasta;
   if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
   else if (tapewormLoaded) delete config.tapeworm;
   const tlFromEditor = getTangledLinesFromEditor();
@@ -3742,6 +3759,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentMast = config.mast ? structuredClone(config.mast) : null;
   mastLoaded = true;
   renderMastPanel();
+  currentPasta = config.pasta ? structuredClone(config.pasta) : null;
+  pastaLoaded = true;
+  renderPastaPanel();
   currentTapeworm = config.tapeworm ? structuredClone(config.tapeworm) : null;
   tapewormLoaded = true;
   renderTapewormPanel();
@@ -4193,6 +4213,7 @@ function loadScene(key, { fresh = false } = {}) {
   // a newer tapeworm in the preset replaces a stored copy of the old one (see loadPieceConfig)
   if (scene.config?.tapeworm?.rev && config.tapeworm?.rev !== scene.config.tapeworm.rev) { config.tapeworm = structuredClone(scene.config.tapeworm); config.style = structuredClone(scene.config.style); }
   if (scene.config?.mast?.rev && config.mast?.rev !== scene.config.mast.rev) { config.mast = structuredClone(scene.config.mast); config.style = structuredClone(scene.config.style); }
+  if (scene.config?.pasta?.rev && config.pasta?.rev !== scene.config.pasta.rev) { config.pasta = structuredClone(scene.config.pasta); config.style = structuredClone(scene.config.style); }
   // (a whole-scene presetRev is handled by loadPieceConfig after the reload, which backs the old copy up to History)
   config.version = defaultPieceConfig.version;
   persistEditorPrefs();

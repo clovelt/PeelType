@@ -285,8 +285,7 @@ const UX_SECTION_KEYS = {
   'Dynamics': ['hint', 'eraseCompleted', 'hidden', 'groupNext', 'groupOpacity', 'groupGhostLayers', 'groupPeelReveal', 'timedButton'],
   'Color': ['style'],
   'Illustration': ['attachment'],
-  'Chat bubble': ['chat'],
-  'Modifiers': ['clipShape', 'drawPath', 'ringPath'],
+  'Modifiers': ['clipShape', 'drawPath', 'ringPath', 'chat'],
   'Events & effects': ['triggers'],
   'Properties & Actions': ['transform.scale', 'transform.width', 'transform.height']
 };
@@ -946,12 +945,25 @@ uxHelpBtn.innerHTML = I('help');
 uxHelpBtn.addEventListener('click', () => state.uxHelpMode());
 X.settingsBtn?.before(uxHelpBtn);
 function uxHelpLabel(el) {
+  if (el.dataset.helpTitle) return el.dataset.helpTitle;
   const own = el.matches('label, summary, button') ? el : el.closest('.editor-row')?.querySelector('label') || el;
   return [...own.childNodes].filter(n => n.nodeType === 3 || n.classList?.contains('ux-btn-label')).map(n => n.textContent).join(' ').replace(/[↻▾]/g, '').replace(/\s+/g, ' ').trim()
-    || own.getAttribute?.('aria-label') || '';
+    || own.getAttribute?.('aria-label') || (own.textContent || '').replace(/[↻▾]/g, '').replace(/\s+/g, ' ').trim().slice(0, 48);
 }
+// sections that never had an explanation get one
+const UX_SECTION_HELP = {
+  'Peel': 'How the selected paragraph comes off: where the loose end starts, the order of the letters (peel mode), peel points and seams, and how loose letters move.',
+  'Dynamics': 'What happens around the peeling: a drag hint, letters fading when done, starting hidden, grouping with the next paragraphs, a timed button.',
+  'Color': 'The colour of the selected paragraph’s letters: one colour, a gradient, or a per-letter variation.',
+  'Illustration': 'A picture or a peelable line drawing under the selected paragraph.',
+  'Modifiers': 'Change the paragraph’s shape: text inside a shape, text on a path or ring, or a chat message bubble.',
+  'Properties & Actions': 'Position, size and opacity of the selected paragraph, plus undo, redo, add and remove.',
+  'Options': 'Performance limits and how often History takes a snapshot.',
+  'Procedural generation & bulk import': 'Paste a long text to split it into paragraphs, or generate a maze or labyrinth of text.'
+};
+for (const sum of document.querySelectorAll('.editor-section > summary')) if (!sum.dataset.help && UX_SECTION_HELP[sum.dataset.uxTitle]) sum.dataset.help = UX_SECTION_HELP[sum.dataset.uxTitle];
 function uxShowHelpFor(el) {
-  const help = el.dataset.help || el.getAttribute('title') || '';
+  const help = el.dataset.help || el.getAttribute('title') || el.getAttribute('aria-label') || T('No explanation for this one yet.');
   const demoFn = el.dataset.helpDemo && S().tipDemos !== false ? X.tipDemos?.[el.dataset.helpDemo] : null;
   const demo = typeof demoFn === 'function' ? demoFn() : (demoFn || '');
   const keys = el.dataset.keys;
@@ -962,7 +974,13 @@ function uxShowHelpFor(el) {
   const r = el.getBoundingClientRect();
   const cr = uxHelpCard.getBoundingClientRect();
   let left = r.left, top = r.bottom + 8;
-  if (top + cr.height > innerHeight - 8) top = Math.max(8, r.top - cr.height - 8);
+  // inside a panel: beside the panel, so the card never covers what you click next
+  const panel = el.closest('#editorPanel, #editorUtilityPanel');
+  if (panel) {
+    const pr = panel.getBoundingClientRect();
+    left = pr.left - cr.width - 10 >= 8 ? pr.left - cr.width - 10 : pr.right + 10;
+    top = Math.max(8, Math.min(r.top - 6, innerHeight - cr.height - 8));
+  } else if (top + cr.height > innerHeight - 8) top = Math.max(8, r.top - cr.height - 8);
   left = Math.max(8, Math.min(left, innerWidth - cr.width - 8));
   uxHelpCard.style.left = `${left}px`;
   uxHelpCard.style.top = `${top}px`;
@@ -982,29 +1000,57 @@ state.uxHelpMode = (on) => {
   document.querySelectorAll('.ux-help-target').forEach(x => x.classList.remove('ux-help-target'));
   if (next) { if (!editorIsOpen()) toggleEditor(true); showToast(T('Help mode: click anything to see what it does. Esc to stop.'), 3200); }
 };
-for (const type of ['pointerdown', 'mousedown', 'click']) {
-  document.addEventListener(type, (e) => {
+// what a click explains: the thing itself if it explains itself, else its label / row / section
+const UX_HELP_SCOPE = '#editorPanel, #editorUtilityPanel, .peel-mode-list, .ux-add-menu, .ux-phone, #uiToggle, #sceneGalleryBtn, #sceneSelectCustom, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #reloadButton, #muteButton, #skipButton, #editorToggle, #debugPanel';
+function uxHelpTarget(t) {
+  if (!t?.closest) return null;
+  const field = t.closest('input, select, textarea');
+  if (field) {
+    if (field.dataset.help) return field;
+    const byFor = field.id ? document.querySelector(`label[for="${CSS.escape(field.id)}"]`) : null;
+    const lab = field.closest('label') || byFor;
+    if (lab?.dataset.help) return lab;
+    const row = field.closest('.editor-row, .letter-motion-item, .ux-note-row');
+    const rowHelp = row?.matches('[data-help]') ? row : row?.querySelector(':scope > label[data-help], :scope > [data-help]');
+    if (rowHelp) return rowHelp;
+    if (lab) return lab;
+  }
+  const own = t.closest('[data-help], [title], button, summary, label');
+  if (own) return own;
+  const sec = t.closest('.editor-section');
+  return sec?.querySelector(':scope > summary') || null;
+}
+const UX_HELP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend'];
+for (const type of UX_HELP_EVENTS) {
+  // window + capture: runs before every other handler (dropdowns, drags, menus), so nothing else reacts
+  window.addEventListener(type, (e) => {
     if (!document.body.classList.contains('ux-help-mode')) return;
-    if (uxHelpCard.contains(e.target) || e.target.closest('.ux-help-btn')) return;
-    if (e.target.closest('.ux-modal, .ux-settings-wrap, .ux-palette-wrap')) return;
-    const el = e.target.closest('[data-help], [title]');
-    const inside = e.target.closest('#editorPanel, #editorUtilityPanel, .ux-hdr-btn, #editorToggle, #reloadButton, #muteButton, #skipButton, #sceneTrigger, #sceneNewBtn, #sceneGalleryBtn, #atmosphereBtn, #uiToggle');
-    if (!el && !inside) return;
+    const t = e.target;
+    if (!t?.closest || uxHelpCard.contains(t) || t.closest('.ux-help-btn')) return;
+    if (t.closest('.ux-modal, .ux-settings-wrap, .ux-palette-wrap')) return;
+    if (!t.closest(UX_HELP_SCOPE)) return; // the scene itself still plays
     e.preventDefault();
-    e.stopPropagation();
-    if (type === 'click' && el) uxShowHelpFor(el);
-  }, true);
+    e.stopImmediatePropagation();
+    if (type !== 'click') return;
+    const el = uxHelpTarget(t);
+    if (el) uxShowHelpFor(el);
+  }, { capture: true, passive: false });
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.body.classList.contains('ux-help-mode') && !uxOpenModals().length) { e.preventDefault(); e.stopPropagation(); state.uxHelpMode(false); }
 }, true);
 
 // ── Author notes (only in the editor, never in the scene) ────────────────────
+// one compact line under the text, in the Content tab (it lives inside the text's own row)
 const uxNoteRow = document.createElement('div');
-uxNoteRow.className = 'editor-row ux-note-row';
-uxNoteRow.innerHTML = `<label for="uxNoteInput" data-help="A note for yourself about this paragraph. It is saved with the scene but never shown to readers.">Note</label><textarea id="uxNoteInput" rows="2" spellcheck="false" placeholder="A note for yourself (readers never see it)"></textarea>`;
-blockText.closest('.editor-row')?.after(uxNoteRow);
+uxNoteRow.className = 'ux-note-row';
+uxNoteRow.dataset.helpTitle = 'Note';
+uxNoteRow.dataset.help = 'A note for yourself about this paragraph. It is saved with the scene but never shown to readers.';
+uxNoteRow.innerHTML = `${I('note')}<textarea id="uxNoteInput" rows="1" spellcheck="false" aria-label="Author note" placeholder="Note for yourself (readers never see it)"></textarea>`;
+(blockText.closest('.editor-row') || blockText.parentElement).appendChild(uxNoteRow);
 const uxNoteInput = uxNoteRow.querySelector('textarea');
+const uxNoteFit = () => { uxNoteInput.style.height = 'auto'; uxNoteInput.style.height = `${Math.min(120, uxNoteInput.scrollHeight)}px`; };
+uxNoteInput.addEventListener('input', uxNoteFit);
 let uxNoteTimer = 0;
 uxNoteInput.addEventListener('input', () => {
   clearTimeout(uxNoteTimer);
@@ -1022,6 +1068,7 @@ uxNoteInput.addEventListener('input', () => {
 function uxSyncNote() {
   if (document.activeElement === uxNoteInput) return;
   uxNoteInput.value = blocksOf(cfgNow())[selectedBlockIdx]?.note || '';
+  uxNoteFit();
 }
 const uxNoteLayer = pageLayer('ux-note-layer');
 function uxDrawNoteMarks() {

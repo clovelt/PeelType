@@ -321,8 +321,7 @@ const UX_SECTION_USE = {
   dynamics: { collapse: true, used: () => uxChecked(dragHintInput) || uxChecked(eraseCompletedInput) || uxChecked(blockHiddenToggle) || uxChecked(timedBtnEnabled) || Number(groupNextInput?.value) > 0 },
   color: { collapse: false, used: () => activeColorMode && activeColorMode !== 'solid' },
   illustration: { collapse: true, used: () => Boolean(attachTypeSelect?.value) },
-  'chat bubble': { collapse: true, used: () => uxChecked(document.getElementById('chatEnabled')) },
-  modifiers: { collapse: true, used: () => uxChecked(shapeToggle) || uxChecked(textPathEnabled) },
+  modifiers: { collapse: true, used: () => uxChecked(shapeToggle) || uxChecked(textPathEnabled) || uxChecked(document.getElementById('chatEnabled')) },
   peel: { collapse: false, used: () => currentPeelPoints.length > 0 || currentBreakPoints.length > 0 || uxChecked(motionOrbitInput) || uxChecked(motionBuoyancyInput) || uxChecked(motionLineLockInput) || uxChecked(drainEnabledInput) },
   page: { collapse: false, used: () => uxChecked(fadeRevealInput) || uxChecked(stepParagraphsInput) || uxChecked(cablePullInput) }
 };
@@ -1346,6 +1345,19 @@ function uxSceneAddItems(select) {
   }
   return items;
 }
+// each add-on's icon (line icons from editor-settings.js)
+const UX_ADD_ICONS = {
+  'peel point (peels left)': 'arrowLeft', 'peel point (peels right)': 'arrowRight', seam: 'scissors', 'all loose at once (grid)': 'grid',
+  'shrink gaps': 'shrink', 'letters fade when done': 'ghost', orbit: 'orbit', buoyancy: 'balloon', 'stay on its line': 'lineLock',
+  'drain from a hole': 'drain', illustration: 'image', 'text inside a shape': 'heart', 'text on a path': 'curve', 'chat bubble': 'chat',
+  event: 'zap', 'timed button': 'clock', 'starts hidden': 'eyeOff', 'drag hint': 'hand',
+  wind: 'wind', magnet: 'magnet', 'cursor repel': 'pointer', knot: 'link', cable: 'cable', bow: 'bow', tangle: 'shuffle',
+  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower'
+};
+function uxAddIcon(it) {
+  const name = UX_ADD_ICONS[String(it.label || '').trim().toLowerCase()] || UX_ADD_ICONS[String(it.group || '').trim().toLowerCase()] || 'plus';
+  return state.uxIcon ? state.uxIcon(name, 'ux-add-ico') : '';
+}
 function uxRenderAddMenu(filter = '') {
   const q = filter.trim().toLowerCase();
   const shown = uxAddItems.filter(it => !q || `${it.label} ${it.desc} ${it.group}`.toLowerCase().includes(q));
@@ -1354,7 +1366,7 @@ function uxRenderAddMenu(filter = '') {
   shown.forEach((it, k) => {
     if (it.group !== lastGroup) { lastGroup = it.group; html += `<div class="ux-add-group">${uxEsc(it.group)}</div>`; }
     const on = (() => { try { return it.on(); } catch { return false; } })();
-    html += `<button type="button" class="ux-add-item${k === uxAddActive ? ' active' : ''}${on ? ' on' : ''}" data-k="${uxAddItems.indexOf(it)}"><b>${uxEsc(it.label)}${on ? '<i>on</i>' : ''}</b><span>${uxEsc(it.desc || '')}</span></button>`;
+    html += `<button type="button" class="ux-add-item${k === uxAddActive ? ' active' : ''}${on ? ' on' : ''}" data-k="${uxAddItems.indexOf(it)}">${uxAddIcon(it)}<b>${uxEsc(it.label)}${on ? '<i>on</i>' : ''}</b><span>${uxEsc(it.desc || '')}</span></button>`;
   });
   uxAddMenu.querySelector('.ux-add-list').innerHTML = html || '<em>Nothing matches.</em>';
 }

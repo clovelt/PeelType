@@ -3208,7 +3208,6 @@ button.ux-set-row { cursor: pointer; }
 .ux-multi-bar span { flex: 1; } .ux-multi-bar small { color: var(--ux-ink-2); }
 .ux-multi-bar button { padding: 2px 4px; }
 /* author notes */
-.ux-note-row textarea { min-height: 34px; font-style: italic; }
 /* layers over the page while editing (never in the scene itself) */
 .ux-page-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 21; pointer-events: none; }
 body:not(.editor-open) .ux-page-layer { display: none; }
@@ -3358,3 +3357,22 @@ body.mobile-runtime.ux-bar-icons #reloadButton { right: 88px; }
 body.mobile-runtime #sceneSelectCustom { left: 50px; }
 body.mobile-runtime #sceneGalleryBtn { left: 86px; }
 body.mobile-runtime #atmosphereBtn { left: 122px; }
+/* add menus: an icon beside each add-on */
+.ux-add-menu .ux-add-item { display: grid !important; grid-template-columns: 20px minmax(0, 1fr); column-gap: 8px; align-items: start; text-align: left; }
+.ux-add-menu .ux-add-item > .ux-add-ico { grid-row: 1 / span 2; width: 17px; height: 17px; margin-top: 1px; color: var(--ux-accent, #1f6f52); }
+.ux-add-menu .ux-add-item > b, .ux-add-menu .ux-add-item > span { grid-column: 2; }
+.ux-add-menu .ux-add-item.on > .ux-add-ico { opacity: .55; }
+/* author note: one compact line under the text */
+.ux-note-row { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; color: var(--ux-ink-2); }
+.ux-note-row > .ux-ico { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 5px; }
+#editorPanel .ux-note-row textarea { flex: 1; min-height: 0; height: 24px; resize: none; overflow: hidden; padding: 3px 6px; font: italic 11px Georgia, serif; line-height: 1.4; border-style: dashed; background: transparent; }
+#editorPanel .ux-note-row textarea:focus { border-style: solid; background: rgba(255, 252, 246, 0.9); }
+/* toggles and small buttons with icons */
+.ux-chk-ico { width: 14px; height: 14px; flex: 0 0 auto; margin: 0 1px 0 2px; opacity: .7; vertical-align: -2px; }
+.editor-checkbox-field .ux-chk-ico, label .ux-chk-ico { display: inline-block; }
+.ux-has-ico .ux-btn-ico { width: 14px; height: 14px; flex: 0 0 auto; }
+.ux-icon-only { display: inline-flex !important; align-items: center; justify-content: center; }
+.ux-icon-only .ux-btn-ico { width: 14px; height: 14px; }
+.bbcode-toolbar .ux-icon-only { padding: 4px !important; }
+body.ux-noicons .ux-chk-ico { display: none !important; }
+body.ux-help-mode #uxTip { display: none !important; }

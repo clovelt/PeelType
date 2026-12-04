@@ -920,7 +920,7 @@ function assignEditorTabs() {
   [...editorPanel.querySelectorAll('.editor-section')].forEach(section => {
     const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
     if (title === 'peel') section.dataset.editorTab = 'content';
-    if (title === 'color' || title === 'illustration' || title === 'chat bubble' || title === 'modifiers') section.dataset.editorTab = 'design';
+    if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
     if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast') section.dataset.editorTab = 'scene';
@@ -2385,6 +2385,7 @@ function chatToControls(chat) {
   chatColor.value = c?.color || '';
   chatReactPicks.forEach(b => b.setAttribute('aria-pressed', String(Boolean(c?.reactions.includes(b.dataset.react)))));
   [chatSide, chatTime, chatTicks, chatTail, chatColor, ...chatReactPicks].forEach(el => { el.disabled = !c; });
+  chatEnabled.closest('.letter-motion-item')?.classList.toggle('active', Boolean(c)); // a card in Modifiers
 }
 function nextChatTime(time) { // one minute after the selected message
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(time || '').trim());

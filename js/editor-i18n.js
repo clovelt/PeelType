@@ -1261,6 +1261,23 @@ Theme: ⟶ Tema:
 Peel the next paragraph ⟶ Despegar el siguiente párrafo
 Move paragraph up ⟶ Subir párrafo
 Paragraph list ⟶ Lista de párrafos
+No explanation for this one yet. ⟶ Esto todavía no tiene explicación.
+Chat message ⟶ Mensaje de chat
+Note for yourself (readers never see it) ⟶ Nota para ti (los lectores nunca la ven)
+More text tools ⟶ Más herramientas de texto
+Fewer text tools ⟶ Menos herramientas de texto
+How the selected paragraph comes off: where the loose end starts, the order of the letters (peel mode), peel points and seams, and how loose letters move. ⟶ Cómo se despega el párrafo seleccionado: dónde empieza el extremo suelto, el orden de las letras (modo de despegue), puntos de despegue y costuras, y cómo se mueven las letras sueltas.
+What happens around the peeling: a drag hint, letters fading when done, starting hidden, grouping with the next paragraphs, a timed button. ⟶ Lo que pasa alrededor del despegue: una pista de arrastre, letras que se desvanecen, empezar oculto, agrupar con los siguientes párrafos, un botón temporizado.
+The colour of the selected paragraph’s letters: one colour, a gradient, or a per-letter variation. ⟶ El color de las letras del párrafo seleccionado: un color, un degradado o una variación por letra.
+A picture or a peelable line drawing under the selected paragraph. ⟶ Una imagen o un dibujo de líneas despegables bajo el párrafo seleccionado.
+Change the paragraph’s shape: text inside a shape, text on a path or ring, or a chat message bubble. ⟶ Cambia la forma del párrafo: texto dentro de una forma, en un trazo o anillo, o una burbuja de chat.
+Position, size and opacity of the selected paragraph, plus undo, redo, add and remove. ⟶ Posición, tamaño y opacidad del párrafo seleccionado, y deshacer, rehacer, añadir y quitar.
+Performance limits and how often History takes a snapshot. ⟶ Límites de rendimiento y cada cuánto el Historial guarda una instantánea.
+Paste a long text to split it into paragraphs, or generate a maze or labyrinth of text. ⟶ Pega un texto largo para dividirlo en párrafos, o genera un laberinto de texto.
+Content: the selected paragraph’s words, its note, and how it peels. ⟶ Contenido: las palabras del párrafo seleccionado, su nota y cómo se despega.
+Design: how the selected paragraph looks — colour, font, illustration, shape, text on a path, chat message. ⟶ Diseño: cómo se ve el párrafo seleccionado — color, fuente, ilustración, forma, texto en un trazo, mensaje de chat.
+Behavior: what the selected paragraph does — dynamics, events, timed button, and everything you can add to it. ⟶ Comportamiento: qué hace el párrafo seleccionado — dinámica, eventos, botón temporizado y todo lo que le puedes añadir.
+Scene: the whole page (colour, spacing, how paragraphs come in) and scene-wide mechanics. ⟶ Escena: toda la página (color, espacios, cómo entran los párrafos) y las mecánicas de escena.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

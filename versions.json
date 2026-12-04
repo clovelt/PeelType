@@ -32,6 +32,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "126b2c39482f198d69501cad43f77da46b38af95",
+     "date": "2026-12-04",
+     "note": "Meaty pores again: pink bump before, red and swelling while you rub, dark hole when open, pink mark after."
+    },
+    {
      "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
      "date": "2026-12-04",
      "note": "First game version: black and white (no red), bold monospace, slight cursor parallax."

@@ -9,13 +9,13 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=306';
+    var PEELTYPE_MAIN = './js/main.js?v=310';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'ties', 'vendor/geometry'];
+        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'ties', 'glyph-atlas', 'vendor/geometry'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');

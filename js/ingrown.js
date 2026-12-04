@@ -36,6 +36,8 @@
 // Config: pieceConfig.ingrown (schema: normalizeIngrownConfig). The game owns
 // one full-bleed canvas and its rAF loop, and sleeps while off-screen.
 
+import { createGlyphAtlas } from './glyph-atlas.js';
+
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -231,6 +233,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cam = { x: 0, y: 0 }; let pan = null;
   const parts = [];
   const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
+  const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText every frame was the cost)
 
   function glyphsOf(text, px) {
     const segs = typeof Intl !== 'undefined' && Intl.Segmenter
@@ -858,14 +861,17 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Drawing ──
-  let curM = { a: 1, e: 0, f: 0 }, glyphPx = -1;
+  let curM = { a: 1, e: 0, f: 0 }, glyphPx = -1, glyphFont = '';
   function setM(a, e, f) { curM = { a, e, f }; glyphPx = -1; g.setTransform(a, 0, 0, a, e, f); g.globalAlpha = 1; }
-  function glyph(ch, x, y, ang, px, col, alpha = 1) {
+  // steady: col stays the same frame to frame (cached); a colour that shifts (strain) is drawn with fillText
+  function glyph(ch, x, y, ang, px, col, alpha = 1, steady = true) {
     if (ch === ' ' || alpha <= 0.01) return;
     if (ang) { const c = Math.cos(ang) * curM.a, s = Math.sin(ang) * curM.a; g.setTransform(c, s, -s, c, curM.a * x + curM.e, curM.a * y + curM.f); }
     else g.setTransform(curM.a, 0, 0, curM.a, curM.a * x + curM.e, curM.a * y + curM.f);
-    if (px !== glyphPx) { g.font = font(px); glyphPx = px; g.textAlign = 'center'; g.textBaseline = 'middle'; }
-    g.globalAlpha = alpha; g.fillStyle = col; g.fillText(ch, 0, 0);
+    if (px !== glyphPx) { glyphFont = font(px); glyphPx = px; }
+    g.globalAlpha = alpha;
+    if (steady) atlas.draw(g, ch, glyphFont, col, curM.a, Math.abs(Math.sin(ang || 0)) > 0.02);
+    else { g.font = glyphFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(ch, 0, 0); }
   }
   // k: how open the pore is, 0 (closed, not touched yet) … 1 (open, the line is out)
   // meatyPores: the original pore, but it opens smoothly: as you rub, the ink dot grows and turns
@@ -937,7 +943,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
       const p = c.nodes[i], gl = c.glyphs[i];
       const strained = hot > 0 && (c.bridge ? true : gl.sc > gripS); // between your grip and the pore
       const color = strained ? rgbStr([lerp(col[0], 196, hot), lerp(col[1], 52, hot), lerp(col[2], 58, hot)].map(Math.round)) : colS;
-      glyph(gl.ch, p.x + (strained ? Math.sin(now * 0.09 + i) * hot * 1.6 * S : 0), p.y, p.a, px, color, alpha);
+      glyph(gl.ch, p.x + (strained ? Math.sin(now * 0.09 + i) * hot * 1.6 * S : 0), p.y, p.a, px, color, alpha, !strained);
     }
     setM(base.a, base.e, base.f);
   }

@@ -18,6 +18,7 @@
 // Config: pieceConfig.mast (schema: normalizeMastConfig). The game owns one
 // full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
+import { createGlyphAtlas } from './glyph-atlas.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -73,6 +74,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   let W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   let hillPts = [], mast = null, masts = [], wire = null, ptr = null, ripped = false, ripT = 0, ringing = null;
   const font = px => `${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
+  const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText every frame was the cost)
   const boxH = () => Math.min(VH, W * 0.8), boxW = () => boxH() / 0.8, boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
   let hillShift = 0; // the hill moves sideways with the mast (screen widths)
   const toPx = ([x, y]) => ({ x: (x + hillShift) * W, y: boxTop() + y * boxH() });
@@ -253,13 +255,13 @@ export function createMastGame(host, rawConfig, hooks = {}) {
       }
       g.stroke();
       // the poem: its letters, reading along the line
-      g.font = font(F); g.textAlign = 'center'; g.textBaseline = 'middle';
+      const letterFont = font(F);
       for (const i of wire.lettered) {
         const gl = wire.glyphs[i]; if (gl.ch === ' ') continue;
         const p = ns[i]; if (p.x < -F || p.x > W + F) continue;
         const a0 = ns[Math.max(0, i - 1)], a1 = ns[Math.min(n - 1, i + 1)];
         const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x), c = Math.cos(ang), sn = Math.sin(ang);
-        g.setTransform(DPR * c, DPR * sn, -DPR * sn, DPR * c, DPR * p.x, DPR * p.y); g.fillText(gl.ch, 0, 0);
+        g.setTransform(DPR * c, DPR * sn, -DPR * sn, DPR * c, DPR * p.x, DPR * p.y); atlas.draw(g, gl.ch, letterFont, INK_S, DPR, Math.abs(sn) > 0.02);
       }
       g.setTransform(DPR, 0, 0, DPR, 0, 0);
     }

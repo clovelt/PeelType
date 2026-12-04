@@ -19,6 +19,7 @@
 // Config: pieceConfig.tapeworm (schema: normalizeTapewormConfig). The game owns
 // one full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
+import { createGlyphAtlas } from './glyph-atlas.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -119,6 +120,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   const parts = [];
   let impact = 0, lastTap = 0;
   const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
+  const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText every frame was the cost)
 
   function measure(text, px) {
     g.font = font(px);
@@ -806,13 +808,13 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // the caller has clipped to the hole. Otherwise: everything except what sank into the hole.
   function drawGlyphs(c, px, alphaOf, holePass = false) {
     const n = c.nodes.length;
-    g.font = font(px); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = holePass ? HOLE_INK : INK_S;
+    const letterFont = font(px), letterInk = holePass ? HOLE_INK : INK_S;
     // a loose piece lying back to front still reads left to right (its letters are upright)
     if (!holePass && c.kind === 'piece' && n > 1) {
       const dx = c.nodes[n - 1].x - c.nodes[0].x, span = c.span ??= c.rest.reduce((a, b) => a + b, 0);
       if (dx < -0.35 * span) c.rev = true; else if (dx > 0.35 * span) c.rev = false;
     }
-    const put = (gl, p, ang, al) => { if (c.upright) ang = 0; g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx + PX(p.y)), DPR * (p.y + shy + PY(p.y))); g.fillText(gl.ch, 0, 0); };
+    const put = (gl, p, ang, al) => { if (c.upright) ang = 0; g.globalAlpha = al; g.setTransform(DPR * Math.cos(ang), DPR * Math.sin(ang), -DPR * Math.sin(ang), DPR * Math.cos(ang), DPR * (p.x + shx + PX(p.y)), DPR * (p.y + shy + PY(p.y))); atlas.draw(g, gl.ch, letterFont, letterInk, DPR, Math.abs(Math.sin(ang)) > 0.02); };
     for (let i = 0; i < n; i++) {
       const gl = c.glyphs[c.rev ? n - 1 - i : i]; if (!gl || gl.ch === ' ') continue;
       const p = c.nodes[i];

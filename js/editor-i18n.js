@@ -1329,6 +1329,95 @@ Content: the selected paragraph’s words, its note, and how it peels. ⟶ Conte
 Design: how the selected paragraph looks — colour, font, illustration, shape, text on a path, chat message. ⟶ Diseño: cómo se ve el párrafo seleccionado — color, fuente, ilustración, forma, texto en un trazo, mensaje de chat.
 Behavior: what the selected paragraph does — dynamics, events, timed button, and everything you can add to it. ⟶ Comportamiento: qué hace el párrafo seleccionado — dinámica, eventos, botón temporizado y todo lo que le puedes añadir.
 Scene: the whole page (colour, spacing, how paragraphs come in) and scene-wide mechanics. ⟶ Escena: toda la página (color, espacios, cómo entran los párrafos) y las mecánicas de escena.
+Water & heat ⟶ Agua y calor
+How the faucet fills the pot and how the knob heats it. ⟶ Cómo llena el grifo la olla y cómo la calienta el mando.
+Knob clicks ⟶ Clics del mando
+How many clicks the knob makes over its whole turn (0 = it turns silently). ⟶ Cuántos clics hace el mando en toda su vuelta (0 = gira en silencio).
+Bubbles & steam ⟶ Burbujas y vapor
+How hard the water boils: its bubbles, its waves and its steam. ⟶ Cuánto hierve el agua: sus burbujas, sus olas y su vapor.
+Boil strength ⟶ Fuerza del hervor
+How much harder the water boils at full heat than just past the boiling point. ⟶ Cuánto más fuerte hierve el agua con el fuego al máximo que justo al empezar a hervir.
+Bubbles a second ⟶ Burbujas por segundo
+How many bubbles form a second at a full boil (as many as fit). ⟶ Cuántas burbujas se forman por segundo en pleno hervor (las que quepan).
+Bubbles that fit ⟶ Burbujas que caben
+How many bubbles fit at a full boil, per letter of the pot's width. ⟶ Cuántas burbujas caben en pleno hervor, por cada letra de ancho de la olla.
+Bubble grows ⟶ La burbuja crece
+Seconds a bubble takes to spread out of its point. ⟶ Segundos que tarda una burbuja en abrirse desde su punto.
+Bubble pops ⟶ La burbuja explota
+Seconds a bubble takes to fold back into its point when it reaches the surface. ⟶ Segundos que tarda una burbuja en cerrarse en su punto al llegar a la superficie.
+Bubble speed ⟶ Velocidad de las burbujas
+How fast the bubbles rise (×). ⟶ Lo rápido que suben las burbujas (×).
+Waves ⟶ Olas
+How high the surface rolls, and how much it churns when it boils (×). ⟶ Cuánto se ondula la superficie, y cuánto se agita al hervir (×).
+Wave speed ⟶ Velocidad de las olas
+How quickly the surface rolls (×). ⟶ Lo deprisa que se ondula la superficie (×).
+Steam ⟶ Vapor
+Letters of steam a second at a full boil (hot water lets off a few wisps too). ⟶ Letras de vapor por segundo en pleno hervor (el agua caliente también suelta algunos hilos).
+Steam lasts ⟶ Duración del vapor
+Seconds a letter of steam lasts as it rises and fades. ⟶ Segundos que dura una letra de vapor mientras sube y se desvanece.
+Stream & spill ⟶ Chorro y derrame
+How the water leaves the faucet and runs over the rim. ⟶ Cómo sale el agua del grifo y cómo rebosa por el borde.
+Stream speed ⟶ Velocidad del chorro
+How fast the water falls with the tap fully open, where it runs as one column of text (× the tap's pour). ⟶ Lo rápido que cae el agua con el grifo abierto del todo, cuando sale como una columna de texto (× lo que vierte el grifo).
+Spill speed ⟶ Velocidad del derrame
+How fast water from a full pot runs over the rim before it falls (×). ⟶ Lo rápido que el agua de una olla llena pasa por el borde antes de caer (×).
+World ⟶ Mundo
+Things that apply to the whole kitchen. ⟶ Lo que vale para toda la cocina.
+Gravity ⟶ Gravedad
+Hand strength ⟶ Fuerza de la mano
+How much one hand can hold up; each material multiplies it with its own Hand. ⟶ Cuánto puede sostener una mano; cada material la multiplica con su propia Mano.
+Font size ⟶ Tamaño de letra
+Letter size, px when the drawing is 900px tall (it scales with the screen). ⟶ Tamaño de las letras, px con el dibujo a 900px de alto (escala con la pantalla).
+Line width ⟶ Grosor de línea
+Parallax ⟶ Parallax
+Texts ⟶ Textos
+Every text in the kitchen, in Spanish and in English. ⟶ Todos los textos de la cocina, en español y en inglés.
+Materials ⟶ Materiales
+How each thing in the kitchen behaves when you handle it. ⟶ Cómo se comporta cada cosa de la cocina cuando la tocas.
+Grab ⟶ Agarre
+Hand ⟶ Mano
+Mass ⟶ Masa
+Weight ⟶ Peso
+Bend ⟶ Doblez
+Tear ⟶ Rasgado
+Toughness ⟶ Aguante
+Friction ⟶ Rozamiento
+Flow ⟶ Fluidez
+Slosh ⟶ Vaivén
+Viscosity ⟶ Viscosidad
+Drag ⟶ Arrastre
+Evaporate ⟶ Evaporación
+Clump ⟶ Grumo
+Snap ⟶ Rotura
+Stiffness ⟶ Rigidez
+Cooked ⟶ Cocidos
+Buoyancy ⟶ Flotación
+How far from it a touch still grabs it (letters). Spaghetti: every strand within it comes along, a handful. ⟶ Desde qué distancia lo agarra un toque (letras). Espaguetis: vienen todos los que estén a esa distancia, un puñado.
+How hard you can push or pull it while you hold it (× a hand; the pot takes both hands). ⟶ Con cuánta fuerza puedes empujarlo o tirar de él mientras lo sostienes (× una mano; la olla necesita las dos).
+How heavy it is to move (spaghetti, packet, water: per letter / point; pot, plate: all of it, empty). ⟶ Lo que pesa al moverlo (espaguetis, paquete, agua: por letra / punto; olla, plato: entero, vacío).
+How heavy it falls (× gravity). ⟶ Con cuánto peso cae (× gravedad).
+How stiff it is, 0–1 (spaghetti: raw, 1 = a rigid rod; packet: how little the film stretches). ⟶ Lo rígido que es, 0–1 (espaguetis: crudos, 1 = una varilla rígida; paquete: lo poco que se estira el film).
+How much cooked spaghetti resist bending, 0–1 (low = limp). ⟶ Cuánto se resisten a doblarse los espaguetis cocidos, 0–1 (bajo = blandos).
+How much the film resists bending, 0–1 (low = a loose bag). ⟶ Cuánto se resiste el film a doblarse, 0–1 (bajo = una bolsa floja).
+How much pull each stitch of the strip holds before it tears (× the full packet's weight). ⟶ Cuánto tirón aguanta cada puntada de la tira antes de rasgarse (× el peso del paquete lleno).
+How long a row of stitches holds under too much pull before it tears (0 = at once; a harder pull tears faster). ⟶ Cuánto aguanta una fila de puntadas un tirón excesivo antes de rasgarse (0 = al instante; cuanto más fuerte el tirón, antes se rasga).
+How much it grips what it touches, 0–1. ⟶ Cuánto se agarra a lo que toca, 0–1.
+How much the water holds it up (1 = weightless in water). ⟶ Cuánto lo sostiene el agua (1 = no pesa en el agua).
+How fast the water levels out and how quick its waves are. ⟶ Lo rápido que se nivela el agua y lo rápidas que son sus olas.
+How long its waves keep going (closer to 1 = longer). ⟶ Cuánto duran sus olas (más cerca de 1 = más tiempo).
+How thick it is: how fast bumps in the surface even out. ⟶ Lo espesa que es: lo rápido que se alisan los bultos de la superficie.
+How much a thin layer drags on the pot's bottom (px). ⟶ Cuánto frena el fondo de la olla una capa fina de agua (px).
+Letters of water that boil off as steam per second, at full boil. ⟶ Letras de agua que se van como vapor por segundo, en pleno hervor.
+Most letters of water that hold together in one drop (they split when they hit something hard). ⟶ Máximo de letras de agua que van juntas en una gota (se separan al chocar con algo duro).
+Knocks (clicks in quick succession on one spot) that snap a raw strand in two. ⟶ Golpes (clics seguidos en un mismo punto) que parten en dos un espagueti crudo.
+How the spaghetti behaves. ⟶ Cómo se comportan los espaguetis.
+How the packet behaves. ⟶ Cómo se comporta el paquete.
+How the easy rip behaves. ⟶ Cómo se comporta el abre fácil.
+How the water behaves. ⟶ Cómo se comporta el agua.
+How the pot behaves. ⟶ Cómo se comporta la olla.
+How the plate behaves. ⟶ Cómo se comporta el plato.
+How the faucet behaves. ⟶ Cómo se comporta el grifo.
+How the knob behaves. ⟶ Cómo se comporta el mando.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

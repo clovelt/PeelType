@@ -2767,6 +2767,12 @@ body.mobile-runtime #atmospherePanel {
 .pa-mat-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
 .pa-mat-cell { display: grid; gap: 2px; font-size: 11px; opacity: 0.85; }
 .pa-mat-cell input { width: 100%; min-width: 0; }
+/* spaghetti panel groups (collapsible, inside the section; they reuse the section summary look) */
+.editor-subgroup { margin: 2px 0 4px; border-top: 1px solid rgba(74, 74, 74, 0.1); }
+.editor-section[open] .editor-subgroup:not([open]) > summary { border-bottom: 0; color: rgba(74, 74, 74, 0.78); }
+.editor-section[open] .editor-subgroup:not([open]) > summary::after { content: "+"; color: rgba(74, 74, 74, 0.7); }
+.editor-subgroup > summary { padding-left: 2px; }
+.pa-mat-name { font-weight: 600; }
 .tw-editor .tw-hair .tie-top { grid-template-columns: 1fr 1fr auto; }
 .tw-editor .tw-hair.is-selected { border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 70%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ux-accent, #1f6f52) 15%, transparent); }
 .tw-editor .tw-hair-status { font-size: 11px; opacity: 0.7; }

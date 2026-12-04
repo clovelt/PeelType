@@ -2231,6 +2231,7 @@ function mountPasta() {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: pieceConfig.style?.color || '#4a4a4a',
+    bold: Boolean(pieceConfig.style?.bold),
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     armAudio: () => armAudio()
   });

@@ -376,6 +376,83 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => uxCsClose());
 document.addEventListener('scroll', (e) => { if (!uxCs.contains(e.target)) uxCsClose(); }, true);
 
+// ── The project's own suggestion list for text fields with a <datalist> (fonts, block ids…) ──
+// The field's `list` moves to data-ux-list, so the browser never shows its own popup.
+const uxDl = document.createElement('div');
+uxDl.className = 'ux-cs-list ux-dl-list';
+uxDl.hidden = true;
+uxDl.setAttribute('role', 'listbox');
+uxDl.innerHTML = '<div class="ux-cs-items"></div>';
+document.body.appendChild(uxDl);
+let uxDlInput = null, uxDlActive = -1, uxDlValues = [];
+function uxDlConvert(root = document) {
+  const els = root.matches?.('input[list]') ? [root] : [...(root.querySelectorAll?.('input[list]') || [])];
+  for (const el of els) { el.dataset.uxList = el.getAttribute('list'); el.removeAttribute('list'); el.setAttribute('autocomplete', 'off'); }
+}
+uxDlConvert();
+new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) uxDlConvert(n); })
+  .observe(document.body, { childList: true, subtree: true });
+function uxDlClose() { if (uxDl.hidden) return; uxDl.hidden = true; uxDlInput = null; }
+function uxDlRender(filter) {
+  const dl = uxDlInput && document.getElementById(uxDlInput.dataset.uxList);
+  const q = String(filter || '').trim().toLowerCase();
+  const all = dl ? [...dl.options].map(o => o.value).filter(Boolean) : [];
+  uxDlValues = all.filter(v => !q || v.toLowerCase().includes(q));
+  const cur = uxDlInput?.value.trim();
+  uxDl.querySelector('.ux-cs-items').innerHTML = uxDlValues.map((v, k) => `<button type="button" role="option" class="ux-cs-option${v === cur ? ' on' : ''}${k === uxDlActive ? ' active' : ''}" data-k="${k}">${esc(v)}${v === cur ? uxIcon('check', 'ux-cs-check') : ''}</button>`).join('');
+  return uxDlValues.length;
+}
+function uxDlOpen(input, filter = '') {
+  uxCsClose();
+  uxDlInput = input;
+  uxDlActive = -1;
+  if (!uxDlRender(filter)) { uxDl.hidden = true; return; }
+  uxDl.hidden = false;
+  const r = input.getBoundingClientRect();
+  const w = Math.max(r.width, 150);
+  uxDl.style.minWidth = `${w}px`;
+  uxDl.style.maxWidth = `${Math.max(w, 320)}px`;
+  const below = innerHeight - r.bottom - 8, above = r.top - 8;
+  uxDl.style.maxHeight = `${Math.max(120, Math.min(280, below >= 160 || below >= above ? below : above))}px`;
+  const h = uxDl.offsetHeight;
+  uxDl.style.left = `${Math.max(6, Math.min(r.left, innerWidth - uxDl.offsetWidth - 6))}px`;
+  uxDl.style.top = `${below >= h || below >= above ? r.bottom + 2 : r.top - h - 2}px`;
+  uxDl.querySelector('.ux-cs-option.on')?.scrollIntoView({ block: 'nearest' });
+}
+function uxDlChoose(k) {
+  const v = uxDlValues[k], input = uxDlInput;
+  if (v == null || !input) return;
+  uxDlClose();
+  if (input.value === v) return;
+  input.value = v;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const uxDlField = (el) => el?.tagName === 'INPUT' && el.dataset?.uxList ? el : null;
+// a click on the field shows every choice; typing narrows them down
+document.addEventListener('mousedown', (e) => { const f = uxDlField(e.target); if (f && e.button === 0) uxDlOpen(f); else if (!uxDl.contains(e.target)) uxDlClose(); }, true);
+document.addEventListener('input', (e) => { const f = uxDlField(e.target); if (f && e.isTrusted) uxDlOpen(f, f.value); }, true);
+document.addEventListener('focusout', (e) => { if (uxDlField(e.target) === uxDlInput) uxDlClose(); }, true);
+uxDl.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps its focus
+uxDl.addEventListener('click', (e) => { const b = e.target.closest('.ux-cs-option'); if (b) uxDlChoose(Number(b.dataset.k)); });
+document.addEventListener('keydown', (e) => {
+  const f = uxDlField(e.target);
+  if (!f) return;
+  const n = uxDlValues.length;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (uxDl.hidden || uxDlInput !== f)) { e.preventDefault(); uxDlOpen(f); return; }
+  if (uxDl.hidden || uxDlInput !== f) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); e.stopPropagation();
+    uxDlActive = n ? (uxDlActive + (e.key === 'ArrowDown' ? 1 : -1) + n) % n : -1;
+    uxDl.querySelectorAll('.ux-cs-option').forEach(b => b.classList.toggle('active', Number(b.dataset.k) === uxDlActive));
+    uxDl.querySelector('.ux-cs-option.active')?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && uxDlActive >= 0) { e.preventDefault(); e.stopPropagation(); uxDlChoose(uxDlActive); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); uxDlClose(); }
+  else if (e.key === 'Tab' || e.key === 'Enter') uxDlClose();
+}, true);
+window.addEventListener('resize', () => uxDlClose());
+document.addEventListener('scroll', (e) => { if (!uxDl.contains(e.target)) uxDlClose(); }, true);
+
 // ── Top bar and editor header: icons ─────────────────────────────────────────
 // A button keeps its words (screen readers, the tooltip, "icons + text"); the icon follows them.
 function uxIconize(btn, iconFor, labelFor = (t) => t) {

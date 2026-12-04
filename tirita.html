@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=337';
+    var PEELTYPE_MAIN = './js/main.js?v=339';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -949,6 +949,14 @@
       <details class="editor-section" open>
         <summary data-help="The page and how the paragraphs come in: background, spacing, step-by-step reveal, the camera.">Page</summary>
         <div class="editor-section-body">
+          <div class="editor-row ux-lettering-row" id="uxLetteringRow" hidden>
+            <label for="sceneFontInput" data-help="The letters the scene's drawing is written in: font, bold and ink.">Lettering</label>
+            <div class="ux-lettering">
+              <input id="sceneFontInput" type="text" list="fontOptions" placeholder="Page font" spellcheck="false" data-help="Font of the scene's drawing: a font name, or a CSS stack like ui-monospace, Menlo, monospace. Empty = the page font.">
+              <button id="sceneBoldBtn" type="button" aria-pressed="false" aria-label="Bold" data-help="Bold letters in the scene's drawing.">Bold</button>
+              <input id="sceneInkInput" type="color" data-help="Ink colour of the scene's drawing.">
+            </div>
+          </div>
           <div class="editor-grid-2">
             <div class="editor-row inline">
               <label for="backgroundColor" data-help="Page background colour for the whole scene.">Page colour</label>

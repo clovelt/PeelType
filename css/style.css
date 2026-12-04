@@ -3461,3 +3461,13 @@ body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron { display: f
 body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron .ux-ico { width: 12px; height: 12px; }
 body:not(.mobile-runtime) #sceneSelectDropdown { left: -28px; width: 260px; }
 body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron, body:not(.mobile-runtime) #sceneSelectTrigger .scene-icon { flex: 0 0 auto; }
+
+/* Page → Lettering (game scenes): font field, bold toggle, ink swatch on one line */
+#uxLetteringRow[hidden], #uxLetteringRow [hidden] { display: none !important; }
+#uxLetteringRow .ux-lettering { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#uxLetteringRow #sceneFontInput { flex: 1 1 auto; min-width: 0; height: 26px; box-sizing: border-box; }
+#editorPanel #uxLetteringRow #sceneBoldBtn { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+#editorPanel #uxLetteringRow #sceneBoldBtn[aria-pressed="true"] { color: var(--ux-accent, #1f6f52); border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 45%, transparent); background: color-mix(in srgb, var(--ux-accent, #1f6f52) 12%, transparent); }
+#uxLetteringRow #sceneInkInput { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.25)); background: none; cursor: pointer; box-sizing: border-box; }
+#uxLetteringRow #sceneInkInput::-webkit-color-swatch-wrapper { padding: 2px; }
+#uxLetteringRow #sceneInkInput::-webkit-color-swatch { border: 0; }

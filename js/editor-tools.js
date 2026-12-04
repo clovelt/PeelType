@@ -1473,6 +1473,53 @@ state.uxOpenExport = () => {
   };
 };
 
+// ── Page → Lettering: the font, bold and ink a game scene's drawing is written in ──
+// (config.style.fontFamily / bold / color; every canvas game reads them when it mounts)
+const UX_GAMES = [['ingrown', 'remountIngrown'], ['tapeworm', 'remountTapeworm'], ['mast', 'remountMast'], ['pasta', 'remountPasta']];
+const uxLetterRow = document.getElementById('uxLetteringRow');
+const uxLetterFont = document.getElementById('sceneFontInput');
+const uxLetterBold = document.getElementById('sceneBoldBtn');
+const uxLetterInk = document.getElementById('sceneInkInput');
+if (uxLetterBold && X.icon) { uxLetterBold.innerHTML = X.icon('bold', 'ux-btn-ico'); uxLetterBold.classList.add('ux-icon-only'); }
+function uxSyncLettering() {
+  if (!uxLetterRow) return;
+  const cfg = pieceConfig || {};
+  const games = UX_GAMES.filter(([k]) => cfg[k]);
+  uxLetterRow.hidden = !games.length;
+  if (!games.length) return;
+  const s = cfg.style || {};
+  if (document.activeElement !== uxLetterFont) uxLetterFont.value = s.fontFamily || '';
+  uxLetterBold.setAttribute('aria-pressed', s.bold ? 'true' : 'false');
+  uxLetterBold.hidden = !cfg.pasta; // only Spaghetti draws bold from here so far
+  const ink = /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : '#4a4a4a';
+  if (document.activeElement !== uxLetterInk) uxLetterInk.value = ink;
+}
+function uxCommitLettering(name, edit) {
+  const cfg = cfgNow();
+  cfg.style ||= {};
+  edit(cfg.style);
+  commitLive(cfg, name, { restart: false });
+  for (const [k, fn] of UX_GAMES) if (pieceConfig?.[k]) state[fn]?.();
+  uxSyncLettering();
+}
+uxLetterFont?.addEventListener('change', () => {
+  const v = uxLetterFont.value.trim();
+  if (v === (pieceConfig?.style?.fontFamily || '')) return;
+  uxCommitLettering('Lettering font', (s) => { if (v) s.fontFamily = v; else delete s.fontFamily; });
+});
+uxLetterFont?.addEventListener('keydown', (e) => { if (e.key === 'Enter') uxLetterFont.blur(); });
+uxLetterBold?.addEventListener('click', () => {
+  const on = !pieceConfig?.style?.bold;
+  uxCommitLettering(on ? 'Bold lettering' : 'Regular lettering', (s) => { if (on) s.bold = true; else delete s.bold; });
+});
+let uxInkTimer = 0;
+uxLetterInk?.addEventListener('input', () => {
+  clearTimeout(uxInkTimer);
+  const v = uxLetterInk.value;
+  uxInkTimer = setTimeout(() => { if (v !== pieceConfig?.style?.color) uxCommitLettering('Lettering ink', (s) => { s.color = v; }); }, 250);
+});
+uxSyncLettering();
+
 // ── Keep everything current ──────────────────────────────────────────────────
 let uxLastSel = -1;
 function uxAfterRefresh() {
@@ -1486,6 +1533,7 @@ function uxAfterRefresh() {
   uxDrawNoteMarks();
   uxScheduleHealth();
   uxRenderList();
+  uxSyncLettering();
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
 if (typeof toggleEditor === 'function') {

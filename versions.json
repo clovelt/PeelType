@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "b84395616c73a1565ea8fece4f749cccc4562a92",
+     "date": "2026-12-04",
+     "note": "Bubble lines as thick as the Slugging fibers line, on every screen (were thicker on small screens)."
+    },
+    {
      "sha": "d3a1ef1fd73a035747b2bfcfe22458ec5d7354dd",
      "date": "2026-12-04",
      "note": "Sways slightly with the cursor, like the other game scenes; listed under Game."

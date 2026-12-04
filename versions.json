@@ -216,6 +216,11 @@
      "sha": "a18429fb83fe688b0bf3c33ed4ef2a698323eafb",
      "date": "2026-12-04",
      "note": "Water takes about twice as long to boil, then boils hard: about three times as many bubbles, rising faster, a choppy surface and a lot of steam. The tap drips single letters when barely open, drops clumps half open and runs a smooth column of text fully open."
+    },
+    {
+     "sha": "b43d24cb94a693039b98bd80534aaa8bafc4114e",
+     "date": "2026-12-05",
+     "note": "Same play. Its letters are drawn from a cached sheet (faster), and its lettering comes from the scene's text style; the editor panel gained every boil, steam, stream and hand setting."
     }
    ]
   }

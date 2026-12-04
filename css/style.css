@@ -3286,3 +3286,27 @@ body[data-ux-theme=night] :is(#editorPanel, #editorUtilityPanel) img, body[data-
 .ux-set-body { position: relative; min-height: 0; }
 #editorPanel button.ux-dice { border: 0 !important; background: transparent !important; box-shadow: none !important; min-width: 0; width: 20px; height: 20px; padding: 0; }
 #editorPanel button.ux-dice:hover { background: var(--ux-hover) !important; }
+
+/* Scene groups (the game, the examples): a header in the scene menu and the gallery */
+.scene-option-group {
+  padding: 10px 12px 4px;
+  color: rgba(74, 74, 74, 0.6);
+  font: 10px Georgia, serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(74, 74, 74, 0.07);
+}
+.scene-gallery-group {
+  grid-column: 1 / -1;
+  margin: 6px 0 -6px;
+  color: rgba(74, 74, 74, 0.7);
+  font: 13px Georgia, serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#sceneGalleryVersions {
+  height: 32px; display: inline-flex; align-items: center; padding: 0 12px;
+  border: 1px solid rgba(74, 74, 74, 0.28); background: rgba(255, 252, 246, 0.85);
+  color: #4a4a4a; font: 12px Georgia, serif; text-decoration: none;
+}
+#sceneGalleryVersions:hover { background: rgba(238, 231, 219, 0.95); }

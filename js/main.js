@@ -91,7 +91,8 @@ const [
   { createTapewormGame },
   { renderTapewormEditor, defaultTapewormConfig },
   { createMastGame },
-  { renderMastEditor, defaultMastConfig }
+  { renderMastEditor, defaultMastConfig },
+  { createPageParallax }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -124,7 +125,8 @@ const [
   import(`./tapeworm.js?v=${_v}`),
   import(`./tapeworm-editor.js?v=${_v}`),
   import(`./mast.js?v=${_v}`),
-  import(`./mast-editor.js?v=${_v}`)
+  import(`./mast-editor.js?v=${_v}`),
+  import(`./page-parallax.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 
@@ -2180,6 +2182,12 @@ function mountMast() {
   return mastGame;
 }
 state.remountMast = mountMast;
+// Page parallax (pieceConfig.parallax, px; js/page-parallax.js): a text scene sways a little with the cursor.
+let pageParallax = null;
+function mountPageParallax() {
+  pageParallax?.destroy();
+  pageParallax = createPageParallax(container, pieceConfig?.parallax);
+}
 
 function createAttachmentElement(attachment) {
   const el = document.createElement('div');
@@ -2269,6 +2277,7 @@ let attachments = textBlocks.map((block, blockIdx) => {
 mountIngrown();
 mountTapeworm();
 mountMast();
+mountPageParallax();
 const looseParts = [];
 const loosePartDrags = new Map();
 const peelStrokes = [];
@@ -5440,6 +5449,7 @@ async function performSoftReload() {
   mountIngrown();
   mountTapeworm();
   mountMast();
+  mountPageParallax();
 
   // Re-init loose parts
   textBlocks.forEach((block, blockIdx) => {

@@ -2510,16 +2510,16 @@ export function buildExampleScenes(defaultPieceConfig) {
     c.chat = { ...(c.chat || {}), lineWidth: 2.4 };
     c.parallax = 10;
     c.blocks = c.blocks.map(b => ({ ...b, text: bold(b.text), ...(b.textEn ? { textEn: bold(b.textEn) } : {}), style: { ...(b.style || {}), color: '#000000', colorMode: 'solid', fontFamily: GAME_FONT } }));
-    scenes.gameChat = { label: 'Chat', group: 'game', config: c };
+    scenes.gameChat = { label: 'Chat', group: 'game', order: 1, config: c };
   }
   {
     const c = structuredClone(scenes.ingrownLines.config);
     c.id = 'game-ingrown-lines';
     c.style = gameStyle(c.style);
     c.ingrown = { ...c.ingrown, rev: 1, fontFamily: GAME_FONT, bold: true, mono: true, paleInk: '#9a9a9a', fontSize: 18, parallax: 10 };
-    scenes.gameIngrown = { label: 'Ingrown lines', group: 'game', config: c };
+    scenes.gameIngrown = { label: 'Ingrown lines', group: 'game', order: 2, config: c };
   }
-  scenes.tapewormSlugThick.group = 'game';
+  scenes.tapewormSlugThick.group = 'game'; scenes.tapewormSlugThick.order = 3;
   return scenes;
 }
 

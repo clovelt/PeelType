@@ -4148,13 +4148,25 @@ function makeRoughPresetStrokes(preset) {
   return [];
 }
 
+// Scenes come in groups: the game first (scenes with group: 'game'), then the examples.
+const SCENE_GROUPS = [{ id: 'game', label: 'Game' }, { id: '', label: 'Examples' }];
+function scenesByGroup() {
+  return SCENE_GROUPS
+    .map(g => ({ ...g, scenes: Object.entries(scenePresets).filter(([, s]) => (s.group || '') === g.id).sort((a, b) => (a[1].order ?? 1e9) - (b[1].order ?? 1e9)) }))
+    .filter(g => g.scenes.length);
+}
 function initSceneSelector() {
   sceneSelect.innerHTML = '';
-  for (const [key, scene] of Object.entries(scenePresets)) {
-    const option = document.createElement('option');
-    option.value = key;
-    option.textContent = scene.label;
-    sceneSelect.appendChild(option);
+  for (const group of scenesByGroup()) {
+    const og = document.createElement('optgroup');
+    og.label = group.label;
+    for (const [key, scene] of group.scenes) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = scene.label;
+      og.appendChild(option);
+    }
+    sceneSelect.appendChild(og);
   }
   sceneSelect.value = localStorage.getItem('tirita.scene') || 'default';
 }
@@ -4383,10 +4395,16 @@ function initSceneGallery() {
   }
   function build() {
     grid.innerHTML = '';
-    grid.appendChild(buildAtmosphereCard());
-    for (const [key, scene] of Object.entries(scenePresets)) {
-      if (key === 'bluesky-feed') continue;
-      grid.appendChild(buildCard(key, scene));
+    for (const group of scenesByGroup()) {
+      const head = document.createElement('div');
+      head.className = 'scene-gallery-group';
+      head.textContent = group.label;
+      grid.appendChild(head);
+      if (!group.id) grid.appendChild(buildAtmosphereCard());
+      for (const [key, scene] of group.scenes) {
+        if (key === 'bluesky-feed') continue;
+        grid.appendChild(buildCard(key, scene));
+      }
     }
     built = true;
   }

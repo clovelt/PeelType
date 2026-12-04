@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module: bump the number after editing anything in js/.
-    var PEELTYPE_MAIN = './js/main.js?v=253';
+    var PEELTYPE_MAIN = './js/main.js?v=255';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -1327,8 +1327,9 @@
 
   <section id="sceneGallery" aria-label="Scene gallery" hidden>
     <div class="scene-gallery-header">
-      <span class="scene-gallery-title">Examples</span>
+      <span class="scene-gallery-title">Scenes</span>
       <div class="scene-gallery-actions">
+        <a id="sceneGalleryVersions" href="versions.html" target="_blank" rel="noopener" title="Every saved version of the game scenes, with notes; play any of them">Versions</a>
         <button id="sceneGalleryGenerate" type="button" title="Capture a screenshot of every scene and save it as a compressed thumbnail (needs the local server)">Generate thumbnails</button>
         <button id="sceneGalleryClose" type="button" aria-label="Close gallery">×</button>
       </div>
@@ -1438,7 +1439,17 @@
 
     function rebuild() {
       panel.innerHTML = '';
+      // scenes come in groups (<optgroup>: the game, the examples): a small header above each
+      var lastGroup = null;
       Array.from(nativeSel.options).forEach(function (opt) {
+        var grp = opt.parentNode && opt.parentNode.tagName === 'OPTGROUP' ? opt.parentNode.label : null;
+        if (grp && grp !== lastGroup) {
+          var head = document.createElement('div');
+          head.className = 'scene-option-group';
+          head.textContent = grp;
+          panel.appendChild(head);
+        }
+        lastGroup = grp;
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'scene-option' + (opt.value === nativeSel.value ? ' active' : '');

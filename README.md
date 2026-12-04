@@ -80,6 +80,8 @@ In *Tapeworm*, a line rises to a sharp crack with a tapeworm of text hidden insi
 
 In *Telephone mast*, a hill with a telephone mast on it, and silence. The telephone line runs from the mast's crossarm to the right edge of the page, on to the next (unseen) mast, and the line is the poem: it starts at the mast and ends at the edge, the mast (with its hill) standing wherever that makes it fit (js/mast.js). Pull the line hard enough and you rip it off the mast with a snap; it falls from the edge down onto the hill, and a moment later, somewhere, a phone rings. Set it up in the editor's **Telephone mast** section (Scene → Add to the scene), or in `pieceConfig.mast`: text, font size, line width, mast height, sag, how hard it takes to rip, how long before it rings and how many times.
 
+**The game.** Some scenes are becoming one game. They sit in their own group (**Game**) at the top of the scene menu and the gallery, all in one look: white page, black ink, bold monospace, thicker lines and a slight sway with the cursor. So far: *Chat* and *Ingrown lines* (copies of the examples in that look) and *Slugging fibers (thick)*, whose hard pull now just whips the butt with a grunt. Every saved version of a game scene, with a note of what changed, can be played again from [versions.html](https://clovelt.github.io/PeelType/versions.html) (also linked from the gallery).
+
 Check out the rest of the examples for much, much more ways you can use interactive text and apply it to your own stories.
 
 ## Install

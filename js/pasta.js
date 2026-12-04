@@ -135,7 +135,7 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
     fillLetters: clamp(Math.round(num(raw.fillLetters, 360)), 10, 2000), // letters of water to fill the pot to fullAt
     fullAt: clamp(num(raw.fullAt, 0.74), 0.1, 0.95),
     drips: clamp(Math.round(num(raw.drips, 4)), 0, 20), // drops the faucet lets go after it is closed
-    heatTime: clamp(num(raw.heatTime, 5), 0.2, 60),   // seconds for the water to follow the knob
+    heatTime: clamp(num(raw.heatTime, 11), 0.2, 60),   // seconds for the water to follow the knob
     boilAt: clamp(num(raw.boilAt, 0.5), 0.05, 1),     // knob position where it starts to boil
     cookTime: clamp(num(raw.cookTime, 12), 1, 120),   // seconds of full boil to cook a strand
     gravity: clamp(num(raw.gravity, 1), 0, 3),
@@ -183,7 +183,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
-  let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [];
+  let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
   let surfGlyphs = [], surfS = null, packet = null, strip = null, strands = [], ptr = null, hoverAt = null;
   let dropSeq = 0, pending = [], steam = [], evapAcc = 0, potV = { x: 0, y: 0 }, potA = { x: 0, y: 0 }, contact = 0;
   const P = (x, y) => ({ x: ox + x * k, y: oy + y * k });
@@ -227,8 +227,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let waterVol = 0;
   const wet = (x, y) => { if (!water || waterVol <= 1) return false; const l = toL(x, y); return inPotL(l) && l.y > water.surfaceY(l.x); };
   // temp: 0 = cold from the tap, 1 = the boiling point; hotter than that it boils harder (up to 1 + BOIL_OVER)
-  const BOIL_OVER = 0.3;
-  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - 1) / (BOIL_OVER * 0.85)) : 0);
+  const BOIL_OVER = 0.5;
+  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - 1) / (BOIL_OVER * 0.7)) : 0);
   const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
@@ -248,7 +248,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── Build everything ──
   function build() {
-    ptr = null; open = 0; openMax = 0; heat = 0; temp = 0; knobStep = 0; lastDrop = null; drip = { n: 0, t: 0, gap: 0.3 }; spill = { '-1': 0, 1: 0 }; bubbleAcc = 0; rides = [];
+    ptr = null; open = 0; openMax = 0; heat = 0; temp = 0; knobStep = 0; lastDrop = null; drip = { n: 0, t: 0, gap: 0.3 }; spill = { '-1': 0, 1: 0 }; bubbleAcc = 0; rides = []; streamT = 0; steamAcc = 0;
     pending = []; steam = []; evapAcc = 0; potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; contact = 1;
     adv = measure('o')[0]?.w || F * 0.6;
     const phone = W < 760 || matchMedia?.('(pointer: coarse)')?.matches;
@@ -426,13 +426,13 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const t = tickNo / TICK, lam = (surfX(n - 1) - surfX(0)) * 0.7, tgt = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const x = surfX(i), y = water.surfaceY(x), A = F * (0.12 + 0.6 * b) * clamp((pot.bottom(x) - y) / (F * 3));
-      tgt[i] = y + A * Math.sin(x / lam * Math.PI * 2 + t * (0.8 + 2.5 * b)) + A * 0.35 * Math.sin(x / lam * 9 - t * (1.6 + 2 * b));
+      tgt[i] = y + A * Math.sin(x / lam * Math.PI * 2 + t * (0.8 + 5 * b)) + A * 0.35 * Math.sin(x / lam * 9 - t * (1.6 + 8 * b)) + A * 0.4 * b * Math.sin(x / lam * 23 + t * 13 * b);
     }
     const { y, v } = surfS;
     if (!surfS.init) { y.set(tgt); surfS.init = true; return; }
     // forces first, then moves (moving in place feeds each letter its neighbour's push: it blows up)
     const acc = new Float64Array(n);
-    for (let i = 0; i < n; i++) acc[i] = (tgt[i] - y[i]) * 0.05 + ((i > 0 ? y[i - 1] : y[i]) + (i < n - 1 ? y[i + 1] : y[i]) - 2 * y[i]) * 0.08;
+    for (let i = 0; i < n; i++) acc[i] = (tgt[i] - y[i]) * (0.05 + 0.2 * b) + ((i > 0 ? y[i - 1] : y[i]) + (i < n - 1 ? y[i + 1] : y[i]) - 2 * y[i]) * 0.08;
     for (let i = 0; i < n; i++) { v[i] = clamp((v[i] + acc[i]) * 0.9, -F, F); y[i] += v[i]; }
   }
   // the packet's pieces as polygons (for what shows through it): the closed part, and its end
@@ -472,6 +472,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const p = world.add(x, y, { r: F * 0.28, mass: M.mass * 0.1, gravity: M.weight, friction: M.friction, cat: DROP, mask: STATIC | LETTER | SHELL | HARD, owner: 'drop', idx: ++dropSeq, near: 0, drag: 0.998, data: { ch, age: 0, still: 0, ang: Math.PI * 1.5, form: pinned ? 0 : 1 } });
     world.setVel(p, vx, vy);
     if (pinned) p.pin = { x, y };
+    return p;
+  }
+  function addStreamDrop(x, y, v) {
+    const p = addDrop(x, y, 0, v, nextWaterCh());
+    p.data.stream = { v }; p.data.ang = Math.PI * 1.5; p.gs = MAT.water.weight * 0.06; p.drag = 1;
     return p;
   }
   // water leaves in clumps: a few letters held together loosely (surface tension) that wobble as
@@ -544,38 +549,61 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the knob below boilAt keeps the water under the boiling point; above it, the water boils, harder
     // the more heat. More water takes longer to warm up (heatTime is for a full pot) and to cool down.
     { const h = heat * contact, aim = h < cfg.boilAt ? h / cfg.boilAt : 1.02 + (BOIL_OVER - 0.02) * (h - cfg.boilAt) / Math.max(0.05, 1 - cfg.boilAt);
-      temp += (aim - temp) * Math.min(1, dt / (cfg.heatTime * clamp(waterVol / (vLetter * cfg.fillLetters), 0.3, 2))); }
+      // (once it boils, the flame only decides how hard: that follows the knob much faster)
+      temp += (aim - temp) * Math.min(1, dt * (temp >= 1 ? 4 : 1) / (cfg.heatTime * clamp(waterVol / (vLetter * cfg.fillLetters), 0.3, 2))); }
     // the faucet: a stream while open; when it closes, a few drops form and let go
     if (open > 0.03) {
       openMax = Math.max(openMax, open); drip.n = 0;
-      const v0 = (0.4 + 1.6 * open) * k * cfg.flow;
-      if (!lastDrop || lastDrop.dead || Math.hypot(lastDrop.x - faucet.spout.x, lastDrop.y - faucet.spout.y) >= adv * 1.05 * (lastDrop.data.n || 1)) lastDrop = addClump(faucet.spout.x, faucet.spout.y, 0, v0, clumpN());
+      const v0 = (0.4 + 1.6 * open) * k * cfg.flow, sx = faucet.spout.x, sy = faucet.spout.y + F * 0.3;
+      if (open < 0.3) {
+        // barely open: it drips, one letter at a time forming at the spout and letting go
+        lastDrop = null;
+        if ((streamT -= dt) <= 0) { streamT = lerp(0.8, 0.22, open / 0.3); const p = addClump(sx, faucet.spout.y, 0, 0, 1, true); p.data.formT = streamT * 0.85; }
+      } else if (open < 0.65) {
+        // half open: clumps, bigger and closer together the more it opens
+        const n = Math.max(1, Math.min(MAT.water.clump, 2 + Math.round((open - 0.3) / 0.35 * (MAT.water.clump - 2))));
+        if (!lastDrop || lastDrop.dead || lastDrop.data.stream || Math.hypot(lastDrop.x - sx, lastDrop.y - faucet.spout.y) >= adv * 1.05 * (lastDrop.data.n || 1) + F * lerp(2.2, 0.6, (open - 0.3) / 0.35)) lastDrop = addClump(sx, faucet.spout.y, 0, v0, n);
+      } else {
+        // open: a smooth stream, a column of letters one right behind the other that reads as a line
+        // of text. A steady stream barely speeds up as it falls (its letters only feel a little of
+        // gravity until they hit something), so it stays one even column
+        const sp = adv * 1.02, vs = v0 * 2;
+        if (!lastDrop || lastDrop.dead || !lastDrop.data.stream) lastDrop = addStreamDrop(sx, sy, vs);
+        for (let m = 0; m < 6 && lastDrop.y - sy >= sp; m++) lastDrop = addStreamDrop(sx, lastDrop.y - sp, vs);
+      }
     } else {
       if (openMax > 0.03) { drip = { n: Math.round(cfg.drips * (0.4 + 0.6 * openMax)), t: 0.15, gap: 0.3 }; openMax = 0; lastDrop = null; }
       if (drip.n > 0 && (drip.t -= dt) <= 0) { drip.n--; drip.t = drip.gap; drip.gap *= 1.6; addClump(faucet.spout.x, faucet.spout.y + F * 0.3, 0, 0, 1 + Math.floor(Math.random() * Math.min(3, MAT.water.clump)), true); }
     }
     stepSpills(dt);
-    for (const p of world.particles) if (p.owner === 'drop' && p.pin && !p.data.ride) { p.data.form += dt / 0.45; if (p.data.form >= 1) { p.data.form = 1; p.pin = null; } }
+    for (const p of world.particles) if (p.owner === 'drop' && p.pin && !p.data.ride) { p.data.form += dt / (p.data.formT || 0.45); if (p.data.form >= 1) { p.data.form = 1; p.pin = null; } }
     // the knob's heat makes bubbles: rings of letters that spread out, spin, rise and pop
     if (water.level() > pot.depth * 0.08 && temp > 0.75) {
-      bubbleAcc += dt * (temp < 1 ? 0.6 : 1.5 + 14 * b * b);
+      bubbleAcc += dt * (temp < 1 ? 0.6 : 2 + 70 * b * b);
       while (bubbleAcc >= 1) {
-        bubbleAcc -= 1; if (water.bubbles.length >= (0.2 + 0.6 * b) * (water.xs[water.N - 1] - water.xs[0]) / F) continue; // as many as the pot has room for
+        bubbleAcc -= 1; if (water.bubbles.length >= (0.2 + 2.2 * b) * (water.xs[water.N - 1] - water.xs[0]) / F) continue; // as many as the pot has room for
         const word = bubbleWords[bubbleIdx++ % bubbleWords.length], gl = measure(word), tot = gl.reduce((a, o) => a + o.w, 0);
         const R = Math.max(F * 0.85, tot / (2 * Math.PI) * 1.35), x = lerp(water.xs[1], water.xs[water.N - 2], Math.random());
-        if (pot.bottom(x) - water.surfaceY(x) > R * 3 && !water.bubbles.some(u => u.state === 'grow' && Math.abs(u.x - x) < (u.R + R) * 1.1)) water.bubble(x, pot.bottom(x) - R * 1.2, R, gl, (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 4));
+        // at a full boil they form all through the lower water, not only on the bottom
+        const room = pot.bottom(x) - water.surfaceY(x), y = pot.bottom(x) - R * 1.2 - Math.random() * b * Math.max(0, room * 0.55 - R * 2);
+        if (room > R * 3 && !water.bubbles.some(u => u.state !== 'pop' && Math.hypot(u.x - x, u.y - y) < (u.R + R) * 0.95)) water.bubble(x, y, R, gl, (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 4));
       }
     }
     // a popping bubble heaves the surface up where it breaks
-    water.stepBubbles(dt, (0.35 + 0.45 * b) * k, u => { water.dip(u.x, -u.R * 0.9); sfx.beep(500 + Math.random() * 500, 260, 0.06, 'sine', 0.05); });
-    if (b > 0 && Math.random() < 0.3 * b) water.push(lerp(water.xs[0], water.xs[water.N - 1], Math.random()), (Math.random() - 0.5) * 3 * b * k);
-    // boiling water slowly goes up as steam: a letter of water at a time leaves the surface
+    water.stepBubbles(dt, (0.45 + 1.4 * b) * k, u => { water.dip(u.x, -u.R * 0.9); sfx.beep(500 + Math.random() * 500, 260, 0.06, 'sine', 0.05); });
+    if (b > 0 && Math.random() < 0.6 * b) water.push(lerp(water.xs[0], water.xs[water.N - 1], Math.random()), (Math.random() - 0.5) * 4 * b * k);
+    // boiling water slowly goes up as steam (a letter of water at a time leaves the pot)
     if (b > 0 && waterVol > vLetter) {
       evapAcc += dt * MAT.water.evaporate * b * vLetter;
-      while (evapAcc >= vLetter) {
-        evapAcc -= vLetter; water.remove(vLetter);
+      while (evapAcc >= vLetter) { evapAcc -= vLetter; water.remove(vLetter); }
+    }
+    // and the steam you see: wisps of letters off hot water, a cloud of them at a full boil
+    if (waterVol > vLetter && temp > 0.7) {
+      steamAcc += dt * (temp < 1 ? 3 * (temp - 0.7) / 0.3 : 4 + 26 * b);
+      while (steamAcc >= 1) {
+        steamAcc -= 1;
         const lx = lerp(water.xs[0], water.xs[water.N - 1], Math.random()), q = toW(lx, water.surfaceY(lx) - F * 0.3);
-        steam.push({ x: q.x, y: q.y, ch: nextWaterCh(), age: 0, life: 2.2 + Math.random(), vx: (Math.random() - 0.5) * 0.15 * k, ang: (Math.random() - 0.5) * 0.6, spin: (Math.random() - 0.5) * 1.2 });
+        steam.push({ x: q.x, y: q.y, ch: nextWaterCh(), age: 0, life: 2.2 + Math.random() * 1.6, vx: (Math.random() - 0.5) * 0.25 * k, ang: (Math.random() - 0.5) * 0.6, spin: (Math.random() - 0.5) * 1.2 });
       }
     }
     for (let i = steam.length - 1; i >= 0; i--) { const s = steam[i]; s.age += dt; s.x += s.vx + Math.sin(s.age * 3 + i) * 0.12 * k; s.y -= (0.35 + s.age * 0.25) * k; s.ang += s.spin * dt; if (s.age > s.life) steam.splice(i, 1); }
@@ -591,13 +619,15 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (p.owner === 'drop') {
         p.data.age += dt;
         if (p.data.ride) continue; // still running over the rim (no physics yet)
+        // a stream letter that hits something is a loose drop from then on: full weight, air drag
+        if (p.data.stream && (Math.abs(vx) > 0.15 * k || vy < p.data.stream.v * 0.85)) { p.data.stream = null; p.gs = MAT.water.weight; p.drag = 0.998; }
         if (Math.hypot(vx, vy) > 0.4) p.data.ang = Math.atan2(vy, vx) + Math.PI;
         p.data.still = Math.hypot(vx, vy) < 0.3 ? p.data.still + dt : 0;
         // a drop joins the water when it touches it, or lands anywhere inside the pot
         if (!p.pin) {
           const l = toL(p.x, p.y), insideL = l.y > pot.top - p.r && l.y < pot.bottom(l.x) + p.r && l.x > pot.left(l.y) && l.x < pot.right(l.y);
           const meets = insideL && (l.y + p.r * 1.3 >= Math.min(pot.bottom(l.x) - wallR, waterVol > 1 ? water.surfaceY(l.x) : Infinity) || p.data.still > 0.08);
-          if (meets) { const lv = rotL(vx, vy); pending.push([clamp(l.x, water.xs[0], water.xs[water.N - 1]), lv.x, lv.y]); gone.push(p); continue; }
+          if (meets) { const lv = rotL(vx, vy); pending.push([clamp(l.x, water.xs[0], water.xs[water.N - 1]), lv.x, lv.y, p.data.vol ?? 1]); gone.push(p); continue; }
         }
         if (p.data.still > 0.4 || p.data.age > 12 || p.y > H + F) { p.data.fade = (p.data.fade || 0) + dt / 0.5; if (p.data.fade >= 1) gone.push(p); }
         continue;
@@ -615,7 +645,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // can't throw the surface about
     // tap water is cold: each letter that joins cools the pot by its share (boiling water is only ever at
     // the boiling point, so the boil's extra vigour goes first; it has to warm up and build up again)
-    for (let n = 0; n < 2 && pending.length; n++) { const [x, vx, vy] = pending.shift(), v0 = water.volume(); temp = Math.min(1, temp) * v0 / (v0 + vLetter); water.add(x, vLetter); water.dip(x, clamp(vy, 0, 12 * k) * 0.05); water.push(x, vx * 0.02); }
+    for (let n = 0; n < 2 && pending.length; n++) { const [x, vx, vy, share] = pending.shift(), v0 = water.volume(), vol = vLetter * share; temp = Math.min(1, temp) * v0 / (v0 + vol); water.add(x, vol); water.dip(x, clamp(vy, 0, 12 * k) * 0.05); water.push(x, vx * 0.02); }
     // water rising past the rim (or poured out of a tilted pot) spills over it as drops
     const spilled = water.step(); waterVol = water.volume();
     stepSurface(b);

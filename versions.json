@@ -32,6 +32,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "5233bbffdc6ac194b6077de27ffc317e9196cb63",
+     "date": "2026-12-04",
+     "note": "Pores open smoothly: the dark dot grows and turns red as you rub; bigger dot before you touch it."
+    },
+    {
      "sha": "5d73ef80100fe205fd7008722a989df9391b2af0",
      "date": "2026-12-04",
      "note": "Pores back to the original look (ink dot, red when open), just slightly bigger and stronger — the meaty version was too gory."

@@ -5599,11 +5599,12 @@ copyBlockIdBtn.addEventListener('click', () => {
   const block = blocks[selectedBlockIdx];
   const id = block?.id || '';
   navigator.clipboard.writeText(id).then(() => {
+    const before = copyBlockIdBtn.innerHTML;
     copyBlockIdBtn.classList.add('copied');
-    copyBlockIdBtn.textContent = '✓';
+    copyBlockIdBtn.innerHTML = state.uxIcon ? state.uxIcon('check', 'ux-btn-ico') : '✓';
     setTimeout(() => {
       copyBlockIdBtn.classList.remove('copied');
-      copyBlockIdBtn.textContent = '⎘';
+      copyBlockIdBtn.innerHTML = before;
     }, 1200);
   });
 });

@@ -592,6 +592,16 @@ for (const [id, icon] of Object.entries(UX_BUTTON_ICONS)) {
     more.addEventListener('click', () => requestAnimationFrame(sync));
   }
 }
+// glyph-only buttons become icon-only buttons (the words stay in the tooltip)
+for (const [id, icon] of Object.entries({ saveLocaleBtn: 'save', addLocaleBtn: 'plus', copyBlockIdBtn: 'copy' })) {
+  const btn = $id(id);
+  if (!btn) continue;
+  btn.setAttribute('aria-label', btn.title || btn.dataset.help || id);
+  btn.innerHTML = uxIcon(icon, 'ux-btn-ico');
+  btn.classList.add('ux-icon-only');
+  btn.classList.remove('ux-has-ico');
+  btn.dataset.uxAct = '1';
+}
 // every on/off switch in the editor gets the picture of what it turns on
 const UX_CHECK_ICONS = {
   peelFromBeginningInput: 'play', persistPeelInput: 'save', reflowAnchorsInput: 'shrink', shrinkGapsInput: 'shrink', popGridInput: 'grid',

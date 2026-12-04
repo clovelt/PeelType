@@ -1049,7 +1049,7 @@ uxNoteRow.dataset.help = 'A note for yourself about this paragraph. It is saved 
 uxNoteRow.innerHTML = `${I('note')}<textarea id="uxNoteInput" rows="1" spellcheck="false" aria-label="Author note" placeholder="Note for yourself (readers never see it)"></textarea>`;
 (blockText.closest('.editor-row') || blockText.parentElement).appendChild(uxNoteRow);
 const uxNoteInput = uxNoteRow.querySelector('textarea');
-const uxNoteFit = () => { uxNoteInput.style.height = 'auto'; uxNoteInput.style.height = `${Math.min(120, uxNoteInput.scrollHeight)}px`; };
+const uxNoteFit = () => { if (!uxNoteInput.offsetParent) return; uxNoteInput.style.height = 'auto'; uxNoteInput.style.height = `${Math.max(24, Math.min(120, uxNoteInput.scrollHeight + 2))}px`; };
 uxNoteInput.addEventListener('input', uxNoteFit);
 let uxNoteTimer = 0;
 uxNoteInput.addEventListener('input', () => {

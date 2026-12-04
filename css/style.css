@@ -3371,9 +3371,8 @@ body.mobile-runtime #atmosphereBtn { left: 122px; }
 .ux-chk-ico { width: 14px; height: 14px; flex: 0 0 auto; margin: 0 1px 0 2px; opacity: .7; vertical-align: -2px; }
 .editor-checkbox-field .ux-chk-ico, label .ux-chk-ico { display: inline-block; }
 .ux-has-ico .ux-btn-ico { width: 14px; height: 14px; flex: 0 0 auto; }
-.ux-icon-only { display: inline-flex !important; align-items: center; justify-content: center; }
+.ux-icon-only { display: inline-flex; align-items: center; justify-content: center; }
 .ux-icon-only .ux-btn-ico { width: 14px; height: 14px; }
-.bbcode-toolbar .ux-icon-only { padding: 4px !important; }
 body.ux-noicons .ux-chk-ico { display: none !important; }
 body.ux-help-mode #uxTip { display: none !important; }
 
@@ -3418,3 +3417,21 @@ body.mobile-runtime #sceneSelectDropdown { left: -31px; }
 .ux-new-actions button { padding: 5px 14px; }
 #sceneGalleryNew, #sceneGalleryAtmosphere { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
 .scene-menu-actions { position: sticky; top: 0; z-index: 1; background: rgba(245, 240, 232, 0.99); border-bottom: 1px solid rgba(74, 74, 74, 0.18); }
+
+/* ══ Text-format row: small squares; the niche tools only when expanded ══ */
+#editorPanel .bbcode-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; grid-template-columns: none; }
+#editorPanel .bbcode-toolbar button { flex: 0 0 auto; width: 26px; height: 26px; min-width: 0; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+#editorPanel .bbcode-toolbar button .ux-btn-ico { width: 14px; height: 14px; }
+#editorPanel .bbcode-toolbar input[type="color"] { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; }
+#editorPanel .bbcode-toolbar #bbFontValue, #editorPanel .bbcode-toolbar #bbSizeValue, #editorPanel .bbcode-toolbar #bbUrlValue, #editorPanel .bbcode-toolbar #bbGradientPreset { flex: 0 1 96px; width: 96px; height: 26px; }
+#editorPanel .bbcode-toolbar #bbSizeValue { flex-basis: 52px; width: 52px; }
+#editorPanel .bbcode-toolbar:not(.expanded) .bb-extra,
+#editorPanel .bbcode-toolbar:not(.expanded) #bbGradientPreset, #editorPanel .bbcode-toolbar:not(.expanded) #bbFontValue,
+#editorPanel .bbcode-toolbar:not(.expanded) #bbSizeValue, #editorPanel .bbcode-toolbar:not(.expanded) #bbUrlValue { display: none !important; }
+/* ══ Block / Language row: one height for every control ══ */
+#contentMetaRow select, #contentMetaRow button { box-sizing: border-box; height: 28px; }
+#contentMetaRow select { padding-top: 0; padding-bottom: 0; }
+#contentMetaRow button { min-width: 28px; padding: 0 7px !important; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+#contentMetaRow button.ux-icon-only, #contentMetaRow #copyBlockIdBtn, #contentMetaRow .ux-mini-btn { width: 28px; padding: 0 !important; margin-left: 0; }
+#contentMetaRow button .ux-btn-ico { width: 14px; height: 14px; }
+#editorPanel .ux-note-row textarea { min-height: 24px; }

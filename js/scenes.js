@@ -2506,8 +2506,9 @@ export function buildExampleScenes(defaultPieceConfig) {
   {
     const c = structuredClone(scenes.chatPeel.config);
     c.id = 'game-chat';
+    c.presetRev = 2; // bump when changing this preset: replaces stored copies (kept in History)
     c.style = { ...gameStyle(c.style), font: `17px ${GAME_FONT}` };
-    c.chat = { ...(c.chat || {}), lineWidth: 2.4 };
+    c.chat = { ...(c.chat || {}), lineWidth: 2.2, scaleWithScreen: true }; // the thick scene's line: 2.2 at a 900-px drawing
     c.parallax = 10;
     c.blocks = c.blocks.map(b => ({ ...b, text: bold(b.text), ...(b.textEn ? { textEn: bold(b.textEn) } : {}), style: { ...(b.style || {}), color: '#000000', colorMode: 'solid', fontFamily: GAME_FONT } }));
     scenes.gameChat = { label: 'Chat', group: 'game', order: 1, config: c };

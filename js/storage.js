@@ -480,6 +480,13 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
       clearLocaleSyncStores();
       return applyAttachmentSyncToConfig(baseConfig, locale);
     }
+    // a whole-scene revision (config.presetRev, e.g. the game scenes): when the preset has a newer
+    // one, its stored copy is kept in History and the preset loads instead
+    if (baseConfig.presetRev && parsed.presetRev !== baseConfig.presetRev) {
+      backupToEditorHistory(stored);
+      persistPieceConfig(JSON.stringify(baseConfig), sceneKey);
+      return applyAttachmentSyncToConfig(baseConfig, locale);
+    }
     const migrated = migrateStoredConfig(parsed, baseConfig, defaultOptimization);
     const isTirita = migrated.id === 'tirita-poema';
     const merged = {

@@ -23,6 +23,9 @@ export const CHAT_THEME = { lineColor: '', lineWidth: 1.8 };
 // ink defaults to the scene's text colour, so bubbles look like the rest of the page
 export function chatTheme(raw = {}, ink = '#4a4a4a') {
   const t = { ...CHAT_THEME, ...(raw || {}) };
+  // scaleWithScreen: lineWidth is px when the drawing is 900 px tall (drawing = min(screen height,
+  // 0.8 × width)), like the canvas scenes' lines, so bubbles match them on every screen
+  if (t.scaleWithScreen && typeof window !== 'undefined') t.lineWidth = (Number(t.lineWidth) || 1.8) * Math.min(window.innerHeight, window.innerWidth * 0.8) / 900;
   t.lineColor = t.lineColor || ink;
   t.timeColor = t.lineColor;
   return t;

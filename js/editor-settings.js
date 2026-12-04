@@ -592,6 +592,18 @@ for (const [id, icon] of Object.entries(UX_BUTTON_ICONS)) {
     more.addEventListener('click', () => requestAnimationFrame(sync));
   }
 }
+// the scenes gallery: icons on its header buttons, a real × that sits in the middle
+{
+  const icons = { sceneGalleryVersions: 'history', sceneGalleryNew: 'plus', sceneGalleryAtmosphere: 'butterfly', sceneGalleryGenerate: 'camera' };
+  for (const [id, icon] of Object.entries(icons)) {
+    const el = $id(id);
+    if (!el || el.querySelector('.ux-ico')) continue;
+    el.insertAdjacentHTML('afterbegin', uxIcon(icon, 'ux-btn-ico'));
+    el.classList.add('ux-has-ico');
+  }
+  const close = $id('sceneGalleryClose');
+  if (close) { close.innerHTML = uxIcon('x', 'ux-btn-ico'); close.classList.add('ux-icon-only'); }
+}
 // glyph-only buttons become icon-only buttons (the words stay in the tooltip)
 for (const [id, icon] of Object.entries({ saveLocaleBtn: 'save', addLocaleBtn: 'plus', copyBlockIdBtn: 'copy' })) {
   const btn = $id(id);

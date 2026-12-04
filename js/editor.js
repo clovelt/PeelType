@@ -4375,7 +4375,7 @@ function initSceneGallery() {
     label.className = 'scene-gallery-label';
     const icon = document.createElement('span');
     icon.className = 'scene-gallery-atmosphere-icon';
-    icon.textContent = '🦋';
+    if (state.uxIcon) icon.innerHTML = state.uxIcon('butterfly'); else icon.textContent = '🦋';
     icon.setAttribute('aria-hidden', 'true');
     label.appendChild(icon);
     label.appendChild(document.createTextNode(hasFeed ? ` ${scene.label}` : ' Atmosphere'));

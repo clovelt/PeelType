@@ -3435,3 +3435,18 @@ body.mobile-runtime #sceneSelectDropdown { left: -31px; }
 #contentMetaRow button.ux-icon-only, #contentMetaRow #copyBlockIdBtn, #contentMetaRow .ux-mini-btn { width: 28px; padding: 0 !important; margin-left: 0; }
 #contentMetaRow button .ux-btn-ico { width: 14px; height: 14px; }
 #editorPanel .ux-note-row textarea { min-height: 24px; }
+
+/* ══ Scenes gallery header: icons, a centred × ══ */
+#sceneGalleryClose { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 0; }
+#sceneGalleryClose .ux-btn-ico { width: 16px; height: 16px; }
+.scene-gallery-actions .ux-has-ico { display: inline-flex; align-items: center; gap: 6px; }
+.scene-gallery-actions .ux-btn-ico { width: 14px; height: 14px; flex: 0 0 auto; }
+.scene-gallery-atmosphere-icon .ux-ico { width: 14px; height: 14px; vertical-align: -2px; }
+/* ══ Scene menu button shows the scene's name and grows to fit it (desktop) ══ */
+body:not(.mobile-runtime) #sceneSelectCustom { width: auto; max-width: min(260px, calc(100vw - 420px)); }
+body:not(.mobile-runtime) #sceneSelectTrigger { width: auto; max-width: 100%; padding: 0 8px; gap: 6px; justify-content: flex-start; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-label { display: block; flex: 0 1 auto; min-width: 0; font: 12px Georgia, serif; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron { display: flex; opacity: .55; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron .ux-ico { width: 12px; height: 12px; }
+body:not(.mobile-runtime) #sceneSelectDropdown { left: -28px; width: 260px; }
+body:not(.mobile-runtime) #sceneSelectTrigger .scene-select-chevron, body:not(.mobile-runtime) #sceneSelectTrigger .scene-icon { flex: 0 0 auto; }

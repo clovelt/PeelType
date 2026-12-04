@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "cc542e2978a6522f41a130e65b04cfb95128ed5a",
+     "date": "2026-12-04",
+     "note": "Same peeling, lighter to run: far less work per frame once many letters are loose."
+    },
+    {
      "sha": "b84395616c73a1565ea8fece4f749cccc4562a92",
      "date": "2026-12-04",
      "note": "Bubble lines as thick as the Slugging fibers line, on every screen (were thicker on small screens)."

@@ -862,11 +862,18 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     g.globalAlpha = alpha; g.fillStyle = col; g.fillText(ch, 0, 0);
   }
   // k: how open the pore is, 0 (closed, not touched yet) … 1 (open, the line is out)
-  // meatyPores: the original pores (an ink dot; red once rubbed open; a red mark after), kept red
-  // even in black and white, and slightly bigger and stronger so they read better
+  // meatyPores: the original pore, but it opens smoothly: as you rub, the ink dot grows and turns
+  // into the original red; open, it's the red pore (kept red even in black and white)
   function drawPore(x, y, k, col, ap, now = 0) {
-    const m = cfg.meatyPores, open = k > 0, r = (open ? (m ? 5.8 : 5) : (m ? 2.1 : 1.6)) * S;
-    g.fillStyle = open ? (m ? 'rgba(186,70,74,.66)' : accent(186, 70, 74, 0.55)) : rgbStr(col, (m ? 0.66 : 0.5) * ap);
+    if (!cfg.meatyPores) {
+      const open = k > 0, r = (open ? 5 : 1.6) * S;
+      g.fillStyle = open ? accent(186, 70, 74, 0.55) : rgbStr(col, 0.5 * ap);
+      g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
+      return;
+    }
+    const e = k * k * (3 - 2 * k), r = lerp(3.4, 6.4, e) * S;
+    const c = [Math.round(lerp(col[0], 186, e)), Math.round(lerp(col[1], 70, e)), Math.round(lerp(col[2], 74, e))];
+    g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${lerp(0.8, 0.68, e) * ap})`;
     g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
   }
   function drawHealing(x, y, heal, big) { // where a line came out: a red mark fading back into the page
@@ -878,7 +885,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     const ap = h.appear;
     if (h.surface) { // just its pore
       if (h.state !== 'done') {
-        const m = cfg.meatyPores; g.fillStyle = rgbStr(INK, (m ? 0.52 : 0.4) * ap); g.beginPath(); g.arc(h.hole.x, h.hole.y, (m ? 1.8 : 1.4) * S, 0, 7); g.fill();
+        const m = cfg.meatyPores; g.fillStyle = rgbStr(INK, (m ? 0.7 : 0.4) * ap); g.beginPath(); g.arc(h.hole.x, h.hole.y, (m ? 2.1 : 1.4) * S, 0, 7); g.fill();
       } else if (h.heal > 0) drawHealing(h.hole.x, h.hole.y, h.heal, false);
       return;
     }
@@ -912,7 +919,10 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
       }
     }
     setM(base.a, base.e, base.f);
-    drawPore(h.hole.x, h.hole.y, h.state === 'in' ? clamp(1 - h.cover) : 1, col, ap, now);
+    // how open it looks eases toward how open it is, so rubbing opens it smoothly (no jumps)
+    const kOpen = h.state === 'in' ? clamp(1 - h.cover) : 1;
+    h.kShow = h.kShow === undefined ? kOpen : h.kShow + (kOpen - h.kShow) * 0.18;
+    drawPore(h.hole.x, h.hole.y, cfg.meatyPores ? h.kShow : kOpen, col, ap, now);
     if (h.bridge) drawPore(h.holeA.x, h.holeA.y, 1, col, ap, now);
   }
   function drawLetters(c, px, colS, col, alpha, hot, gripS, now) {

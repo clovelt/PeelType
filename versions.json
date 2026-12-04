@@ -2,9 +2,46 @@
  "repo": "clovelt/PeelType",
  "about": "Each entry is a playable snapshot of the whole site at that commit. Newest first.",
  "scenes": {
+  "gameChat": {
+   "label": "Chat",
+   "versions": [
+    {
+     "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
+     "date": "2026-12-04",
+     "note": "First game version: white page, black ink, bold monospace, thicker bubble lines."
+    },
+    {
+     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
+     "date": "2026-12-03",
+     "scene": "chatPeel",
+     "note": "The example it was copied from: grey ink, EB Garamond, beige page."
+    }
+   ]
+  },
+  "gameIngrown": {
+   "label": "Ingrown lines",
+   "versions": [
+    {
+     "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
+     "date": "2026-12-04",
+     "note": "First game version: black and white (no red), bold monospace, slight cursor parallax."
+    },
+    {
+     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
+     "date": "2026-12-03",
+     "scene": "ingrownLines",
+     "note": "The example it was copied from: grey ink, red pores and scratches, beige page."
+    }
+   ]
+  },
   "tapewormSlugThick": {
    "label": "Slugging fibers (thick)",
    "versions": [
+    {
+     "sha": "7c77d81ff52eb2ac109f7fa3e5a7f5fd9dd836a0",
+     "date": "2026-12-04",
+     "note": "In the game group. Whip + new grunt only: no scream, no static, no reset."
+    },
     {
      "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
      "date": "2026-12-03",
@@ -89,28 +126,6 @@
      "sha": "060beba42c8e703256f132e8a6eaef0da31b7ead",
      "date": "2026-12-02",
      "note": "First version: clone of Slugging fibers with a thicker line, narrower butt, 20 hairs."
-    }
-   ]
-  },
-  "gameChat": {
-   "label": "Chat",
-   "versions": [
-    {
-     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
-     "date": "2026-12-03",
-     "scene": "chatPeel",
-     "note": "The example it was copied from: grey ink, EB Garamond, beige page."
-    }
-   ]
-  },
-  "gameIngrown": {
-   "label": "Ingrown lines",
-   "versions": [
-    {
-     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
-     "date": "2026-12-03",
-     "scene": "ingrownLines",
-     "note": "The example it was copied from: grey ink, red pores and scratches, beige page."
     }
    ]
   }

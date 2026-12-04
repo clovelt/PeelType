@@ -1,0 +1,118 @@
+{
+ "repo": "clovelt/PeelType",
+ "about": "Each entry is a playable snapshot of the whole site at that commit. Newest first.",
+ "scenes": {
+  "tapewormSlugThick": {
+   "label": "Slugging fibers (thick)",
+   "versions": [
+    {
+     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
+     "date": "2026-12-03",
+     "note": "Your saved edits (Cheeks_Save_01): font 13, hole 0.12, line 2.2, your butt curve. Whip → scream → static → reset."
+    },
+    {
+     "sha": "1d275aa3425224724392fc6a953126a6dc511927",
+     "date": "2026-12-03",
+     "note": "Static hiss quieter (0.1)."
+    },
+    {
+     "sha": "c9afe7bf97e201a10ff7230112ed8697662770f5",
+     "date": "2026-12-03",
+     "note": "Hairs written vertically (upright stacked letters); slight cursor parallax."
+    },
+    {
+     "sha": "839f42a0e1e42efaf82a5b89057c108d8cf2cc3a",
+     "date": "2026-12-02",
+     "note": "Static comes 2.4 s after the whip."
+    },
+    {
+     "sha": "c9cb56bd60ea0cc3d3a6d71221780b3a702f21db",
+     "date": "2026-12-02",
+     "note": "Static comes 2.9 s after the whip."
+    },
+    {
+     "sha": "d04585ba0eaeb65ee03c5b780ee00fc96a57a849",
+     "date": "2026-12-02",
+     "note": "Static snow sharp, every second frame, lower contrast."
+    },
+    {
+     "sha": "735cebe4a42be30c4c1bac3c11628efb243a5fe3",
+     "date": "2026-12-02",
+     "note": "Original static snow back; hiss 0.18."
+    },
+    {
+     "sha": "8017543373fc67af35d6dec0e4847b204b216555",
+     "date": "2026-12-02",
+     "note": "Softer, slower, blurrier static; hiss 0.07."
+    },
+    {
+     "sha": "8f1aa760397043c872353b452d581fe1099c2edd",
+     "date": "2026-12-02",
+     "note": "Whip fail added: hard pull → whip, scream, 1 s of static, poem starts over."
+    },
+    {
+     "sha": "753b275b53788e99241656a8e69ce11a5292c5d4",
+     "date": "2026-12-02",
+     "note": "Black ink instead of grey."
+    },
+    {
+     "sha": "a94b409c3ac0fe66a55f3c2029127380f5a91ddb",
+     "date": "2026-12-02",
+     "note": "Whole drawing scales as one picture on every screen."
+    },
+    {
+     "sha": "84f84b09cd094dd02515bdddddc64230814fc57e",
+     "date": "2026-12-02",
+     "note": "Floor and hole raised, hole smaller (20 %); letters no longer flung into the hole."
+    },
+    {
+     "sha": "23a89df804b406a5a9b63050eef9c45e772251e3",
+     "date": "2026-12-02",
+     "note": "Hair held by its root letter comes out after a short tug."
+    },
+    {
+     "sha": "4533b42dba0f51473157b1128c04168cb42e61dd",
+     "date": "2026-12-02",
+     "note": "Line slightly thinner (3.1)."
+    },
+    {
+     "sha": "550c984b87485212df9be83351e1829f9811562d",
+     "date": "2026-12-02",
+     "note": "Smaller hole (24 %)."
+    },
+    {
+     "sha": "204fceb2c6f0ac48bfd8b5e222857175353e5b01",
+     "date": "2026-12-02",
+     "note": "Bold letters; pluck dust at the hair's root."
+    },
+    {
+     "sha": "060beba42c8e703256f132e8a6eaef0da31b7ead",
+     "date": "2026-12-02",
+     "note": "First version: clone of Slugging fibers with a thicker line, narrower butt, 20 hairs."
+    }
+   ]
+  },
+  "gameChat": {
+   "label": "Chat",
+   "versions": [
+    {
+     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
+     "date": "2026-12-03",
+     "scene": "chatPeel",
+     "note": "The example it was copied from: grey ink, EB Garamond, beige page."
+    }
+   ]
+  },
+  "gameIngrown": {
+   "label": "Ingrown lines",
+   "versions": [
+    {
+     "sha": "04ca3df384187e5cadeb62a47559e2e48617aff8",
+     "date": "2026-12-03",
+     "scene": "ingrownLines",
+     "note": "The example it was copied from: grey ink, red pores and scratches, beige page."
+    }
+   ]
+  }
+ }
+}

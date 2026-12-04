@@ -4,7 +4,7 @@
 // alongside the locale selector, built via buildBlocks(locale) from poem.js.
 
 export function buildExampleScenes(defaultPieceConfig) {
-  return {
+  const scenes = {
     default: {
       label: 'Default: normal peels',
       config: {
@@ -2434,11 +2434,12 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 2, compactFlow: false }
         },
         tapeworm: {
-          rev: 9, // bump when changing this preset: replaces stored copies of the old one
+          rev: 10, // bump when changing this preset: replaces stored copies of the old one
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
           text: 'slugging fibers like these require the tardiest of contacts human-made is human-made',
           fontSize: 13, hairScale: 0.92, outWithLeft: 2, addPlucked: false, faceLeft: true, tracking: 0.88, fitHeight: false, hole: true, holeWidth: 0.12,
-          lineWidth: 2.2, bold: true, whipFail: true, hairUpright: true, parallax: 10,
+          lineWidth: 2.2, bold: true, whipFail: true, whipStatic: false, painSound: 'sounds/tapeworm-grunt.mp3', // the whip and a grunt: no static, no reset
+          hairUpright: true, parallax: 10,
           // the butt as drawn in the editor (Cheeks_Save_01)
           curve: [[0.234, 0.17], [0.2631, 0.2453], [0.2982, 0.2871], [0.3467, 0.3171], [0.3835, 0.3108], [0.4041, 0.3122], [0.4153, 0.308], [0.4387, 0.2941], [0.4582, 0.2725], [0.4849, 0.2516], [0.505, 0.2167], [0.5184, 0.2418], [0.5463, 0.2711], [0.5753, 0.2739], [0.592, 0.2927], [0.6182, 0.3101], [0.6371, 0.2997], [0.6767, 0.2927], [0.699, 0.2725], [0.7118, 0.2676], [0.73, 0.24], [0.7525, 0.2111], [0.7698, 0.1533]],
           hairs: [
@@ -2493,6 +2494,33 @@ export function buildExampleScenes(defaultPieceConfig) {
       }
     }
   };
+
+  // ── The game ────────────────────────────────────────────────────────────────
+  // Scenes that will become one game, grouped apart from the examples (group: 'game'), all in the
+  // look of Slugging fibers (thick): white page, black ink, bold monospace, thicker lines, a slight
+  // cursor parallax. Chat and Ingrown lines are copies of the examples in that look; the examples
+  // themselves stay as they are.
+  const GAME_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const gameStyle = style => ({ ...structuredClone(style), backgroundColor: '#ffffff', color: '#000000' });
+  const bold = t => (t && !/^\[b\]/.test(t) ? `[b]${t}[/b]` : t);
+  {
+    const c = structuredClone(scenes.chatPeel.config);
+    c.id = 'game-chat';
+    c.style = { ...gameStyle(c.style), font: `17px ${GAME_FONT}` };
+    c.chat = { ...(c.chat || {}), lineWidth: 2.4 };
+    c.parallax = 10;
+    c.blocks = c.blocks.map(b => ({ ...b, text: bold(b.text), ...(b.textEn ? { textEn: bold(b.textEn) } : {}), style: { ...(b.style || {}), color: '#000000', colorMode: 'solid', fontFamily: GAME_FONT } }));
+    scenes.gameChat = { label: 'Chat', group: 'game', config: c };
+  }
+  {
+    const c = structuredClone(scenes.ingrownLines.config);
+    c.id = 'game-ingrown-lines';
+    c.style = gameStyle(c.style);
+    c.ingrown = { ...c.ingrown, rev: 1, fontFamily: GAME_FONT, bold: true, mono: true, paleInk: '#9a9a9a', fontSize: 18, parallax: 10 };
+    scenes.gameIngrown = { label: 'Ingrown lines', group: 'game', config: c };
+  }
+  scenes.tapewormSlugThick.group = 'game';
+  return scenes;
 }
 
 export function buildCableScenes(defaultPieceConfig) {

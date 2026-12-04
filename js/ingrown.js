@@ -117,6 +117,9 @@ export function normalizeIngrownConfig(raw = {}, lang = 'es') {
     camera: INGROWN_CAMERA_MODES.includes(raw.camera) ? raw.camera : 'none',
     panTime: clamp(num(raw.panTime, 1.8), 0.3, 6),
     endless: Boolean(raw.endless),
+    mono: Boolean(raw.mono),       // black and white: the red of the pores, scratches and dust drawn in ink
+    bold: Boolean(raw.bold),       // bold letters
+    parallax: clamp(num(raw.parallax, 0), 0, 60), // the page sways a little with the cursor (px)
     textPool: (Array.isArray(pool) ? pool : String(pool || '').split('\n')).map(s => String(s).trim()).filter(Boolean),
     patches: patches.length ? patches : [normalizeIngrownPatch({ lines: [{ text: 'una línea crecida hacia dentro', textEn: 'a line grown inward', type: 'arc' }] }, lang)],
     ...(raw.onComplete ? { onComplete: raw.onComplete } : {})
@@ -196,9 +199,17 @@ function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } cat
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeIngrownConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
-  const fontFamily = cfg.fontFamily ? `"${cfg.fontFamily}", Georgia, serif` : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
+  // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
+  const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), PALE = rgbArr(cfg.paleInk);
   const INK_S = rgbStr(INK), PALE_S = rgbStr(PALE);
+  // the red accents (open pores, scratches, dust), or ink in black and white (cfg.mono)
+  const accent = (r, gg, b, a) => (cfg.mono ? rgbStr(INK, a) : `rgba(${r},${gg},${b},${a})`);
+  const accentPre = (r, gg, b) => (cfg.mono ? `rgba(${INK.join(',')},` : `rgba(${r},${gg},${b},`);
+  // cursor parallax (cfg.parallax): the whole page sways a little against the cursor; drawing only
+  let parX = 0, parY = 0, parTX = 0, parTY = 0;
+  const onParMove = e => { if (e.pointerType !== 'mouse' || !cfg.parallax) return; const a = cfg.parallax * clamp(Math.min(W, H) / 900, 0.5, 1.6); parTX = -(e.clientX / Math.max(1, innerWidth) - 0.5) * 2 * a; parTY = -(e.clientY / Math.max(1, innerHeight) - 0.5) * 2 * a * 0.6; };
+  if (cfg.parallax) window.addEventListener('pointermove', onParMove, { passive: true });
   const panning = cfg.camera !== 'none';
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
 
@@ -215,7 +226,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   const rounds = new Map(); // lv → { x0, y0, x1, y1 } in world px
   const cam = { x: 0, y: 0 }; let pan = null;
   const parts = [];
-  const font = px => `${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
+  const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
   function glyphsOf(text, px) {
     const segs = typeof Intl !== 'undefined' && Intl.Segmenter
@@ -663,7 +674,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Input (world coordinates: the view looks at cam.x, cam.y) ──
-  const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left + cam.x, y: e.clientY - r.top + cam.y }; };
+  const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left + cam.x - parX, y: e.clientY - r.top + cam.y - parY }; };
   const digR = () => Math.max(18 * S, F * 0.95);
   const live = h => h.state !== 'done' && h.appear > 0.5;
   function inNear(x, y) { let b = null, bd = digR(); for (const h of hairs) { if (h.state !== 'in' || !live(h)) continue; const d = Math.hypot(h.hole.x - x, h.hole.y - y); if (d < bd) { bd = d; b = h; } } return b; }
@@ -728,7 +739,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   function popOut(h) {
     h.cover = 0; h.state = 'out'; h.ext = Math.min(h.L, Math.max(12 * S, F * 1.1)); h.grip = null;
     ensureNodes(h);
-    puff(h.hole.x, h.hole.y, 3, 'rgba(196,84,84,.55)');
+    puff(h.hole.x, h.hole.y, 3, accent(196, 84, 84, 0.55));
   }
   function dig(p) {
     const m = Math.hypot(p.x - p.px, p.y - p.py);
@@ -737,13 +748,13 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     const nearAny = hairs.some(o => !o.surface && o.state !== 'done' && (Math.hypot(o.hole.x - p.x, o.hole.y - p.y) < 32 * S || (o.bridge && Math.hypot(o.holeA.x - p.x, o.holeA.y - p.y) < 32 * S)));
     if (h) {
       h.cover -= m / ((70 + 130 * h.depth) * S * cfg.openEffort);
-      scratch(p.px, p.py, p.x, p.y, 2.2 * S, 'rgba(200,90,90,');
+      scratch(p.px, p.py, p.x, p.y, 2.2 * S, accentPre(200, 90, 90));
       p.sc += m;
       if (p.sc > 14 * S) { p.sc = 0; sfx.burst(fr(2400, 3600), 0.03, 0.16, 0, 2); }
       if (h.cover <= 0) { popOut(h); sfx.peek(); vibrate(8); }
     } else if (!nearAny && cfg.painRate > 0) {
       pain += m * 0.0013 / S * cfg.painRate;
-      scratch(p.px, p.py, p.x, p.y, 1.6 * S, 'rgba(196,48,56,');
+      scratch(p.px, p.py, p.x, p.y, 1.6 * S, accentPre(196, 48, 56));
       p.sc += m;
       if (p.sc > 18 * S) { p.sc = 0; sfx.burst(1200, 0.04, 0.14, 0, 1); }
       if (pain >= 1) ouch();
@@ -766,7 +777,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     h.ext = h.L; ensureNodes(h);
     const big = h.glyphs.length >= 40, gripS = h.gripS;
     const st = freeStrand(h.glyphs, h.nodes.slice(h.i0 || 0, h.n), h.white, F * h.thick, h.joinAt);
-    puff(h.hole.x, h.hole.y, big ? 14 : 6, 'rgba(196,84,84,.5)');
+    puff(h.hole.x, h.hole.y, big ? 14 : 6, accent(196, 84, 84, 0.5));
     sfx.pop(big); vibrate(big ? [20, 30, 60] : 18); shake = big ? 0.18 : 0.06;
     pain = Math.max(0, pain - 0.08);
     fire(h.onExtract, h.hole.x, h.hole.y);
@@ -813,7 +824,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     for (let i = h.n - 1; i >= h.i0; i--) nodes.push(h.nodes[i]);
     const L = h.L, gripS = L - h.gripS, held = h.state === 'held';
     asSingle(h, reversedText(gl), h.ptsA, L - h.sA, nodes, { gripS, noBead: true, state: held ? 'held' : 'out' });
-    puff(h.hole.x, h.hole.y, 5, 'rgba(196,84,84,.5)');
+    puff(h.hole.x, h.hole.y, 5, accent(196, 84, 84, 0.5));
   }
   function snapBridge(h, side) {
     const gl = h.glyphs, gripS = h.gripS, held = ptr && ptr.hair === h;
@@ -851,19 +862,19 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   }
   function drawPore(x, y, open, col, ap) {
     const r = (open ? 5 : 1.6) * S;
-    g.fillStyle = open ? 'rgba(186,70,74,.55)' : rgbStr(col, 0.5 * ap);
+    g.fillStyle = open ? accent(186, 70, 74, 0.55) : rgbStr(col, 0.5 * ap);
     g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
   }
   function drawUnder(h, now) {
     const ap = h.appear;
     if (h.surface) { // just its pore
       if (h.state !== 'done') { g.fillStyle = rgbStr(INK, 0.4 * ap); g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.4 * S, 0, 7); g.fill(); }
-      else if (h.heal > 0) { g.fillStyle = `rgba(196,84,84,${0.3 * h.heal})`; g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.8 * S, 0, 7); g.fill(); }
+      else if (h.heal > 0) { g.fillStyle = accent(196, 84, 84, 0.3 * h.heal); g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.8 * S, 0, 7); g.fill(); }
       return;
     }
     if (h.state === 'done') {
       if (h.heal <= 0) return;
-      g.fillStyle = `rgba(196,84,84,${0.4 * h.heal})`; g.beginPath(); g.arc(h.hole.x, h.hole.y, 3.2 * S, 0, 7); g.fill();
+      g.fillStyle = accent(196, 84, 84, 0.4 * h.heal); g.beginPath(); g.arc(h.hole.x, h.hole.y, 3.2 * S, 0, 7); g.fill();
       return;
     }
     const col = h.white ? PALE : INK, colS = h.white ? PALE_S : INK_S, aTip = lerp(0.6, 0.38, h.depth), aRoot = lerp(0.2, 0.08, h.depth);
@@ -1056,7 +1067,8 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
 
     // ---- draw ----
     shake = Math.max(0, shake - dt);
-    const shx = shake > 0 ? Math.sin(now * 0.09) * shake * 9 * S : 0, shy = shake > 0 ? Math.cos(now * 0.11) * shake * 7 * S : 0;
+    if (cfg.parallax) { const on = editTool === 'off'; parX += ((on ? parTX : 0) - parX) * 0.06; parY += ((on ? parTY : 0) - parY) * 0.06; }
+    const shx = (shake > 0 ? Math.sin(now * 0.09) * shake * 9 * S : 0) + parX, shy = (shake > 0 ? Math.cos(now * 0.11) * shake * 7 * S : 0) + parY;
     setM(DPR, 0, 0);
     g.clearRect(0, 0, W, H);
     // pores tile the page, fixed to the world
@@ -1135,6 +1147,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   function destroy() {
     if (!alive) return;
     alive = false;
+    window.removeEventListener('pointermove', onParMove);
     if (raf) cancelAnimationFrame(raf);
     io?.disconnect(); sfx.close(); cv.remove();
   }

@@ -83,6 +83,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     // pull the tapeworm hard and let go: it whips the butt, a scream, a second of static, and the
     // poem starts over
     whipFail: Boolean(raw.whipFail),
+    whipStatic: raw.whipStatic !== false, // after the whip: a second of static snow and the poem starts over (false: just the whip and the scream)
     hairUpright: Boolean(raw.hairUpright), // hairs written vertically: upright letters stacked along the hair
     parallax: clamp(num(raw.parallax, 0), 0, 60), // the scene shifts a little with the cursor (px at the top, when the drawing is 900px tall)
     whipSound: String(raw.whipSound ?? 'sounds/tapeworm-whip.mp3'), painSound: String(raw.painSound ?? 'sounds/tapeworm-pain.mp3'),
@@ -668,14 +669,14 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     s.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
   }
   function whip() {
-    fail = { t: 0, snow: false, pain: null };
+    fail = cfg.whipStatic ? { t: 0, snow: false, pain: null } : null; // without the static, nothing else follows
     // the tapeworm snaps back up at the butt
     const A = curvePts[crackIdx];
     for (const p of worm.nodes) if (!p.pin && !p.held) { const dx = A.x - p.x, dy = A.y - p.y; p.px = p.x - dx * 0.12; p.py = p.y - dy * 0.12; }
     // both cheeks smart
     const n = curve.nodes.length;
     trem[0] = trem[1] = 4; tremRoot[0] = Math.round(crackIdx / 2); tremRoot[1] = Math.round((crackIdx + n) / 2); shake = 0.5;
-    playSample('whip'); fail.pain = playSample('pain', 1, 0.08);
+    playSample('whip'); const pain = playSample('pain', 1, 0.08); if (fail) fail.pain = pain;
   }
   // then, abruptly, a second of static snow; the poem starts over underneath it
   function failTick(dt) {

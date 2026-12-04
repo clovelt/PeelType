@@ -1419,6 +1419,13 @@ How the plate behaves. ⟶ Cómo se comporta el plato.
 How the faucet behaves. ⟶ Cómo se comporta el grifo.
 How the knob behaves. ⟶ Cómo se comporta el mando.
 Sound ⟶ Sonido
+Lettering ⟶ Letras
+The letters the scene's drawing is written in: font, bold and ink. ⟶ Las letras con las que está escrito el dibujo de la escena: fuente, negrita y tinta.
+Font of the scene's drawing: a font name, or a CSS stack like ui-monospace, Menlo, monospace. Empty = the page font. ⟶ Fuente del dibujo de la escena: el nombre de una fuente, o una lista CSS como ui-monospace, Menlo, monospace. Vacío = la fuente de la página.
+Bold letters in the scene's drawing. ⟶ Letras en negrita en el dibujo de la escena.
+Ink colour of the scene's drawing. ⟶ Color de la tinta del dibujo de la escena.
+Page font ⟶ Fuente de la página
+Bold ⟶ Negrita
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

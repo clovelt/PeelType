@@ -2529,14 +2529,15 @@ export function buildExampleScenes(defaultPieceConfig) {
     config: {
       ...structuredClone(defaultPieceConfig),
       id: 'game-spaghetti',
-      style: gameStyle(defaultPieceConfig.style),
+      // the lettering (font, bold, ink) is the scene's text style (Page section), shared by every game
+      style: { ...gameStyle(defaultPieceConfig.style), fontFamily: GAME_FONT, bold: true },
       behaviors: {
         fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
         stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
       },
       pasta: {
-        rev: 3, // bump when changing this preset: replaces stored copies of the old one
-        fontFamily: GAME_FONT, bold: true, fontSize: 15, lineWidth: 2.2, parallax: 10,
+        rev: 4, // bump when changing this preset: replaces stored copies of the old one
+        fontSize: 15, lineWidth: 2.2, parallax: 10,
         waterText: 'el agua cae y no pregunta por qué ', waterTextEn: 'water falls and never asks why ',
         surfaceText: 'el agua se queda quieta hasta que ya no puede más', surfaceTextEn: 'the water keeps still until it cannot keep still',
         bubbleText: 'plop blub glub sube aire hola uf voy', bubbleTextEn: 'plop blub glub rise air out oof hiss',

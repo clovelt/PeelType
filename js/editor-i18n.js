@@ -530,6 +530,9 @@ Spaghetti EN ⟶ Espaguetis EN
 Cooked ⟶ Cocidos
 Cooked EN ⟶ Cocidos EN
 Faucet ⟶ Grifo
+Drips ⟶ Goteo
+How many drops the faucet lets go after you close it. ⟶ Cuántas gotas suelta el grifo después de cerrarlo.
+How full the letters to fill make the pot (× its depth); more water spills over the rim. ⟶ Hasta dónde llenan la olla las letras para llenar (× su profundidad); más agua rebosa por el borde.
 Packet ⟶ Paquete
 Water flow ⟶ Caudal
 Letters to fill ⟶ Letras para llenar

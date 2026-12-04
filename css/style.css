@@ -2763,7 +2763,7 @@ body.mobile-runtime #atmospherePanel {
 .tw-editor textarea { width: 100%; resize: vertical; font: inherit; font-size: 12px; }
 .tw-editor .tw-hairs { display: grid; gap: 6px; margin-top: 4px; }
 /* spaghetti: one row per material (grab, weight, stiffness, friction) */
-.pa-mat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.pa-mat-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
 .pa-mat-cell { display: grid; gap: 2px; font-size: 11px; opacity: 0.85; }
 .pa-mat-cell input { width: 100%; min-width: 0; }
 .tw-editor .tw-hair .tie-top { grid-template-columns: 1fr 1fr auto; }

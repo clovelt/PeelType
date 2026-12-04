@@ -4,7 +4,7 @@
 //   renderPastaEditor(root, cfg | null, { onEnable(), onDisable(), onChange(cfg), onRestart() })
 //
 // Every field applies live (the layer is remounted). Lists (knob steps, spaghetti) are one per line.
-import { PASTA_TEXT, PASTA_MATERIALS } from './pasta.js';
+import { PASTA_TEXT, PASTA_MATERIALS, PASTA_MATERIAL_FIELDS } from './pasta.js';
 
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -27,13 +27,7 @@ const TEXTS = [
   ['raw', 'Spaghetti', 'One line per strand, as they come out of the packet (up to ~32 letters).', 6],
   ['cooked', 'Cooked', 'The same strands once cooked, line for line (same length as the raw line reads best).', 6]
 ];
-const MAT_LABEL = { spaghetti: 'Spaghetti', packet: 'Packet', strip: 'Easy rip', faucet: 'Faucet', knob: 'Knob' };
-const MAT_HELP = {
-  grab: 'How far from it a touch still grabs it (letters).',
-  weight: 'How heavy it is (× gravity).',
-  stiffness: 'How stiff it is, 0–1 (spaghetti: raw, before cooking; packet: how little it bends).',
-  friction: 'How much it grips what it lands on, 0–1.'
-};
+const MAT_LABEL = { spaghetti: 'Spaghetti', packet: 'Packet', strip: 'Easy rip', water: 'Water', faucet: 'Faucet', knob: 'Knob' };
 
 export function renderPastaEditor(root, cfg, api) {
   if (!cfg) {
@@ -42,12 +36,12 @@ export function renderPastaEditor(root, cfg, api) {
     return;
   }
   const mats = cfg.materials || {};
+  // one row per material, one small field per property it has (PASTA_MATERIALS / PASTA_MATERIAL_FIELDS)
   const matRows = Object.entries(PASTA_MATERIALS).map(([name, d]) => {
     const m = mats[name] || {};
-    const cells = ['grab', 'weight', 'stiffness', 'friction'].map(f => (f in d
-      ? `<label class="pa-mat-cell" data-help="${esc(MAT_LABEL[name] + ': ' + MAT_HELP[f])}">${f}${numIn(`m.${name}.${f}`, m[f] ?? d[f], 0, f === 'grab' ? 6 : f === 'weight' ? 4 : 1, f === 'grab' || f === 'weight' ? 0.1 : 0.05)}</label>`
-      : '')).join('');
-    return `<div class="editor-row"><label data-help="${esc('Settings for the ' + MAT_LABEL[name].toLowerCase() + '.')}">${MAT_LABEL[name]}</label><div class="pa-mat-row">${cells}</div></div>`;
+    const cells = Object.keys(d).map(f => { const [lo, hi, st, help] = PASTA_MATERIAL_FIELDS[f];
+      return `<label class="pa-mat-cell" data-help="${esc(MAT_LABEL[name] + ': ' + help)}">${f}${numIn(`m.${name}.${f}`, m[f] ?? d[f], lo, hi, st)}</label>`; }).join('');
+    return `<div class="editor-row"><label data-help="${esc('How the ' + MAT_LABEL[name].toLowerCase() + ' behaves.')}">${MAT_LABEL[name]}</label><div class="pa-mat-row">${cells}</div></div>`;
   }).join('');
   root.innerHTML = `
     <div class="tw-editor">
@@ -65,7 +59,8 @@ export function renderPastaEditor(root, cfg, api) {
       ${row('Line width', 'Thickness of the ink lines, px when the drawing is 900px tall.', numIn('lineWidth', cfg.lineWidth ?? 1.2, 0.3, 10, 0.1))}
       ${row('Water flow', 'How fast the water runs from the faucet (×).', numIn('flow', cfg.flow ?? 1, 0.2, 4, 0.1))}
       ${row('Letters to fill', 'How many letters of water fill the pot.', numIn('fillLetters', cfg.fillLetters ?? 150, 10, 2000, 10))}
-      ${row('Full at', 'How full the pot gets (× its depth).', numIn('fullAt', cfg.fullAt ?? 0.74, 0.1, 0.95, 0.01))}
+      ${row('Full at', 'How full the letters to fill make the pot (× its depth); more water spills over the rim.', numIn('fullAt', cfg.fullAt ?? 0.74, 0.1, 0.95, 0.01))}
+      ${row('Drips', 'How many drops the faucet lets go after you close it.', numIn('drips', cfg.drips ?? 4, 0, 20, 1))}
       ${row('Heat time', 'Seconds for the water to warm up (or cool down) to where the knob is.', numIn('heatTime', cfg.heatTime ?? 5, 0.2, 60, 0.5))}
       ${row('Boils at', 'Knob position (0 off … 1 full) where the water boils.', numIn('boilAt', cfg.boilAt ?? 0.5, 0.05, 1, 0.05))}
       ${row('Cook time', 'Seconds in boiling water for a strand to cook.', numIn('cookTime', cfg.cookTime ?? 12, 1, 120, 1))}

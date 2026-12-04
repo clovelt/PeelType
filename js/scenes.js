@@ -2535,7 +2535,7 @@ export function buildExampleScenes(defaultPieceConfig) {
         stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
       },
       pasta: {
-        rev: 1, // bump when changing this preset: replaces stored copies of the old one
+        rev: 2, // bump when changing this preset: replaces stored copies of the old one
         fontFamily: GAME_FONT, bold: true, fontSize: 15, lineWidth: 2.2, parallax: 10,
         waterText: 'el agua cae y no pregunta por qué ', waterTextEn: 'water falls and never asks why ',
         surfaceText: 'el agua se queda quieta hasta que ya no puede más', surfaceTextEn: 'the water keeps still until it cannot keep still',

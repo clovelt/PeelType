@@ -1826,11 +1826,18 @@ function isSegmentStarterIndex(blockIdx, idx) {
   return Boolean(segment && idx >= getSegmentStarterStart(segment));
 }
 
+// Asked for every loose letter every tick, so each segment remembers a locked letter it found (or that
+// none are left: locks only ever open, and a relayout makes new segment objects).
+const segmentLockHint = new WeakMap();
 function segmentHasLockedLetters(segment) {
   if (!segment) return false;
+  const hint = segmentLockHint.get(segment);
+  if (hint === -1) return false;
+  if (hint !== undefined && letters[hint] && !letters[hint].deleted && letters[hint].locked) return true;
   for (let i = segment.start; i <= segment.end; i++) {
-    if (letters[i] && !letters[i].deleted && letters[i].locked) return true;
+    if (letters[i] && !letters[i].deleted && letters[i].locked) { segmentLockHint.set(segment, i); return true; }
   }
+  segmentLockHint.set(segment, -1);
   return false;
 }
 
@@ -4399,14 +4406,20 @@ function getInlineLetterMotionOffset(letter) {
   return { x, y, angle };
 }
 
-function getLetterConstraintCenter(idx) {
+// out: optional object to write into (the constraint passes reuse two instead of allocating per call)
+function getLetterConstraintCenter(idx, out) {
   const letter = letters[idx];
-  if (!letter) return { x: 0, y: 0 };
+  const o = out || { x: 0, y: 0 };
+  if (!letter) { o.x = 0; o.y = 0; return o; }
+  if (!letter.locked) { // loose letters have no visual offset
+    o.x = letter.x + letter.w / 2;
+    o.y = letter.y + getLetterRenderOffsetY(idx) + getLetterLineHeight(letter) / 2;
+    return o;
+  }
   const visualOffset = getLetterVisualOffset(idx, { includeInline: false });
-  return {
-    x: letter.x + visualOffset.x + letter.w / 2,
-    y: letter.y + getLetterRenderOffsetY(idx) + visualOffset.y + getLetterLineHeight(letter) / 2
-  };
+  o.x = letter.x + visualOffset.x + letter.w / 2;
+  o.y = letter.y + getLetterRenderOffsetY(idx) + visualOffset.y + getLetterLineHeight(letter) / 2;
+  return o;
 }
 
 function updateForceFieldVisualOffsets() {

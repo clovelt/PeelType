@@ -279,6 +279,23 @@ function stepReflowLetter(l, target, rate, motionMode) {
 }
 
 // Physics
+// Frozen state for one tick's constraint passes: asked twice per link per pass (12 passes), computed once
+// per letter per tick. (A letter crossing the screen edge mid-tick updates on the next tick.)
+let frozenMemoTick = 0, frozenMemoAt = new Int32Array(0), frozenMemoVal = new Uint8Array(0);
+function beginFrozenMemo() {
+  const n = state.letters.length;
+  if (frozenMemoAt.length < n) { frozenMemoAt = new Int32Array(n + 64); frozenMemoVal = new Uint8Array(n + 64); }
+  frozenMemoTick++;
+}
+function frozenMemo(i) {
+  if (frozenMemoAt[i] === frozenMemoTick) return frozenMemoVal[i] === 1;
+  const f = state.isLetterFrozen(i);
+  frozenMemoAt[i] = frozenMemoTick; frozenMemoVal[i] = f ? 1 : 0;
+  return f;
+}
+const centerA = { x: 0, y: 0 }, centerB = { x: 0, y: 0 };
+let linkList = new Int32Array(1024);
+
 export function simulate() {
   if (state.simulationPaused) return;
   // When the viewport floor moves (scroll), silently carry floor-resting letters with it.
@@ -411,18 +428,29 @@ export function simulate() {
   });
 
   // Distance constraints
+  beginFrozenMemo();
+  // links that stay idle for the whole tick (no rest length, a deleted end, both ends frozen) are left out
+  // once here instead of being skipped again in every pass; after a big peel most of the range is deleted
+  let linkCount = 0;
+  state.forEachFrameConstraint((i) => {
+    if (state.restLengths[i] === null) return;
+    const a = state.letters[i], b = state.letters[i + 1];
+    if (a.deleted || b.deleted) return;
+    if (frozenMemo(i) && frozenMemo(i + 1)) return;
+    if (linkCount >= linkList.length) { const grown = new Int32Array(linkList.length * 2 + 256); grown.set(linkList); linkList = grown; }
+    linkList[linkCount++] = i;
+  });
   for (let iter = 0; iter < state.EFFECTIVE_ITERATIONS; iter++) {
-    state.forEachFrameConstraint((i) => {
-      if (state.restLengths[i] === null) return;
+    for (let k = 0; k < linkCount; k++) {
+      const i = linkList[k];
       const a = state.letters[i], b = state.letters[i + 1];
-      if (a.deleted || b.deleted) return;
-      const aFrozen = state.isLetterFrozen(i);
-      const bFrozen = state.isLetterFrozen(i + 1);
-      if (aFrozen && bFrozen) return;
-      if ((aFrozen && a.locked) || (bFrozen && b.locked)) return;
-      if (a.locked && b.locked) return;
-      const aCenter = state.getLetterConstraintCenter(i);
-      const bCenter = state.getLetterConstraintCenter(i + 1);
+      if (a.deleted || b.deleted) continue;
+      const aFrozen = frozenMemo(i);
+      const bFrozen = frozenMemo(i + 1);
+      if ((aFrozen && a.locked) || (bFrozen && b.locked)) continue;
+      if (a.locked && b.locked) continue;
+      const aCenter = state.getLetterConstraintCenter(i, centerA);
+      const bCenter = state.getLetterConstraintCenter(i + 1, centerB);
       const ax = aCenter.x, ay = aCenter.y;
       const bx = bCenter.x, by = bCenter.y;
       const dx = bx - ax, dy = by - ay;
@@ -438,16 +466,16 @@ export function simulate() {
         a.x += dx * diff * 0.5; a.y += dy * diff * 0.5;
         b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
       }
-    });
+    }
     for (const constraint of state.crossBlockConstraints) {
       const a = state.letters[constraint.aIdx], b = state.letters[constraint.bIdx];
       if (!a || !b || a.deleted || b.deleted) continue;
-      const aFrozen = state.isLetterFrozen(constraint.aIdx);
-      const bFrozen = state.isLetterFrozen(constraint.bIdx);
+      const aFrozen = frozenMemo(constraint.aIdx);
+      const bFrozen = frozenMemo(constraint.bIdx);
       if (aFrozen && bFrozen) continue;
       if (a.locked && b.locked) continue;
-      const aCenter = state.getLetterConstraintCenter(constraint.aIdx);
-      const bCenter = state.getLetterConstraintCenter(constraint.bIdx);
+      const aCenter = state.getLetterConstraintCenter(constraint.aIdx, centerA);
+      const bCenter = state.getLetterConstraintCenter(constraint.bIdx, centerB);
       const ax = aCenter.x, ay = aCenter.y;
       const bx = bCenter.x, by = bCenter.y;
       const dx = bx - ax, dy = by - ay;
@@ -689,7 +717,10 @@ export function render(now) {
   const renderStart = performance.now();
   state.forEachFrameLetter((i, letter) => {
     if (letter.deleted) return;
-    state.els[i].classList.toggle('draggable', Boolean(!letter.locked));
+    // the class is written only when it changes (a write per letter per frame showed up in profiles);
+    // remembered on the element itself, so a relayout's new spans start unknown
+    const draggable = !letter.locked, el = state.els[i];
+    if (el.ptDraggable !== draggable) { el.ptDraggable = draggable; el.classList.toggle('draggable', draggable); }
     const visualOffset = state.getLetterVisualOffset(i);
     const renderX = letter.x + visualOffset.x;
     const renderedY = state.getRenderedY(i);

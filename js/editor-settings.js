@@ -386,6 +386,77 @@ uxIconize($id('sceneNewBtn'), () => 'plus', () => 'New');
 uxIconize($id('sceneGalleryBtn'), () => 'grid', () => 'All scenes');
 uxIconize($id('atmosphereBtn'), () => 'butterfly', () => 'Atmosphere');
 for (const id of ['reloadButton', 'muteButton', 'skipButton', 'sceneNewBtn', 'sceneGalleryBtn', 'atmosphereBtn', 'editorToggle']) $id(id)?.classList.add('ux-bar-btn');
+// show / hide the interface: an eye (open = hide it, crossed = it's hidden, click to show)
+{
+  const ui = $id('uiToggle');
+  if (ui) {
+    const sync = () => { ui.innerHTML = uxIcon(ui.getAttribute('aria-pressed') === 'true' ? 'eye' : 'eyeOff'); };
+    sync();
+    new MutationObserver(sync).observe(ui, { attributes: true, attributeFilter: ['aria-pressed'] });
+    ui.classList.add('ux-iconized');
+  }
+}
+// the page language: a flag button instead of a dropdown (its menu is the project's own list)
+const UX_FLAGS = {
+  es: '<rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/>',
+  en: '<rect width="30" height="20" fill="#012169"/><path d="M0 0l30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0l30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.6"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6.5"/><path d="M15 0v20M0 10h30" stroke="#c8102e" stroke-width="3.6"/>',
+  fr: '<rect width="30" height="20" fill="#fff"/><rect width="10" height="20" fill="#0055a4"/><rect x="20" width="10" height="20" fill="#ef4135"/>',
+  de: '<rect width="30" height="20" fill="#ffce00"/><rect width="30" height="13.3" fill="#dd0000"/><rect width="30" height="6.7" fill="#000"/>',
+  it: '<rect width="30" height="20" fill="#fff"/><rect width="10" height="20" fill="#009246"/><rect x="20" width="10" height="20" fill="#ce2b37"/>',
+  pt: '<rect width="30" height="20" fill="#ff0000"/><rect width="12" height="20" fill="#006600"/><circle cx="12" cy="10" r="3.6" fill="#ffcc00"/>',
+  ca: '<rect width="30" height="20" fill="#fcdd09"/><path d="M0 3.3h30M0 7.8h30M0 12.2h30M0 16.7h30" stroke="#da121a" stroke-width="2.2"/>'
+};
+function uxFlag(code) {
+  const f = UX_FLAGS[String(code || '').toLowerCase().slice(0, 2)];
+  return f ? `<svg class="ux-flag" viewBox="0 0 30 20" aria-hidden="true">${f}</svg>` : `<span class="ux-flag ux-flag-code">${esc(String(code || '?').toUpperCase().slice(0, 2))}</span>`;
+}
+state.uxFlag = uxFlag;
+{
+  const sel = $id('languageSelect');
+  if (sel) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'languageFlagBtn';
+    btn.className = 'ux-bar-btn ux-iconized';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    sel.after(btn);
+    sel.classList.add('ux-lang-native');
+    const menu = document.createElement('div');
+    menu.className = 'ux-cs-list ux-flag-menu';
+    menu.hidden = true;
+    document.body.appendChild(menu);
+    const sync = () => {
+      const opt = sel.selectedOptions?.[0];
+      btn.innerHTML = uxFlag(sel.value);
+      const name = opt?.textContent?.trim() || sel.value;
+      btn.dataset.help = `${T('Language')}: ${name}`;
+      btn.setAttribute('aria-label', `${T('Language')}: ${name}`);
+    };
+    const close = () => { menu.hidden = true; };
+    const open = () => {
+      menu.innerHTML = `<div class="ux-cs-items">${[...sel.options].map(o => `<button type="button" role="option" class="ux-cs-option${o.value === sel.value ? ' on' : ''}" data-v="${esc(o.value)}">${uxFlag(o.value)}<span>${esc(o.textContent)}</span>${o.value === sel.value ? uxIcon('check', 'ux-cs-check') : ''}</button>`).join('')}</div>`;
+      menu.hidden = false;
+      const r = btn.getBoundingClientRect();
+      menu.style.left = `${Math.max(6, Math.min(r.left, innerWidth - menu.offsetWidth - 6))}px`;
+      menu.style.top = `${r.bottom + 4}px`;
+    };
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (menu.hidden) open(); else close(); });
+    menu.addEventListener('click', (e) => {
+      const o = e.target.closest('[data-v]');
+      if (!o) return;
+      close();
+      if (o.dataset.v === sel.value) return;
+      sel.value = o.dataset.v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      sync();
+    });
+    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); }, true);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { e.stopPropagation(); close(); } }, true);
+    sel.addEventListener('change', sync);
+    new MutationObserver(sync).observe(sel, { childList: true });
+    sync();
+  }
+}
 {
   const icon = document.querySelector('#sceneSelectTrigger .scene-icon');
   if (icon) icon.innerHTML = uxIcon('layers');

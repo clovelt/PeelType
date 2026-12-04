@@ -120,7 +120,7 @@ export function renderIngrownEditor(root, cfg, api) {
         ${row('Font', 'Font family. Empty = the scene’s font.', `<input data-k="fontFamily" type="text" value="${esc(cfg.fontFamily || '')}" placeholder="scene font">`)}
         ${row('Bold', 'Bold letters.', `<input data-k="bold" type="checkbox" ${cfg.bold ? 'checked' : ''}>`)}
         ${row('Black & white', 'Scratches and dust in ink instead of red.', `<input data-k="mono" type="checkbox" ${cfg.mono ? 'checked' : ''}>`)}
-        ${row('Meaty pores', 'Pores as flesh: a swollen bump that reddens and widens as you rub it, a dark wet hole when open, a pink mark while it heals.', `<input data-k="meatyPores" type="checkbox" ${cfg.meatyPores ? 'checked' : ''}>`)}
+        ${row('Meaty pores', 'Pores keep their red (even in black & white) and are a little bigger and stronger, so they read better.', `<input data-k="meatyPores" type="checkbox" ${cfg.meatyPores ? 'checked' : ''}>`)}
         ${row('Parallax', 'The page sways a little against the cursor (px; 0 = still).', numIn('parallax', cfg.parallax ?? 0, 0, 60, 1))}
         ${row('Sound', 'Scraping, sliding, strain and pop sounds.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
         ${row('Camera', CAMERA_HELP, `<select data-k="camera">${INGROWN_CAMERA_MODES.map(m => `<option value="${m}" ${m === (cfg.camera || 'none') ? 'selected' : ''}>${m === 'none' ? 'none (grow in place)' : 'pan ' + m}</option>`).join('')}</select>`)}

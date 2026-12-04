@@ -4197,7 +4197,8 @@ function loadScene(key, { fresh = false } = {}) {
   persistEditorPrefs();
   saveSceneScroll();
   clearLocaleSyncStores();
-  clearEditorHistory(); clearUndoRedo();
+  // History is kept across scenes (it holds the copies the editor promises to keep); undo steps belong to the old scene
+  clearUndoRedo();
   localStorage.setItem('tirita.scene', key);
   localStorage.setItem('tirita.pieceConfig', JSON.stringify(config));
   localStorage.setItem('tirita.selectedBlockIdx', '0');
@@ -5036,7 +5037,7 @@ sceneClearOnceBtn?.addEventListener('click', async () => {
     removeStoredSceneConfig(currentScene);
     clearLocaleSyncStores();
     clearAllPeelStates();
-    clearEditorHistory(); clearUndoRedo();
+    clearUndoRedo(); // History stays: it is where replaced copies are kept
     const url = new URL(window.location.href);
     url.searchParams.set('scene', currentScene);
     url.searchParams.set('clearSceneStorage', '1');
@@ -5056,7 +5057,7 @@ sceneNewBtn.addEventListener('click', async () => {
   persistEditorPrefs();
   clearAllPeelStates();
   clearLocaleSyncStores();
-  clearEditorHistory(); clearUndoRedo();
+  clearUndoRedo();
   saveSceneScroll();
   localStorage.setItem('tirita.scene', 'custom');
   persistPieceConfig(newConfig, 'custom');

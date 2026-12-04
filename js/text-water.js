@@ -7,8 +7,9 @@
 // water sideways; a dip pushes the surface down there (and up around). What rises above the rim
 // spills out (step() returns it, for the scene to turn into falling drops).
 //
-// Bubbles are rings of letters: they appear at the bottom by spreading out of one point (all their
-// letters overlapping), spin as they rise, and at the surface fold back into one point and pop.
+// Bubbles are rings of letters: they appear at the bottom by slowly spreading out of one point (all
+// their letters overlapping; bubbleGrow s), spin as they rise, and at the surface pop: they fold back
+// into one point at once (bubblePop s).
 //
 //   const water = createTextWater({ x0, x1, cols, bottomAt(x), rimY, flow?, damping?, spread?, substeps?,
 //                                   viscosity?, bedFriction?, deep? });
@@ -20,6 +21,8 @@
 //   water.slope = s;   // the container tilted or shoved: gravity's sideways part ÷ its downward part
 //                      // (in the container's frame), so the water leans, sloshes and pours out the low side
 //   water.remove(vol); // evaporation: off the whole surface evenly
+//   water.take(x, vol); // a scoop out of one place (returns the volume it got)
+//   water.move(x, d, vol); // a paddle: shoves water from x to x + d (trough behind, bow wave ahead)
 // Everything is in the container's own frame (x across, y down); the scene maps it to the screen.
 //   water.bubble(x, y, R, glyphs, spin); water.stepBubbles(dt, onPop);   water.bubbles
 
@@ -79,6 +82,20 @@ export function createTextWater(o) {
     const t = (x - x0) / dx - 0.5, i = Math.max(0, Math.min(N - 2, Math.floor(t))), f = Math.max(0, Math.min(1, t - i));
     return (bot[i] - h[i]) * (1 - f) + (bot[i + 1] - h[i + 1]) * f;
   };
+  // a paddle: water shoved from x toward x + d (a trough behind, a bow wave ahead; volume stays),
+  // and the flow keeps going that way
+  water.move = (x, d, vol) => {
+    const i = col(x), j = col(x + d); if (i === j) return;
+    const t = Math.min(h[i] * 0.4, vol / dx); h[i] -= t; h[j] += t;
+    const a = Math.min(i, j), b = Math.max(i, j), dir = Math.sign(j - i);
+    for (let m = a; m < b; m++) q[m] += dir * t * 0.3;
+  };
+  // a scoop: water taken out around x (as much as there is), returns what it got
+  water.take = (x, vol) => {
+    const i = col(x); let got = 0;
+    for (const j of [i, i - 1, i + 1, i - 2, i + 2]) { if (j < 0 || j >= N || got >= vol) continue; const t = Math.min(h[j] * 0.5, (vol - got) / dx); h[j] -= t; got += t * dx; }
+    return got;
+  };
   water.remove = vol => { let left = vol / dx; for (let pass = 0; pass < 3 && left > 1e-9; pass++) { let wet = 0; for (let i = 0; i < N; i++) if (h[i] > 0) wet++; if (!wet) break; const each = left / wet; left = 0; for (let i = 0; i < N; i++) if (h[i] > 0) { const t = Math.min(h[i], each); h[i] -= t; left += each - t; } } };
   water.volume = () => { let v = 0; for (let i = 0; i < N; i++) v += h[i]; return v * dx; };
   water.level = () => water.volume() / (dx * N);
@@ -90,9 +107,9 @@ export function createTextWater(o) {
     for (let i = water.bubbles.length - 1; i >= 0; i--) {
       const b = water.bubbles[i];
       b.rot += b.spin * dt; b.wob += dt * 4;
-      if (b.state === 'grow') { b.s = Math.min(1, b.s + dt / 0.4); b.y -= rise * 0.3; if (b.s >= 1) b.state = 'rise'; }
+      if (b.state === 'grow') { b.s = Math.min(1, b.s + dt / (o.bubbleGrow ?? 1.4)); b.y -= rise * 0.3; if (b.s >= 1) b.state = 'rise'; }
       else if (b.state === 'rise') { b.vy = Math.min(rise * 2.2, b.vy + rise * 0.04); b.y -= b.vy; b.x += Math.sin(b.wob) * rise * 0.15; if (b.y < water.surfaceY(b.x) - b.R * 0.15) b.state = 'pop'; }
-      else { b.s -= dt / 0.28; b.y -= rise * 0.2; if (b.s <= 0) { water.bubbles.splice(i, 1); onPop?.(b); } }
+      else { b.s -= dt / (o.bubblePop ?? 0.07); b.y -= rise * 0.2; if (b.s <= 0) { water.bubbles.splice(i, 1); onPop?.(b); } }
     }
   };
   // a bubble's radius now: its letters spread out of one point and fold back into it

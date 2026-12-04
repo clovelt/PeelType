@@ -118,6 +118,7 @@ export function normalizeIngrownConfig(raw = {}, lang = 'es') {
     panTime: clamp(num(raw.panTime, 1.8), 0.3, 6),
     endless: Boolean(raw.endless),
     mono: Boolean(raw.mono),       // black and white: the red of the pores, scratches and dust drawn in ink
+    meatyPores: Boolean(raw.meatyPores), // pores drawn as flesh (even when mono): a swollen bump that reddens and opens as you rub it
     bold: Boolean(raw.bold),       // bold letters
     parallax: clamp(num(raw.parallax, 0), 0, 60), // the page sways a little with the cursor (px)
     textPool: (Array.isArray(pool) ? pool : String(pool || '').split('\n')).map(s => String(s).trim()).filter(Boolean),
@@ -860,21 +861,44 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     if (px !== glyphPx) { g.font = font(px); glyphPx = px; g.textAlign = 'center'; g.textBaseline = 'middle'; }
     g.globalAlpha = alpha; g.fillStyle = col; g.fillText(ch, 0, 0);
   }
-  function drawPore(x, y, open, col, ap) {
-    const r = (open ? 5 : 1.6) * S;
-    g.fillStyle = open ? accent(186, 70, 74, 0.55) : rgbStr(col, 0.5 * ap);
-    g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
+  // k: how open the pore is, 0 (closed, not touched yet) … 1 (open, the line is out)
+  function drawPore(x, y, k, col, ap, now = 0) {
+    if (!cfg.meatyPores) {
+      const open = k > 0, r = (open ? 5 : 1.6) * S;
+      g.fillStyle = open ? accent(186, 70, 74, 0.55) : rgbStr(col, 0.5 * ap);
+      g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
+      return;
+    }
+    // meaty: a swollen bump of skin; rubbing it reddens and widens it; open, it's a dark wet hole
+    const rubbing = k > 0 && k < 1, throb = rubbing ? 1 + 0.07 * Math.sin(now * 0.03) : 1;
+    const r = lerp(3.6, 6.4, k) * S * throb;
+    const flesh = (c0, c1, a) => `rgba(${Math.round(lerp(c0[0], c1[0], k))},${Math.round(lerp(c0[1], c1[1], k))},${Math.round(lerp(c0[2], c1[2], k))},${a * ap})`;
+    g.fillStyle = flesh([226, 156, 150], [214, 112, 108], 0.55 + 0.3 * k);           // the swollen skin around it
+    g.beginPath(); g.ellipse(x, y, r * 1.5, r * 1.2, 0.4, 0, 7); g.fill();
+    g.fillStyle = flesh([176, 74, 78], [128, 30, 40], 0.75 + 0.2 * k);               // the pore
+    g.beginPath(); g.ellipse(x, y, r * lerp(0.42, 0.82, k), r * lerp(0.3, 0.64, k), 0.4, 0, 7); g.fill();
+    if (k > 0.5) { g.fillStyle = `rgba(70,10,20,${(k - 0.5) * 1.6 * ap})`; g.beginPath(); g.ellipse(x, y, r * 0.42, r * 0.32, 0.4, 0, 7); g.fill(); } // its depth
+    g.fillStyle = `rgba(255,236,232,${0.5 * ap})`;                                     // a glint on the bump
+    g.beginPath(); g.arc(x - r * 0.55, y - r * 0.45, Math.max(0.6, r * 0.14), 0, 7); g.fill();
+  }
+  function drawHealing(x, y, heal, big) { // where a line came out: a pink mark fading back into the skin
+    if (!cfg.meatyPores) { g.fillStyle = accent(196, 84, 84, (big ? 0.4 : 0.3) * heal); g.beginPath(); g.arc(x, y, (big ? 3.2 : 1.8) * S, 0, 7); g.fill(); return; }
+    const r = (big ? 4.6 : 2.6) * S;
+    g.fillStyle = `rgba(214,120,116,${0.5 * heal})`; g.beginPath(); g.ellipse(x, y, r * 1.3, r, 0.4, 0, 7); g.fill();
+    g.fillStyle = `rgba(150,46,54,${0.55 * heal})`; g.beginPath(); g.ellipse(x, y, r * 0.45, r * 0.34, 0.4, 0, 7); g.fill();
   }
   function drawUnder(h, now) {
     const ap = h.appear;
     if (h.surface) { // just its pore
-      if (h.state !== 'done') { g.fillStyle = rgbStr(INK, 0.4 * ap); g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.4 * S, 0, 7); g.fill(); }
-      else if (h.heal > 0) { g.fillStyle = accent(196, 84, 84, 0.3 * h.heal); g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.8 * S, 0, 7); g.fill(); }
+      if (h.state !== 'done') {
+        if (cfg.meatyPores) { g.fillStyle = `rgba(214,132,128,${0.55 * ap})`; g.beginPath(); g.ellipse(h.hole.x, h.hole.y, 2.4 * S, 1.9 * S, 0.4, 0, 7); g.fill(); g.fillStyle = `rgba(150,46,54,${0.7 * ap})`; g.beginPath(); g.arc(h.hole.x, h.hole.y, 0.9 * S, 0, 7); g.fill(); }
+        else { g.fillStyle = rgbStr(INK, 0.4 * ap); g.beginPath(); g.arc(h.hole.x, h.hole.y, 1.4 * S, 0, 7); g.fill(); }
+      } else if (h.heal > 0) drawHealing(h.hole.x, h.hole.y, h.heal, false);
       return;
     }
     if (h.state === 'done') {
       if (h.heal <= 0) return;
-      g.fillStyle = accent(196, 84, 84, 0.4 * h.heal); g.beginPath(); g.arc(h.hole.x, h.hole.y, 3.2 * S, 0, 7); g.fill();
+      drawHealing(h.hole.x, h.hole.y, h.heal, true);
       return;
     }
     const col = h.white ? PALE : INK, colS = h.white ? PALE_S : INK_S, aTip = lerp(0.6, 0.38, h.depth), aRoot = lerp(0.2, 0.08, h.depth);
@@ -902,8 +926,8 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
       }
     }
     setM(base.a, base.e, base.f);
-    drawPore(h.hole.x, h.hole.y, h.cover < 1, col, ap);
-    if (h.bridge) drawPore(h.holeA.x, h.holeA.y, true, col, ap);
+    drawPore(h.hole.x, h.hole.y, h.state === 'in' ? clamp(1 - h.cover) : 1, col, ap, now);
+    if (h.bridge) drawPore(h.holeA.x, h.holeA.y, 1, col, ap, now);
   }
   function drawLetters(c, px, colS, col, alpha, hot, gripS, now) {
     const base = curM, i0 = c.i0 || 0;

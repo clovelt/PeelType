@@ -1418,6 +1418,7 @@ How the pot behaves. ⟶ Cómo se comporta la olla.
 How the plate behaves. ⟶ Cómo se comporta el plato.
 How the faucet behaves. ⟶ Cómo se comporta el grifo.
 How the knob behaves. ⟶ Cómo se comporta el mando.
+Sound ⟶ Sonido
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();
@@ -1426,6 +1427,8 @@ for (const line of UX_ES_SRC.split('\n')) {
   if (i > 0) UX_ES.set(norm(line.slice(0, i)), line.slice(i + 3).trim());
 }
 const isEs = () => state.uxSettings?.lang === 'es';
+const UX_DRAG_HINT = 'Drag sideways to change (Shift = faster, Alt = finer).';
+const UX_DRAG_HINT_ES = 'Arrastra de lado para cambiarlo (Mayús = más rápido, Alt = más fino).';
 // the same text in Spanish when the editor is in Spanish (unknown text stays as it is)
 function uxT(s) {
   if (!isEs() || s == null) return s;
@@ -1435,6 +1438,11 @@ function uxT(s) {
   // a trailing ↻ / … / : is kept around a known phrase
   const m = /^(.*?)([\s↻…:]+)$/.exec(key);
   if (m && UX_ES.has(m[1])) return UX_ES.get(m[1]) + m[2];
+  // number fields carry the drag hint after their own help
+  if (key.endsWith(UX_DRAG_HINT)) {
+    const head = key.slice(0, -UX_DRAG_HINT.length).trim();
+    return `${head ? `${uxT(head)} ` : ''}${UX_DRAG_HINT_ES}`;
+  }
   return s;
 }
 state.uxT = uxT;

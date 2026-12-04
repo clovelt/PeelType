@@ -551,9 +551,9 @@ One line per strand, as they come out of the packet (up to ~32 letters). ⟶ Una
 The same strands once cooked, line for line (same length as the raw line reads best). ⟶ Los mismos espaguetis ya cocidos, línea a línea (mejor con la misma longitud que la línea cruda).
 In English (empty: the same text). ⟶ En inglés (vacío: el mismo texto).
 How fast the water runs from the faucet (×). ⟶ Lo rápido que sale el agua del grifo (×).
-How many letters of water fill the pot. ⟶ Cuántas letras de agua llenan la olla.
+How many letters of water fill the pot (more letters: it fills slower). ⟶ Cuántas letras de agua llenan la olla (más letras: se llena más despacio).
 How full the pot gets (× its depth). ⟶ Hasta dónde se llena la olla (× su profundidad).
-Seconds for the water to warm up (or cool down) to where the knob is. ⟶ Segundos que tarda el agua en calentarse (o enfriarse) hasta donde marca el mando.
+Seconds for a full pot to warm up (or cool down) to where the knob is; less water is quicker, and cold water from the tap cools it. ⟶ Segundos que tarda una olla llena en calentarse (o enfriarse) hasta donde marca el mando; con menos agua tarda menos, y el agua fría del grifo la enfría.
 Knob position (0 off … 1 full) where the water boils. ⟶ Posición del mando (0 apagado … 1 máximo) en la que hierve el agua.
 Seconds in boiling water for a strand to cook. ⟶ Segundos en agua hirviendo para que se cueza un espagueti.
 How heavy everything is. ⟶ Lo que pesa todo.

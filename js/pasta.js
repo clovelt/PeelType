@@ -132,7 +132,7 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
     raw: list('raw'),
     cooked: list('cooked'),
     flow: clamp(num(raw.flow, 1), 0.2, 4),            // how fast the faucet runs
-    fillLetters: clamp(Math.round(num(raw.fillLetters, 150)), 10, 2000), // letters of water to fill the pot to fullAt
+    fillLetters: clamp(Math.round(num(raw.fillLetters, 360)), 10, 2000), // letters of water to fill the pot to fullAt
     fullAt: clamp(num(raw.fullAt, 0.74), 0.1, 0.95),
     drips: clamp(Math.round(num(raw.drips, 4)), 0, 20), // drops the faucet lets go after it is closed
     heatTime: clamp(num(raw.heatTime, 5), 0.2, 60),   // seconds for the water to follow the knob
@@ -155,8 +155,9 @@ const FAUCET = { // one stroke: pipe top, stem, the handle (a T), stem, spout, p
 const POT = [[592, 462], [640, 458], [660, 830], [1240, 840], [1247, 460], [1292, 460]];
 const LAYOUTS = {
   wide: { span: [20, 125, 1790, 990], counters: [848], knob: [767, 930, 38], plate: [325, 795, 292, 52], packet: [1345, 848, 430, 98] },
-  // portrait: pot on top, the plate on a counter under it, the packet (centred) on one more below
-  tall: { span: [560, 125, 1330, 1600], counters: [848, 1268, 1560], knob: [767, 930, 38], plate: [945, 1218, 190, 36], packet: [945, 1560, 430, 98, 'centre'] }
+  // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
+  // (a narrower pot; the plate on its own counter right of the knob)
+  tall: { span: [560, 125, 1330, 1380], counters: [848, 1000, 1335], knob: [767, 930, 38], pot: 0.82, plate: [1115, 964, 180, 36], packet: [945, 1335, 430, 98, 'centre'] }
 };
 
 
@@ -193,7 +194,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // ── The pot: a heavy rigid body; its walls are solid both ways. Its shape (and the water) live
   // in its own frame: pot.left(y), pot.right(y), pot.bottom(x), pot.top are local. ──
   function buildPot() {
-    const pts = POT.map(([x, y]) => P(x, y)), M = MAT.pot, nodes = [], corner = [];
+    const s = L.pot ?? 1, mid = (POT[0][0] + POT[POT.length - 1][0]) / 2;
+    const pts = POT.map(([x, y]) => P(mid + (x - mid) * s, y)), M = MAT.pot, nodes = [], corner = [];
     const o = { kind: 'pot' };
     for (let i = 0; i < pts.length - 1; i++) {
       const A = pts[i], B = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2)));
@@ -221,8 +223,10 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const inPotL = l => l.y > pot.top && l.y < pot.bottom(l.x) && l.x > pot.left(l.y) && l.x < pot.right(l.y);
   let waterVol = 0;
   const wet = (x, y) => { if (!water || waterVol <= 1) return false; const l = toL(x, y); return inPotL(l) && l.y > water.surfaceY(l.x); };
-  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - cfg.boilAt) / Math.max(0.05, 1 - cfg.boilAt)) : 0);
-  const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= cfg.boilAt;
+  // temp: 0 = cold from the tap, 1 = the boiling point; hotter than that it boils harder (up to 1 + BOIL_OVER)
+  const BOIL_OVER = 0.3;
+  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - 1) / (BOIL_OVER * 0.85)) : 0);
+  const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
   function buildPlate() {
@@ -496,7 +500,10 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const a = toW(pot.c[2].x, pot.c[2].y), c = toW(pot.c[3].x, pot.c[3].y), x0 = Math.min(a.x, c.x), x1 = Math.max(a.x, c.x);
       const over = clamp((Math.min(x1, burner.x1) - Math.max(x0, burner.x0)) / Math.max(1, burner.x1 - burner.x0)), down = Math.max(a.y, c.y) > burner.y - F * 0.5 ? 1 : 0;
       contact = over * down * clamp(1 - Math.abs(pot.g.ang - (pot.ang0 ?? 0)) * 6); }
-    temp += (heat * contact - temp) * Math.min(1, dt * 3 / cfg.heatTime);
+    // the knob below boilAt keeps the water under the boiling point; above it, the water boils, harder
+    // the more heat. More water takes longer to warm up (heatTime is for a full pot) and to cool down.
+    { const h = heat * contact, aim = h < cfg.boilAt ? h / cfg.boilAt : 1.02 + (BOIL_OVER - 0.02) * (h - cfg.boilAt) / Math.max(0.05, 1 - cfg.boilAt);
+      temp += (aim - temp) * Math.min(1, dt / (cfg.heatTime * clamp(waterVol / (vLetter * cfg.fillLetters), 0.3, 2))); }
     // the faucet: a stream while open; when it closes, a few drops form and let go
     if (open > 0.03) {
       openMax = Math.max(openMax, open); drip.n = 0;
@@ -508,8 +515,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     }
     for (const p of world.particles) if (p.owner === 'drop' && p.pin) { p.data.form += dt / 0.45; if (p.data.form >= 1) { p.data.form = 1; p.pin = null; } }
     // the knob's heat makes bubbles: rings of letters that spread out, spin, rise and pop
-    if (water.level() > pot.depth * 0.08 && temp > cfg.boilAt * 0.75) {
-      bubbleAcc += dt * (temp < cfg.boilAt ? 0.6 : 1.5 + 14 * b * b);
+    if (water.level() > pot.depth * 0.08 && temp > 0.75) {
+      bubbleAcc += dt * (temp < 1 ? 0.6 : 1.5 + 14 * b * b);
       while (bubbleAcc >= 1) {
         bubbleAcc -= 1; if (water.bubbles.length >= (0.2 + 0.6 * b) * (water.xs[water.N - 1] - water.xs[0]) / F) continue; // as many as the pot has room for
         const word = bubbleWords[bubbleIdx++ % bubbleWords.length], gl = measure(word), tot = gl.reduce((a, o) => a + o.w, 0);
@@ -563,7 +570,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     if (gone.length) { const s = new Set(gone); world.remove(p => s.has(p)); }
     // poured water joins a little at a time (two letters a tick at most), so a lot landing at once
     // can't throw the surface about
-    for (let n = 0; n < 2 && pending.length; n++) { const [x, vx, vy] = pending.shift(); water.add(x, vLetter); water.dip(x, clamp(vy, 0, 12 * k) * 0.05); water.push(x, vx * 0.02); }
+    // tap water is cold: each letter that joins cools the pot by its share (boiling water is only ever at
+    // the boiling point, so the boil's extra vigour goes first; it has to warm up and build up again)
+    for (let n = 0; n < 2 && pending.length; n++) { const [x, vx, vy] = pending.shift(), v0 = water.volume(); temp = Math.min(1, temp) * v0 / (v0 + vLetter); water.add(x, vLetter); water.dip(x, clamp(vy, 0, 12 * k) * 0.05); water.push(x, vx * 0.02); }
     // water rising past the rim (or poured out of a tilted pot) spills over it as drops
     const spilled = water.step(); waterVol = water.volume();
     stepSurface(b);

@@ -58,10 +58,10 @@ export function renderPastaEditor(root, cfg, api) {
       ${row('Font size', 'Letter size, px when the drawing is 900px tall (it scales with the screen).', numIn('fontSize', cfg.fontSize ?? 13, 6, 40, 1))}
       ${row('Line width', 'Thickness of the ink lines, px when the drawing is 900px tall.', numIn('lineWidth', cfg.lineWidth ?? 1.2, 0.3, 10, 0.1))}
       ${row('Water flow', 'How fast the water runs from the faucet (×).', numIn('flow', cfg.flow ?? 1, 0.2, 4, 0.1))}
-      ${row('Letters to fill', 'How many letters of water fill the pot.', numIn('fillLetters', cfg.fillLetters ?? 150, 10, 2000, 10))}
+      ${row('Letters to fill', 'How many letters of water fill the pot (more letters: it fills slower).', numIn('fillLetters', cfg.fillLetters ?? 360, 10, 2000, 10))}
       ${row('Full at', 'How full the letters to fill make the pot (× its depth); more water spills over the rim.', numIn('fullAt', cfg.fullAt ?? 0.74, 0.1, 0.95, 0.01))}
       ${row('Drips', 'How many drops the faucet lets go after you close it.', numIn('drips', cfg.drips ?? 4, 0, 20, 1))}
-      ${row('Heat time', 'Seconds for the water to warm up (or cool down) to where the knob is.', numIn('heatTime', cfg.heatTime ?? 5, 0.2, 60, 0.5))}
+      ${row('Heat time', 'Seconds for a full pot to warm up (or cool down) to where the knob is; less water is quicker, and cold water from the tap cools it.', numIn('heatTime', cfg.heatTime ?? 5, 0.2, 60, 0.5))}
       ${row('Boils at', 'Knob position (0 off … 1 full) where the water boils.', numIn('boilAt', cfg.boilAt ?? 0.5, 0.05, 1, 0.05))}
       ${row('Cook time', 'Seconds in boiling water for a strand to cook.', numIn('cookTime', cfg.cookTime ?? 12, 1, 120, 1))}
       ${row('Gravity', 'How heavy everything is.', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.05))}

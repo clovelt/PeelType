@@ -132,6 +132,7 @@ It also enables a few editor authoring endpoints:
 - `POST /api/illustrations` saves dropped image/SVG assets into `illustrations/`.
 - `POST /api/save-poem` saves the active scene's JSON while editing locally, and auto-registers brand-new scenes in `js/poems.json`.
 - `POST /api/save-locale` saves locale files while editing locally.
+- `POST /api/thumb-save` saves the editor's *Update thumbnail* picture to `thumbs/<scene>.jpg`.
 
 Static hosting works for playback and for editing in browser storage, but saving files back into the project requires the local Node server.
 
@@ -160,8 +161,20 @@ Useful authoring controls:
 - **Undo / Steps**: Ctrl+Z / Ctrl+Shift+Z, and Tools → **Steps** lists every change by name (“Peel mode: Spiral”); click one to go back to just before it.
 - **Preview peeling** (Tools): drag to see the piece half-way or at the end without peeling by hand; **Peel next paragraph**, **Peel everything**, **Start over**.
 - **New**: a blank page or a copy of any example as a template. If a bundled scene you edited gets a newer original, the editor says so and lets you keep yours or take the new one (yours is kept in History).
-- **Freeze**: pause physics while editing.
-- **JSON**: inspect or export the current scene data.
+- **Freeze** (snowflake) and **Auto update** (circular arrows): icon toggles in the editor's top bar (Settings can show them as words instead).
+- **Export** (was *JSON*): download the scene as a file, copy a **share link** that carries the whole scene (whoever opens it gets that exact scene in *My scene*), copy the JSON, edit the raw JSON, import a scene file, copy it as preset code, take a screenshot, record a playthrough (WebM), update the scene's gallery thumbnail, **back up everything** in this browser to one file (and restore it), and **recover deleted scenes** (scene copies that were reset, replaced or removed are kept for 30 days by default).
+- **Settings** (gear, or `Ctrl/⌘ ,`): a window with sections on the left: editor themes (Paper, Night, Ink, Sepia, Fog), accent colour, interface font and size, density, top-bar button style, which helpers are on (click to pick, handles, snapping, dots, ↻ marks, problems badge…), tooltips (some show a tiny moving picture), editor language (English / Español), keyboard shortcuts, saving and backup reminders, phone preview and recording. All of it is kept in this browser.
+- **Keyboard shortcuts**: about sixty (Settings → Shortcuts lists them all; click one and press new keys to change it). They never fire while you type in a field. `Ctrl/⌘ K` opens the **command palette**: every action, setting, scene, paragraph and field, by typing.
+- **Several paragraphs at once**: Shift-click paragraphs on the page (or in the paragraph list); a change to the selected one is copied to the others (their text and position stay their own).
+- **Section menu**: right-click a section title to copy its settings, paste them onto this paragraph (or all selected ones), *Surprise me*, or save / apply a **paragraph style**. The dice on a section title shuffles that section's values in one undoable step (Alt-click a label to lock that field).
+- **Paragraph list** (≡ next to the paragraph picker, or `L`): drag to reorder, see what each paragraph has, duplicate or delete, and paragraph styles.
+- **Moving a paragraph** snaps to the other paragraphs' edges and centres (hold Alt to move freely).
+- **Peel order**: Settings can show the order the selected paragraph peels in, and hovering a peel mode draws its path over the paragraph.
+- **Events** read as sentences (“When the word «cruel» is peeled → the page turns #c0392b”), and **Events timeline** (`T`) lists every event of the scene in the order the reader meets them.
+- **Problems** (`X`): a check for events pointing at paragraphs or flags that don't exist, words that aren't in the text, BBCode left open, text the same colour as the page, peel parts that overlap…; the badge in the top bar shows how many.
+- **Help mode** (the ? button, or `I`): click anything in the editor to see what it does.
+- **Author notes**: a note per paragraph, saved with the scene but never shown to readers; a small mark on the page shows which paragraphs have one.
+- **Phone preview** (`.`): the scene in a phone-sized frame next to the editor, reloaded as you edit.
 - **Save (↓)**: when running the local Node server, write the active scene straight to its `js/*.json` file (and register it in `js/poems.json` if it is new). On static hosting this is unavailable — use the JSON export instead.
 
 The panel view exposes the lower-level controls for scenes, text blocks, events, force fields, local assets, and exported JSON.
@@ -260,6 +273,9 @@ thumbs/                  Pre-rendered scene preview thumbnails (generated)
 js/main.js               App bootstrap and orchestration
 js/editor.js             Runtime editor UI
 js/editor-ux.js          Editor helpers: peel-mode pictures, search, on-page picking and handles, undo steps, templates, peel preview
+js/editor-settings.js    Editor settings window, themes, icons, custom dropdowns, keyboard shortcuts, command palette
+js/editor-tools.js       Editor tools: several paragraphs at once, section copy/paste, styles, paragraph list, snapping, peel order, events as sentences and timeline, problems, help mode, dice, notes, phone preview, Export (share link, backup, recover, record, thumbnail)
+js/editor-i18n.js        The editor in Spanish
 js/peel-after-reading.json
 js/poems.json            Story manifest
 js/scenes.js             Example scenes and experiments

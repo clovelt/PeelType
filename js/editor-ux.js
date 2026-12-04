@@ -9,6 +9,7 @@ try {
 const ux$ = (sel, root = document) => root.querySelector(sel);
 const ux$$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const uxEditorOpen = () => document.body.classList.contains('editor-open');
+const uxOpt = (key) => state.uxSettings?.[key] !== false; // editor-settings.js can switch these behaviours off
 const uxEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function uxCurrentSceneKey() { return localStorage.getItem('tirita.scene') || 'default'; }
 // after editor.js re-renders the panel (block switch, load…), the layers below refresh themselves
@@ -242,10 +243,12 @@ container.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', (e) => {
   const pick = uxPicks.get(e.pointerId);
   uxPicks.delete(e.pointerId);
-  if (!pick || !uxEditorOpen()) return;
+  if (!pick || !uxEditorOpen() || !uxOpt('clickPick')) return;
   if (Math.hypot(e.clientX - pick.x, e.clientY - pick.y) > 5 || performance.now() - pick.t > 600) return;
   const p = uxPointInContainer(e);
   const idx = uxBlockAtPoint(p.x, p.y);
+  if (e.shiftKey && state.uxMultiToggle && idx >= 0) { state.uxMultiToggle(idx); return; }
+  if (idx >= 0) state.uxClearMulti?.();
   if (idx >= 0 && idx !== selectedBlockIdx) uxSelectBlock(idx);
 });
 window.addEventListener('pointercancel', (e) => uxPicks.delete(e.pointerId));
@@ -301,7 +304,7 @@ function uxOpenInlineEditor(blockIdx) {
   box.setSelectionRange(box.value.length, box.value.length);
 }
 container.addEventListener('dblclick', (e) => {
-  if (!uxEditorOpen() || isCanvasAuthoringToolActive()) return;
+  if (!uxEditorOpen() || isCanvasAuthoringToolActive() || !uxOpt('dblEdit')) return;
   if (e.target.closest?.('button, a, input, textarea, select, .ux-handle')) return;
   const p = uxPointInContainer(e);
   const idx = uxBlockAtPoint(p.x, p.y);
@@ -335,6 +338,7 @@ function uxCollapseUnusedSections() {
   const key = `${uxCurrentSceneKey()}:${selectedBlockIdx}`;
   if (key === uxLastCollapseKey) return; // only when the paragraph changes, never under your hands
   uxLastCollapseKey = key;
+  if (!uxOpt('collapseUnused')) return;
   for (const section of editorPanel.querySelectorAll('.editor-section')) {
     const rule = UX_SECTION_USE[uxSectionTitle(section)];
     if (rule?.collapse) section.open = Boolean(rule.used());
@@ -451,7 +455,7 @@ uxSearchResults.addEventListener('click', (e) => { const b = e.target.closest('b
 document.addEventListener('pointerdown', (e) => { if (!uxSearchRow.contains(e.target)) uxSearchResults.hidden = true; });
 // "/" focuses the search while the editor is open (not while typing somewhere)
 window.addEventListener('keydown', (e) => {
-  if (e.key !== '/' || !uxEditorOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key !== '/' || !uxEditorOpen() || e.ctrlKey || e.metaKey || e.altKey || state.shortcutsTakeKey?.(e)) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
   e.preventDefault();
@@ -673,18 +677,23 @@ for (const root of [editorPanel, editorUtilityPanel].filter(Boolean)) {
   root.addEventListener('input', note, true);
   root.addEventListener('change', note, true);
 }
+let uxPendingStepName = null; // editor-tools.js names its own steps (dice, paste, reorder…)
+function uxNameNextStep(name) { uxPendingStepName = name ? { name, t: performance.now() } : null; }
 function uxStepNames() { try { return JSON.parse(localStorage.getItem(UX_STEP_NAMES_KEY) || '{}'); } catch { return {}; } }
 {
   const basePush = maybePushUndo;
   maybePushUndo = function (incomingStr) {
     const before = lastUndoPushedStr;
     basePush(incomingStr);
-    if (before === lastUndoPushedStr || !uxLastTouched || performance.now() - uxLastTouched.t > 8000) return;
-    const el = uxLastTouched.el;
-    const name = uxControlName(el);
+    if (before === lastUndoPushedStr) return;
+    const pending = uxPendingStepName && performance.now() - uxPendingStepName.t < 15000 ? uxPendingStepName.name : '';
+    uxPendingStepName = null;
+    if (!pending && (!uxLastTouched || performance.now() - uxLastTouched.t > 8000)) return;
+    const el = uxLastTouched?.el;
+    const name = pending || uxControlName(el);
     if (!name) return;
     const names = uxStepNames();
-    names[uxHash(incomingStr)] = `${name}: ${uxControlDisplay(el)}`;
+    names[uxHash(incomingStr)] = pending || `${name}: ${uxControlDisplay(el)}`;
     const keys = Object.keys(names);
     for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete names[k];
     try { localStorage.setItem(UX_STEP_NAMES_KEY, JSON.stringify(names)); } catch {}
@@ -1174,7 +1183,7 @@ function uxHandleSpecs() {
 const uxHandleEls = new Map();
 let uxHandleDrag = null;
 function uxUpdateHandles() {
-  const show = uxEditorOpen() && !mobileRuntime && !isCanvasAuthoringToolActive?.();
+  const show = uxEditorOpen() && !mobileRuntime && !isCanvasAuthoringToolActive?.() && uxOpt('handles');
   if (!show) { if (uxHandleLayer.isConnected) uxHandleLayer.remove(); return; }
   if (uxHandleLayer.parentNode !== container) container.appendChild(uxHandleLayer);
   const specs = uxHandleSpecs();
@@ -1407,6 +1416,21 @@ for (const select of document.querySelectorAll('select.special-add-select')) {
     uxOpenAddMenu(btn, items, scene ? 'Add to the scene' : 'Add to this paragraph');
   });
 }
+
+// the later layers (editor-settings.js, editor-tools.js) are separate blocks: they reach these through state.ux
+state.ux = Object.assign(state.ux || {}, {
+  esc: uxEsc, sceneKey: uxCurrentSceneKey, editorOpen: uxEditorOpen, afterRefreshHooks: uxAfterRefreshHooks, baseRefresh: uxBaseRefresh,
+  selectBlock: uxSelectBlock, openInlineEditor: uxOpenInlineEditor, blockAtPoint: uxBlockAtPoint, pointInContainer: uxPointInContainer,
+  searchCandidates: uxSearchCandidates, search: uxSearch, revealElement: uxRevealElement, searchRow: uxSearchRow, searchInput: uxSearchInput,
+  replay: uxReplay, labelFor: uxLabelFor, queueDots: uxQueueDots, queueMarks: uxQueueMarks, updateSectionDots: uxUpdateSectionDots,
+  describeStep: uxDescribeStep, diffConfigs: uxDiffConfigs, meaningful: uxMeaningful, hash: uxHash, backupToHistory: uxBackupToHistory,
+  renderSteps: uxRenderSteps, goToStep: uxGoToStep, stepsSection: uxStepsSection, previewSection: uxPreviewSection,
+  peelTo: uxPeelTo, rebuildAndPeel: uxRebuildAndPeel, peeledFraction: uxPeeledFraction, syncScrub: uxSyncScrub,
+  refValues: () => uxRefValues, applyOriginal: uxApplyOriginal, markChanged: uxMarkChangedFields,
+  openAddMenu: uxOpenAddMenu, paragraphAdds: UX_PARAGRAPH_ADDS, sceneAddItems: uxSceneAddItems, letterBox: uxLetterBox,
+  letterOfReading: uxLetterOfReading, nearestLetter: uxNearestLetter, handleLayer: uxHandleLayer, peelModeIcon: peelModeIconSvg,
+  newScene: state.uxNewScene, flash: uxFlashSelectedBlock, nameNextStep: uxNameNextStep, lastTouched: () => uxLastTouched
+});
 
 // the editor may have opened (and rendered) before this layer was installed
 if (uxEditorOpen()) for (const hook of uxAfterRefreshHooks) { try { hook(); } catch (e) { console.warn('editor-ux hook:', e); } }

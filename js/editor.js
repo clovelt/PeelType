@@ -5634,6 +5634,8 @@ historySection?.addEventListener('toggle', () => {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'e' && e.key !== 'E') return;
   if (editorPanel.contains(document.activeElement)) return;
+  if (state.isTypingTarget?.(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (state.shortcutsTakeKey?.(e)) return;
   toggleEditor();
 });
 window.addEventListener('keydown', (e) => {
@@ -5645,7 +5647,7 @@ window.addEventListener('keydown', (e) => {
   else if ((e.key === 'z' && e.shiftKey) || e.key === 'y') { e.preventDefault(); redoConfig(); }
 });
 if (localStorage.getItem('tirita.rawOpen') === '1') editorPanel.classList.add('raw-open');
-if (!mobileRuntime && localStorage.getItem('tirita.editorOpen') === '1') toggleEditor(true);
+if (!mobileRuntime && !state.embedded && localStorage.getItem('tirita.editorOpen') === '1') toggleEditor(true);
 
 initEditorNumberInputs();
 setupRangeNumberPair(roughLineQuantity, roughLineQuantityValue);

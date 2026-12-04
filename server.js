@@ -225,6 +225,22 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // the editor's "Update thumbnail": a JPEG of the scene as it looks now → thumbs/<key>.jpg
+    if (url.pathname === '/api/thumb-save' && req.method === 'POST') {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) { size += chunk.length; if (size > 4e6) break; chunks.push(chunk); }
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { body = null; }
+      const key = String(body?.key || '').replace(/[^a-zA-Z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body?.data || ''));
+      if (!key || !m) { sendJson(res, 400, { error: 'Provide a scene key and a JPEG data URL.' }); return; }
+      await fs.mkdir(path.join(root, 'thumbs'), { recursive: true });
+      await fs.writeFile(path.join(root, 'thumbs', `${key}.jpg`), Buffer.from(m[1], 'base64'));
+      sendJson(res, 200, { ok: true, path: `thumbs/${key}.jpg` });
+      return;
+    }
+
     const requested = url.pathname === '/' ? 'tirita.html' : decodeURIComponent(url.pathname.slice(1));
     const filePath = safeJoin(root, requested);
     if (!filePath) {

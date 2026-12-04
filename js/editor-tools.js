@@ -1,0 +1,1459 @@
+// Editor tools (eval'd after editor-settings.js, same scope; the other layers are reached through state.ux).
+// Paragraph tools (several at once, copy/paste a section, styles, list, duplicate, move, snapping),
+// the peel order on the page, events as sentences and a timeline, a problems check, help mode,
+// the dice, author notes, the phone preview, Export (file, link, backup, recover, record, thumbnail).
+// The editor is a tool, not the art: nothing here ever draws inside a scene except while editing.
+try {
+
+const X = state.ux || {};
+const esc = X.esc || (s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
+const T = (s) => (state.uxT ? state.uxT(s) : s);
+const I = (name, cls) => (state.uxIcon ? state.uxIcon(name, cls) : '');
+const S = () => state.uxSettings || {};
+const es = () => S().lang === 'es';
+const editorIsOpen = () => document.body.classList.contains('editor-open');
+const sceneKeyNow = () => (X.sceneKey ? X.sceneKey() : localStorage.getItem('tirita.scene') || 'default');
+const cfgNow = () => getMutableConfigFromEditor();
+const blocksOf = (cfg) => getEditableBlocks(cfg) || [];
+const clone = (v) => (v === undefined ? undefined : structuredClone(v));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const plain = (text) => String(text || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? d; } catch { return d; } };
+const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const dateStamp = () => new Date().toISOString().slice(0, 10);
+const sceneLabel = (k) => scenePresets?.[k]?.label || (k === 'custom' ? T('My scene') : k);
+
+// ── Shared bits ──────────────────────────────────────────────────────────────
+// a settings change on the same paragraphs: one named undo step, the piece restarts if asked
+function commitLive(cfg, name, { restart = true, refresh = true } = {}) {
+  X.nameNextStep?.(name);
+  if (refresh) setEditorConfig(cfg);
+  else editorJson.value = JSON.stringify(cfg, null, 2);
+  applyLiveEditorState();
+  if (restart === 'auto') triggerAutoReload();
+  else if (restart) performSoftReload();
+}
+// paragraphs added, removed or moved: saved (one named undo step), then the page reloads
+function commitReload(cfg, name, selectIdx) {
+  X.nameNextStep?.(name);
+  if (Number.isInteger(selectIdx)) { selectedBlockIdx = selectIdx; state.selectedBlockIdx = selectIdx; }
+  saveConfigAndReload(cfg);
+}
+function download(name, data, type = 'application/json') {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); showToast(`${T(what)} ${T('copied')}`); return true; }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    showToast(ok ? `${T(what)} ${T('copied')}` : T('Could not copy (the browser said no)'));
+    return ok;
+  }
+}
+function pickFile(accept = 'application/json,.json') {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = accept;
+    input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
+    input.click();
+  });
+}
+// every editor section remembers its English title (the Spanish editor translates the text)
+function uxStampTitles(root = document) {
+  for (const s of root.querySelectorAll('.editor-section > summary:not([data-ux-title])')) {
+    const t = [...s.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim();
+    if (t) s.dataset.uxTitle = t;
+  }
+}
+uxStampTitles();
+const titleOf = (section) => section?.querySelector(':scope > summary')?.dataset.uxTitle || '';
+const sectionByTitle = (t) => [...document.querySelectorAll('.editor-section')].find(d => titleOf(d) === t) || null;
+function revealSection(t) {
+  const d = sectionByTitle(t);
+  if (!d) return null;
+  d.open = true;
+  X.revealElement?.(d.querySelector(':scope > summary'));
+  return d;
+}
+function selectParagraph(i, { flash = true } = {}) {
+  if (!editorIsOpen()) toggleEditor(true);
+  X.selectBlock?.(i, { flash });
+}
+// a layer over the page (the soft restart empties the container, so it is put back when needed)
+function pageLayer(cls) {
+  const el = document.createElement('div');
+  el.className = `ux-page-layer ${cls}`;
+  el.setAttribute('aria-hidden', 'true');
+  return () => { if (!el.isConnected || el.parentElement !== container) container.appendChild(el); return el; };
+}
+
+// ── Modals (one look for every window this file opens) ───────────────────────
+const uxModals = new Map();
+function uxModal(id, { title, icon, wide = false, onClose = null } = {}) {
+  let m = uxModals.get(id);
+  if (!m) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ux-modal';
+    wrap.hidden = true;
+    wrap.dataset.modal = id;
+    wrap.innerHTML = `<div class="ux-modal-box" role="dialog" aria-modal="true"><div class="ux-modal-head"><span class="ux-modal-ico"></span><p class="ux-modal-title"></p><button type="button" class="ux-modal-x" data-help="Close (Esc)">${I('x')}</button></div><div class="ux-modal-body"></div></div>`;
+    document.body.appendChild(wrap);
+    m = { wrap, box: wrap.firstElementChild, body: wrap.querySelector('.ux-modal-body'), onClose: null };
+    m.close = () => { if (wrap.hidden) return; wrap.hidden = true; const f = m.onClose; m.onClose = null; f?.(); };
+    wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) m.close(); });
+    wrap.querySelector('.ux-modal-x').addEventListener('click', () => m.close());
+    uxModals.set(id, m);
+  }
+  m.onClose = onClose;
+  m.wrap.classList.toggle('wide', wide);
+  m.wrap.querySelector('.ux-modal-title').textContent = T(title || '');
+  m.wrap.querySelector('.ux-modal-ico').innerHTML = I(icon || 'info');
+  m.wrap.hidden = false;
+  return m;
+}
+const uxOpenModals = () => [...uxModals.values()].filter(m => !m.wrap.hidden);
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const open = uxOpenModals();
+  if (!open.length) return;
+  e.preventDefault(); e.stopPropagation();
+  open.at(-1).close();
+}, true);
+// a one-line question (a name for a style…), in the editor's own look
+function uxAsk(title, value = '', placeholder = '') {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = uxModal('ask', { title, icon: 'pencil', onClose: () => { if (!done) resolve(null); } });
+    m.body.innerHTML = `<div class="ux-ask"><input type="text" class="ux-ask-in" autocomplete="off" spellcheck="false" placeholder="${esc(T(placeholder))}"><div class="ux-modal-actions"><button type="button" data-a="cancel">${esc(T('Cancel'))}</button><button type="button" class="primary" data-a="ok">${esc(T('OK'))}</button></div></div>`;
+    const input = m.body.querySelector('input');
+    input.value = value;
+    const finish = (v) => { done = true; m.close(); resolve(v); };
+    m.body.querySelector('[data-a=ok]').onclick = () => finish(input.value.trim() || null);
+    m.body.querySelector('[data-a=cancel]').onclick = () => finish(null);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(input.value.trim() || null); } });
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  });
+}
+// a small menu at the pointer (right-click on a section title)
+const uxCtx = document.createElement('div');
+uxCtx.className = 'ux-ctx';
+uxCtx.hidden = true;
+uxCtx.setAttribute('role', 'menu');
+document.body.appendChild(uxCtx);
+function uxCloseCtx() { uxCtx.hidden = true; uxCtx.innerHTML = ''; }
+function uxOpenCtx(x, y, items) {
+  uxCtx.innerHTML = items.map((it, k) => it === '-' ? '<div class="ux-ctx-sep"></div>'
+    : it.head ? `<div class="ux-ctx-head">${esc(T(it.head))}</div>`
+    : `<button type="button" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''}${it.help ? ` data-help="${esc(T(it.help))}"` : ''}>${I(it.icon || 'dot')}<span>${esc(it.raw ? it.label : T(it.label))}</span>${it.keys ? `<kbd>${esc(it.keys)}</kbd>` : ''}</button>`).join('');
+  uxCtx.hidden = false;
+  const r = uxCtx.getBoundingClientRect();
+  uxCtx.style.left = `${Math.max(6, Math.min(x, innerWidth - r.width - 6))}px`;
+  uxCtx.style.top = `${Math.max(6, Math.min(y, innerHeight - r.height - 6))}px`;
+  uxCtx.onclick = (e) => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    const it = items[Number(b.dataset.k)];
+    uxCloseCtx();
+    it?.run?.();
+  };
+}
+document.addEventListener('pointerdown', (e) => { if (!uxCtx.hidden && !uxCtx.contains(e.target)) uxCloseCtx(); }, true);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !uxCtx.hidden) { e.preventDefault(); e.stopPropagation(); uxCloseCtx(); } }, true);
+window.addEventListener('blur', uxCloseCtx);
+const keyOf = (id) => { const s = X.shortcuts?.find(x => x.id === id); return s && X.keysOf?.(s) ? X.keyLabel?.(X.keysOf(s)) : ''; };
+
+// ── Several paragraphs at once (Shift-click) ─────────────────────────────────
+const uxMulti = new Set();
+const uxMultiLayer = pageLayer('ux-multi-layer');
+const uxMultiBar = document.createElement('div');
+uxMultiBar.className = 'ux-multi-bar';
+uxMultiBar.hidden = true;
+blockSelect.closest('.editor-row')?.after(uxMultiBar);
+function uxDrawMulti() {
+  const layer = uxMultiLayer();
+  if (!uxMulti.size || !editorIsOpen()) { if (layer.childElementCount) layer.innerHTML = ''; return; }
+  let html = '';
+  for (const i of uxMulti) {
+    const b = getRenderedBlockBounds(i);
+    if (!b || !(b.width > 0) || !Number.isFinite(b.left)) continue;
+    html += `<div class="ux-multi-box${i === selectedBlockIdx ? ' primary' : ''}" style="left:${b.left - 6}px;top:${b.top - 6}px;width:${b.width + 12}px;height:${b.height + 12}px"><span>${i + 1}</span></div>`;
+  }
+  layer.innerHTML = html;
+}
+function uxMultiChanged() {
+  if (uxMulti.size < 2) uxMulti.clear();
+  uxMultiBar.hidden = !uxMulti.size;
+  if (uxMulti.size) {
+    const list = [...uxMulti].sort((a, b) => a - b).map(i => i + 1).join(', ');
+    uxMultiBar.innerHTML = `${I('layers')}<span>${esc(T('Editing'))} <b>${uxMulti.size}</b> ${esc(T('paragraphs together'))} <small>(¶ ${list})</small></span><button type="button" data-help="${esc(T('Edit only the selected paragraph again (Esc)'))}">${I('x')}</button>`;
+    uxMultiBar.querySelector('button').onclick = () => state.uxClearMulti();
+  }
+  uxDrawMulti();
+}
+setInterval(() => { if (uxMulti.size) uxDrawMulti(); }, 250);
+state.uxMultiToggle = (idx) => {
+  if (S().multiSelect === false) { X.selectBlock?.(idx); return; }
+  if (!uxMulti.size) uxMulti.add(selectedBlockIdx);
+  if (uxMulti.has(idx)) {
+    uxMulti.delete(idx);
+    if (idx === selectedBlockIdx && uxMulti.size) X.selectBlock?.([...uxMulti][0], { flash: false });
+  } else {
+    uxMulti.add(idx);
+    X.selectBlock?.(idx);
+  }
+  uxMultiChanged();
+};
+state.uxClearMulti = () => { if (!uxMulti.size) return; uxMulti.clear(); uxMultiChanged(); };
+state.uxHasMulti = () => uxMulti.size > 0;
+state.uxSelectAllParagraphs = () => {
+  const n = blocksOf(cfgNow()).length;
+  if (n < 2) return;
+  for (let i = 0; i < n; i++) uxMulti.add(i);
+  uxMultiChanged();
+  showToast(`${n} ${T('paragraphs selected: changes apply to all')}`);
+};
+// a change to the selected paragraph is copied to the others (text, id, note and position stay their own)
+const UX_MULTI_SKIP = new Set(['text', 'textEn', 'id', 'note', 'transform']);
+let uxMultiPre = null, uxMultiTimer = 0, uxMultiApplying = false;
+function uxMergeChange(pre, cur, other) {
+  if (isObj(pre) && isObj(cur) && isObj(other)) {
+    const out = { ...other };
+    for (const k of new Set([...Object.keys(pre), ...Object.keys(cur)])) {
+      if (same(pre[k], cur[k])) continue;
+      if (cur[k] === undefined) delete out[k];
+      else out[k] = uxMergeChange(pre[k], cur[k], other[k]);
+    }
+    return out;
+  }
+  return clone(cur);
+}
+function uxPropagateMulti() {
+  const pre = uxMultiPre;
+  uxMultiPre = null;
+  if (!pre || uxMulti.size < 2) return;
+  const cfg = cfgNow();
+  const blocks = blocksOf(cfg);
+  const cur = blocks[selectedBlockIdx];
+  if (!cur) return;
+  let changed = 0;
+  for (const k of new Set([...Object.keys(pre), ...Object.keys(cur)])) {
+    if (UX_MULTI_SKIP.has(k) || same(pre[k], cur[k])) continue;
+    for (const i of uxMulti) {
+      if (i === selectedBlockIdx || !blocks[i]) continue;
+      if (cur[k] === undefined) delete blocks[i][k];
+      else blocks[i][k] = uxMergeChange(pre[k], cur[k], blocks[i][k]);
+      changed++;
+    }
+  }
+  for (const tk of ['scale', 'width', 'height']) {
+    if (same(pre.transform?.[tk], cur.transform?.[tk])) continue;
+    for (const i of uxMulti) if (i !== selectedBlockIdx && blocks[i]) { blocks[i].transform = { ...(blocks[i].transform || {}), [tk]: cur.transform?.[tk] }; changed++; }
+  }
+  if (!changed) return;
+  uxMultiApplying = true;
+  try { commitLive(cfg, `${T('Same change on')} ${uxMulti.size} ${T('paragraphs')}`, { restart: 'auto', refresh: false }); }
+  finally { uxMultiApplying = false; }
+}
+function uxOnMultiEdit(e) {
+  if (uxMulti.size < 2 || uxMultiApplying) return;
+  const t = e.target;
+  if (!t?.matches?.('input, select, textarea') || t.closest('#blockSelect, #blockText, .ux-search, #uxPreviewSection, #uxStepsSection, .ux-multi-bar, .ux-note-row')) return;
+  if (!uxMultiPre) uxMultiPre = clone(blocksOf(cfgNow())[selectedBlockIdx]);
+  clearTimeout(uxMultiTimer);
+  uxMultiTimer = setTimeout(uxPropagateMulti, 700);
+}
+editorPanel.addEventListener('input', uxOnMultiEdit, true);
+editorPanel.addEventListener('change', uxOnMultiEdit, true);
+// picking another paragraph from the list ends the group
+blockSelect.addEventListener('change', () => { if (!uxMulti.has(Number(blockSelect.value))) state.uxClearMulti(); });
+
+// ── Copy / paste a section's settings, paragraph styles ──────────────────────
+const UX_SECTION_KEYS = {
+  'Peel': ['peel', 'peelPoints', 'breakPoints', 'letterMotion', 'drain'],
+  'Dynamics': ['hint', 'eraseCompleted', 'hidden', 'groupNext', 'groupOpacity', 'groupGhostLayers', 'groupPeelReveal', 'timedButton'],
+  'Color': ['style'],
+  'Illustration': ['attachment'],
+  'Chat bubble': ['chat'],
+  'Modifiers': ['clipShape', 'drawPath', 'ringPath'],
+  'Events & effects': ['triggers'],
+  'Properties & Actions': ['transform.scale', 'transform.width', 'transform.height']
+};
+const UX_ALL_KEYS = Object.values(UX_SECTION_KEYS).flat();
+const UX_STYLE_KEYS = ['style', 'peel', 'letterMotion', 'drain', 'clipShape', 'transform.scale', 'transform.width'];
+function uxTakeKeys(block, keys) {
+  const out = {};
+  for (const k of keys) {
+    const [a, b] = k.split('.');
+    if (b) { if (block.transform?.[b] !== undefined) out[k] = clone(block.transform[b]); }
+    else if (block[a] !== undefined) out[a] = clone(block[a]);
+  }
+  return out;
+}
+function uxPutKeys(block, keys, data) {
+  for (const k of keys) {
+    const [a, b] = k.split('.');
+    if (b) {
+      if (data[k] === undefined) { if (block.transform) delete block.transform[b]; }
+      else block.transform = { ...(block.transform || { x: 0, y: 0, scale: 1 }), [b]: clone(data[k]) };
+    } else if (data[a] === undefined) delete block[a];
+    else block[a] = clone(data[a]);
+  }
+}
+const uxTargets = () => (uxMulti.size ? [...uxMulti] : [selectedBlockIdx]);
+const UX_CLIP_KEY = 'tirita.clipboardParagraph';
+function uxCopySection(title) {
+  const keys = title ? UX_SECTION_KEYS[title] : UX_ALL_KEYS;
+  const block = blocksOf(cfgNow())[selectedBlockIdx];
+  if (!keys || !block) return;
+  writeJSON(UX_CLIP_KEY, { section: title || '', keys, data: uxTakeKeys(block, keys), from: plain(block.text).slice(0, 40) });
+  showToast(title ? `${T('Copied the')} “${T(title)}” ${T('settings')}` : T('Copied every setting of this paragraph'));
+}
+function uxPasteSection(title) {
+  const clip = readJSON(UX_CLIP_KEY, null);
+  if (!clip?.keys) { showToast(T('Nothing copied yet: right-click a section title → Copy')); return; }
+  if (title && clip.section && clip.section !== title) { showToast(`${T('The copied settings are for')} “${T(clip.section)}”`); return; }
+  const keys = title ? UX_SECTION_KEYS[title] : clip.keys;
+  const cfg = cfgNow();
+  const blocks = blocksOf(cfg);
+  const targets = uxTargets().filter(i => blocks[i]);
+  for (const i of targets) uxPutKeys(blocks[i], keys, clip.data || {});
+  commitLive(cfg, `${T('Paste')} ${clip.section ? `“${T(clip.section)}”` : T('all settings')}${targets.length > 1 ? ` → ${targets.length} ${T('paragraphs')}` : ''}`);
+}
+state.uxCopyParagraphSettings = () => uxCopySection('');
+state.uxPasteParagraphSettings = () => uxPasteSection('');
+const UX_STYLES_KEY = 'tirita.paragraphStyles';
+const uxStyles = () => readJSON(UX_STYLES_KEY, []);
+async function uxSaveStyle() {
+  const block = blocksOf(cfgNow())[selectedBlockIdx];
+  if (!block) return;
+  const name = await uxAsk('Save this paragraph’s look as a style', '', 'Name, e.g. “whisper”');
+  if (!name) return;
+  const list = uxStyles().filter(s => s.name !== name);
+  list.push({ name, data: uxTakeKeys(block, UX_STYLE_KEYS), t: Date.now() });
+  writeJSON(UX_STYLES_KEY, list);
+  showToast(`${T('Style saved')}: ${name}`);
+  if (!uxModals.get('list')?.wrap.hidden) uxRenderList();
+}
+function uxApplyStyle(name) {
+  const st = uxStyles().find(s => s.name === name);
+  if (!st) return;
+  const cfg = cfgNow();
+  const blocks = blocksOf(cfg);
+  const targets = uxTargets().filter(i => blocks[i]);
+  for (const i of targets) uxPutKeys(blocks[i], UX_STYLE_KEYS, st.data || {});
+  commitLive(cfg, `${T('Style')}: ${name}${targets.length > 1 ? ` → ${targets.length} ${T('paragraphs')}` : ''}`);
+}
+function uxDeleteStyle(name) { writeJSON(UX_STYLES_KEY, uxStyles().filter(s => s.name !== name)); }
+
+// right-click a section title: copy, paste, dice, styles
+editorPanel.addEventListener('contextmenu', (e) => {
+  const summary = e.target.closest('.editor-section > summary');
+  if (!summary) return;
+  const title = summary.dataset.uxTitle;
+  if (!UX_SECTION_KEYS[title] || !blockRanges.length) return;
+  e.preventDefault();
+  const clip = readJSON(UX_CLIP_KEY, null);
+  const canPaste = Boolean(clip?.keys && (clip.section === title || !clip.section));
+  const many = uxMulti.size > 1 ? ` (${uxMulti.size} ${T('paragraphs')})` : '';
+  const items = [
+    { head: T(title) },
+    { icon: 'copy', label: `${T('Copy')} “${T(title)}” ${T('settings')}`, raw: true, run: () => uxCopySection(title) },
+    { icon: 'clipboard', label: `${T('Paste')} “${T(title)}” ${T('settings')}${many}`, raw: true, disabled: !canPaste, help: clip?.from ? `${T('From')}: “${clip.from}”` : '', run: () => uxPasteSection(title) },
+    { icon: 'dice', label: `${T('Surprise me')}${many}`, raw: true, disabled: !uxDiceable(summary.parentElement), run: () => uxDice(summary.parentElement) },
+    '-',
+    { icon: 'copy', label: 'Copy every setting of this paragraph', keys: keyOf('copySettings'), run: () => uxCopySection('') },
+    { icon: 'clipboard', label: 'Paste every setting', keys: keyOf('pasteSettings'), disabled: !clip?.keys, run: () => uxPasteSection('') },
+    '-',
+    { icon: 'brush', label: 'Save this look as a style…', run: uxSaveStyle },
+    ...uxStyles().map(s => ({ icon: 'brush', label: `${T('Apply style')}: ${s.name}${many}`, raw: true, run: () => uxApplyStyle(s.name) }))
+  ];
+  uxOpenCtx(e.clientX, e.clientY, items);
+});
+
+// ── Surprise me (the dice): new random values in one section, one undo step ──
+const UX_LOCKS_KEY = 'tirita.uxDiceLocks';
+const uxLocks = new Set(readJSON(UX_LOCKS_KEY, []));
+const UX_DICE_SKIP_SECTIONS = new Set(['Events & effects', 'Page', 'Options', 'History snapshots', 'Procedural generation & bulk import', 'Properties & Actions']);
+const UX_DICE_SKIP_SELECT = /src|attach(Type)?Select|preset|blockSelect|sceneSelect|timedBtnAction|cablePull|locale|lang/i;
+function uxDiceFields(section) {
+  const body = section.querySelector(':scope > .editor-section-body') || section;
+  return [...body.querySelectorAll('input, select')].filter(el => {
+    if (el.disabled || el.readOnly || el.closest('[hidden], .ux-note-row, .editor-actions')) return false;
+    if (el.id && uxLocks.has(el.id)) return false;
+    if (el.tagName === 'SELECT') return !el.multiple && el.options.length > 1 && !UX_DICE_SKIP_SELECT.test(el.id || el.className);
+    if (el.type === 'color') return true;
+    return el.type === 'range' || el.dataset.numberInput === 'true' || el.type === 'number';
+  });
+}
+function uxDiceable(section) {
+  if (!section || UX_DICE_SKIP_SECTIONS.has(titleOf(section)) || section.closest('#editorUtilityPanel')) return false;
+  return uxDiceFields(section).length > 0;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+function uxRandomValue(el) {
+  if (el.tagName === 'SELECT') {
+    const opts = [...el.options].filter(o => !o.disabled && o.value !== el.value);
+    return opts.length ? opts[Math.floor(Math.random() * opts.length)].value : el.value;
+  }
+  if (el.type === 'color') {
+    const h = Math.round(rnd(0, 360)), s = rnd(25, 70) / 100, l = rnd(22, 50) / 100;
+    const f = (n) => { const k = (n + h / 30) % 12; const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, '0'); };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  }
+  const min = Number(el.getAttribute('min')), max = Number(el.getAttribute('max'));
+  const stepAttr = el.getAttribute('step');
+  const step = stepAttr && stepAttr !== 'any' && Number(stepAttr) > 0 ? Number(stepAttr) : (Number.isFinite(min) && Number.isFinite(max) && max - min <= 2 ? 0.01 : 1);
+  const cur = Number(el.value);
+  let v;
+  if (Number.isFinite(cur) && cur !== 0) v = cur * rnd(0.45, 1.8);
+  else if (Number.isFinite(min) && Number.isFinite(max)) v = rnd(min, min + (max - min) * 0.35);
+  else v = rnd(0, 10);
+  if (Number.isFinite(min)) v = Math.max(min, v);
+  if (Number.isFinite(max)) v = Math.min(max, v);
+  v = Math.round(v / step) * step;
+  const decimals = (String(step).split('.')[1] || '').length;
+  return String(Number(v.toFixed(decimals)));
+}
+function uxDice(sections, name) {
+  const list = (Array.isArray(sections) ? sections : [sections]).filter(uxDiceable);
+  if (!list.length) { showToast(T('Nothing here to shuffle')); return; }
+  let n = 0;
+  for (const sec of list) {
+    sec.open = true;
+    for (const el of uxDiceFields(sec)) {
+      const v = uxRandomValue(el);
+      if (v === el.value) continue;
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      n++;
+    }
+  }
+  if (!n) return;
+  X.nameNextStep?.(name || `${T('Surprise me')}: ${list.map(s => T(titleOf(s))).join(', ')}`);
+  applyLiveEditorState();
+  clearTimeout(uxDiceTimer);
+  uxDiceTimer = setTimeout(() => performSoftReload(), 80);
+  showToast(`${T('Shuffled')} ${n} ${T('values · undo with')} ${X.keyLabel?.('mod+z') || 'Ctrl+Z'}`);
+}
+let uxDiceTimer = 0;
+function uxAddDiceButtons() {
+  for (const sec of editorPanel.querySelectorAll('.editor-section')) {
+    const sum = sec.querySelector(':scope > summary');
+    if (!sum || sum.querySelector('.ux-dice') || UX_DICE_SKIP_SECTIONS.has(sum.dataset.uxTitle) || !(sum.dataset.uxTitle in UX_SECTION_KEYS)) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ux-dice';
+    b.dataset.help = 'Surprise me: new random values for this section (fields you Alt-click stay as they are). One step to undo.';
+    b.innerHTML = I('dice');
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); uxDice(sec); });
+    sum.appendChild(b);
+  }
+}
+uxAddDiceButtons();
+// Alt-click a label: the dice leave that field alone
+editorPanel.addEventListener('click', (e) => {
+  if (!e.altKey) return;
+  const label = e.target.closest('.editor-row > label, .editor-row label');
+  if (!label) return;
+  const row = label.closest('.editor-row');
+  const field = row?.querySelector('input[id], select[id]');
+  if (!field) return;
+  e.preventDefault();
+  if (uxLocks.has(field.id)) uxLocks.delete(field.id); else uxLocks.add(field.id);
+  writeJSON(UX_LOCKS_KEY, [...uxLocks]);
+  uxMarkLocks();
+  showToast(uxLocks.has(field.id) ? T('Locked: the dice leave this one alone') : T('Unlocked'));
+}, true);
+function uxMarkLocks() {
+  for (const row of editorPanel.querySelectorAll('.editor-row.ux-locked')) row.classList.remove('ux-locked');
+  for (const id of uxLocks) document.getElementById(id)?.closest('.editor-row')?.classList.add('ux-locked');
+}
+uxMarkLocks();
+state.uxSurprise = () => {
+  const open = [...editorPanel.querySelectorAll('.editor-section[open]')].filter(s => !s.closest('.editor-tab-hidden') && s.offsetParent !== null && s.querySelector(':scope > summary .ux-dice'));
+  uxDice(open, T('Surprise me'));
+};
+
+// ── Paragraph list: drag to reorder, see what each one has ───────────────────
+function uxFeatureIcons(b) {
+  const f = [];
+  if (b.attachment) f.push(['image', 'Illustration']);
+  if (b.chat?.enabled || (b.chat && b.chat.enabled !== false && Object.keys(b.chat).length)) f.push(['chat', 'Chat bubble']);
+  if (b.triggers?.length) f.push(['zap', `${b.triggers.length} ${T(b.triggers.length === 1 ? 'event' : 'events')}`]);
+  if (b.hidden) f.push(['eyeOff', 'Hidden at the start']);
+  if (b.timedButton?.enabled) f.push(['clock', 'Timed button']);
+  if (b.drawPath || b.ringPath?.enabled) f.push(['shapes', 'Text on a path']);
+  if (b.clipShape) f.push(['target', 'Shape']);
+  if (b.groupNext) f.push(['layers', 'Grouped with the next']);
+  if (b.peelPoints?.length > 1) f.push(['scissors', `${b.peelPoints.length} ${T('parts')}`]);
+  if (b.note) f.push(['note', `${T('Note')}: ${b.note}`]);
+  return f;
+}
+function uxRenderList() {
+  const m = uxModals.get('list');
+  if (!m || m.wrap.hidden) return;
+  const blocks = blocksOf(cfgNow());
+  const rows = blocks.map((b, i) => {
+    const mode = b.peel?.mode || pieceConfig.peel?.mode || 'zigzag';
+    const feats = uxFeatureIcons(b).map(([ic, h]) => `<span class="ux-feat" data-help="${esc(T(h))}">${I(ic)}</span>`).join('');
+    return `<div class="ux-plist-row${i === selectedBlockIdx ? ' active' : ''}${uxMulti.has(i) ? ' multi' : ''}" draggable="true" data-i="${i}">
+      <span class="ux-plist-grip" data-help="${esc(T('Drag to move this paragraph'))}">${I('move')}</span>
+      <span class="ux-plist-n">${i + 1}</span>
+      <span class="ux-plist-mode" data-help="${esc(T('Peel mode'))}: ${esc(mode)}">${X.peelModeIcon ? X.peelModeIcon(mode, 0.7) : ''}</span>
+      <span class="ux-plist-text">${esc(plain(b.text).slice(0, 90) || T('(no text)'))}</span>
+      <span class="ux-plist-feats">${feats}</span>
+      <span class="ux-plist-acts"><button type="button" data-a="dup" data-help="${esc(T('Duplicate'))}">${I('copy')}</button><button type="button" data-a="del" data-help="${esc(T('Delete (undoable)'))}">${I('trash')}</button></span>
+    </div>`;
+  }).join('');
+  const styles = uxStyles();
+  m.body.innerHTML = `<p class="ux-modal-note">${esc(T('Click to select, Shift-click to add to the selection, drag to reorder. Every change is one undo step.'))}</p>
+    <div class="ux-plist">${rows || `<p class="ux-set-empty">${esc(T('This scene has no text paragraphs.'))}</p>`}</div>
+    <div class="ux-styles"><p class="ux-modal-sub">${I('brush')}${esc(T('Paragraph styles'))}</p>
+      <div class="ux-style-chips">${styles.map(s => `<span class="ux-style-chip"><button type="button" data-style="${esc(s.name)}" data-help="${esc(T('Apply this style to the selected paragraph(s)'))}">${esc(s.name)}</button><button type="button" class="x" data-style-del="${esc(s.name)}" data-help="${esc(T('Forget this style'))}">${I('x')}</button></span>`).join('')}
+      <button type="button" class="ux-style-add" data-help="${esc(T('Save the selected paragraph’s look (colour, font, peel, motion, size) as a style'))}">${I('plus')}${esc(T('Save current as style'))}</button></div></div>`;
+}
+state.uxOpenParagraphList = () => {
+  const m = uxModal('list', { title: 'Paragraphs', icon: 'list', wide: true });
+  if (!m.bound) {
+    m.bound = true;
+    let dragFrom = -1;
+    m.body.addEventListener('click', (e) => {
+      const st = e.target.closest('[data-style]');
+      if (st) { uxApplyStyle(st.dataset.style); return; }
+      const sd = e.target.closest('[data-style-del]');
+      if (sd) { uxDeleteStyle(sd.dataset.styleDel); uxRenderList(); return; }
+      if (e.target.closest('.ux-style-add')) { uxSaveStyle(); return; }
+      const row = e.target.closest('.ux-plist-row');
+      if (!row) return;
+      const i = Number(row.dataset.i);
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'dup') { X.selectBlock?.(i, { flash: false }); state.uxDuplicateParagraph(); return; }
+      if (a === 'del') { X.selectBlock?.(i, { flash: false }); blockRemove.click(); return; }
+      if (e.shiftKey) state.uxMultiToggle(i); else { state.uxClearMulti(); selectParagraph(i); }
+      uxRenderList();
+    });
+    m.body.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.ux-plist-row');
+      if (!row) return;
+      dragFrom = Number(row.dataset.i);
+      row.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(dragFrom));
+    });
+    m.body.addEventListener('dragover', (e) => {
+      const row = e.target.closest('.ux-plist-row');
+      if (!row || dragFrom < 0) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      m.body.querySelectorAll('.drop-before, .drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+      row.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+    });
+    m.body.addEventListener('dragend', () => { dragFrom = -1; m.body.querySelectorAll('.dragging, .drop-before, .drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after')); });
+    m.body.addEventListener('drop', (e) => {
+      const row = e.target.closest('.ux-plist-row');
+      if (!row || dragFrom < 0) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      let to = Number(row.dataset.i) + (e.clientY < r.top + r.height / 2 ? 0 : 1);
+      const from = dragFrom;
+      dragFrom = -1;
+      if (to > from) to--;
+      if (to === from) { uxRenderList(); return; }
+      uxMoveBlock(from, to);
+    });
+  }
+  uxRenderList();
+};
+function uxMoveBlock(from, to) {
+  const cfg = buildConfigFromVisualControls();
+  const blocks = blocksOf(cfg);
+  if (!blocks[from] || to < 0 || to >= blocks.length) return;
+  const [b] = blocks.splice(from, 1);
+  blocks.splice(to, 0, b);
+  commitReload(cfg, `${T('Move paragraph')} ${from + 1} → ${to + 1}`, to);
+}
+state.uxMoveParagraph = (d) => uxMoveBlock(selectedBlockIdx, selectedBlockIdx + d);
+state.uxDuplicateParagraph = () => {
+  const cfg = buildConfigFromVisualControls();
+  const blocks = blocksOf(cfg);
+  const b = blocks[selectedBlockIdx];
+  if (!b) return;
+  const copy = clone(b);
+  if (copy.id) {
+    const ids = new Set(blocks.map(x => x.id));
+    let n = 2, id = `${b.id}-copy`;
+    while (ids.has(id)) id = `${b.id}-copy${n++}`;
+    copy.id = id;
+  }
+  if (copy.transform) copy.transform.y = Number(copy.transform.y || 0) + 24;
+  blocks.splice(selectedBlockIdx + 1, 0, copy);
+  commitReload(cfg, `${T('Duplicate paragraph')} ${selectedBlockIdx + 1}`, selectedBlockIdx + 1);
+};
+// a list button next to the paragraph picker
+{
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ux-mini-btn';
+  b.dataset.help = 'All paragraphs: reorder by dragging, see what each one has, paragraph styles';
+  b.innerHTML = I('list');
+  b.addEventListener('click', () => state.uxOpenParagraphList());
+  blockSelect.after(b);
+}
+
+// ── Move with snapping guides ────────────────────────────────────────────────
+const uxGuideLayer = pageLayer('ux-guide-layer');
+{
+  const baseTransformDrag = startTransformDrag;
+  startTransformDrag = function (e, mode) {
+    if (mode !== 'move' || S().snap === false || isCanvasAuthoringToolActive()) return baseTransformDrag(e, mode);
+    const sel = selectedBlockIdx;
+    const b0 = getRenderedBlockBounds(sel);
+    if (!b0 || !(b0.width > 0) || !Number.isFinite(b0.left)) return baseTransformDrag(e, mode);
+    e.preventDefault();
+    const others = [];
+    for (let i = 0; i < blockRanges.length; i++) {
+      if (i === sel) continue;
+      const b = getRenderedBlockBounds(i);
+      if (b && b.width > 0 && Number.isFinite(b.left) && Number.isFinite(b.top)) others.push(b);
+    }
+    const cw = container.clientWidth;
+    const xs = [cw / 2, ...others.flatMap(b => [b.left, b.left + b.width / 2, b.left + b.width])];
+    const ys = others.flatMap(b => [b.top, b.top + b.height / 2, b.top + b.height]);
+    const TH = 6;
+    const sx = e.clientX, sy = e.clientY;
+    let ax = 0, ay = 0;
+    const snap = (cands, targets) => {
+      let best = null;
+      for (const c of cands) for (const t of targets) { const d = t - c; if (Math.abs(d) <= TH && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, t }; }
+      return best;
+    };
+    const layer = uxGuideLayer();
+    const onMove = (ev) => {
+      let wx = ev.clientX - sx, wy = ev.clientY - sy;
+      let gx = null, gy = null;
+      if (!ev.altKey) {
+        const bx = snap([b0.left + wx, b0.left + b0.width / 2 + wx, b0.left + b0.width + wx], xs);
+        if (bx) { wx += bx.d; gx = bx.t; }
+        const by = snap([b0.top + wy, b0.top + b0.height / 2 + wy, b0.top + b0.height + wy], ys);
+        if (by) { wy += by.d; gy = by.t; }
+      }
+      const dx = wx - ax, dy = wy - ay;
+      if (dx || dy) {
+        moveSelectedBlockLive(dx, dy);
+        const block = textBlocks[sel];
+        if (block?.transform) {
+          block.transform.x = Number(block.transform.x || 0) + dx;
+          block.transform.y = Number(block.transform.y || 0) + dy;
+          syncTransformControls(block.transform);
+        }
+        ax = wx; ay = wy;
+      }
+      layer.innerHTML = (gx !== null ? `<div class="ux-guide v" style="left:${gx}px"></div>` : '') + (gy !== null ? `<div class="ux-guide h" style="top:${gy}px"></div>` : '');
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      layer.innerHTML = '';
+      if (!ax && !ay) return;
+      const nextConfig = buildConfigFromVisualControls();
+      const block = getEditableBlocks(nextConfig)[sel];
+      if (block) block.transform = normalizeBlockTransform(textBlocks[sel]?.transform || block.transform);
+      const nextStr = JSON.stringify(nextConfig);
+      X.nameNextStep?.(`${T('Move paragraph')} ${sel + 1}`);
+      maybePushUndo(nextStr);
+      persistPieceConfig(nextStr);
+      setEditorConfig(nextConfig);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+}
+
+// ── Peel order on the page; hovering a peel mode draws its path ──────────────
+const uxOrderLayer = pageLayer('ux-order-layer');
+let uxOrderPreview = null; // a peel mode being hovered
+function uxSegmentsInPeelOrder(blockIdx) {
+  // the runtime's own order: each part peels from its end backward
+  return (segmentRanges[blockIdx] || []).map(seg => { const out = []; for (let i = seg.end; i >= seg.start; i--) out.push(i); return out; });
+}
+function uxModeOrder(blockIdx, mode) {
+  const L = positions?.[blockIdx];
+  const block = textBlocks[blockIdx];
+  if (!L?.lineIndices || !block) return [];
+  let order;
+  try { order = buildSegmentOrder(L.lineIndices.map(l => l.slice()), 'right', mode, block.graphemes, L.positions); } catch { return []; }
+  return [order.slice().reverse().map(ri => X.letterOfReading?.(blockIdx, ri) ?? -1).filter(i => i >= 0)];
+}
+function uxDrawOrder() {
+  const layer = uxOrderLayer();
+  const show = editorIsOpen() && (uxOrderPreview || S().peelOrder) && blockRanges[selectedBlockIdx];
+  if (!show) { if (layer.childElementCount) layer.innerHTML = ''; return; }
+  const parts = uxOrderPreview ? uxModeOrder(selectedBlockIdx, uxOrderPreview) : uxSegmentsInPeelOrder(selectedBlockIdx);
+  let svg = '';
+  let n = 0;
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const every = total > 160 ? 10 : total > 60 ? 5 : 1;
+  parts.forEach((part, pi) => {
+    const pts = [];
+    for (const li of part) {
+      if (letters[li]?.deleted) continue;
+      const b = X.letterBox?.(li);
+      if (b) pts.push([b.x, b.y, li]);
+    }
+    if (!pts.length) return;
+    svg += `<polyline points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`;
+    svg += `<circle class="start" cx="${pts[0][0]}" cy="${pts[0][1]}" r="4"/>`;
+    if (parts.length > 1) svg += `<text class="part" x="${pts[0][0] + 6}" y="${pts[0][1] - 8}">${pi + 1}</text>`;
+    if (!uxOrderPreview) pts.forEach((p, k) => { if (k % every === 0) svg += `<text x="${p[0]}" y="${p[1] - 9}">${k + 1}</text>`; });
+    n += pts.length;
+  });
+  const w = container.scrollWidth, h = container.scrollHeight;
+  layer.innerHTML = n ? `<svg width="${w}" height="${h}" class="${uxOrderPreview ? 'preview' : ''}">${svg}</svg>` : '';
+}
+setInterval(() => { if (editorIsOpen() && (S().peelOrder || uxOrderPreview)) uxDrawOrder(); }, 400);
+state.uxOnSetting?.((key) => { if (key === 'peelOrder') uxDrawOrder(); if (key === 'noteMarks') uxDrawNoteMarks(); if (key === 'healthBadge') uxScheduleHealth(); if (key === 'helpButton' || key === 'lang') uxSentencesAll(); });
+document.addEventListener('pointerover', (e) => {
+  const opt = e.target.closest?.('.peel-mode-option[data-value]');
+  const mode = opt && S().peelPreviewHover !== false ? opt.dataset.value : null;
+  if (mode === uxOrderPreview) return;
+  uxOrderPreview = mode;
+  uxDrawOrder();
+});
+document.addEventListener('click', (e) => { if (uxOrderPreview && e.target.closest?.('.peel-mode-option')) { uxOrderPreview = null; setTimeout(uxDrawOrder, 50); } }, true);
+
+// ── Events as sentences ──────────────────────────────────────────────────────
+const UX_EV = {
+  en: {
+    on: { blockAppear: 'When this paragraph appears', letterUnlock: 'Each time a letter comes loose', wordComplete: 'When the word “{w}” is peeled', peelPointComplete: 'When a part is fully peeled', blockComplete: 'When the paragraph is fully peeled', beforeLetterUnlock: 'Just before the last letter comes loose' },
+    hold: ' (holds it {ms} ms)', once: '', every: ', every time', ifDone: ', if “{b}” is done', ifNotDone: ', if “{b}” is not done', ifFlag: ', if the flag “{f}” is set', ifNoFlag: ', if the flag “{f}” is not set',
+    act: { particles: '{n} {p} particles', bgColor: 'the page turns {c}', textColor: 'the text turns {c}', sound: 'play the sound “{name}”', ambient: 'fade in the ambience “{name}”', physicsObject: 'drop a “{name}” object', revealBlock: 'show paragraph “{id}”', hideBlock: 'hide paragraph “{id}”', skipBlock: 'skip paragraph “{id}”', setFlag: 'set the flag “{name}”', setForceField: '{state} the force field “{id}”' },
+    st: { enable: 'turn on', disable: 'turn off', toggle: 'switch' }, anyWord: 'any word', nothing: 'nothing yet'
+  },
+  es: {
+    on: { blockAppear: 'Cuando aparece este párrafo', letterUnlock: 'Cada vez que se suelta una letra', wordComplete: 'Cuando se despega la palabra «{w}»', peelPointComplete: 'Cuando una parte queda despegada', blockComplete: 'Cuando el párrafo queda despegado', beforeLetterUnlock: 'Justo antes de que se suelte la última letra' },
+    hold: ' (la retiene {ms} ms)', once: '', every: ', cada vez', ifDone: ', si «{b}» está hecho', ifNotDone: ', si «{b}» no está hecho', ifFlag: ', si la marca «{f}» está puesta', ifNoFlag: ', si la marca «{f}» no está puesta',
+    act: { particles: '{n} partículas «{p}»', bgColor: 'la página se vuelve {c}', textColor: 'el texto se vuelve {c}', sound: 'suena «{name}»', ambient: 'entra el ambiente «{name}»', physicsObject: 'cae un objeto «{name}»', revealBlock: 'aparece el párrafo «{id}»', hideBlock: 'se oculta el párrafo «{id}»', skipBlock: 'se salta el párrafo «{id}»', setFlag: 'se pone la marca «{name}»', setForceField: 'el campo de fuerza «{id}»: {state}' },
+    st: { enable: 'encender', disable: 'apagar', toggle: 'alternar' }, anyWord: 'cualquier palabra', nothing: 'nada todavía'
+  }
+};
+const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+function uxTriggerSentence(trigger, { html = true } = {}) {
+  const L = UX_EV[es() ? 'es' : 'en'];
+  const t = trigger || {};
+  const h = (v) => (html ? `<b>${esc(v)}</b>` : v);
+  const sw = (c) => (html ? `<span class="ux-swatch" style="background:${esc(c)}"></span>${esc(c)}` : c);
+  let s = fill(L.on[t.on] || L.on.blockAppear, { w: html ? esc(t.word || (t.words || []).join(', ') || L.anyWord) : (t.word || L.anyWord) });
+  if (t.on === 'beforeLetterUnlock' && t.holdMs > 0) s += fill(L.hold, { ms: t.holdMs });
+  if (t.once === false) s += L.every;
+  const c = t.condition || t.conditions?.[0];
+  if (c) {
+    const b = c.completedBlock ?? c.blockId ?? c.block ?? c.blockIndex;
+    if (b !== undefined && b !== '') s += fill(c.completed === false ? L.ifNotDone : L.ifDone, { b: html ? esc(b) : b });
+    if (c.flag) s += fill(L.ifFlag, { f: html ? esc(c.flag) : c.flag });
+    if (c.flagNot) s += fill(L.ifNoFlag, { f: html ? esc(c.flagNot) : c.flagNot });
+  }
+  const acts = (t.actions || []).map(a => {
+    const tpl = L.act[a.type] || a.type;
+    return fill(tpl, { n: h(a.count ?? 12), p: h(a.preset || 'spark'), c: sw(a.color || '#4a4a4a'), name: h(a.name || a.label || '?'), id: h(a.blockId || a.fieldId || a.id || a.name || '?'), state: h(L.st[a.state || a.mode] || L.st.toggle) });
+  });
+  return `${s} → ${acts.join(', ') || L.nothing}`;
+}
+function uxSentencesAll() {
+  const items = eventTriggerList?.querySelectorAll(':scope > .event-trigger-item') || [];
+  items.forEach((row, i) => {
+    let p = row.querySelector(':scope > .ux-event-sentence');
+    if (!p) { p = document.createElement('p'); p.className = 'ux-event-sentence'; row.prepend(p); }
+    p.innerHTML = `${I('zap')}<span>${uxTriggerSentence(currentTriggers[i])}</span>`;
+  });
+}
+{
+  const baseRenderTriggers = renderEventTriggers;
+  renderEventTriggers = function () { baseRenderTriggers(); try { uxSentencesAll(); } catch {} };
+  const later = () => setTimeout(uxSentencesAll, 0);
+  eventTriggerList?.addEventListener('input', later);
+  eventTriggerList?.addEventListener('change', later);
+  uxSentencesAll();
+}
+
+// ── Events timeline: every event of the scene, in the order the reader meets them ──
+const UX_ON_ORDER = ['blockAppear', 'beforeLetterUnlock', 'letterUnlock', 'wordComplete', 'peelPointComplete', 'blockComplete'];
+const UX_ON_ICON = { blockAppear: 'eye', beforeLetterUnlock: 'hand', letterUnlock: 'pointer', wordComplete: 'type', peelPointComplete: 'scissors', blockComplete: 'check' };
+state.uxOpenTimeline = () => {
+  const m = uxModal('timeline', { title: 'Events timeline', icon: 'timeline', wide: true });
+  const cfg = cfgNow();
+  const blocks = blocksOf(cfg);
+  const setFlags = new Set(), needFlags = new Set();
+  blocks.forEach(b => (b.triggers || []).forEach(t => {
+    (t.actions || []).forEach(a => { if (a.type === 'setFlag' && a.name) setFlags.add(a.name); });
+    const c = t.condition || t.conditions?.[0];
+    if (c?.flag) needFlags.add(c.flag);
+    if (c?.flagNot) needFlags.add(c.flagNot);
+  }));
+  let html = '', total = 0;
+  blocks.forEach((b, i) => {
+    const text = plain(b.text);
+    const trig = (b.triggers || []).map((t, k) => ({ t, k })).sort((a, c) => {
+      const d = UX_ON_ORDER.indexOf(a.t.on) - UX_ON_ORDER.indexOf(c.t.on);
+      if (d || a.t.on !== 'wordComplete') return d;
+      return text.toLowerCase().indexOf(String(a.t.word || '').toLowerCase()) - text.toLowerCase().indexOf(String(c.t.word || '').toLowerCase());
+    });
+    total += trig.length;
+    html += `<div class="ux-tl-para${trig.length ? '' : ' empty'}"><button type="button" class="ux-tl-head" data-i="${i}"><span class="ux-tl-n">${i + 1}</span><span class="ux-tl-text">${esc(text.slice(0, 70) || T('(no text)'))}</span>${b.hidden ? `<span class="ux-tl-tag">${I('eyeOff')}${esc(T('hidden at first'))}</span>` : ''}${b.id ? `<span class="ux-tl-id">${esc(b.id)}</span>` : ''}</button>`;
+    for (const { t, k } of trig) html += `<button type="button" class="ux-tl-ev" data-i="${i}" data-k="${k}">${I(UX_ON_ICON[t.on] || 'zap')}<span>${uxTriggerSentence(t)}</span></button>`;
+    html += '</div>';
+  });
+  const orphan = [...needFlags].filter(f => !setFlags.has(f));
+  m.body.innerHTML = `<p class="ux-modal-note">${esc(T('Paragraphs from top to bottom, each with its events in the order they can happen. Click one to edit it.'))} <b>${total}</b> ${esc(T(total === 1 ? 'event' : 'events'))}.</p>
+    ${orphan.length ? `<p class="ux-warn">${I('alert')}${esc(T('Flags that are checked but never set'))}: ${orphan.map(f => `<b>${esc(f)}</b>`).join(', ')}</p>` : ''}
+    <div class="ux-tl">${html || `<p class="ux-set-empty">${esc(T('This scene has no text paragraphs.'))}</p>`}</div>`;
+  m.body.onclick = (e) => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const i = Number(b.dataset.i), k = b.dataset.k;
+    m.close();
+    selectParagraph(i);
+    if (k === undefined) return;
+    requestAnimationFrame(() => {
+      revealSection('Events & effects');
+      const item = eventTriggerList.querySelectorAll(':scope > .event-trigger-item')[Number(k)];
+      if (item) { item.scrollIntoView({ block: 'center', behavior: 'smooth' }); item.classList.remove('ux-found'); void item.offsetWidth; item.classList.add('ux-found'); }
+    });
+  };
+};
+
+// ── Problems check ───────────────────────────────────────────────────────────
+function uxFindProblems(cfg = cfgNow()) {
+  const out = [];
+  const blocks = blocksOf(cfg);
+  const add = (level, text, block, section) => out.push({ level, text, block, section });
+  const ids = new Map();
+  blocks.forEach((b, i) => { if (b.id) ids.set(b.id, [...(ids.get(b.id) || []), i]); });
+  const idOk = (v) => v === undefined || v === '' || ids.has(String(v).replace(/^!/, '')) || (Number.isInteger(Number(v)) && blocks[Number(v)]);
+  const setFlags = new Set();
+  const revealed = new Set();
+  blocks.forEach(b => (b.triggers || []).forEach(t => (t.actions || []).forEach(a => {
+    if (a.type === 'setFlag' && a.name) setFlags.add(a.name);
+    if (a.type === 'revealBlock' && a.blockId !== undefined) revealed.add(String(a.blockId));
+  })));
+  // timed buttons can show paragraphs too
+  blocks.forEach(b => { if (b.timedButton?.enabled && b.timedButton.blockId) revealed.add(String(b.timedButton.blockId)); });
+  const fields = new Set((cfg.forceFields || []).map(f => f.id));
+  const bg = String(cfg.style?.backgroundColor || '#f5f0e8').toLowerCase();
+  blocks.forEach((b, i) => {
+    const text = String(b.text || '');
+    if (!plain(text) && !b.attachment) add('warn', 'This paragraph has no text.', i, null);
+    for (const [id, list] of ids) if (list.length > 1 && list[0] === i && b.id === id) add('warn', `${T('Several paragraphs share the id')} “${id}” (¶ ${list.map(x => x + 1).join(', ')}).`, i, 'Properties & Actions');
+    // BBCode left open
+    const opens = {}, closes = {};
+    for (const mm of text.matchAll(/\[(\/?)([a-zA-Z]+)(?:=[^\]]*)?\]/g)) { const tag = mm[2].toLowerCase(); (mm[1] ? closes : opens)[tag] = ((mm[1] ? closes : opens)[tag] || 0) + 1; }
+    for (const tag of Object.keys(opens)) if ((closes[tag] || 0) < opens[tag]) add('warn', `${T('A')} [${tag}] ${T('is never closed with')} [/${tag}].`, i, null);
+    const color = String(b.style?.color || cfg.style?.color || '').toLowerCase();
+    if (color && color === bg) add('warn', 'The text is the same colour as the page: it can’t be seen.', i, 'Color');
+    if (b.hidden && !(b.id && revealed.has(b.id)) && !revealed.has(String(i))) add('info', 'Hidden at the start, and no event ever shows it.', i, 'Dynamics');
+    (b.triggers || []).forEach((t) => {
+      if (t.on === 'wordComplete' && t.word && !plain(text).toLowerCase().includes(String(t.word).toLowerCase())) add('warn', `${T('An event waits for the word')} “${t.word}”, ${T('which is not in this paragraph.')}`, i, 'Events & effects');
+      const c = t.condition || t.conditions?.[0];
+      const cb = c?.completedBlock ?? c?.blockId ?? c?.block;
+      if (cb !== undefined && !idOk(cb)) add('warn', `${T('An event checks paragraph')} “${cb}”, ${T('but no paragraph has that id.')}`, i, 'Events & effects');
+      if (c?.flag && !setFlags.has(c.flag)) add('warn', `${T('An event needs the flag')} “${c.flag}”, ${T('but nothing sets it.')}`, i, 'Events & effects');
+      (t.actions || []).forEach(a => {
+        if (['revealBlock', 'hideBlock', 'skipBlock'].includes(a.type) && (a.blockId === undefined || a.blockId === '' || !idOk(a.blockId))) add('warn', `${T('An event points at paragraph')} “${a.blockId ?? ''}”, ${T('but no paragraph has that id.')}`, i, 'Events & effects');
+        if (a.type === 'setForceField' && !fields.has(a.fieldId || a.id || a.name)) add('warn', `${T('An event switches the force field')} “${a.fieldId || a.id || a.name || ''}”, ${T('which doesn’t exist.')}`, i, 'Events & effects');
+        if ((a.type === 'sound' || a.type === 'ambient') && !(a.name || a.label)) add('warn', 'A sound event has no sound name.', i, 'Events & effects');
+      });
+    });
+    const a = b.attachment;
+    if (a && typeof a === 'object' && 'src' in a && !a.src && !/rough|line|draw/i.test(String(a.type || ''))) add('warn', 'The illustration has no picture chosen.', i, 'Illustration');
+    // peel parts that overlap or run backwards
+    const pts = b.peelPoints || [];
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k];
+      if (Number.isFinite(p.fromRatio) && Number.isFinite(p.toRatio) && p.toRatio < p.fromRatio) add('warn', `${T('Peel part')} ${k + 1} ${T('ends before it starts.')}`, i, 'Peel');
+      const nx = pts[k + 1];
+      if (nx && Number.isFinite(p.toRatio) && Number.isFinite(nx.fromRatio) && nx.fromRatio < p.toRatio - 1e-6) add('warn', `${T('Peel parts')} ${k + 1} ${T('and')} ${k + 2} ${T('overlap.')}`, i, 'Peel');
+      const len = [...plain(text)].length;
+      if (Number.isFinite(p.toGrapheme) && len && p.toGrapheme > len + 20) add('info', `${T('Peel part')} ${k + 1} ${T('runs past the end of the text.')}`, i, 'Peel');
+    }
+  });
+  const starters = Number(cfg.peel?.initialUnlockCount ?? 3);
+  if (blocks.length && starters === 0 && !blocks.some(b => b.peel?.popGrid || Number(b.peel?.initialUnlockCount) > 0 || (b.peelPoints || []).some(p => Number(p.starterCount) > 0))) add('info', 'No letter starts loose (starters = 0): the reader may have nothing to grab.', null, 'Peel');
+  return out;
+}
+let uxHealthTimer = 0, uxHealthList = [];
+const uxHealthBtn = document.createElement('button');
+uxHealthBtn.type = 'button';
+uxHealthBtn.className = 'ux-hdr-btn ux-health';
+uxHealthBtn.hidden = true;
+uxHealthBtn.dataset.help = 'Problems found in this scene (an event pointing nowhere, a word that isn’t in the text…). Click to see them.';
+uxHealthBtn.addEventListener('click', () => state.uxOpenHealth());
+X.exportBtn?.before(uxHealthBtn);
+function uxScheduleHealth() {
+  clearTimeout(uxHealthTimer);
+  uxHealthTimer = setTimeout(() => {
+    try { uxHealthList = uxFindProblems(); } catch (e) { uxHealthList = []; }
+    const warns = uxHealthList.filter(p => p.level === 'warn').length;
+    uxHealthBtn.hidden = S().healthBadge === false || !warns;
+    uxHealthBtn.innerHTML = `${I('alert')}<span class="ux-health-n">${warns}</span>`;
+    const hm = uxModals.get('health'); if (hm && !hm.wrap.hidden) uxRenderHealth();
+  }, 700);
+}
+function uxRenderHealth() {
+  const m = uxModals.get('health');
+  const list = uxHealthList;
+  m.body.innerHTML = list.length
+    ? `<div class="ux-health-list">${list.map((p, k) => `<div class="ux-health-row ${p.level}">${I(p.level === 'warn' ? 'alert' : 'info')}<span class="ux-health-where">${p.block !== null && p.block !== undefined ? `¶${p.block + 1}` : T('Scene')}</span><span class="ux-health-text">${esc(T(p.text))}</span>${p.block !== null || p.section ? `<button type="button" data-k="${k}">${esc(T('Go'))}${I('chevronRight')}</button>` : ''}</div>`).join('')}</div>`
+    : `<p class="ux-ok">${I('check')}${esc(T('No problems found.'))}</p>`;
+  m.body.onclick = (e) => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    const p = list[Number(b.dataset.k)];
+    m.close();
+    if (p.block !== null && p.block !== undefined) selectParagraph(p.block);
+    if (p.section) requestAnimationFrame(() => revealSection(p.section));
+  };
+}
+state.uxOpenHealth = () => {
+  uxHealthList = uxFindProblems();
+  uxModal('health', { title: 'Problems', icon: 'alert', wide: true });
+  uxRenderHealth();
+};
+editorPanel.addEventListener('change', uxScheduleHealth);
+editorPanel.addEventListener('input', uxScheduleHealth);
+
+// ── Help mode: click anything to see what it does ────────────────────────────
+const uxHelpCard = document.createElement('div');
+uxHelpCard.className = 'ux-help-card';
+uxHelpCard.hidden = true;
+document.body.appendChild(uxHelpCard);
+const uxHelpBtn = document.createElement('button');
+uxHelpBtn.type = 'button';
+uxHelpBtn.className = 'ux-hdr-btn ux-hdr-icon ux-help-btn';
+uxHelpBtn.dataset.help = 'Help mode: click this, then click anything in the editor to see what it does (Esc to stop).';
+uxHelpBtn.innerHTML = I('help');
+uxHelpBtn.addEventListener('click', () => state.uxHelpMode());
+X.settingsBtn?.before(uxHelpBtn);
+function uxHelpLabel(el) {
+  const own = el.matches('label, summary, button') ? el : el.closest('.editor-row')?.querySelector('label') || el;
+  return [...own.childNodes].filter(n => n.nodeType === 3 || n.classList?.contains('ux-btn-label')).map(n => n.textContent).join(' ').replace(/[↻▾]/g, '').replace(/\s+/g, ' ').trim()
+    || own.getAttribute?.('aria-label') || '';
+}
+function uxShowHelpFor(el) {
+  const help = el.dataset.help || el.getAttribute('title') || '';
+  const demoFn = el.dataset.helpDemo && S().tipDemos !== false ? X.tipDemos?.[el.dataset.helpDemo] : null;
+  const demo = typeof demoFn === 'function' ? demoFn() : (demoFn || '');
+  const keys = el.dataset.keys;
+  const label = uxHelpLabel(el);
+  uxHelpCard.innerHTML = `${label ? `<p class="ux-help-title">${esc(label)}</p>` : ''}${demo}<p>${esc(T(help))}</p>${keys ? `<p class="ux-help-keys">${esc(T('Shortcut'))}: <kbd>${esc(keys)}</kbd></p>` : ''}
+    <div class="ux-help-acts"><button type="button" data-a="show">${I('pointer')}${esc(T('Show me'))}</button><button type="button" data-a="done">${esc(T('Done'))}</button></div>`;
+  uxHelpCard.hidden = false;
+  const r = el.getBoundingClientRect();
+  const cr = uxHelpCard.getBoundingClientRect();
+  let left = r.left, top = r.bottom + 8;
+  if (top + cr.height > innerHeight - 8) top = Math.max(8, r.top - cr.height - 8);
+  left = Math.max(8, Math.min(left, innerWidth - cr.width - 8));
+  uxHelpCard.style.left = `${left}px`;
+  uxHelpCard.style.top = `${top}px`;
+  uxHelpCard.onclick = (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'done') state.uxHelpMode(false);
+    if (a === 'show') { uxHelpCard.hidden = true; X.revealElement?.(el); }
+  };
+  document.querySelectorAll('.ux-help-target').forEach(x => x.classList.remove('ux-help-target'));
+  el.classList.add('ux-help-target');
+}
+state.uxHelpMode = (on) => {
+  const next = on ?? !document.body.classList.contains('ux-help-mode');
+  document.body.classList.toggle('ux-help-mode', next);
+  uxHelpBtn.classList.toggle('on', next);
+  uxHelpCard.hidden = true;
+  document.querySelectorAll('.ux-help-target').forEach(x => x.classList.remove('ux-help-target'));
+  if (next) { if (!editorIsOpen()) toggleEditor(true); showToast(T('Help mode: click anything to see what it does. Esc to stop.'), 3200); }
+};
+for (const type of ['pointerdown', 'mousedown', 'click']) {
+  document.addEventListener(type, (e) => {
+    if (!document.body.classList.contains('ux-help-mode')) return;
+    if (uxHelpCard.contains(e.target) || e.target.closest('.ux-help-btn')) return;
+    if (e.target.closest('.ux-modal, .ux-settings-wrap, .ux-palette-wrap')) return;
+    const el = e.target.closest('[data-help], [title]');
+    const inside = e.target.closest('#editorPanel, #editorUtilityPanel, .ux-hdr-btn, #editorToggle, #reloadButton, #muteButton, #skipButton, #sceneTrigger, #sceneNewBtn, #sceneGalleryBtn, #atmosphereBtn, #uiToggle');
+    if (!el && !inside) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (type === 'click' && el) uxShowHelpFor(el);
+  }, true);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('ux-help-mode') && !uxOpenModals().length) { e.preventDefault(); e.stopPropagation(); state.uxHelpMode(false); }
+}, true);
+
+// ── Author notes (only in the editor, never in the scene) ────────────────────
+const uxNoteRow = document.createElement('div');
+uxNoteRow.className = 'editor-row ux-note-row';
+uxNoteRow.innerHTML = `<label for="uxNoteInput" data-help="A note for yourself about this paragraph. It is saved with the scene but never shown to readers.">Note</label><textarea id="uxNoteInput" rows="2" spellcheck="false" placeholder="A note for yourself (readers never see it)"></textarea>`;
+blockText.closest('.editor-row')?.after(uxNoteRow);
+const uxNoteInput = uxNoteRow.querySelector('textarea');
+let uxNoteTimer = 0;
+uxNoteInput.addEventListener('input', () => {
+  clearTimeout(uxNoteTimer);
+  uxNoteTimer = setTimeout(() => {
+    const cfg = cfgNow();
+    const b = blocksOf(cfg)[selectedBlockIdx];
+    if (!b) return;
+    const v = uxNoteInput.value.trim();
+    if ((b.note || '') === v) return;
+    if (v) b.note = v; else delete b.note;
+    commitLive(cfg, `${T('Note')}: ${v.slice(0, 24) || T('removed')}`, { restart: false, refresh: false });
+    uxDrawNoteMarks();
+  }, 400);
+});
+function uxSyncNote() {
+  if (document.activeElement === uxNoteInput) return;
+  uxNoteInput.value = blocksOf(cfgNow())[selectedBlockIdx]?.note || '';
+}
+const uxNoteLayer = pageLayer('ux-note-layer');
+function uxDrawNoteMarks() {
+  const layer = uxNoteLayer();
+  if (!editorIsOpen() || S().noteMarks === false) { if (layer.childElementCount) layer.innerHTML = ''; return; }
+  const blocks = blocksOf(cfgNow());
+  let html = '';
+  blocks.forEach((b, i) => {
+    if (!b.note) return;
+    const r = getRenderedBlockBounds(i);
+    if (!r || !(r.width > 0) || !Number.isFinite(r.left)) return;
+    html += `<button type="button" class="ux-note-mark" data-i="${i}" style="left:${r.left + r.width + 6}px;top:${r.top - 4}px" data-help="${esc(b.note)}">${I('note')}</button>`;
+  });
+  layer.innerHTML = html;
+}
+container.addEventListener('click', (e) => {
+  const mark = e.target.closest?.('.ux-note-mark');
+  if (!mark) return;
+  e.stopPropagation();
+  selectParagraph(Number(mark.dataset.i));
+  state.uxEditNote();
+});
+setInterval(() => { if (editorIsOpen() && S().noteMarks !== false) uxDrawNoteMarks(); }, 1000);
+state.uxEditNote = () => {
+  if (!editorIsOpen()) toggleEditor(true);
+  X.revealElement?.(uxNoteInput);
+  requestAnimationFrame(() => uxNoteInput.focus());
+};
+
+// ── Phone preview: the scene in a phone-sized frame, updated as you edit ─────
+const uxPhone = document.createElement('div');
+uxPhone.className = 'ux-phone';
+uxPhone.hidden = true;
+uxPhone.innerHTML = `<div class="ux-phone-head"><span class="ux-phone-title">${I('phone')}<span></span></span><button type="button" data-a="reload" data-help="Reload the phone preview">${I('refresh')}</button><button type="button" data-a="close" data-help="Close the phone preview">${I('x')}</button></div><div class="ux-phone-screen"><iframe title="Phone preview" loading="eager"></iframe></div>`;
+document.body.appendChild(uxPhone);
+const uxPhoneFrame = uxPhone.querySelector('iframe');
+let uxPhoneSeen = '', uxPhoneTimer = 0, uxPhonePoll = 0;
+function uxPhoneLayout() {
+  const w = Number(S().phoneWidth) || 390, h = 844;
+  const scale = Math.min(1, (innerHeight - 90) / h, (innerWidth * 0.45) / w);
+  uxPhoneFrame.style.width = `${w}px`;
+  uxPhoneFrame.style.height = `${h}px`;
+  uxPhoneFrame.style.transform = `scale(${scale})`;
+  const screen = uxPhone.querySelector('.ux-phone-screen');
+  screen.style.width = `${w * scale}px`;
+  screen.style.height = `${h * scale}px`;
+  uxPhone.querySelector('.ux-phone-title span').textContent = `${w} × ${h}`;
+}
+function uxPhoneReload() {
+  uxPhoneSeen = localStorage.getItem('tirita.pieceConfig') || '';
+  uxPhoneFrame.src = `${location.pathname}?embed=1&t=${Date.now()}`;
+}
+state.uxTogglePhone = (on) => {
+  const next = on ?? uxPhone.hidden;
+  uxPhone.hidden = !next;
+  document.body.classList.toggle('ux-phone-open', next);
+  clearInterval(uxPhonePoll);
+  if (!next) { uxPhoneFrame.src = 'about:blank'; return; }
+  uxPhoneLayout();
+  uxPhoneReload();
+  uxPhonePoll = setInterval(() => {
+    const now = localStorage.getItem('tirita.pieceConfig') || '';
+    if (now === uxPhoneSeen) return;
+    uxPhoneSeen = now;
+    clearTimeout(uxPhoneTimer);
+    uxPhoneTimer = setTimeout(uxPhoneReload, 700);
+  }, 800);
+};
+uxPhone.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (a === 'reload') uxPhoneReload();
+  if (a === 'close') state.uxTogglePhone(false);
+});
+window.addEventListener('resize', () => { if (!uxPhone.hidden) uxPhoneLayout(); });
+state.uxOnSetting?.((key) => { if (key === 'phoneWidth' && !uxPhone.hidden) { uxPhoneLayout(); uxPhoneReload(); } });
+
+// ── Share link: the whole scene inside the link ──────────────────────────────
+const b64url = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64url = (str) => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+async function uxPack(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+async function uxUnpack(str) {
+  const stream = new Blob([unb64url(str)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Response(stream).text();
+}
+async function uxShareLink() {
+  const cfg = buildConfigFromVisualControls();
+  return `${location.origin}${location.pathname}#share=${await uxPack(JSON.stringify(cfg))}`;
+}
+state.uxCopyShareLink = async () => {
+  try {
+    const url = await uxShareLink();
+    await copyText(url, 'Share link');
+    if (url.length > 60000) showToast(T('The link is very long: some apps may cut it. A file (Download) is safer.'), 4200);
+    return url;
+  } catch (e) { showToast(`${T('Could not make the link')}: ${e.message || e}`); return ''; }
+};
+// opening a share link: the scene goes into “My scene” (what was there is kept in Recover deleted + History)
+async function uxImportShared() {
+  const m = /^#share=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
+  if (!m || state.embedded) return;
+  let cfg;
+  try { cfg = JSON.parse(await uxUnpack(m[1])); } catch (e) { showToast(T('This share link is broken or cut short.'), 4000); history.replaceState(null, '', location.pathname + location.search); return; }
+  if (!isObj(cfg)) return;
+  uxLoadIntoCustom(cfg, T('Opened a shared scene'));
+}
+function uxLoadIntoCustom(cfg, message) {
+  const prev = getStoredSceneConfigString('custom');
+  if (prev) { uxTrashPut('custom', prev, 'replaced'); X.backupToHistory?.(prev); }
+  flushLiveUndoStep?.();
+  persistEditorPrefs();
+  clearAllPeelStates();
+  clearLocaleSyncStores();
+  clearUndoRedo();
+  saveSceneScroll();
+  localStorage.setItem('tirita.scene', 'custom');
+  localStorage.setItem('tirita.selectedBlockIdx', '0');
+  persistPieceConfig(cfg, 'custom');
+  try { sessionStorage.setItem('tirita.uxToast', `${message}${prev ? ` · ${T('your previous “My scene” is in Export → Recover deleted')}` : ''}`); } catch {}
+  location.replace(location.pathname);
+}
+try { const msg = sessionStorage.getItem('tirita.uxToast'); if (msg) { sessionStorage.removeItem('tirita.uxToast'); setTimeout(() => showToast(msg, 5000), 600); } } catch {}
+window.addEventListener('hashchange', uxImportShared);
+uxImportShared();
+
+// ── Recover deleted: scene copies that were removed or replaced ──────────────
+const UX_TRASH_KEY = 'tirita.trash';
+const UX_SCENE_PREFIX = 'tirita.sceneConfig.';
+function uxTrashPut(key, value, why = 'removed') {
+  if (!value || state.embedded) return;
+  const days = Number(S().trashDays) || 30;
+  const now = Date.now();
+  let list = readJSON(UX_TRASH_KEY, []).filter(x => now - x.t < days * 864e5);
+  if (list.some(x => x.k === key && x.v === value)) return;
+  let label = '';
+  try { label = JSON.parse(value)?.id || ''; } catch {}
+  list.push({ k: key, v: value, t: now, why, label });
+  while (list.length > 40) list.shift();
+  while (list.length > 1 && JSON.stringify(list).length > 2.5e6) list.shift();
+  while (list.length && !writeJSON(UX_TRASH_KEY, list)) list.shift();
+}
+{
+  const baseRemove = Storage.prototype.removeItem;
+  Storage.prototype.removeItem = function (key) {
+    try { if (this === window.localStorage && typeof key === 'string' && key.startsWith(UX_SCENE_PREFIX)) uxTrashPut(key.slice(UX_SCENE_PREFIX.length), this.getItem(key), 'removed'); } catch {}
+    return baseRemove.call(this, key);
+  };
+}
+state.uxOpenTrash = () => {
+  const m = uxModal('trash', { title: 'Recover deleted scenes', icon: 'trash', wide: true });
+  const render = () => {
+    const list = readJSON(UX_TRASH_KEY, []).map((x, k) => ({ ...x, k2: k })).reverse();
+    const when = (t) => new Date(t).toLocaleString(es() ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' });
+    m.body.innerHTML = `<p class="ux-modal-note">${esc(T('Scene copies that were reset, replaced or removed in this browser. They are kept for'))} ${Number(S().trashDays) || 30} ${esc(T('days (Settings → Saving & data).'))}</p>
+      ${list.length ? `<div class="ux-trash">${list.map(x => `<div class="ux-trash-row"><span class="ux-trash-name"><b>${esc(sceneLabel(x.k))}</b>${x.label ? ` <small>${esc(x.label)}</small>` : ''}</span><span class="ux-trash-when">${esc(T(x.why === 'replaced' ? 'replaced' : 'removed'))} · ${esc(when(x.t))} · ${Math.max(1, Math.round(x.v.length / 1024))} KB</span>
+        <button type="button" data-a="restore" data-k="${x.k2}" data-help="${esc(T('Put this copy back (what is there now is kept here too)'))}">${I('undo')}${esc(T('Restore'))}</button><button type="button" data-a="dl" data-k="${x.k2}" data-help="${esc(T('Download this copy as a file'))}">${I('download')}</button><button type="button" data-a="del" data-k="${x.k2}" data-help="${esc(T('Delete this copy for good'))}">${I('trash')}</button></div>`).join('')}</div>`
+        : `<p class="ux-set-empty">${esc(T('Nothing here. Good.'))}</p>`}`;
+  };
+  render();
+  m.body.onclick = (e) => {
+    const b = e.target.closest('button[data-a]');
+    if (!b) return;
+    const all = readJSON(UX_TRASH_KEY, []);
+    const x = all[Number(b.dataset.k)];
+    if (!x) return;
+    if (b.dataset.a === 'dl') { download(`${x.k}-${new Date(x.t).toISOString().slice(0, 10)}.json`, x.v); return; }
+    if (b.dataset.a === 'del') { all.splice(Number(b.dataset.k), 1); writeJSON(UX_TRASH_KEY, all); render(); return; }
+    let cfg; try { cfg = JSON.parse(x.v); } catch { showToast(T('This copy is damaged.')); return; }
+    if (x.k === sceneKeyNow()) {
+      X.backupToHistory?.(localStorage.getItem('tirita.pieceConfig'));
+      m.close();
+      commitReload(cfg, T('Restored a deleted copy'));
+    } else {
+      const cur = getStoredSceneConfigString(x.k);
+      if (cur) uxTrashPut(x.k, cur, 'replaced');
+      localStorage.setItem(UX_SCENE_PREFIX + x.k, x.v);
+      m.close();
+      showToast(`${T('Restored')}: ${sceneLabel(x.k)}`);
+      if (sceneSelect.querySelector(`option[value="${CSS.escape(x.k)}"]`) || x.k === 'custom') loadScene(x.k);
+    }
+  };
+};
+
+// ── Back up everything / restore ─────────────────────────────────────────────
+function uxBackupData() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('tirita.')) data[k] = localStorage.getItem(k);
+  }
+  return { app: 'PeelType', kind: 'backup', version: 1, date: new Date().toISOString(), data };
+}
+state.uxBackupAll = () => {
+  flushLiveUndoStep?.();
+  const backup = uxBackupData();
+  download(`peeltype-backup-${dateStamp()}.json`, JSON.stringify(backup));
+  localStorage.setItem('tirita.lastBackup', String(Date.now()));
+  showToast(`${T('Backup downloaded')} (${Object.keys(backup.data).length} ${T('items')})`);
+};
+state.uxRestoreBackup = async () => {
+  const file = await pickFile();
+  if (!file) return;
+  let backup;
+  try { backup = JSON.parse(await file.text()); } catch { showToast(T('That file is not a PeelType backup.')); return; }
+  if (backup?.kind !== 'backup' || !isObj(backup.data)) {
+    // a single scene file: load it like Import
+    if (isObj(backup) && (Array.isArray(backup.blocks) || backup.style)) { uxImportScene(backup); return; }
+    showToast(T('That file is not a PeelType backup.'));
+    return;
+  }
+  // what is here now goes into a backup file first: restoring never loses anything
+  state.uxBackupAll();
+  let n = 0;
+  for (const [k, v] of Object.entries(backup.data)) {
+    if (!k.startsWith('tirita.') || typeof v !== 'string') continue;
+    try { localStorage.setItem(k, v); n++; } catch {}
+  }
+  try { sessionStorage.setItem('tirita.uxToast', `${T('Backup restored')} (${n} ${T('items')}) · ${T('what was here before was downloaded first')}`); } catch {}
+  setTimeout(() => location.replace(location.pathname), 400);
+};
+function uxBackupReminder() {
+  const every = { weekly: 7, monthly: 30 }[S().backupReminder];
+  if (!every || state.embedded) return;
+  try { if (sessionStorage.getItem('tirita.uxBackupNagged')) return; } catch {}
+  const hasScenes = Object.keys(localStorage).some(k => k.startsWith(UX_SCENE_PREFIX));
+  const last = Number(localStorage.getItem('tirita.lastBackup') || 0);
+  if (!last) { localStorage.setItem('tirita.lastBackup', String(Date.now())); return; } // the clock starts now
+  if (!hasScenes || Date.now() - last < every * 864e5) return;
+  try { sessionStorage.setItem('tirita.uxBackupNagged', '1'); } catch {}
+  showToast(T('Your scenes live only in this browser. Export → Back up everything keeps a copy.'), 6000);
+}
+
+// ── Import a scene file ──────────────────────────────────────────────────────
+function uxImportScene(cfg) {
+  if (!isObj(cfg)) { showToast(T('That file is not a scene.')); return; }
+  X.backupToHistory?.(localStorage.getItem('tirita.pieceConfig'));
+  commitReload(cfg, T('Imported a scene file'), 0);
+}
+async function uxImportSceneFile() {
+  const file = await pickFile();
+  if (!file) return;
+  try { uxImportScene(JSON.parse(await file.text())); } catch { showToast(T('That file is not a scene.')); }
+}
+
+// ── Capture: record a playthrough, a screenshot, the gallery thumbnail ───────
+async function uxTabStream(fps = 30, audio = false) {
+  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error(T('this browser can’t capture the page'));
+  return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: fps }, audio, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' });
+}
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+async function uxGrabFrame() {
+  document.body.classList.add('ux-capturing');
+  let stream;
+  try {
+    stream = await uxTabStream(30, false);
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.srcObject = stream;
+    await video.play();
+    await new Promise(r => setTimeout(r, 450));
+    await nextFrame();
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const k = vw / innerWidth;
+    const cr = container.getBoundingClientRect();
+    const x0 = Math.max(0, cr.left), y0 = Math.max(0, cr.top);
+    const x1 = Math.min(innerWidth, cr.right), y1 = Math.min(innerHeight, cr.bottom);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round((x1 - x0) * k); canvas.height = Math.round((y1 - y0) * k);
+    canvas.getContext('2d').drawImage(video, x0 * k, y0 * k, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    return { canvas, vh };
+  } finally {
+    stream?.getTracks().forEach(t => t.stop());
+    document.body.classList.remove('ux-capturing');
+  }
+}
+state.uxScreenshot = async () => {
+  try {
+    const { canvas } = await uxGrabFrame();
+    canvas.toBlob(b => b && download(`${sceneKeyNow()}-${dateStamp()}.png`, b), 'image/png');
+  } catch (e) { if (e?.name !== 'NotAllowedError') showToast(`${T('Could not capture')}: ${e.message || e}`); }
+};
+const UX_THUMB_PREFIX = 'tirita.thumb.';
+state.uxUpdateThumbnail = async () => {
+  try {
+    const { canvas } = await uxGrabFrame();
+    // 4:3 from the top of the scene, 640 wide (like the bundled ones)
+    const w = canvas.width, h = Math.min(canvas.height, Math.round(w * 0.75));
+    const out = document.createElement('canvas');
+    out.width = 640; out.height = Math.round(640 * h / w);
+    out.getContext('2d').drawImage(canvas, 0, 0, w, h, 0, 0, out.width, out.height);
+    const data = out.toDataURL('image/jpeg', 0.85);
+    const key = sceneKeyNow();
+    try { localStorage.setItem(UX_THUMB_PREFIX + key, data); } catch {}
+    uxApplyLocalThumbs(document);
+    let saved = '';
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      try {
+        const r = await fetch('/api/thumb-save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, data }) });
+        if (r.ok) saved = ` · ${T('saved to')} thumbs/${key}.jpg`;
+      } catch {}
+    }
+    showToast(`${T('Thumbnail updated')}${saved}`, 3600);
+  } catch (e) { if (e?.name !== 'NotAllowedError') showToast(`${T('Could not capture')}: ${e.message || e}`); }
+};
+function uxApplyLocalThumbs(root) {
+  for (const img of root.querySelectorAll?.('img.scene-gallery-thumb-img, .ux-template img') || []) {
+    const key = img.closest('[data-key]')?.dataset.key;
+    if (!key) continue;
+    let data = null;
+    try { data = localStorage.getItem(UX_THUMB_PREFIX + key); } catch {}
+    if (data && img.src !== data) img.src = data;
+  }
+}
+new MutationObserver((muts) => { for (const mu of muts) for (const n of mu.addedNodes) if (n.nodeType === 1) uxApplyLocalThumbs(n.matches?.('img') ? n.parentElement || n : n); })
+  .observe(document.body, { childList: true, subtree: true });
+let uxRec = null;
+state.uxRecord = async () => {
+  if (uxRec) { uxRec.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') { showToast(T('This browser can’t record video.')); return; }
+  let stream;
+  try { stream = await uxTabStream(Number(S().recordFps) || 30, true); }
+  catch (e) { if (e?.name !== 'NotAllowedError') showToast(`${T('Could not record')}: ${e.message || e}`); return; }
+  const [track] = stream.getVideoTracks();
+  try { if (window.CropTarget && track.cropTo) await track.cropTo(await CropTarget.fromElement(container)); } catch {}
+  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : undefined);
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    document.body.classList.remove('ux-recording', 'ux-recording-clean');
+    uxRec = null;
+    const ext = (rec.mimeType || type).includes('mp4') ? 'mp4' : 'webm';
+    if (chunks.length) download(`${sceneKeyNow()}-${dateStamp()}.${ext}`, new Blob(chunks, { type: rec.mimeType || 'video/webm' }));
+    showToast(T('Recording saved'));
+  };
+  track.addEventListener('ended', () => { if (rec.state !== 'inactive') rec.stop(); });
+  uxRec = { stop: () => { if (rec.state !== 'inactive') rec.stop(); } };
+  document.body.classList.add('ux-recording');
+  if (S().recordHideUI !== false) document.body.classList.add('ux-recording-clean');
+  showToast(`${T('Recording… stop with')} ${keyOf('record') || 'Alt+R'} ${T('or Esc')}`, 3000);
+  setTimeout(() => { if (rec.state === 'inactive' && uxRec) rec.start(500); }, 300);
+};
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && uxRec) { e.preventDefault(); e.stopPropagation(); uxRec.stop(); } }, true);
+
+// ── Export & share (was the JSON button) ─────────────────────────────────────
+function uxCard(a, icon, title, sub, help) {
+  return `<button type="button" class="ux-x-card" data-x="${a}" data-help="${esc(T(help || sub))}">${I(icon)}<span><b>${esc(T(title))}</b><small>${esc(T(sub))}</small></span></button>`;
+}
+state.uxOpenExport = () => {
+  const m = uxModal('export', { title: 'Export & share', icon: 'export', wide: true });
+  const cfg = cfgNow();
+  const json = JSON.stringify(cfg);
+  const blocks = blocksOf(cfg);
+  const lettersN = blocks.reduce((s, b) => s + [...plain(b.text)].length, 0);
+  const last = Number(localStorage.getItem('tirita.lastBackup') || 0);
+  const key = sceneKeyNow();
+  m.body.innerHTML = `
+    <p class="ux-modal-sub">${I('file')}${esc(T('This scene'))}</p>
+    <div class="ux-x-grid">
+      ${uxCard('download', 'download', 'Download file', 'The scene as a .json file: send it, keep it, load it back.')}
+      ${uxCard('link', 'link', 'Copy share link', 'Anyone who opens it gets this exact scene (no server needed).')}
+      ${uxCard('copy', 'copy', 'Copy JSON', 'The scene’s text, to paste somewhere.')}
+      ${uxCard('raw', 'pencil', 'Edit the JSON', 'Open the raw JSON box under the editor.')}
+      ${uxCard('import', 'upload', 'Import a scene file…', 'Replace this scene with a .json file (undoable).')}
+      ${uxCard('preset', 'hash', 'Copy as preset code', 'A snippet for scenes.js, for the developer.')}
+    </div>
+    <p class="ux-modal-sub">${I('camera')}${esc(T('Pictures & video'))}</p>
+    <div class="ux-x-grid">
+      ${uxCard('thumb', 'image', 'Update thumbnail', 'This scene’s picture in the gallery, from what you see now.', 'Takes a picture of the scene as it is now (the browser asks which tab to share: pick this one).')}
+      ${uxCard('shot', 'camera', 'Screenshot', 'A PNG of the scene as it is now.', 'The browser asks which tab to share: pick this one.')}
+      ${uxCard('record', 'video', uxRec ? 'Stop recording' : 'Record a playthrough', 'A video of you playing the scene (WebM).', 'The browser asks which tab to share: pick this one. Stop with Esc.')}
+      ${uxCard('phone', 'phone', 'Phone preview', 'The scene in a phone-sized frame next to the editor.')}
+    </div>
+    <p class="ux-modal-sub">${I('archive')}${esc(T('Everything in this browser'))}</p>
+    <div class="ux-x-grid">
+      ${uxCard('backup', 'archive', 'Back up everything', 'All scenes, History and settings in one file.')}
+      ${uxCard('restore', 'upload', 'Restore a backup…', 'What is here now is downloaded first.')}
+      ${uxCard('trash', 'trash', 'Recover deleted scenes', 'Copies that were reset, replaced or removed.')}
+    </div>
+    <p class="ux-x-info">${esc(sceneLabel(key))} · <code>${esc(key)}</code> · ${blocks.length} ${esc(T(blocks.length === 1 ? 'paragraph' : 'paragraphs'))} · ${lettersN} ${esc(T('letters'))} · ${Math.max(1, Math.round(json.length / 1024))} KB · ${esc(T('last backup'))}: ${last ? esc(new Date(last).toLocaleDateString(es() ? 'es' : 'en')) : esc(T('never'))}</p>`;
+  m.body.onclick = async (e) => {
+    const a = e.target.closest('[data-x]')?.dataset.x;
+    if (!a) return;
+    const run = {
+      download: () => editorDownload.click(),
+      link: () => state.uxCopyShareLink(),
+      copy: () => copyText(JSON.stringify(buildConfigFromVisualControls(), null, 2), 'JSON'),
+      raw: () => { m.close(); if (!editorPanel.classList.contains('raw-open')) rawToggle.click(); requestAnimationFrame(() => { editorJson.scrollIntoView({ block: 'center', behavior: 'smooth' }); editorJson.focus(); }); },
+      import: () => { m.close(); uxImportSceneFile(); },
+      preset: () => { const c = buildConfigFromVisualControls(); copyText(`  ${/^[a-zA-Z_$][\w$]*$/.test(key) ? key : JSON.stringify(key)}: {\n    label: ${JSON.stringify(sceneLabel(key))},\n    config: ${JSON.stringify(c, null, 2).replace(/\n/g, '\n    ')}\n  },`, 'Preset code'); },
+      thumb: () => { m.close(); state.uxUpdateThumbnail(); },
+      shot: () => { m.close(); state.uxScreenshot(); },
+      record: () => { m.close(); state.uxRecord(); },
+      phone: () => { m.close(); state.uxTogglePhone(true); },
+      backup: () => state.uxBackupAll(),
+      restore: () => { m.close(); state.uxRestoreBackup(); },
+      trash: () => { m.close(); state.uxOpenTrash(); }
+    }[a];
+    run?.();
+  };
+};
+
+// ── Keep everything current ──────────────────────────────────────────────────
+let uxLastSel = -1;
+function uxAfterRefresh() {
+  uxStampTitles();
+  uxAddDiceButtons();
+  uxMarkLocks();
+  uxSyncNote();
+  if (uxLastSel !== selectedBlockIdx) { uxLastSel = selectedBlockIdx; uxMultiPre = null; }
+  uxDrawMulti();
+  uxDrawOrder();
+  uxDrawNoteMarks();
+  uxScheduleHealth();
+  uxRenderList();
+}
+X.afterRefreshHooks?.push?.(uxAfterRefresh);
+if (typeof toggleEditor === 'function') {
+  const baseToggle = toggleEditor;
+  toggleEditor = function (...args) {
+    const r = baseToggle.apply(this, args);
+    setTimeout(() => { uxAfterRefresh(); if (editorIsOpen()) uxBackupReminder(); }, 0);
+    return r;
+  };
+}
+uxAfterRefresh();
+if (editorIsOpen()) uxBackupReminder();
+
+Object.assign(X, { modal: uxModal, ask: uxAsk, commitLive, commitReload, findProblems: uxFindProblems, triggerSentence: uxTriggerSentence, multi: uxMulti, dice: uxDice, sectionKeys: UX_SECTION_KEYS, trashPut: uxTrashPut, pack: uxPack, unpack: uxUnpack, loadIntoCustom: uxLoadIntoCustom });
+
+} catch (err) {
+  console.error('editor-tools failed:', err);
+}

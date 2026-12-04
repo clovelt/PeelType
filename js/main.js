@@ -12,6 +12,8 @@ const _fetchText = (url) => fetch(url).then((response) => {
 const editorSourcePromise = _fetchText(`./js/editor.js?v=${_v}`);
 // editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
 const editorUxSourcePromise = _fetchText(`./js/editor-ux.js?v=${_v}`);
+// more editor layers, eval'd after editor-ux.js in the same scope (each wrapped in its own try)
+const editorExtraSourcePromises = ['editor-settings', 'editor-tools', 'editor-i18n'].map(name => _fetchText(`./js/${name}.js?v=${_v}`).catch(e => { console.warn(`${name}.js failed to load:`, e?.message || e); return ''; }));
 const atmosphereSourcePromise = _fetchText(`./js/atmosphere.js?v=${_v}`);
 editorSourcePromise.catch(() => {}); editorUxSourcePromise.catch(() => {}); atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
 // storage.js has no imports, so the poem downloads can start as soon as it arrives.
@@ -365,7 +367,10 @@ const mobileRuntime = isTouchMobile;
   // interface was shown again in this tab (the choice survives the editor's reloads)
   const linked = ['scene', 'preset', 's'].some(k => params.has(k)) && !params.has('clearSceneStorage') && !params.has('clearScene');
   let shown = null; try { shown = sessionStorage.getItem('tirita.uiShown'); } catch {}
-  setHidden(shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked);
+  // ?embed: the editor's phone preview (an iframe of this page): just the scene
+  state.embedded = params.has('embed') && window.parent !== window;
+  if (state.embedded) document.documentElement.classList.add('embedded');
+  setHidden(state.embedded ? true : shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked);
   if (params.has('thumb')) {
     document.body.classList.add('thumb-mode');
     document.documentElement.classList.add('thumb-mode');
@@ -636,8 +641,20 @@ window.addEventListener('scroll', () => {
   });
 }, { passive: true });
 
+// typing in any text field (editor fields, the in-place editor, dialogs) never triggers shortcuts
+function isTypingTarget(target) {
+  const el = target?.nodeType === 1 ? target : document.activeElement;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+  if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type);
+  return false;
+}
+state.isTypingTarget = isTypingTarget;
 window.addEventListener('keydown', (e) => {
   armAudio();
+  if (isTypingTarget(e.target) || e.metaKey || (e.ctrlKey && e.key !== 'ArrowRight')) return;
+  if (state.shortcutsTakeKey?.(e)) return; // a user-assigned shortcut wins
   if (e.key === 'f' || e.key === 'F') {
     gravityOn = !gravityOn; state.gravityOn = gravityOn;
     if (gravityOn && !unraveling) {
@@ -5239,7 +5256,8 @@ let restorePeelState = null;
 
 const [editorCoreSource, editorUxSource] = await Promise.all([editorSourcePromise, editorUxSourcePromise.catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; })]); // fetched at the top of initTirita
 // one eval, so editor-ux.js sees editor.js's functions and controls
-const editorRuntimeSource = `${editorCoreSource}\n;\n${editorUxSource}`;
+const editorExtraSources = await Promise.all(editorExtraSourcePromises);
+const editorRuntimeSource = [editorCoreSource, editorUxSource, ...editorExtraSources].join('\n;\n');
 eval(editorRuntimeSource);
 
 let atmosphereRuntimeSource = '';

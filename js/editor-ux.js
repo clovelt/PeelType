@@ -167,7 +167,7 @@ function initPeelModePicker() {
     list.hidden = !list.hidden;
     if (!list.hidden) { place(); list.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); }
   });
-  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target) && !list.contains(e.target)) list.hidden = true; });
+  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target) && !list.contains(e.target)) list.hidden = true; }, true);
   window.addEventListener('resize', () => { list.hidden = true; });
   editorPanel.querySelector('#editorTools')?.addEventListener('scroll', () => { list.hidden = true; }, { passive: true });
   select.classList.add('peel-mode-native');
@@ -452,7 +452,7 @@ uxSearchInput.addEventListener('keydown', (e) => {
 });
 uxSearchResults.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus for the click
 uxSearchResults.addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) uxPickSearch(Number(b.dataset.i)); });
-document.addEventListener('pointerdown', (e) => { if (!uxSearchRow.contains(e.target)) uxSearchResults.hidden = true; });
+document.addEventListener('pointerdown', (e) => { if (!uxSearchRow.contains(e.target)) uxSearchResults.hidden = true; }, true);
 // "/" focuses the search while the editor is open (not while typing somewhere)
 window.addEventListener('keydown', (e) => {
   if (e.key !== '/' || !uxEditorOpen() || e.ctrlKey || e.metaKey || e.altKey || state.shortcutsTakeKey?.(e)) return;
@@ -498,7 +498,8 @@ uxRestartMenu.addEventListener('click', (e) => {
   else if (act === 'forget') uxReplay({ forget: true });
   else if (act === 'original') { uxRestartMenu.hidden = true; state.resetSceneToOriginal?.(); }
 });
-document.addEventListener('pointerdown', (e) => { if (!uxRestartMenu.contains(e.target) && e.target !== reloadButton) uxRestartMenu.hidden = true; });
+// capture: the page's own pointer handlers (letters, canvases) must not keep a menu open
+document.addEventListener('pointerdown', (e) => { if (!uxRestartMenu.contains(e.target) && !reloadButton.contains(e.target)) uxRestartMenu.hidden = true; }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') uxRestartMenu.hidden = true; });
 
 // ── 6. Which settings restart the piece (↻), and numbers that look like sliders ───
@@ -843,7 +844,7 @@ for (const root of [editorPanel, editorUtilityPanel].filter(Boolean)) {
     uxResetMenu.onclick = () => { uxResetMenu.hidden = true; uxApplyOriginal(el); };
   });
 }
-document.addEventListener('pointerdown', (e) => { if (!uxResetMenu.contains(e.target)) uxResetMenu.hidden = true; });
+document.addEventListener('pointerdown', (e) => { if (!uxResetMenu.contains(e.target)) uxResetMenu.hidden = true; }, true);
 
 // ── 9. "The original was updated" ────────────────────────────────────────────
 // Your edited copy of a bundled scene overrides it. When a later version of the bundled scene
@@ -1393,7 +1394,7 @@ uxAddMenu.addEventListener('click', (e) => {
     uxQueueDots();
   }, 80);
 });
-document.addEventListener('pointerdown', (e) => { if (!uxAddMenu.hidden && !uxAddMenu.contains(e.target) && !e.target.closest('.ux-add-open')) uxAddMenu.hidden = true; });
+document.addEventListener('pointerdown', (e) => { if (!uxAddMenu.hidden && !uxAddMenu.contains(e.target) && !e.target.closest('.ux-add-open')) uxAddMenu.hidden = true; }, true);
 window.addEventListener('resize', () => { uxAddMenu.hidden = true; });
 for (const select of document.querySelectorAll('select.special-add-select')) {
   const scene = select.id === 'specialAddScene';

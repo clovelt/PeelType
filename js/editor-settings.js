@@ -325,6 +325,8 @@ function uxCsKeys(e) {
   else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); uxCsClose(true); }
 }
 uxCs.addEventListener('mousedown', (e) => { if (!e.target.closest('.ux-cs-filter')) e.preventDefault(); });
+// a press anywhere else closes the list (pointerdown in capture: the scene may swallow the mouse events)
+document.addEventListener('pointerdown', (e) => { if (!uxCs.hidden && !uxCs.contains(e.target) && !(uxCsSelect && uxCsSelect.contains(e.target))) uxCsClose(); }, true);
 uxCs.addEventListener('click', (e) => { const b = e.target.closest('.ux-cs-option'); if (b) uxCsChoose(Number(b.dataset.k)); });
 // open ours instead of the browser's (the select itself stays: its look, its value, everything that reads it)
 document.addEventListener('mousedown', (e) => {

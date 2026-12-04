@@ -3326,23 +3326,27 @@ body[data-ux-theme=night] :is(#editorPanel, #editorUtilityPanel) img, body[data-
 .ux-flag-menu .ux-cs-option { justify-content: flex-start; gap: 9px; }
 .ux-flag-menu .ux-cs-option .ux-cs-check { margin-left: auto; }
 body.ui-hidden #languageFlagBtn, body.thumb-mode #languageFlagBtn, html.embedded #languageFlagBtn, body.ui-hidden .ux-flag-menu { display: none !important; }
-/* desktop: one row of 34px squares, 6px apart */
-body:not(.mobile-runtime) :is(#uiToggle, #sceneGalleryBtn, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #editorToggle) { width: 34px; height: 34px; min-width: 0; padding: 0; }
-body:not(.mobile-runtime) #sceneSelectTrigger { height: 34px; }
-body:not(.mobile-runtime) #sceneGalleryBtn { left: 56px; }
-body:not(.mobile-runtime) #sceneSelectCustom { left: 96px; width: min(240px, calc(100vw - 180px)); }
-body:not(.mobile-runtime) #sceneNewBtn { left: calc(96px + min(240px, calc(100vw - 180px)) + 6px); display: flex; align-items: center; justify-content: center; }
-body:not(.mobile-runtime) #atmosphereBtn { left: calc(96px + min(240px, calc(100vw - 180px)) + 46px); }
-body:not(.mobile-runtime).ux-bar-icons :is(#reloadButton, #muteButton, #skipButton) { width: 34px; min-width: 0; padding: 0; }
-body:not(.mobile-runtime).ux-bar-icons #skipButton { right: 56px; }
-body:not(.mobile-runtime).ux-bar-icons #muteButton { right: 96px; }
-body:not(.mobile-runtime).ux-bar-icons #reloadButton { right: 136px; }
+/* desktop: one row of 28px squares, 8px apart (the size the left group always had) */
+body:not(.mobile-runtime) :is(#uiToggle, #sceneGalleryBtn, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #editorToggle) { width: 28px; height: 28px; min-width: 0; padding: 0; }
+body:not(.mobile-runtime) :is(#uiToggle, #sceneGalleryBtn, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #editorToggle, #reloadButton, #muteButton, #skipButton) .ux-ico { width: 15px; height: 15px; }
+body:not(.mobile-runtime) #languageFlagBtn { top: 52px; }
+body:not(.mobile-runtime) #languageFlagBtn .ux-flag { width: 17px; height: 11.3px; }
+body:not(.mobile-runtime) #sceneSelectTrigger { height: 28px; }
+body:not(.mobile-runtime) #sceneGalleryBtn { left: 52px; }
+body:not(.mobile-runtime) #sceneSelectCustom { left: 88px; width: min(240px, calc(100vw - 168px)); }
+body:not(.mobile-runtime) #sceneNewBtn { left: calc(88px + min(240px, calc(100vw - 168px)) + 8px); display: flex; align-items: center; justify-content: center; }
+body:not(.mobile-runtime) #atmosphereBtn { left: calc(88px + min(240px, calc(100vw - 168px)) + 44px); }
+body:not(.mobile-runtime) :is(#reloadButton, #muteButton, #skipButton) { height: 28px; }
+body:not(.mobile-runtime).ux-bar-icons :is(#reloadButton, #muteButton, #skipButton) { width: 28px; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+body:not(.mobile-runtime).ux-bar-icons #skipButton { right: 52px; }
+body:not(.mobile-runtime).ux-bar-icons #muteButton { right: 88px; }
+body:not(.mobile-runtime).ux-bar-icons #reloadButton { right: 124px; }
 body:not(.mobile-runtime):not(.ux-bar-icons) #sceneNewBtn { width: auto; padding: 0 9px; }
 @media (max-width: 820px) {
-  body:not(.mobile-runtime) #sceneSelectCustom { width: max(44px, min(240px, calc(100vw - 96px - 190px))); }
-  body:not(.mobile-runtime) #sceneNewBtn, body:not(.mobile-runtime) #atmosphereBtn { top: 56px; }
-  body:not(.mobile-runtime) #sceneNewBtn { left: 56px; }
-  body:not(.mobile-runtime) #atmosphereBtn { left: 96px; }
+  body:not(.mobile-runtime) #sceneSelectCustom { width: max(44px, min(240px, calc(100vw - 88px - 176px))); }
+  body:not(.mobile-runtime) #sceneNewBtn, body:not(.mobile-runtime) #atmosphereBtn { top: 52px; }
+  body:not(.mobile-runtime) #sceneNewBtn { left: 52px; }
+  body:not(.mobile-runtime) #atmosphereBtn { left: 88px; }
 }
 /* phone: 32px squares */
 body.mobile-runtime #languageFlagBtn { top: 12px; left: 12px; width: 32px; height: 32px; border-radius: 50%; }

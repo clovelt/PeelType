@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=261';
+    var PEELTYPE_MAIN = './js/main.js?v=262';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -1498,7 +1498,8 @@
       if (panel.hasAttribute('hidden')) { openPanel(); } else { closePanel(); }
     });
 
-    document.addEventListener('click', closePanel);
+    // a press anywhere outside closes it (capture: the scene's own handlers may stop the event)
+    document.addEventListener('pointerdown', function (e) { if (!panel.hasAttribute('hidden') && !panel.contains(e.target) && !trigger.contains(e.target)) closePanel(); }, true);
     panel.addEventListener('click', function (e) { e.stopPropagation(); });
 
     panel.addEventListener('keydown', function (e) {

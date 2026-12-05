@@ -60,7 +60,9 @@ export function stageFit(stage, layout, W, VH) {
   const L = stage?.layouts?.[layout] || {}, sk = Array.isArray(stage?.sketch) ? stage.sketch : [W, VH];
   const [x0, y0, x1, y1] = Array.isArray(L.span) && L.span.length === 4 ? L.span : [0, 0, sk[0], sk[1]];
   const fit = stage?.fit || {}, mg = Array.isArray(fit.margin) ? fit.margin : [1, 1], alignY = finite(fit.alignY, 0.5);
-  const k = Math.min(W * finite(mg[0], 1) / Math.max(1e-6, x1 - x0), VH * finite(mg[1], 1) / Math.max(1e-6, y1 - y0));
+  const kw = W * finite(mg[0], 1) / Math.max(1e-6, x1 - x0), kh = VH * finite(mg[1], 1) / Math.max(1e-6, y1 - y0);
+  // mode: 'contain' (default: all of the span shows), 'cover' (fills the screen, crops), 'height' / 'width' (fits that side)
+  const k = fit.mode === 'cover' ? Math.max(kw, kh) : fit.mode === 'height' ? kh : fit.mode === 'width' ? kw : Math.min(kw, kh);
   const ox = (W - (x1 - x0) * k) / 2 - x0 * k, oy = (VH - (y1 - y0) * k) * alignY - y0 * k;
   const t = stage?.text || {}, line = stage?.line || {};
   return {
@@ -202,6 +204,50 @@ export function strokePoints(stroke, n = 48) {
     return out;
   }
   return (Array.isArray(stroke?.points) ? stroke.points : []).map(p => pt(p));
+}
+
+// ── Patches: the editor stores its edits as a partial document over a generated one ──
+// plain objects merge deeply; arrays and values replace; null deletes the key (right-click reset)
+export function mergeWorld(base, patch) {
+  if (patch === undefined) return structuredClone(base);
+  if (!isObj(patch) || !isObj(base)) return patch === null ? undefined : structuredClone(patch);
+  const out = structuredClone(base);
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else if (isObj(v) && isObj(out[k])) out[k] = mergeWorld(out[k], v);
+    else out[k] = structuredClone(stripNulls(v));
+  }
+  return out;
+}
+const stripNulls = v => { if (!isObj(v)) return v; const o = {}; for (const [k, x] of Object.entries(v)) if (x !== null) o[k] = stripNulls(x); return o; };
+
+// ── Bounds: the sketch-unit box of an entity or of everything inside an instance, for one layout ──
+// drawings (every stroke), rigidShell points, control dials (r), softFilm boxes (from their anchor),
+// heater zones and floors (a line; floors span the layout's width). null when there is nothing to measure.
+export function instanceBounds(doc, path, layout = 'wide', resolved = null) {
+  const { entities } = resolved || resolveWorld(doc, { layout });
+  const span = doc?.scenes?.[doc.root]?.stage?.layouts?.[layout]?.span;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (m, x, y) => { const q = matApply(m, x, y); if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; };
+  for (const e of entities) {
+    if (path && e.path !== path && !e.path.startsWith(path + SEP)) continue;
+    const c = e.components, m = e.m;
+    const dr = c.drawing && doc.assets?.[c.drawing.asset];
+    if (dr?.kind === 'drawing') for (const st of dr.content?.strokes || []) for (const p of strokePoints(st)) add(m, p.x, p.y);
+    for (const p of Array.isArray(c.rigidShell?.points) ? c.rigidShell.points : []) { const q = pt(p); add(m, q.x, q.y); }
+    if (c.control?.kind === 'dial' && finite(c.control.r, 0) > 0) { const r = c.control.r; for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * Math.PI; add(m, r * Math.cos(a), r * Math.sin(a)); } }
+    if (c.softFilm) { const L = finite(c.softFilm.length, 0), H = finite(c.softFilm.height, 0), l = c.softFilm.anchor === 'centre' ? -L / 2 : 0; add(m, l, -H); add(m, l + L, 0); }
+    if (Array.isArray(c.heater?.zone)) { const [a, b, y] = c.heater.zone; add(m, a, y); add(m, b, y); }
+    if (c.floor) {
+      if (Array.isArray(span)) { const inv = matInvert(m); for (const sx of [span[0], span[2]]) { const o = matApply(m, 0, 0), l = matApply(inv, sx, o.y); add(m, l.x, 0); } }
+      else add(m, 0, 0);
+    }
+  }
+  return x0 <= x1 ? { x0, y0, x1, y1 } : null;
+}
+export function matInvert(m) {
+  const [a, b, c, d, e, f] = m, det = a * d - b * c || 1e-12;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 }
 
 // a prop by dotted name ('slots.steps')

@@ -183,6 +183,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "0421596a50fe8e8d12f80235d9a65adba41a9d23",
+     "date": "2026-12-05",
+     "note": "Looks and plays the same; the whole kitchen (pot and water, faucet, plate, packet, counters) is now made of prefabs."
+    },
+    {
      "sha": "820fa70ed041f35993be0d0dbe4ce2c7b4a98367",
      "date": "2026-12-05",
      "note": "Looks and plays the same; the burner is part of the hob, the place where the pot rests."

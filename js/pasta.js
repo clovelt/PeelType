@@ -165,13 +165,13 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 // The drawing, in the sketch's own pixels (2025 × 1073). 'wide' is the sketch; 'tall' stacks it
 // for portrait screens.
 const LAYOUTS = {
-  wide: { counters: [848], knob: [767, 930, 38], packet: [1345, 848, 430, 98] },
+  wide: { counters: [848], knob: [767, 930, 38] },
   // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
   // phones on their side: the sketch with a smaller plate and room on the right for the packet (its
   // letters can't shrink with the screen, so it is wider there than in the sketch)
-  low: { counters: [848], knob: [767, 930, 38], packet: [1345, 848, 430, 98] },
+  low: { counters: [848], knob: [767, 930, 38] },
   // (a narrower pot; the plate on its own counter right of the knob)
-  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38], packet: [945, 1335, 430, 98, 'centre'] }
+  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38] }
 };
 
 
@@ -196,7 +196,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
-  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null;
+  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
@@ -308,7 +308,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // ── The packet: a plastic film (a mesh of triangles), solid along its top, bottom and ends.
   // The easy-rip strip runs across it; every letter of the strip is stitched to both halves. ──
   function buildPacket() {
-    const pairs = cfg.raw.map((r, i) => [r, cfg.cooked[i % Math.max(1, cfg.cooked.length)] || r]);
+    const fe = ents.get('packet/film'), se = ents.get('packet/strip'), pe = ents.get('packet/spaghetti'), film0 = fe.components.softFilm;
+    const rawT = pe.texts[pe.components.strand.text], cookedT = pe.texts[pe.components.cookable.to]; cookTime = pe.components.cookable.time;
+    const pairs = rawT.map((r, i) => [r, cookedT[i % Math.max(1, cookedT.length)] || r]);
     const meas = pairs.map(([r, c]) => {
       const a = graphemes(r), b = graphemes(c), n = Math.max(a.length, b.length);
       while (a.length < n) a.push(' '); while (b.length < n) b.push(' ');
@@ -318,13 +320,15 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       return { raw: a, cooked: b, rest, len: rest.reduce((x, y) => x + y, 0) };
     });
     const S = Math.max(1, meas.length), maxLen = Math.max(F * 4, ...meas.map(m => m.len));
-    const [px0, pyb, pl, ph] = L.packet, M = MAT.packet, M2 = MAT.strip; // [x, bottom y, length, height, align?]
-    let sgl = measure(cfg.stripText); const sadv = Math.max(F * 0.5, sgl.reduce((a, o) => a + o.w, 0) / Math.max(1, sgl.length));
+    // the film's box: length × height (sketch units, × the instance's scale), its anchor on the bottom edge (left end or centre)
+    const fsx = fe.m[1] === 0 ? Math.abs(fe.m[0]) : Math.hypot(fe.m[0], fe.m[1]), fsy = fe.m[2] === 0 ? Math.abs(fe.m[3]) : Math.hypot(fe.m[2], fe.m[3]);
+    const pl = film0.length * fsx, ph = film0.height * fsy, M = fe.material, M2 = se.material;
+    let sgl = measure(se.texts[se.components.tearSeam.text]); const sadv = Math.max(F * 0.5, sgl.reduce((a, o) => a + o.w, 0) / Math.max(1, sgl.length));
     const rowStep = sadv * 1.05, R = Math.max(4, Math.round(Math.max(ph * k, S * F + 0.4 * F) / rowStep)), PH = R * rowStep;
     const ripU = Math.max(pl * k * 0.105, F * 2.2), gap = F * 0.9, u0 = F * 0.5;
     const PL = Math.max(pl * k, u0 + maxLen + F * 1.4), z = Math.min(PL * 0.07, PH * 0.3);
     // packet[0] is its left end (or its centre with 'centre'); always fully on screen, zigzags included
-    const base = P(px0, pyb), x0 = clamp(L.packet[4] === 'centre' ? base.x - PL / 2 : base.x, F * 0.5 + z, W - F * 0.5 - PL - z), y0 = base.y - PH - F * 0.35;
+    const base = Pm(fe.m, 0, 0), x0 = clamp(film0.anchor === 'centre' ? base.x - PL / 2 : base.x, F * 0.5 + z, W - F * 0.5 - PL - z), y0 = base.y - PH - F * 0.35;
     const at = (u, v) => ({ x: x0 + u, y: y0 + v });
     const pk = { kind: 'packet', PL, PH, R, z, ripU, gap, seams: [], links: [], window: null };
     const node = (u, v, j) => { const q = at(u, v); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M.mass, gravity: M.weight, friction: M.friction, cat: BODY, mask: STATIC | HARD, owner: pk, idx: j, hold: 0.8, data: { buoy: M.buoyancy } }); return p; };
@@ -690,7 +694,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // cooking: in boiling water a strand goes limp (rigid → a soft chain) and its words change
     if (boiling()) for (const s of strands) {
       let n = 0; for (const p of s.nodes) if (wet(p.x, p.y)) n++;
-      if (n) s.cook = Math.min(1, s.cook + dt / cfg.cookTime * (n / s.nodes.length) * (0.4 + 0.6 * b));
+      if (n) s.cook = Math.min(1, s.cook + dt / cookTime * (n / s.nodes.length) * (0.4 + 0.6 * b));
     }
     for (const s of strands) {
       const soft = smooth(0.1, 0.75, s.cook);

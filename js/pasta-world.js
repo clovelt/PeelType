@@ -41,6 +41,11 @@ export function pastaWorldDoc(cfg = {}) {
         stage: { ...PASTA_STAGE, text: { ...PASTA_STAGE.text, size: cfg.fontSize ?? 13 }, line: { width: cfg.lineWidth ?? 1.2 } },
         entities: {
           stove: { components: { instance: { scene: 'stove', at: { x: 0, y: 0 }, order: 2000 } } },
+          // the packet: its film's bottom-left corner (centre on the upright phone, on the bottom counter)
+          packet: { components: { instance: {
+            scene: 'packet', at: { x: 1345, y: 848 }, order: 3000,
+            layouts: { tall: { at: { x: 945, y: 1335 }, overrides: { film: { softFilm: { anchor: 'centre' } } } } }
+          } } },
           // the plate: smaller on phones (on its side: room for the packet; upright: on its own counter right of the knob)
           plate: { components: { instance: {
             scene: 'plate', at: { x: 325, y: 795 }, order: 500,
@@ -77,6 +82,29 @@ export function pastaWorldDoc(cfg = {}) {
           { path: 'knob', component: 'text', prop: 'slots.steps',
             label: { es: 'Textos del mando', en: 'Knob texts' },
             help: { es: 'Un texto por posición del mando, repetido alrededor.', en: 'One text per knob position, repeated around it.' } }
+        ]
+      },
+      packet: {
+        name: { es: 'Paquete de espaguetis', en: 'Spaghetti packet' }, rev: 1,
+        entities: {
+          // a plastic film (a triangle mesh), solid along its top, bottom and ends; at least this big
+          // (it grows to fit its strands and the strip's letters)
+          film: { components: { transform: { pos: { x: 0, y: 0 } }, softFilm: { length: 430, height: 98, anchor: 'left', solidEdges: ['top', 'bottom', 'ends'] }, material: { asset: 'packet' } } },
+          // the easy-rip strip across it, stitched to both halves; it tears row by row from the tab
+          strip: { components: { tearSeam: { between: ['film', 'film'], text: 'strip' }, text: { slots: { strip: cfg.stripText ?? '' } }, material: { asset: 'strip' } } },
+          // one rigid rod of letters per line; boiling cooks them into the cooked lines
+          spaghetti: { components: {
+            strand: { text: 'raw', state: 'raw' },
+            cookable: { time: cfg.cookTime ?? 12, from: 'raw', to: 'cooked' },
+            text: { slots: { raw: cfg.raw || [], cooked: cfg.cooked || [] } },
+            material: { asset: 'spaghetti' }
+          } }
+        },
+        connections: [],
+        exposed: [
+          { path: 'strip', component: 'text', prop: 'slots.strip', label: { es: 'Tira', en: 'Strip' }, help: { es: 'El texto de la tira que se rasga para abrir el paquete.', en: 'The text on the strip you tear to open the packet.' } },
+          { path: 'spaghetti', component: 'text', prop: 'slots.raw', label: { es: 'Espaguetis crudos', en: 'Raw spaghetti' }, help: { es: 'Un espagueti por línea, tal como sale del paquete.', en: 'One strand per line, as it comes out of the packet.' } },
+          { path: 'spaghetti', component: 'text', prop: 'slots.cooked', label: { es: 'Espaguetis cocidos', en: 'Cooked spaghetti' }, help: { es: 'Lo que dice cada espagueti cuando se cuece, en el mismo orden.', en: 'What each strand says once cooked, in the same order.' } }
         ]
       },
       plate: {

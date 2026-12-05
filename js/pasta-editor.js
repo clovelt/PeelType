@@ -4,7 +4,8 @@
 //   renderPastaEditor(root, cfg | null, { onEnable(), onDisable(), onChange(cfg), onRestart() })
 //
 // Every field applies live (the layer is remounted). Lists (knob steps, spaghetti) are one per line.
-import { PASTA_TEXT, PASTA_MATERIALS, PASTA_MATERIAL_FIELDS } from './pasta.js';
+import { PASTA_TEXT } from './pasta.js';
+import { MATERIALS, MATERIAL_FIELDS } from './materials.js';
 
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -79,9 +80,9 @@ export function renderPastaEditor(root, cfg, api) {
   }
   const mats = cfg.materials || {};
   // one row per material (its name first), one small field per property it has
-  const matRows = Object.entries(PASTA_MATERIALS).map(([name, d]) => {
+  const matRows = Object.entries(MATERIALS).map(([name, d]) => {
     const m = mats[name] || {};
-    const cells = Object.keys(d).map(f => { const [lo, hi, st, help] = PASTA_MATERIAL_FIELDS[f];
+    const cells = Object.keys(d).map(f => { const [lo, hi, st, help] = MATERIAL_FIELDS[f];
       return `<label class="pa-mat-cell" data-help="${esc(help)}">${MAT_FIELD_LABEL[f] || f}${numIn(`m.${name}.${f}`, m[f] ?? d[f], lo, hi, st)}</label>`; }).join('');
     return `<div class="editor-row"><label class="pa-mat-name" data-help="${esc('How the ' + MAT_LABEL[name].toLowerCase() + ' behaves.')}">${MAT_LABEL[name]}</label><div class="pa-mat-row">${cells}</div></div>`;
   }).join('');

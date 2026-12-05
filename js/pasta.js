@@ -202,7 +202,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let W = 1, H = 1, VH = 1, DPR = 1, k = 1, F = 15, ox = 0, oy = 0, L = null, built = false;
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
-  // the prefab document (js/pasta-world.js): the stage, and the stove (knob + burner) so far
+  // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
   let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
@@ -279,7 +279,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     for (const y of L.counters) world.floor(P(0, y).y);
     { const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors); }
     // the burner: a zone on the stove (sketch units), heating whatever pot stands in it
-    { const e = ents.get('stove/burner'), z = e.components.heater.zone, a = matApply(e.m, z[0], z[2]), b = matApply(e.m, z[1], z[2]), A = P(a.x, a.y), B = P(b.x, b.y);
+    { const e = ents.get('hob/burner'), z = e.components.heater.zone, a = matApply(e.m, z[0], z[2]), b = matApply(e.m, z[1], z[2]), A = P(a.x, a.y), B = P(b.x, b.y);
       burner = { x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), y: Math.max(A.y, B.y) }; burnerHeat = 0; }
     buildPot();
     buildPlate();
@@ -564,7 +564,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the water in the pot weighs (a full pot is much harder to shove than an empty one)
     { const m = (MAT.pot.mass + (vLetter > 0 ? waterVol / vLetter : 0) * MAT.water.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
-      (path, c, prop, v) => { if (path === 'stove/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
+      (path, c, prop, v) => { if (path === 'hob/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
     const dt = 1 / TICK, b = boil();
     // the pot's motion: shoving it pushes the water to the back, tilting it leans the water
     { const vx = pot.g.cx - potPrev.x, vy = pot.g.cy - potPrev.y; potPrev = { x: pot.g.cx, y: pot.g.cy };

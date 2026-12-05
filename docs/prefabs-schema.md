@@ -32,6 +32,7 @@ of this document: change the schema where the port shows it is wrong, and note t
 | **Points** | `[x, y]` pairs in arrays (compact, as in `pasta.js`). Single points in props may also be `{x, y}` (Mario's form); readers accept both. |
 | **Texts** | Wherever the user sees text: `{ "es": …, "en": … }`, or a plain string used for both. A list is an array, or one string with a line per item. The game picks with today's `pick(raw, key, lang)` rule. |
 | **Numbers** | Real JSON numbers, never strings. Every number has a default and a clamp range in the code that reads it (`normalize…`); a missing or invalid value falls back to the default. |
+| **Geometry is local** | Every point, zone or radius inside a component (`heater.zone`, `source.at`, `control.r`, stroke points) is in its entity's own frame. The game maps it with the entity's resolved matrix: `matApply(e.m, x, y)`. So instance placement, rotation and per-layout scale reach it without numbers copied by hand. |
 | **Order** | `order` (draw order, larger draws later) on `drawing` and `instance`, as in Mario's files. |
 
 ## 2. The document
@@ -138,9 +139,9 @@ something come from the material (§5.2). No setting lives in two places.
 | `tearSeam` | `between: [entityA, entityB]`, `along` (stroke index), `text` (slot) | A strip stitched to both sides; it tears with the material's `tear`/`toughness`: the packet's easy-rip strip. |
 | `container` | `inside` (stroke index; the open polyline whose inside holds things), `rim` | What liquid and floating things are "in". Requires a `rigidShell` on the same entity. |
 | `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
-| `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. |
+| `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. The burner shares a frame with the pot's resting place (§10, the hob), so a layout that narrows the pot narrows the zone too. |
 | `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
-| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
+| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
 | `cookable` | `time` (s at full boil), `from: "raw"`, `to: "cooked"` | Swaps the strand's text list and material state when cooked. Output prop: `done` (0–1). |
 | `text` | `slots: { "<name>": Text \| [Text] }` | The entity's texts. Other components refer to them by slot name (`"text": "raw"`). Letters made from them are real letters in the world. |
 
@@ -256,6 +257,19 @@ What an instance shows outward: its panel, and what outer connections may reach.
 - **Bundled scenes** (Spaghetti) bump the document `rev` when their preset changes. `loadPieceConfig` and `loadScene` replace a stored copy whose `world.rev` differs, and back it up to History first: the same rule as today's `rev` / `presetRev` checks.
 - **"Save as prefab"** copies an instance's scene, with its overrides baked in, into the user's library at `rev: 1`.
 
+## 8b. Runtime rules (from the step 3 port)
+
+- **Build starts every clock and counter at zero:** tick count, wave clock, drop numbers. Otherwise the same seed gives different pictures, depending on how long the scene ran before the restart.
+- **Every ported game keeps the test hooks on its `debug` object:**
+  - `pause()` stops the loop;
+  - `step(n)` runs exactly n fixed ticks, then draws once;
+  - `set({...})` sets control values (`open`, `heat`…);
+  - `resume()` restarts the loop.
+
+  Pixel tests use these instead of real time. The loop's time accumulator otherwise decides how many ticks a frame gets.
+- **Seeding is done by the test, not the site.** It injects a seeded `Math.random` with `Page.addScriptToEvaluateOnNewDocument` before load.
+- **Particles are reached through the world's handles** (indices from `world.add`, links and groups by index). Never through particle objects or arrays that alias storage. That keeps a later switch to typed-array particles invisible to components.
+
 ## 9. Mario compatibility (last, optional: step 6)
 
 - **The same shape**, so one of his `scene.json` files reads as our document.
@@ -327,3 +341,12 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
 3. **A restart resets the tick clocks** (the wave clock and the drop numbering). Without that, the same seed gave different pictures depending on how many frames ran before the test paused it. Rule for every runtime component: clocks and counters start from zero at build.
 4. Test hooks every ported scene should keep: `pause()`, `step(n)` (n fixed ticks, then one draw), `set({...})` for control values, `resume()`.
 5. Until the rest of the kitchen moves, `LAYOUTS` in pasta.js still holds the counters, plate, packet and the pot's phone scale; only the layout spans moved to `stage.layouts`.
+
+**How the schema takes these (Playables, after step 3):**
+
+1. `control.clicks` is in the `control` row (§4.2).
+2. **The hob:** the pot's resting place and the burner share one frame. In the kitchen it's an instance `hob` at the pot's middle and the burner's height (`at: {x: 942, y: 840}`), with `layouts.tall.scale: {x: 0.82, y: 1}`. The burner is inside it with `zone: [-282, 298, 0]`, and the pot moves in with step 4. The reader then gives `[660, 1240, 840]` on wide and low and `[710.76, 1186.36, 840]` on tall: today's numbers, with no override copied by hand (checked against `pastaWorldDoc`).
+   - The knob stays in `stove`. The connection `stove/knob.control.value → hob/burner.heater.heat` sits in the kitchen. Both ends are exposed by their prefabs.
+   - Map the zone with `matApply(e.m, …)` (the "Geometry is local" rule in §1).
+3. and 4. are in §8b, "Runtime rules".
+5. No change needed. `LAYOUTS` shrinks as step 4 moves each piece.

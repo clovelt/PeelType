@@ -165,13 +165,13 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 // The drawing, in the sketch's own pixels (2025 × 1073). 'wide' is the sketch; 'tall' stacks it
 // for portrait screens.
 const LAYOUTS = {
-  wide: { counters: [848], knob: [767, 930, 38], plate: [325, 795, 292, 52], packet: [1345, 848, 430, 98] },
+  wide: { counters: [848], knob: [767, 930, 38], packet: [1345, 848, 430, 98] },
   // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
   // phones on their side: the sketch with a smaller plate and room on the right for the packet (its
   // letters can't shrink with the screen, so it is wider there than in the sketch)
-  low: { counters: [848], knob: [767, 930, 38], plate: [400, 800, 215, 47], packet: [1345, 848, 430, 98] },
+  low: { counters: [848], knob: [767, 930, 38], packet: [1345, 848, 430, 98] },
   // (a narrower pot; the plate on its own counter right of the knob)
-  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38], plate: [1115, 964, 180, 36], packet: [945, 1335, 430, 98, 'centre'] }
+  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38], packet: [945, 1335, 430, 98, 'centre'] }
 };
 
 
@@ -249,7 +249,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
   function buildPlate() {
-    const [cx, cy, rx, ry] = L.plate, c = P(cx, cy), RX = rx * k, RY = ry * k, M = MAT.plate, o = { kind: 'plate', RX, RY };
+    const e = ents.get('plate/dish'), [ex, ey, erx, ery] = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].ellipse;
+    const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
+    const c = Pm(e.m, ex, ey), RX = erx * sx * k, RY = ery * sy * k, M = e.material, o = { kind: 'plate', RX, RY };
     const pts = [], nd = Math.max(2, Math.ceil(RX * 1.8 / (F * 2)));
     for (let j = 0; j <= nd; j++) pts.push({ x: c.x + lerp(-0.9, 0.9, j / nd) * RX, y: c.y + 0.15 * RY });
     const feet = [{ x: c.x - 0.55 * RX, y: c.y + RY - wallR }, { x: c.x + 0.55 * RX, y: c.y + RY - wallR }, { x: c.x - RX, y: c.y }, { x: c.x + RX, y: c.y }];

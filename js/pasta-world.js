@@ -41,6 +41,11 @@ export function pastaWorldDoc(cfg = {}) {
         stage: { ...PASTA_STAGE, text: { ...PASTA_STAGE.text, size: cfg.fontSize ?? 13 }, line: { width: cfg.lineWidth ?? 1.2 } },
         entities: {
           stove: { components: { instance: { scene: 'stove', at: { x: 0, y: 0 }, order: 2000 } } },
+          // the plate: smaller on phones (on its side: room for the packet; upright: on its own counter right of the knob)
+          plate: { components: { instance: {
+            scene: 'plate', at: { x: 325, y: 795 }, order: 500,
+            layouts: { low: { at: { x: 400, y: 800 }, scale: { x: 215 / 292, y: 47 / 52 } }, tall: { at: { x: 1115, y: 964 }, scale: { x: 180 / 292, y: 36 / 52 } } }
+          } } },
           // the faucet, its handle's hub at the sketch's (979, 153)
           faucet: { components: { instance: { scene: 'faucet', at: { x: 979, y: 153 }, order: 1500 } } },
           // the pot's middle at the burner's height; the phone's pot (and so its burner) is narrower
@@ -73,6 +78,14 @@ export function pastaWorldDoc(cfg = {}) {
             label: { es: 'Textos del mando', en: 'Knob texts' },
             help: { es: 'Un texto por posición del mando, repetido alrededor.', en: 'One text per knob position, repeated around it.' } }
         ]
+      },
+      plate: {
+        name: { es: 'Plato', en: 'Plate' }, rev: 1,
+        entities: {
+          // a light rigid dish: things rest on its flat top
+          dish: { components: { transform: { pos: { x: 0, y: 0 } }, drawing: { asset: 'plate-shape' }, rigidShell: { stroke: 0, solid: 'both' }, material: { asset: 'plate' } } }
+        },
+        connections: [], exposed: []
       },
       faucet: {
         name: { es: 'Grifo', en: 'Faucet' }, rev: 1,
@@ -130,6 +143,7 @@ export function pastaWorldDoc(cfg = {}) {
     },
     assets: {
       // the pot's outline in the hob's frame (the sketch's pot, its middle at x 942, the burner at y 840)
+      'plate-shape': { kind: 'drawing', content: { strokes: [{ ellipse: [0, 0, 292, 52] }] } },
       'faucet-shape': { kind: 'drawing', content: { strokes: [{ points: [[91, 30], [14, 30], [14, 10], [14, 10], [41, 10], [41, -10], [-39, -10], [-39, 10], [-14, 10], [-14, 10], [-14, 32], [-84, 32], [-91, 79], [-86, 132], [-34, 132], [-34, 62], [91, 62]], closed: false }] } },
       'pot-shape': { kind: 'drawing', content: { strokes: [{ points: [[-350, -378], [-302, -382], [-282, -10], [298, 0], [305, -380], [350, -380]], closed: false }] } },
       ...Object.fromEntries(Object.entries(cfg.materials || {}).map(([id, values]) => [id, { kind: 'material', name: MATERIAL_NAMES[id] || { es: id, en: id }, values: { ...values } }]))

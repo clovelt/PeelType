@@ -183,6 +183,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "4b295a4725005d55be6de72c5499851ced0497a8",
+     "date": "2026-12-05",
+     "note": "Looks and plays the same; the knob and the burner are now the first prefab (one picture per screen, made from a document)."
+    },
+    {
      "sha": "e24c97fa13b193247deed90806e6fcd8d16df268",
      "date": "2026-12-05",
      "note": "Looks and plays the same, lighter to run: about a fifth less work per frame at a full boil."

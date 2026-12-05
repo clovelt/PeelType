@@ -183,6 +183,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "e24c97fa13b193247deed90806e6fcd8d16df268",
+     "date": "2026-12-05",
+     "note": "Looks and plays the same, lighter to run: about a fifth less work per frame at a full boil."
+    },
+    {
      "sha": "9ce757395858f561d133a924d3cb79201709cbaa",
      "date": "2026-12-04",
      "note": "First version, from the kitchen sketch: faucet, pot, knob, packet with an easy-rip strip, plate. Any order; spaghetti cook (go limp, words change) in boiling water."

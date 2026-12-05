@@ -94,7 +94,9 @@ const [
   { renderMastEditor, defaultMastConfig },
   { createPastaGame },
   { renderPastaEditor, defaultPastaConfig },
-  { createPageParallax }
+  { createPageParallax },
+  { createStrandGame },
+  { renderStrandEditor, defaultStrandConfig }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -130,7 +132,9 @@ const [
   import(`./mast-editor.js?v=${_v}`),
   import(`./pasta.js?v=${_v}`),
   import(`./pasta-editor.js?v=${_v}`),
-  import(`./page-parallax.js?v=${_v}`)
+  import(`./page-parallax.js?v=${_v}`),
+  import(`./strand.js?v=${_v}`),
+  import(`./strand-editor.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 
@@ -2239,6 +2243,28 @@ function mountPasta() {
   return pastaGame;
 }
 state.remountPasta = mountPasta;
+// One strand (js/strand.js): two faces sharing one strand of text; pluck it, then pull the cord.
+let strandGame = null;
+function mountStrand() {
+  strandGame?.destroy(); strandGame = null; state.strandGame = null;
+  container.querySelectorAll('.strand-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.strand;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer strand-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  strandGame = createStrandGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: pieceConfig.style?.color || '#4a4a4a',
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    armAudio: () => armAudio()
+  });
+  state.strandGame = strandGame;
+  return strandGame;
+}
+state.remountStrand = mountStrand;
 // Page parallax (pieceConfig.parallax, px; js/page-parallax.js): a text scene sways a little with the cursor.
 let pageParallax = null;
 function mountPageParallax() {
@@ -2336,6 +2362,7 @@ mountTapeworm();
 mountMast();
 mountPasta();
 mountPageParallax();
+mountStrand();
 const looseParts = [];
 const loosePartDrags = new Map();
 const peelStrokes = [];
@@ -5520,6 +5547,7 @@ async function performSoftReload() {
   mountMast();
   mountPasta();
   mountPageParallax();
+  mountStrand();
 
   // Re-init loose parts
   textBlocks.forEach((block, blockIdx) => {

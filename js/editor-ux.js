@@ -1331,6 +1331,7 @@ const UX_SCENE_ADD_DESC = {
   tapeworm: 'A line with a tapeworm of text inside; pluck its hairs to let it out.',
   'telephone mast': 'A mast whose telephone line is the poem; rip it off and a phone rings.',
   spaghetti: 'A kitchen in text: fill the pot, boil it, rip the packet, cook the spaghetti, plate them.',
+  'one strand': 'Two faces share one strand of text: pluck it to bring them closer, then pull the cord.',
   event: 'When something happens (a word peeled, a paragraph done…), do something.'
 };
 function uxSceneAddItems(select) {

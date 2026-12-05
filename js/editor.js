@@ -737,6 +737,21 @@ state.onTapewormEdit = change => {
 };
 state.onTapewormEditSelect = idx => { tapewormUi.hairIdx = idx; renderTapewormPanel(); };
 
+// ── One strand editor ────────────────────────────────────────────────────────
+// Scene-level (pieceConfig.strand). Panel in strand-editor.js; changes go live (the layer remounts).
+const strandEditorRoot = document.getElementById('strandEditorRoot');
+let currentStrand = null, strandLoaded = false;
+function commitStrand() { applyLiveEditorState(); state.remountStrand?.(); }
+function renderStrandPanel() {
+  if (!strandEditorRoot) return;
+  renderStrandEditor(strandEditorRoot, currentStrand, {
+    onEnable: () => { currentStrand = defaultStrandConfig(); commitStrand(); renderStrandPanel(); },
+    onDisable: () => { currentStrand = null; commitStrand(); renderStrandPanel(); },
+    onChange: () => commitStrand(),
+    onRestart: () => state.strandGame?.restart()
+  });
+}
+
 // ── Telephone mast editor ────────────────────────────────────────────────────
 // Scene-level (pieceConfig.mast). Panel in mast-editor.js; changes go live (the layer remounts).
 const mastEditorRoot = document.getElementById('mastEditorRoot');
@@ -938,7 +953,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2152,6 +2167,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (ingrownLoaded) delete config.ingrown;
   if (currentMast) config.mast = structuredClone(currentMast);
   else if (mastLoaded) delete config.mast;
+  if (currentStrand) config.strand = structuredClone(currentStrand);
+  else if (strandLoaded) delete config.strand;
   if (currentPasta) config.pasta = structuredClone(currentPasta);
   else if (pastaLoaded) delete config.pasta;
   if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
@@ -3759,6 +3776,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentMast = config.mast ? structuredClone(config.mast) : null;
   mastLoaded = true;
   renderMastPanel();
+  currentStrand = config.strand ? structuredClone(config.strand) : null;
+  strandLoaded = true;
+  renderStrandPanel();
   currentPasta = config.pasta ? structuredClone(config.pasta) : null;
   pastaLoaded = true;
   renderPastaPanel();

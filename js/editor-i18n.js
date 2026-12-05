@@ -1426,6 +1426,26 @@ Bold letters in the scene's drawing. ⟶ Letras en negrita en el dibujo de la es
 Ink colour of the scene's drawing. ⟶ Color de la tinta del dibujo de la escena.
 Page font ⟶ Fuente de la página
 Bold ⟶ Negrita
+Objects ⟶ Objetos
+Where each object of the scene sits on each screen. Turn on the handles, then drag an object on the page. ⟶ Dónde está cada objeto de la escena en cada pantalla. Activa los tiradores y arrastra un objeto en la página.
+Screen ⟶ Pantalla
+Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side. ⟶ Qué pantalla estás colocando: la escena guarda un sitio para cada objeto en pantallas anchas, móviles de pie y móviles tumbados.
+This screen ⟶ Esta pantalla
+Wide ⟶ Ancha
+Phone ⟶ Móvil
+Phone on its side ⟶ Móvil tumbado
+Handles ⟶ Tiradores
+Handles on the page: drag an object to move it, the corner to resize it, the dot above to turn it. Right-click to undo what you placed. The scene doesn't take the mouse while they're on. ⟶ Tiradores en la página: arrastra un objeto para moverlo, la esquina para cambiar su tamaño y el punto de arriba para girarlo. Clic derecho para deshacer lo que colocaste. Mientras están activos, la escena no recibe el ratón.
+Select it on the page (turns the handles on). Right-click to undo what you placed. ⟶ Selecciónalo en la página (activa los tiradores). Clic derecho para deshacer lo que colocaste.
+Placed by hand on this screen. ⟶ Colocado a mano en esta pantalla.
+Show on this screen ⟶ Mostrar en esta pantalla
+Hide on this screen ⟶ Ocultar en esta pantalla
+Reset on this screen ⟶ Restablecer en esta pantalla
+Reset on every screen ⟶ Restablecer en todas las pantallas
+Back to where the scene had it on this screen. ⟶ Vuelve a donde lo tenía la escena en esta pantalla.
+Forget every move, turn and resize of this object. ⟶ Olvida cada movimiento, giro y cambio de tamaño de este objeto.
+Drag to resize it. Shift: width and height separately. ⟶ Arrastra para cambiar su tamaño. Mayús: ancho y alto por separado.
+Drag to turn it. Shift: in steps of 15°. ⟶ Arrastra para girarlo. Mayús: de 15° en 15°.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

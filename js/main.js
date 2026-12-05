@@ -2236,6 +2236,8 @@ function mountPasta() {
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: pieceConfig.style?.color || '#4a4a4a',
     bold: Boolean(pieceConfig.style?.bold),
+    layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
+    placing: () => Boolean(state.worldPlacing),   // handles on: no parallax
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     armAudio: () => armAudio()
   });

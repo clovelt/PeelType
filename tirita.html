@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=362';
+    var PEELTYPE_MAIN = './js/main.js?v=363';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -1096,6 +1096,7 @@
       <details class="editor-section" open data-special>
         <summary data-help="A kitchen where everything you handle is text: open the faucet to fill the pot, turn the knob to boil it, rip the packet open, cook the spaghetti (their words change) and carry them to the plate.">Spaghetti</summary>
         <div class="editor-section-body">
+          <div id="uxWorldRoot" hidden></div>
           <div id="pastaEditorRoot"></div>
         </div>
       </details>

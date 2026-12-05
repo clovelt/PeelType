@@ -24,6 +24,12 @@ export const PASTA_STAGE = {
   line: { width: 1.2 }
 };
 
+const MATERIAL_NAMES = {
+  spaghetti: { es: 'Espaguetis', en: 'Spaghetti' }, packet: { es: 'Paquete', en: 'Packet' }, strip: { es: 'Tira', en: 'Strip' },
+  water: { es: 'Agua', en: 'Water' }, pot: { es: 'Olla', en: 'Pot' }, plate: { es: 'Plato', en: 'Plate' },
+  faucet: { es: 'Grifo', en: 'Faucet' }, knob: { es: 'Mando', en: 'Knob' }
+};
+
 export function pastaWorldDoc(cfg = {}) {
   return {
     format: 1, id: 'game-spaghetti', rev: 1, root: 'kitchen',
@@ -69,6 +75,21 @@ export function pastaWorldDoc(cfg = {}) {
       hob: {
         name: { es: 'Placa', en: 'Hob' }, rev: 1,
         entities: {
+          // the pot: a heavy rigid shell, open at the top, resting on the hob (its middle at the burner)
+          pot: { name: { es: 'Olla', en: 'Pot' }, components: {
+            transform: { pos: { x: 0, y: 0 } },
+            drawing: { asset: 'pot-shape' },
+            rigidShell: { stroke: 0, solid: 'both' },
+            container: { inside: 0 },
+            material: { asset: 'pot' }
+          } },
+          // the water in it: a height field of letters in the pot's frame
+          water: { name: { es: 'Agua', en: 'Water' }, components: {
+            liquid: { container: 'pot', text: 'water', surfaceText: 'surface', bubbleText: 'bubbles',
+              fillLetters: cfg.fillLetters ?? 360, fullAt: cfg.fullAt ?? 0.74, cols: 40, spread: 5, heatTime: cfg.heatTime ?? 11, boilAt: cfg.boilAt ?? 0.5 },
+            text: { slots: { water: cfg.waterText ?? '', surface: cfg.surfaceText ?? '', bubbles: cfg.bubbleText ?? '' } },
+            material: { asset: 'water' }
+          } },
           // the burner: heats whatever pot sits on it (zone in the hob's frame: x0, x1, y)
           burner: { components: {
             transform: { pos: { x: 0, y: 0 } },
@@ -83,6 +104,10 @@ export function pastaWorldDoc(cfg = {}) {
         ]
       }
     },
-    assets: { knob: { kind: 'material', name: { es: 'Mando', en: 'Knob' }, values: { grab: cfg.materials?.knob?.grab ?? 1.2 } } }
+    assets: {
+      // the pot's outline in the hob's frame (the sketch's pot, its middle at x 942, the burner at y 840)
+      'pot-shape': { kind: 'drawing', content: { strokes: [{ points: [[-350, -378], [-302, -382], [-282, -10], [298, 0], [305, -380], [350, -380]], closed: false }] } },
+      ...Object.fromEntries(Object.entries(cfg.materials || {}).map(([id, values]) => [id, { kind: 'material', name: MATERIAL_NAMES[id] || { es: id, en: id }, values: { ...values } }]))
+    }
   };
 }

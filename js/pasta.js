@@ -170,7 +170,6 @@ const FAUCET = { // one stroke: pipe top, stem, the handle (a T), stem, spout, p
   post: [[965, 163], [965, 185], [895, 185], [888, 232], [893, 285], [945, 285], [945, 215], [1070, 215]],
   hub: [979, 153], spout: [919, 288]
 };
-const POT = [[592, 462], [640, 458], [660, 830], [1240, 840], [1247, 460], [1292, 460]];
 const LAYOUTS = {
   wide: { counters: [848], knob: [767, 930, 38], plate: [325, 795, 292, 52], packet: [1345, 848, 430, 98] },
   // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
@@ -178,7 +177,7 @@ const LAYOUTS = {
   // letters can't shrink with the screen, so it is wider there than in the sketch)
   low: { counters: [848], knob: [767, 930, 38], plate: [400, 800, 215, 47], packet: [1345, 848, 430, 98] },
   // (a narrower pot; the plate on its own counter right of the knob)
-  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38], pot: 0.82, plate: [1115, 964, 180, 36], packet: [945, 1335, 430, 98, 'centre'] }
+  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38], plate: [1115, 964, 180, 36], packet: [945, 1335, 430, 98, 'centre'] }
 };
 
 
@@ -203,14 +202,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
-  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0;
+  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
   let surfGlyphs = [], surfS = null, packet = null, strip = null, strands = [], ptr = null, hoverAt = null;
   let dropSeq = 0, pending = [], steam = [], evapAcc = 0, potV = { x: 0, y: 0 }, potA = { x: 0, y: 0 }, contact = 0;
   const P = (x, y) => ({ x: ox + x * k, y: oy + y * k });
-  const waterGlyphs = () => graphemes(cfg.waterText);
+  const waterGlyphs = () => graphemes(liqText.water);
 
   function measure(text) { g.font = font(F); return graphemes(text).map(ch => ({ ch, w: g.measureText(ch).width })); }
   const fillTo = (text, n) => { const gl = graphemes(text); if (!gl.length) return []; const out = []; for (let i = 0; i < n; i++) out.push(gl[i % gl.length]); return out; };
@@ -221,8 +220,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // ── The pot: a heavy rigid body; its walls are solid both ways. Its shape (and the water) live
   // in its own frame: pot.left(y), pot.right(y), pot.bottom(x), pot.top are local. ──
   function buildPot() {
-    const s = L.pot ?? 1, mid = (POT[0][0] + POT[POT.length - 1][0]) / 2;
-    const pts = POT.map(([x, y]) => P(mid + (x - mid) * s, y)), M = MAT.pot, nodes = [], corner = [];
+    const e = ents.get('hob/pot'), shape = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].points;
+    const pts = shape.map(([x, y]) => { const q = matApply(e.m, x, y); return P(q.x, q.y); }), M = e.material, nodes = [], corner = [];
     const o = { kind: 'pot' };
     for (let i = 0; i < pts.length - 1; i++) {
       const A = pts[i], B = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2)));
@@ -290,11 +289,12 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       knob.steps = texts.map(t => { const gl = graphemes(t); return fillTo(t, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))); }); }
     faucet = { hub: P(...FAUCET.hub), spout: P(...FAUCET.spout), hw: 40 * k, hh: 10 * k };
     // the water, in the pot's frame
-    const midY = pot.top + pot.depth * 0.5, Mw = MAT.water;
-    water = createTextWater({ x0: pot.left(midY), x1: pot.right(midY), cols: 40, spread: 5, bottomAt: pot.bottom, rimY: pot.top, bubbleGrow: cfg.bubbleGrow, bubblePop: cfg.bubblePop, flow: Mw.flow, damping: Mw.slosh, viscosity: Mw.viscosity, bedFriction: Mw.drag * k, substeps: 2 });
-    vLetter = cfg.fullAt * pot.depth * (water.dx * water.N) / cfg.fillLetters;
-    { const width = water.dx * water.N - F; let gl = measure(cfg.surfaceText), tot = gl.reduce((a, o) => a + o.w, 0); while (tot > width && gl.length > 1) tot -= gl.pop().w; surfGlyphs = gl; }
-    bubbleWords = cfg.bubbleText.split(/\s+/).filter(Boolean); if (!bubbleWords.length) bubbleWords = ['o'];
+    const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material;
+    liq = we.components.liquid; liqText = we.texts;
+    water = createTextWater({ x0: pot.left(midY), x1: pot.right(midY), cols: liq.cols, spread: liq.spread, bottomAt: pot.bottom, rimY: pot.top, bubbleGrow: cfg.bubbleGrow, bubblePop: cfg.bubblePop, flow: Mw.flow, damping: Mw.slosh, viscosity: Mw.viscosity, bedFriction: Mw.drag * k, substeps: 2 });
+    vLetter = liq.fullAt * pot.depth * (water.dx * water.N) / liq.fillLetters;
+    { const width = water.dx * water.N - F; let gl = measure(liqText.surface), tot = gl.reduce((a, o) => a + o.w, 0); while (tot > width && gl.length > 1) tot -= gl.pop().w; surfGlyphs = gl; }
+    bubbleWords = liqText.bubbles.split(/\s+/).filter(Boolean); if (!bubbleWords.length) bubbleWords = ['o'];
     buildPacket();
     world.medium = medium;
     // every stitch that goes is a tick; the last one, a rip
@@ -577,9 +577,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       contact = over * down * clamp(1 - Math.abs(pot.g.ang - (pot.ang0 ?? 0)) * 6); }
     // the knob below boilAt keeps the water under the boiling point; above it, the water boils, harder
     // the more heat. More water takes longer to warm up (heatTime is for a full pot) and to cool down.
-    { const h = burnerHeat * contact, aim = h < cfg.boilAt ? h / cfg.boilAt : 1.02 + Math.max(0, cfg.boilOver - 0.02) * (h - cfg.boilAt) / Math.max(0.05, 1 - cfg.boilAt);
+    { const h = burnerHeat * contact, aim = h < liq.boilAt ? h / liq.boilAt : 1.02 + Math.max(0, cfg.boilOver - 0.02) * (h - liq.boilAt) / Math.max(0.05, 1 - liq.boilAt);
       // (once it boils, the flame only decides how hard: that follows the knob much faster)
-      temp += (aim - temp) * Math.min(1, dt * (temp >= 1 ? 4 : 1) / (cfg.heatTime * clamp(waterVol / (vLetter * cfg.fillLetters), 0.3, 2))); }
+      temp += (aim - temp) * Math.min(1, dt * (temp >= 1 ? 4 : 1) / (liq.heatTime * clamp(waterVol / (vLetter * liq.fillLetters), 0.3, 2))); }
     // the faucet: a stream while open; when it closes, a few drops form and let go
     if (open > 0.03) {
       openMax = Math.max(openMax, open); drip.n = 0;

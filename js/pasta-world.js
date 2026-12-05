@@ -1,7 +1,8 @@
 // The Spaghetti kitchen as a prefab document (docs/prefabs-schema.md, read by js/world-doc.js).
-// Step 3 of docs/prefabs-proposal.md: the stage (layouts, fit, letter and line scaling), the stove (the
-// knob) and the hob (the burner; the pot's resting place moves in with step 4), wired knob → burner by a
-// connection, come from here; the rest of the kitchen is still built by pasta.js and moves over piece by piece.
+// Steps 3 and 4 of docs/prefabs-proposal.md: the whole kitchen comes from here — the stage (layouts, fit,
+// letter and line scaling), the counters, the stove (knob), the hob (pot, water, burner), the faucet, the
+// plate and the packet (film, tear strip, spaghetti), wired knob → burner and lever → spout by connections.
+// pasta.js builds the bodies from it and runs them.
 //
 //   pastaWorldDoc(cfg) → the document for a normalized pasta config (its knob texts fill the knob's slot)
 
@@ -40,6 +41,10 @@ export function pastaWorldDoc(cfg = {}) {
         // the scene's own letter size and line width (panel: World) scale with the stage
         stage: { ...PASTA_STAGE, text: { ...PASTA_STAGE.text, size: cfg.fontSize ?? 13 }, line: { width: cfg.lineWidth ?? 1.2 } },
         entities: {
+          // the counters (what things rest on): one on wide screens; the upright phone stacks the kitchen on three
+          counter: { components: { instance: { scene: 'counter', at: { x: 0, y: 848 } } } },
+          counter2: { components: { instance: { scene: 'counter', at: { x: 0, y: 1000 }, layouts: { wide: { hidden: true }, low: { hidden: true } } } } },
+          counter3: { components: { instance: { scene: 'counter', at: { x: 0, y: 1335 }, layouts: { wide: { hidden: true }, low: { hidden: true } } } } },
           stove: { components: { instance: { scene: 'stove', at: { x: 0, y: 0 }, order: 2000 } } },
           // the packet: its film's bottom-left corner (centre on the upright phone, on the bottom counter)
           packet: { components: { instance: {
@@ -83,6 +88,12 @@ export function pastaWorldDoc(cfg = {}) {
             label: { es: 'Textos del mando', en: 'Knob texts' },
             help: { es: 'Un texto por posición del mando, repetido alrededor.', en: 'One text per knob position, repeated around it.' } }
         ]
+      },
+      counter: {
+        name: { es: 'Encimera', en: 'Counter' }, rev: 1,
+        // a floor across the whole screen at its own height (not drawn: things just rest on it)
+        entities: { top: { components: { transform: { pos: { x: 0, y: 0 } }, floor: {} } } },
+        connections: [], exposed: []
       },
       packet: {
         name: { es: 'Paquete de espaguetis', en: 'Spaghetti packet' }, rev: 1,

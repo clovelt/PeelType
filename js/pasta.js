@@ -162,17 +162,8 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
   };
 }
 
-// The drawing, in the sketch's own pixels (2025 × 1073). 'wide' is the sketch; 'tall' stacks it
-// for portrait screens.
-const LAYOUTS = {
-  wide: { counters: [848], knob: [767, 930, 38] },
-  // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
-  // phones on their side: the sketch with a smaller plate and room on the right for the packet (its
-  // letters can't shrink with the screen, so it is wider there than in the sketch)
-  low: { counters: [848], knob: [767, 930, 38] },
-  // (a narrower pot; the plate on its own counter right of the knob)
-  tall: { counters: [848, 1000, 1335], knob: [767, 930, 38] }
-};
+// The kitchen (where everything is on each screen, its shapes and texts) is a prefab document:
+// js/pasta-world.js. This file builds the bodies and runs them.
 
 
 // ── Game ──────────────────────────────────────────────────────────────────────
@@ -192,7 +183,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const BOLD = cfg.bold ?? Boolean(hooks.bold); // the panel's own choice, else the scene's text style
   const font = px => `${BOLD ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
-  let W = 1, H = 1, VH = 1, DPR = 1, k = 1, F = 15, ox = 0, oy = 0, L = null, built = false;
+  let W = 1, H = 1, VH = 1, DPR = 1, k = 1, F = 15, ox = 0, oy = 0, built = false;
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
@@ -272,8 +263,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const phone = W < 760 || matchMedia?.('(pointer: coarse)')?.matches;
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
     wallR = cfg.lineWidth * k / 2 + 0.5;
-    for (const y of L.counters) world.floor(P(0, y).y);
-    { const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors); }
+    const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors);
+    // the counters: floors across the whole screen (the upright phone has three)
+    for (const e of r.entities) if (e.components.floor) world.floor(Pm(e.m, 0, 0).y);
     // the burner: a zone on the stove (sketch units), heating whatever pot stands in it
     { const e = ents.get('hob/burner'), z = e.components.heater.zone, a = matApply(e.m, z[0], z[2]), b = matApply(e.m, z[1], z[2]), A = P(a.x, a.y), B = P(b.x, b.y);
       burner = { x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), y: Math.max(A.y, B.y) }; burnerHeat = 0; }
@@ -901,7 +893,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     doc = pastaWorldDoc(cfg);
     const stage = doc.scenes[doc.root].stage;
-    layoutName = pickLayout(stage, W, VH); L = LAYOUTS[layoutName];
+    layoutName = pickLayout(stage, W, VH);
     const fit = stageFit(stage, layoutName, W, VH);
     k = fit.k; ox = fit.ox; oy = fit.oy; F = fit.textPx();
     build();

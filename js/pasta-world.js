@@ -41,6 +41,8 @@ export function pastaWorldDoc(cfg = {}) {
         stage: { ...PASTA_STAGE, text: { ...PASTA_STAGE.text, size: cfg.fontSize ?? 13 }, line: { width: cfg.lineWidth ?? 1.2 } },
         entities: {
           stove: { components: { instance: { scene: 'stove', at: { x: 0, y: 0 }, order: 2000 } } },
+          // the faucet, its handle's hub at the sketch's (979, 153)
+          faucet: { components: { instance: { scene: 'faucet', at: { x: 979, y: 153 }, order: 1500 } } },
           // the pot's middle at the burner's height; the phone's pot (and so its burner) is narrower
           hob: { components: { instance: {
             scene: 'hob', at: { x: 942, y: 840 }, order: 1000,
@@ -70,6 +72,28 @@ export function pastaWorldDoc(cfg = {}) {
           { path: 'knob', component: 'text', prop: 'slots.steps',
             label: { es: 'Textos del mando', en: 'Knob texts' },
             help: { es: 'Un texto por posición del mando, repetido alrededor.', en: 'One text per knob position, repeated around it.' } }
+        ]
+      },
+      faucet: {
+        name: { es: 'Grifo', en: 'Faucet' }, rev: 1,
+        entities: {
+          tap: { components: {
+            transform: { pos: { x: 0, y: 0 } },
+            // one stroke: pipe top, stem, the handle (a T), stem, spout, pipe bottom
+            drawing: { asset: 'faucet-shape' },
+            // drag the handle sideways to open; its arms (points 4–7) squeeze toward the hub as it opens
+            control: { kind: 'lever', hub: { x: 0, y: 0 }, w: 40, h: 10, squeeze: { stroke: 0, points: [4, 5, 6, 7], by: 0.8 } },
+            // drips, clumps or a stream follow the rate; flow = how fast, drips = after it closes
+            source: { at: { x: -60, y: 135 }, emits: 'liquid', rate: 0, flow: cfg.flow ?? 1, drips: cfg.drips ?? 4, streamSpeed: cfg.streamSpeed ?? 2 },
+            material: { asset: 'faucet' }
+          } }
+        },
+        connections: [
+          { from: { entity: 'tap', component: 'control', prop: 'value' }, to: { entity: 'tap', component: 'source', prop: 'rate' } }
+        ],
+        exposed: [
+          { path: 'tap', component: 'control', prop: 'value',
+            label: { es: 'Grifo', en: 'Tap' }, help: { es: 'Cuánto está abierto el grifo: gotas, grumos o chorro.', en: 'How far the tap is open: drips, clumps or a stream.' } }
         ]
       },
       hob: {
@@ -106,6 +130,7 @@ export function pastaWorldDoc(cfg = {}) {
     },
     assets: {
       // the pot's outline in the hob's frame (the sketch's pot, its middle at x 942, the burner at y 840)
+      'faucet-shape': { kind: 'drawing', content: { strokes: [{ points: [[91, 30], [14, 30], [14, 10], [14, 10], [41, 10], [41, -10], [-39, -10], [-39, 10], [-14, 10], [-14, 10], [-14, 32], [-84, 32], [-91, 79], [-86, 132], [-34, 132], [-34, 62], [91, 62]], closed: false }] } },
       'pot-shape': { kind: 'drawing', content: { strokes: [{ points: [[-350, -378], [-302, -382], [-282, -10], [298, 0], [305, -380], [350, -380]], closed: false }] } },
       ...Object.fromEntries(Object.entries(cfg.materials || {}).map(([id, values]) => [id, { kind: 'material', name: MATERIAL_NAMES[id] || { es: id, en: id }, values: { ...values } }]))
     }

@@ -183,6 +183,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "820fa70ed041f35993be0d0dbe4ce2c7b4a98367",
+     "date": "2026-12-05",
+     "note": "Looks and plays the same; the burner is part of the hob, the place where the pot rests."
+    },
+    {
      "sha": "4b295a4725005d55be6de72c5499851ced0497a8",
      "date": "2026-12-05",
      "note": "Looks and plays the same; the knob and the burner are now the first prefab (one picture per screen, made from a document)."

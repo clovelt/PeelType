@@ -1473,6 +1473,322 @@ state.uxOpenExport = () => {
   };
 };
 
+// ── Objects: where each prefab instance of a game scene sits, per screen (docs/prefabs-schema.md §4.3) ──
+// The handles live in a DOM layer over the game's canvas, never drawn into it. While dragging, only the
+// outline moves; on release the placement goes into <game config>.world (a partial document the game
+// merges over its own) as one undo step, and the game remounts once.
+const UX_WORLD_GAMES = [{ key: 'pasta', game: () => state.pastaGame, remount: () => state.remountPasta?.(), layer: '.pasta-layer' }];
+const UX_SCREENS = [['wide', 'Wide'], ['tall', 'Phone'], ['low', 'Phone on its side']];
+let uxWD = null; // js/world-doc.js, the same module instance the game uses (the import map adds the version)
+const uxWDLoad = () => uxWD ? Promise.resolve(uxWD) : import(new URL('js/world-doc.js', document.baseURI).href).then(m => (uxWD = m));
+const uxW = { sel: null, drag: null, sig: '', raf: 0 };
+state.worldEditLayout = null; // the screen being placed (null: whatever this screen is)
+state.worldPlacing = false;   // handles on, the game doesn't take the mouse
+const uxWorldRoot = document.getElementById('uxWorldRoot');
+const uxWLang = () => (state.uxSettings?.lang === 'es' ? 'es' : 'en');
+function uxWorldGame() {
+  for (const g of UX_WORLD_GAMES) {
+    if (!pieceConfig?.[g.key]) continue;
+    const inst = g.game();
+    const st = typeof inst?.stage === 'function' ? inst.stage() : null;
+    if (st?.doc) return { ...g, inst, st };
+  }
+  return null;
+}
+// the root scene's instances, with readable (and distinct) names
+function uxWorldInstances(doc) {
+  const ents = doc?.scenes?.[doc.root]?.entities || {};
+  const seen = new Map();
+  return Object.entries(ents).filter(([, e]) => e?.components?.instance).map(([id, e]) => {
+    const inst = e.components.instance;
+    let name = uxWD.pickText(e.name ?? doc.scenes?.[inst.scene]?.name ?? id, uxWLang());
+    const n = (seen.get(name) || 0) + 1; seen.set(name, n);
+    if (n > 1) name = `${name} ${n}`;
+    return { id, inst, name };
+  });
+}
+function uxWorldPlace(inst, L) {
+  const lay = inst.layouts?.[L] || {};
+  return { at: uxWD.pt(lay.at ?? inst.at), rotation: Number(lay.rotation ?? inst.rotation) || 0, scale: lay.scale ?? inst.scale ?? 1, hidden: Boolean(lay.hidden ?? inst.hidden) };
+}
+// what an instance looks like, as polylines in sketch units (drawings, dials, film boxes, burner zones, floors)
+function uxWorldShapes(doc, id, span, resolved) {
+  const out = [];
+  for (const e of resolved.entities) {
+    if (e.path !== id && !e.path.startsWith(`${id}/`)) continue;
+    const c = e.components, local = [];
+    for (const s of (c.drawing && doc.assets?.[c.drawing.asset]?.content?.strokes) || []) local.push(uxWD.strokePoints(s, 40));
+    if (c.control?.kind === 'dial') { const r = Number(c.control.r) || 38; local.push(Array.from({ length: 33 }, (_, i) => ({ x: r * Math.cos(i / 32 * 2 * Math.PI), y: r * Math.sin(i / 32 * 2 * Math.PI) }))); }
+    if (c.softFilm) { const w = Number(c.softFilm.length) || 0, h = Number(c.softFilm.height) || 0, x0 = c.softFilm.anchor === 'centre' ? -w / 2 : 0; local.push([{ x: x0, y: -h }, { x: x0 + w, y: -h }, { x: x0 + w, y: 0 }, { x: x0, y: 0 }, { x: x0, y: -h }]); }
+    if (Array.isArray(c.heater?.zone)) { const [a, b, y] = c.heater.zone; local.push([{ x: a, y }, { x: b, y }]); }
+    for (const poly of local) out.push(poly.map(p => uxWD.matApply(e.m, p.x, p.y)));
+    if (c.floor) { const y = uxWD.matApply(e.m, 0, 0).y; out.push([{ x: span[0], y }, { x: span[2], y }]); }
+    else if (!local.length) out.push([uxWD.matApply(e.m, 0, 0)]);
+  }
+  return out;
+}
+function uxWorldLayer(g) {
+  const host = document.querySelector(g.layer);
+  if (!host) return null;
+  let l = host.querySelector(':scope > .ux-world-layer');
+  if (l) return l;
+  l = document.createElement('div');
+  l.className = 'ux-world-layer';
+  l.innerHTML = `<svg class="ux-world-svg"></svg><div class="ux-world-box" hidden></div><span class="ux-world-origin" hidden></span>
+    <button type="button" class="ux-world-h ux-world-scale" data-h="scale" hidden data-help="Drag to resize it. Shift: width and height separately."></button>
+    <button type="button" class="ux-world-h ux-world-rot" data-h="rot" hidden data-help="Drag to turn it. Shift: in steps of 15°."></button>`;
+  host.appendChild(l);
+  l.addEventListener('pointerdown', uxWorldDown);
+  l.addEventListener('contextmenu', (e) => { e.preventDefault(); const id = uxWorldHit(e) || uxW.sel; if (id) { uxW.sel = id; uxDrawWorld(); uxWorldMenu(id, e.clientX, e.clientY); } });
+  return l;
+}
+// the current picture: every visible instance's outline in screen px (relative to the game layer)
+function uxWorldModel() {
+  const g = uxWorldGame();
+  if (!g) return null;
+  const { st } = g, L = st.layout, span = st.doc.scenes?.[st.doc.root]?.stage?.layouts?.[L]?.span || [0, 0, st.W / st.k, st.H / st.k];
+  const S = (p) => ({ x: st.ox + p.x * st.k + (st.parX || 0), y: st.oy + p.y * st.k + (st.parY || 0) });
+  const resolved = uxWD.resolveWorld(st.doc, { layout: L, lang: uxWLang() });
+  const items = uxWorldInstances(st.doc).map(it => {
+    const place = uxWorldPlace(it.inst, L);
+    const polys = place.hidden ? [] : uxWorldShapes(st.doc, it.id, span, resolved).map(poly => poly.map(S));
+    const b = place.hidden ? null : uxWD.instanceBounds(st.doc, it.id, L, resolved);
+    const box = b ? (() => { const a = S({ x: b.x0, y: b.y0 }), c = S({ x: b.x1, y: b.y1 }); return { x0: a.x, y0: a.y, x1: c.x, y1: c.y }; })() : null;
+    return { ...it, place, polys, box, origin: S(place.at) };
+  });
+  return { g, st, L, items, S };
+}
+function uxWorldHit(e) {
+  const m = uxWorldModel();
+  if (!m) return null;
+  const r = e.currentTarget?.getBoundingClientRect?.() || document.querySelector(m.g.layer).getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top, pad = 6;
+  let best = null, area = Infinity;
+  for (const it of m.items) {
+    const b = it.box;
+    if (!b || x < b.x0 - pad || x > b.x1 + pad || y < b.y0 - pad || y > b.y1 + pad) continue;
+    const a = (b.x1 - b.x0 + 2 * pad) * (b.y1 - b.y0 + 2 * pad);
+    if (a < area) { area = a; best = it.id; }
+  }
+  return best;
+}
+function uxDrawWorld() {
+  const m = uxWorldModel();
+  for (const l of document.querySelectorAll('.ux-world-layer')) l.classList.toggle('placing', Boolean(m && state.worldPlacing && editorIsOpen()));
+  if (!m) return;
+  const l = uxWorldLayer(m.g);
+  if (!l) return;
+  const svg = l.querySelector('.ux-world-svg');
+  svg.innerHTML = m.items.filter(it => it.polys.length).map(it => `<g data-id="${esc(it.id)}"${it.id === uxW.sel ? ' class="sel"' : ''}>${it.polys.map(poly => poly.length > 1 ? `<polyline points="${poly.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>` : `<circle cx="${poly[0].x.toFixed(1)}" cy="${poly[0].y.toFixed(1)}" r="4"/>`).join('')}</g>`).join('');
+  const sel = m.items.find(it => it.id === uxW.sel && it.box);
+  const box = l.querySelector('.ux-world-box'), org = l.querySelector('.ux-world-origin'), hs = l.querySelector('.ux-world-scale'), hr = l.querySelector('.ux-world-rot');
+  for (const el of [box, org, hs, hr]) el.hidden = !sel;
+  if (!sel) return;
+  const b = sel.box;
+  Object.assign(box.style, { left: `${b.x0 - 4}px`, top: `${b.y0 - 4}px`, width: `${b.x1 - b.x0 + 8}px`, height: `${b.y1 - b.y0 + 8}px` });
+  Object.assign(org.style, { left: `${sel.origin.x}px`, top: `${sel.origin.y}px` });
+  Object.assign(hs.style, { left: `${b.x1 + 4}px`, top: `${b.y1 + 4}px` });
+  Object.assign(hr.style, { left: `${(b.x0 + b.x1) / 2}px`, top: `${b.y0 - 26}px` });
+  box.dataset.name = sel.name;
+}
+function uxWorldDown(e) {
+  if (e.button !== 0 || !state.worldPlacing) return;
+  e.preventDefault(); e.stopPropagation();
+  const m = uxWorldModel();
+  if (!m) return;
+  const handle = e.target.closest?.('[data-h]')?.dataset.h;
+  const id = handle ? uxW.sel : uxWorldHit(e);
+  uxW.sel = id;
+  uxRenderWorldPanel();
+  uxDrawWorld();
+  const it = id && m.items.find(x => x.id === id);
+  if (!it?.box) return;
+  const layer = document.querySelector(m.g.layer), r = layer.getBoundingClientRect();
+  const p0 = { x: e.clientX - r.left, y: e.clientY - r.top };
+  uxW.drag = { kind: handle || 'move', id, it, m, p0, r, out: null };
+  layer.querySelector('.ux-world-layer')?.setPointerCapture?.(e.pointerId);
+  const move = (ev) => uxWorldMove(ev);
+  const up = (ev) => { window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); uxWorldUp(ev); };
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', up, true);
+}
+function uxWorldMove(e) {
+  const d = uxW.drag;
+  if (!d) return;
+  const p = { x: e.clientX - d.r.left, y: e.clientY - d.r.top }, O = d.it.origin;
+  let dx = 0, dy = 0, deg = 0, sx = 1, sy = 1;
+  if (d.kind === 'move') { dx = p.x - d.p0.x; dy = p.y - d.p0.y; }
+  else if (d.kind === 'rot') {
+    deg = (Math.atan2(p.y - O.y, p.x - O.x) - Math.atan2(d.p0.y - O.y, d.p0.x - O.x)) * 180 / Math.PI;
+    if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+  } else {
+    if (e.shiftKey) { sx = Math.abs(p.x - O.x) / Math.max(4, Math.abs(d.p0.x - O.x)); sy = Math.abs(p.y - O.y) / Math.max(4, Math.abs(d.p0.y - O.y)); }
+    else sx = sy = Math.hypot(p.x - O.x, p.y - O.y) / Math.max(4, Math.hypot(d.p0.x - O.x, d.p0.y - O.y));
+    sx = Math.max(0.05, Math.min(20, sx)); sy = Math.max(0.05, Math.min(20, sy));
+  }
+  d.out = { dx, dy, deg, sx, sy };
+  const layer = document.querySelector(d.m.g.layer)?.querySelector('.ux-world-layer');
+  const grp = layer?.querySelector(`.ux-world-svg g[data-id="${CSS.escape(d.id)}"]`);
+  grp?.setAttribute('transform', `translate(${O.x + dx} ${O.y + dy}) rotate(${deg}) scale(${sx} ${sy}) translate(${-O.x} ${-O.y})`);
+  for (const el of layer?.querySelectorAll('.ux-world-box, .ux-world-h') || []) el.hidden = true;
+  const org = layer?.querySelector('.ux-world-origin');
+  if (org) Object.assign(org.style, { left: `${O.x + dx}px`, top: `${O.y + dy}px` });
+}
+const uxR1 = (v) => Math.round(v * 10) / 10;
+const uxR3 = (v) => Math.round(v * 1000) / 1000;
+function uxWorldUp() {
+  const d = uxW.drag;
+  uxW.drag = null;
+  if (!d?.out) { uxDrawWorld(); return; }
+  const { dx, dy, deg, sx, sy } = d.out, { place } = d.it, k = d.m.st.k;
+  if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(deg) < 0.2 && Math.abs(sx - 1) + Math.abs(sy - 1) < 0.004) { uxDrawWorld(); return; }
+  const fields = {};
+  if (d.kind === 'move') fields.at = { x: uxR1(place.at.x + dx / k), y: uxR1(place.at.y + dy / k) };
+  if (d.kind === 'rot') fields.rotation = uxR1(((place.rotation + deg + 540) % 360) - 180);
+  if (d.kind === 'scale') {
+    const s = typeof place.scale === 'number' ? { x: place.scale, y: place.scale } : uxWD.pt(place.scale, { x: 1, y: 1 });
+    const nx = uxR3(s.x * sx), ny = uxR3(s.y * sy);
+    fields.scale = nx === ny ? nx : { x: nx, y: ny };
+  }
+  const verb = { move: 'Move', rot: 'Turn', scale: 'Resize' }[d.kind];
+  uxWorldWrite(d.m, d.id, fields, `${verb} ${d.it.name} (${UX_SCREENS.find(s => s[0] === d.m.L)?.[1] || d.m.L})`);
+}
+// placement goes where the schema says: wide is the instance's own default; other screens are layout overrides
+const uxObjPath = (o, keys) => keys.reduce((a, k) => (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? a[k] : (a[k] = {})), o);
+function uxWorldWrite(m, id, fields, name, { layoutOnly = false } = {}) {
+  const cfg = cfgNow();
+  const gc = cfg[m.g.key];
+  if (!gc) return;
+  const root = m.st.doc.root, inst = m.st.doc.scenes[root].entities[id].components.instance, L = m.L;
+  const toLayout = layoutOnly || L !== 'wide' || Object.keys(fields).some(f => inst.layouts?.wide?.[f] !== undefined);
+  gc.world = gc.world && typeof gc.world === 'object' ? gc.world : {};
+  const base = uxObjPath(gc.world, ['scenes', root, 'entities', id, 'components', 'instance']);
+  Object.assign(toLayout ? uxObjPath(base, ['layouts', L]) : base, fields);
+  uxWorldCommit(m.g, cfg, name);
+}
+function uxWorldCommit(g, cfg, name) {
+  commitLive(cfg, name, { restart: false });
+  g.remount();
+  requestAnimationFrame(() => requestAnimationFrame(() => { uxDrawWorld(); uxRenderWorldPanel(); }));
+}
+// right-click: undo what was placed by hand, on this screen or on all of them
+function uxWorldReset(id, everywhere) {
+  const m = uxWorldModel();
+  if (!m) return;
+  const cfg = cfgNow(), gc = cfg[m.g.key], root = m.st.doc.root;
+  const inst = gc?.world?.scenes?.[root]?.entities?.[id]?.components?.instance;
+  if (!inst) return;
+  const it = m.items.find(x => x.id === id);
+  if (everywhere) delete gc.world.scenes[root].entities[id];
+  else if (m.L === 'wide') { for (const f of ['at', 'rotation', 'scale']) delete inst[f]; if (inst.layouts) delete inst.layouts.wide; }
+  else if (inst.layouts) delete inst.layouts[m.L];
+  uxWorldCommit(m.g, cfg, `${everywhere ? 'Reset' : 'Reset on this screen:'} ${it?.name || id}`);
+}
+function uxWorldHasEdit(id, L) {
+  const m = uxWorldModel();
+  const inst = m && pieceConfig?.[m.g.key]?.world?.scenes?.[m.st.doc.root]?.entities?.[id]?.components?.instance;
+  if (!inst) return { here: false, any: false };
+  const here = L === 'wide' ? ['at', 'rotation', 'scale'].some(f => inst[f] !== undefined) || Boolean(inst.layouts?.wide) : Boolean(inst.layouts?.[L]);
+  return { here, any: true };
+}
+function uxWorldMenu(id, x, y) {
+  const m = uxWorldModel();
+  const h = uxWorldHasEdit(id, m?.L);
+  uxOpenCtx(x, y, [
+    { head: m?.items.find(i => i.id === id)?.name || id, raw: true },
+    { label: 'Reset on this screen', icon: 'undo', disabled: !h.here, help: 'Back to where the scene had it on this screen.', run: () => uxWorldReset(id, false) },
+    { label: 'Reset on every screen', icon: 'restart', disabled: !h.any, help: 'Forget every move, turn and resize of this object.', run: () => uxWorldReset(id, true) }
+  ]);
+}
+function uxWorldSetHidden(id, hidden) {
+  const m = uxWorldModel();
+  const it = m?.items.find(x => x.id === id);
+  if (!it) return;
+  if (hidden && uxW.sel === id) uxW.sel = null;
+  uxWorldWrite(m, id, { hidden }, `${hidden ? 'Hide' : 'Show'} ${it.name} (${UX_SCREENS.find(s => s[0] === m.L)?.[1] || m.L})`, { layoutOnly: true });
+}
+// the panel block: which screen, handles on/off, and the objects
+function uxRenderWorldPanel() {
+  if (!uxWorldRoot) return;
+  const m = uxWD && uxWorldModel();
+  uxWorldRoot.hidden = !m;
+  if (!m) { uxWorldRoot.innerHTML = ''; return; }
+  const open = localStorage.getItem('tirita.uxWorldOpen') !== '0';
+  const forced = state.worldEditLayout || '';
+  const sig = JSON.stringify([open, forced, m.L, state.worldPlacing, uxW.sel, uxWLang(), m.items.map(it => [it.id, it.name, it.place.hidden, uxWorldHasEdit(it.id, m.L).here])]);
+  if (sig === uxW.sig && uxWorldRoot.firstChild) return;
+  uxW.sig = sig;
+  const screenName = (L) => T(UX_SCREENS.find(s => s[0] === L)?.[1] || L);
+  uxWorldRoot.innerHTML = `<details class="editor-subgroup ux-world-group"${open ? ' open' : ''}>
+    <summary data-help="Where each object of the scene sits on each screen. Turn on the handles, then drag an object on the page.">${esc(T('Objects'))}</summary>
+    <div class="editor-row inline ux-world-bar">
+      <label for="uxWorldScreen" data-help="Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side.">${esc(T('Screen'))}</label>
+      <div class="ux-world-bar-in">
+        <select id="uxWorldScreen" data-help="Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side.">
+          <option value=""${forced ? '' : ' selected'}>${esc(`${T('This screen')} (${screenName(m.L)})`)}</option>
+          ${UX_SCREENS.map(([v, n]) => `<option value="${v}"${forced === v ? ' selected' : ''}>${esc(T(n))}</option>`).join('')}
+        </select>
+        <button type="button" id="uxWorldPlace" class="ux-icon-only" aria-pressed="${state.worldPlacing}" aria-label="${esc(T('Handles'))}" data-help="Handles on the page: drag an object to move it, the corner to resize it, the dot above to turn it. Right-click to undo what you placed. The scene doesn't take the mouse while they're on.">${X.icon ? X.icon('move', 'ux-btn-ico') : '✥'}</button>
+      </div>
+    </div>
+    <div class="ux-world-list">${m.items.map(it => {
+      const edit = uxWorldHasEdit(it.id, m.L).here;
+      return `<div class="ux-world-item${it.id === uxW.sel ? ' on' : ''}${it.place.hidden ? ' off' : ''}" data-id="${esc(it.id)}">
+        <button type="button" class="ux-world-pick" data-help="${esc(T('Select it on the page (turns the handles on). Right-click to undo what you placed.'))}">${esc(it.name)}${edit ? `<span class="ux-world-edited" data-help="${esc(T('Placed by hand on this screen.'))}"></span>` : ''}</button>
+        <button type="button" class="ux-world-eye ux-icon-only" aria-pressed="${!it.place.hidden}" aria-label="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}" data-help="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}">${X.icon ? X.icon(it.place.hidden ? 'eyeOff' : 'eye', 'ux-btn-ico') : ''}</button>
+      </div>`;
+    }).join('')}</div>
+  </details>`;
+}
+uxWorldRoot?.addEventListener('toggle', (e) => { if (e.target.matches?.('.ux-world-group')) localStorage.setItem('tirita.uxWorldOpen', e.target.open ? '1' : '0'); }, true);
+uxWorldRoot?.addEventListener('change', (e) => {
+  if (e.target.id !== 'uxWorldScreen') return;
+  state.worldEditLayout = e.target.value || null; // the game rebuilds for it on its next frame
+  requestAnimationFrame(() => requestAnimationFrame(() => { uxRenderWorldPanel(); uxDrawWorld(); }));
+});
+uxWorldRoot?.addEventListener('click', (e) => {
+  if (e.target.closest('#uxWorldPlace')) { uxWorldSetPlacing(!state.worldPlacing); return; }
+  const row = e.target.closest('.ux-world-item');
+  if (!row) return;
+  if (e.target.closest('.ux-world-eye')) { uxWorldSetHidden(row.dataset.id, !row.classList.contains('off')); return; }
+  if (row.classList.contains('off')) return;
+  uxW.sel = uxW.sel === row.dataset.id ? null : row.dataset.id;
+  if (uxW.sel && !state.worldPlacing) uxWorldSetPlacing(true);
+  else { uxRenderWorldPanel(); uxDrawWorld(); }
+});
+uxWorldRoot?.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.ux-world-item');
+  if (!row) return;
+  e.preventDefault();
+  uxWorldMenu(row.dataset.id, e.clientX, e.clientY);
+});
+// while the handles are on, follow the game (it may remount or the window may change size): a cheap check per frame
+function uxWorldSetPlacing(on) {
+  state.worldPlacing = Boolean(on);
+  if (!on) uxW.sel = null;
+  uxRenderWorldPanel();
+  uxDrawWorld();
+  cancelAnimationFrame(uxW.raf);
+  if (!on) return;
+  let last = '';
+  const tick = () => {
+    if (!state.worldPlacing || !editorIsOpen()) { if (state.worldPlacing) uxWorldSetPlacing(false); return; }
+    const g = uxWorldGame(), st = g?.st;
+    const now = st ? `${st.layout}|${st.k}|${st.ox}|${st.oy}|${Math.round(st.parX || 0)}|${Math.round(st.parY || 0)}|${!!document.querySelector(`${g.layer} > .ux-world-layer`)}` : '';
+    if (now !== last && !uxW.drag) { last = now; uxDrawWorld(); uxRenderWorldPanel(); }
+    uxW.raf = requestAnimationFrame(tick);
+  };
+  uxW.raf = requestAnimationFrame(tick);
+}
+// leaving the editor puts the scene back as it plays: this screen's own layout, the mouse to the game
+function uxWorldLeave() {
+  state.worldEditLayout = null;
+  if (state.worldPlacing) uxWorldSetPlacing(false);
+}
+uxWDLoad().then(() => { uxRenderWorldPanel(); }).catch((e) => console.warn('world-doc:', e));
+// object names come from the document in the editor's language: draw the block again when it changes
+state.uxOnSetting?.((key) => { if (key === 'lang' && uxWD) { uxW.sig = ''; uxRenderWorldPanel(); } });
+
 // ── Page → Lettering: the font, bold and ink a game scene's drawing is written in ──
 // (config.style.fontFamily / bold / color; every canvas game reads them when it mounts)
 const UX_GAMES = [['ingrown', 'remountIngrown'], ['tapeworm', 'remountTapeworm'], ['mast', 'remountMast'], ['pasta', 'remountPasta']];
@@ -1534,13 +1850,14 @@ function uxAfterRefresh() {
   uxScheduleHealth();
   uxRenderList();
   uxSyncLettering();
+  if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); }
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
 if (typeof toggleEditor === 'function') {
   const baseToggle = toggleEditor;
   toggleEditor = function (...args) {
     const r = baseToggle.apply(this, args);
-    setTimeout(() => { uxAfterRefresh(); if (editorIsOpen()) uxBackupReminder(); }, 0);
+    setTimeout(() => { uxAfterRefresh(); if (editorIsOpen()) uxBackupReminder(); else uxWorldLeave(); }, 0);
     return r;
   };
 }

@@ -17,7 +17,7 @@
 //    It only heats while the pot sits on the burner.
 //
 // Every material (spaghetti, packet, rip strip, water, pot, plate, faucet, knob) has its own grab
-// range, mass, weight, stiffness, friction… (cfg.materials, PASTA_MATERIALS). Everything scales as
+// range, mass, weight, stiffness, friction… (cfg.materials, js/materials.js). Everything scales as
 // one picture with the screen; portrait screens stack it (pot on top, plate, then the packet).
 //
 // Config: pieceConfig.pasta (schema: normalizePastaConfig). One full-bleed canvas, own rAF loop,
@@ -26,6 +26,7 @@ import { createGlyphAtlas } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld, STATIC } from './letter-world.js';
 import { createTextWater } from './text-water.js';
+import { normalizeMaterials } from './materials.js';
 import { pickLayout, stageFit, resolveWorld, runConnections, matApply } from './world-doc.js';
 import { pastaWorldDoc } from './pasta-world.js';
 
@@ -70,38 +71,6 @@ export const PASTA_TEXT = {
   }
 };
 
-// Materials. Every field is optional in the config; the editor lists them all.
-export const PASTA_MATERIALS = {
-  spaghetti: { grab: 2.2, mass: 0.15, weight: 1, stiffness: 1, cooked: 0.45, friction: 0.35, buoyancy: 0.7, snap: 5 },
-  packet: { grab: 1.2, hand: 1, mass: 0.04, weight: 1, stiffness: 1, bend: 0.12, friction: 0.25, buoyancy: 0.9 },
-  strip: { grab: 1.4, mass: 0.04, weight: 0.6, stiffness: 0.6, tear: 0.08, toughness: 6, friction: 0.5 },
-  water: { grab: 2.5, mass: 0.2, weight: 1, friction: 0.2, flow: 0.1, slosh: 0.99, viscosity: 0.03, drag: 0.3, evaporate: 0.6, clump: 4 },
-  pot: { grab: 1.2, hand: 1.8, mass: 200, friction: 0.3 },
-  plate: { grab: 1.2, hand: 1, mass: 8, friction: 0.6 },
-  faucet: { grab: 1.2 },
-  knob: { grab: 1.2 }
-};
-export const PASTA_MATERIAL_FIELDS = {
-  grab: [0.2, 6, 0.1, 'How far from it a touch still grabs it (letters). Spaghetti: every strand within it comes along, a handful.'],
-  hand: [0.1, 5, 0.05, 'How hard you can push or pull it while you hold it (× a hand; the pot takes both hands).'],
-  mass: [0.05, 500, 0.05, 'How heavy it is to move (spaghetti, packet, water: per letter / point; pot, plate: all of it, empty).'],
-  weight: [0, 4, 0.05, 'How heavy it falls (× gravity).'],
-  stiffness: [0, 1, 0.01, 'How stiff it is, 0–1 (spaghetti: raw, 1 = a rigid rod; packet: how little the film stretches).'],
-  cooked: [0, 1, 0.01, 'How much cooked spaghetti resist bending, 0–1 (low = limp).'],
-  bend: [0, 1, 0.01, 'How much the film resists bending, 0–1 (low = a loose bag).'],
-  tear: [0.005, 1, 0.005, 'How much pull each stitch of the strip holds before it tears (× the full packet\'s weight).'],
-  toughness: [0, 60, 1, 'How long a row of stitches holds under too much pull before it tears (0 = at once; a harder pull tears faster).'],
-  friction: [0, 1, 0.01, 'How much it grips what it touches, 0–1.'],
-  buoyancy: [0, 1.5, 0.05, 'How much the water holds it up (1 = weightless in water).'],
-  flow: [0.02, 0.5, 0.01, 'How fast the water levels out and how quick its waves are.'],
-  slosh: [0.9, 0.9999, 0.0005, 'How long its waves keep going (closer to 1 = longer).'],
-  viscosity: [0, 0.2, 0.005, 'How thick it is: how fast bumps in the surface even out.'],
-  drag: [0, 5, 0.1, 'How much a thin layer drags on the pot\'s bottom (px).'],
-  evaporate: [0, 10, 0.1, 'Letters of water that boil off as steam per second, at full boil.'],
-  clump: [1, 8, 1, 'Most letters of water that hold together in one drop (they split when they hit something hard).'],
-  snap: [1, 40, 1, 'Knocks (clicks in quick succession on one spot) that snap a raw strand in two.']
-};
-
 // ── Config ────────────────────────────────────────────────────────────────────
 export function normalizePastaConfig(raw = {}, lang = 'es') {
   const D = PASTA_TEXT[lang === 'en' ? 'en' : 'es'];
@@ -113,12 +82,7 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
     v = v.map(s => String(s ?? '').replace(/\s+/g, ' ').replace(/^\s+/, '')).filter(s => s.trim());
     return v.length ? v : D[key].slice();
   };
-  const m = raw.materials || {}, mat = {};
-  for (const [name, d] of Object.entries(PASTA_MATERIALS)) {
-    const r = m[name] || {}, o = {};
-    for (const [f, def] of Object.entries(d)) { const [lo, hi] = PASTA_MATERIAL_FIELDS[f]; o[f] = clamp(num(r[f], def), lo, hi); }
-    mat[name] = o;
-  }
+  const mat = normalizeMaterials(raw.materials);
   return {
     fontSize: clamp(num(raw.fontSize, 13), 6, 40),
     fontFamily: String(raw.fontFamily ?? ''),
@@ -170,7 +134,6 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 export function createPastaGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizePastaConfig(rawConfig || {}, lang);
-  const MAT = cfg.materials;
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
@@ -187,7 +150,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
-  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12;
+  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
@@ -208,7 +171,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function buildPot() {
     const e = ents.get('hob/pot'), shape = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].points;
     const pts = shape.map(([x, y]) => { const q = matApply(e.m, x, y); return P(q.x, q.y); }), M = e.material, nodes = [], corner = [];
-    const o = { kind: 'pot' };
+    const o = { kind: 'pot', mat: M };
     for (let i = 0; i < pts.length - 1; i++) {
       const A = pts[i], B = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2)));
       corner.push(nodes.length);
@@ -242,7 +205,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function buildPlate() {
     const e = ents.get('plate/dish'), [ex, ey, erx, ery] = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].ellipse;
     const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
-    const c = Pm(e.m, ex, ey), RX = erx * sx * k, RY = ery * sy * k, M = e.material, o = { kind: 'plate', RX, RY };
+    const c = Pm(e.m, ex, ey), RX = erx * sx * k, RY = ery * sy * k, M = e.material, o = { kind: 'plate', RX, RY, mat: M };
     const pts = [], nd = Math.max(2, Math.ceil(RX * 1.8 / (F * 2)));
     for (let j = 0; j <= nd; j++) pts.push({ x: c.x + lerp(-0.9, 0.9, j / nd) * RX, y: c.y + 0.15 * RY });
     const feet = [{ x: c.x - 0.55 * RX, y: c.y + RY - wallR }, { x: c.x + 0.55 * RX, y: c.y + RY - wallR }, { x: c.x - RX, y: c.y }, { x: c.x + RX, y: c.y }];
@@ -273,14 +236,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     buildPlate();
     { const e = ents.get('stove/knob'), ctl = e.components.control, at = matApply(e.m, 0, 0), c = P(at.x, at.y), r = ctl.r ?? 38;
       const texts = e.texts[ctl.texts] && e.texts[ctl.texts].length ? e.texts[ctl.texts] : cfg.knobTexts, longest = Math.max(1, ...texts.map(t => graphemes(t).length));
-      knob = { x: c.x, y: c.y, R: Math.max(r * k, F * 1.6, longest * adv * 1.05 / (2 * Math.PI)), ang: 0, clicks: ctl.clicks ?? cfg.knobClicks };
+      knob = { x: c.x, y: c.y, R: Math.max(r * k, F * 1.6, longest * adv * 1.05 / (2 * Math.PI)), ang: 0, clicks: ctl.clicks ?? cfg.knobClicks, mat: e.material };
       const n = Math.floor(2 * Math.PI * knob.R / (adv * 1.02));
       knob.steps = texts.map(t => { const gl = graphemes(t); return fillTo(t, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))); }); }
     // the faucet: a lever (its handle squeezes as it opens) and the spout the water comes from
     { const e = ents.get('faucet/tap'), ctl = e.components.control, src = e.components.source, d = doc.assets[e.components.drawing.asset].content.strokes[0].points;
-      faucet = { m: e.m, shape: d, squeeze: new Set(ctl.squeeze.points), by: ctl.squeeze.by, src, hub: Pm(e.m, ctl.hub.x, ctl.hub.y), spout: Pm(e.m, src.at.x, src.at.y), hw: ctl.w * k, hh: ctl.h * k }; rate = 0; }
+      faucet = { mat: e.material, m: e.m, shape: d, squeeze: new Set(ctl.squeeze.points), by: ctl.squeeze.by, src, hub: Pm(e.m, ctl.hub.x, ctl.hub.y), spout: Pm(e.m, src.at.x, src.at.y), hw: ctl.w * k, hh: ctl.h * k }; rate = 0; }
     // the water, in the pot's frame
-    const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material;
+    const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material; wMat = Mw;
     liq = we.components.liquid; liqText = we.texts;
     water = createTextWater({ x0: pot.left(midY), x1: pot.right(midY), cols: liq.cols, spread: liq.spread, bottomAt: pot.bottom, rimY: pot.top, bubbleGrow: liq.bubbleGrow, bubblePop: liq.bubblePop, flow: Mw.flow, damping: Mw.slosh, viscosity: Mw.viscosity, bedFriction: Mw.drag * k, substeps: 2 });
     vLetter = liq.fullAt * pot.depth * (water.dx * water.N) / liq.fillLetters;
@@ -301,7 +264,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // The easy-rip strip runs across it; every letter of the strip is stitched to both halves. ──
   function buildPacket() {
     const fe = ents.get('packet/film'), se = ents.get('packet/strip'), pe = ents.get('packet/spaghetti'), film0 = fe.components.softFilm;
-    const rawT = pe.texts[pe.components.strand.text], cookedT = pe.texts[pe.components.cookable.to]; cookTime = pe.components.cookable.time;
+    const rawT = pe.texts[pe.components.strand.text], cookedT = pe.texts[pe.components.cookable.to]; cookTime = pe.components.cookable.time; spMat = pe.material;
     const pairs = rawT.map((r, i) => [r, cookedT[i % Math.max(1, cookedT.length)] || r]);
     const meas = pairs.map(([r, c]) => {
       const a = graphemes(r), b = graphemes(c), n = Math.max(a.length, b.length);
@@ -322,7 +285,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // packet[0] is its left end (or its centre with 'centre'); always fully on screen, zigzags included
     const base = Pm(fe.m, 0, 0), x0 = clamp(film0.anchor === 'centre' ? base.x - PL / 2 : base.x, F * 0.5 + z, W - F * 0.5 - PL - z), y0 = base.y - PH - F * 0.35;
     const at = (u, v) => ({ x: x0 + u, y: y0 + v });
-    const pk = { kind: 'packet', PL, PH, R, z, ripU, gap, seams: [], links: [], window: null };
+    const pk = { kind: 'packet', mat: M, PL, PH, R, z, ripU, gap, seams: [], links: [], window: null };
     const node = (u, v, j) => { const q = at(u, v); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M.mass, gravity: M.weight, friction: M.friction, cat: BODY, mask: STATIC | HARD, owner: pk, idx: j, hold: 0.8, data: { buoy: M.buoyancy } }); return p; };
     const colsAt = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n + 1 }, (_, j) => lerp(a, b, j / n)); };
     const mk = us => us.map((u, j) => ({ u, nodes: Array.from({ length: R + 1 }, (_, r) => node(u, r * rowStep, j)) }));
@@ -349,14 +312,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the strip: one letter per row of the film, plus a tab sticking out above
     const tabN = Math.max(3, sgl.length - (R + 1)), n = R + 1 + tabN; // the packet sits on its bottom: the rest is the tab
     const gl = sgl.slice(0, n); while (gl.length < n) gl.push({ ch: ' ', w: sadv });
-    const st = { kind: 'strip', glyphs: gl, nodes: [] };
+    const st = { kind: 'strip', mat: M2, glyphs: gl, nodes: [] };
     gl.forEach((o, i) => { const q = at(ripU, (i - tabN) * rowStep); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M2.mass, gravity: M2.weight, friction: i >= tabN ? M.friction : M2.friction, cat: STRIP, mask: STATIC | HARD | STRIP, owner: st, idx: i, hold: 0.9, data: { buoy: 0.85 } }); p.grab = M2.grab * F; st.nodes.push(p); });
     st.links = [];
     for (let i = 0; i < n - 1; i++) st.links.push(world.link(st.nodes[i], st.nodes[i + 1], { k: 1 }));
     for (let i = 0; i < n - 2; i++) st.links.push(world.link(st.nodes[i], st.nodes[i + 2], { k: M2.stiffness }));
     st.tabN = tabN;
     // stitches: every strip letter on the film to its row on both sides (and across to the next row)
-    const strandsMass = meas.reduce((a, m) => a + m.raw.length, 0) * MAT.spaghetti.mass * MAT.spaghetti.weight;
+    const strandsMass = meas.reduce((a, m) => a + m.raw.length, 0) * spMat.mass * spMat.weight;
     const weight = (pk.film.length * M.mass * M.weight + strandsMass) * world.gravity;
     const tear = M2.tear * weight, Lc = left[left.length - 1], Rc = right[0];
     // the stitches of a row tear together when the pull on all of them passes the strength of the row
@@ -375,7 +338,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       const v = PH * (i + 0.5) / S, s = { kind: 'strand', ...m, cook: 0, nodes: [], arc: [0], crack: m.raw.map(() => 0), shake: 0 };
       let u = u0; m.raw.forEach((_, j) => {
         const q = at(u, v);
-        s.nodes.push(world.add(q.x, q.y, { r: F * 0.4, mass: MAT.spaghetti.mass, gravity: MAT.spaghetti.weight, friction: MAT.spaghetti.friction, cat: LETTER, mask: STATIC | LETTER | SHELL | DROP | HARD, owner: s, idx: j, hold: 0.9, data: { buoy: MAT.spaghetti.buoyancy } }));
+        s.nodes.push(world.add(q.x, q.y, { r: F * 0.4, mass: spMat.mass, gravity: spMat.weight, friction: spMat.friction, cat: LETTER, mask: STATIC | LETTER | SHELL | DROP | HARD, owner: s, idx: j, hold: 0.9, data: { buoy: spMat.buoyancy } }));
         if (j < m.rest.length) { u += m.rest[j]; s.arc.push(s.arc[j] + m.rest[j]); }
       });
       let th = 0.2 + Math.random() * 0.7; s.thr = m.raw.map(ch => { if (ch === ' ') th = 0.2 + Math.random() * 0.7; return th; }); // its words change one by one
@@ -385,11 +348,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   }
   // a strand's physics: a chain, a bend at every letter (raw: rigid; cooked: limp), and its rest shape
   function wireStrand(s, grp) {
-    s.nodes.forEach((p, j) => { p.owner = s; p.idx = j; p.grab = MAT.spaghetti.grab * F; });
+    s.nodes.forEach((p, j) => { p.owner = s; p.idx = j; p.grab = spMat.grab * F; });
     s.links = []; s.bend = [];
     for (let j = 0; j < s.nodes.length - 1; j++) s.links.push(world.link(s.nodes[j], s.nodes[j + 1], { k: 1 }));
     for (let j = 0; j < s.nodes.length - 2; j++) { const l = world.link(s.nodes[j], s.nodes[j + 2], { k: 1 }); s.links.push(l); s.bend.push(l); }
-    s.g = grp || world.group(s.nodes, { k: MAT.spaghetti.stiffness });
+    s.g = grp || world.group(s.nodes, { k: spMat.stiffness });
   }
   // knocking a raw strand: enough knocks on one spot in a row and it snaps there
   function knock(s, j) {
@@ -398,7 +361,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     s.shake = 0.18; s.shakeAt = j;
     const c = Math.max(...s.crack);
     sfx.burst(2600 + c * 500, 0.018, 0.12 + c * 0.03, 0, 4);
-    if (s.crack[j] >= MAT.spaghetti.snap) snapStrand(s, clamp(j, 1, s.nodes.length - 3));
+    if (s.crack[j] >= spMat.snap) snapStrand(s, clamp(j, 1, s.nodes.length - 3));
   }
   function snapStrand(s, j) {
     for (const l of s.links) world.cut(l);
@@ -489,7 +452,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── Drops (the water's letters): they fall freely (no air drag to speak of) ──
   function addDrop(x, y, vx, vy, ch, pinned = false) {
-    const M = MAT.water;
+    const M = wMat;
     // in the air a letter of water is a spray of droplets: it hits things with a tenth of its weight
     const p = world.add(x, y, { r: F * 0.28, mass: M.mass * 0.1, gravity: M.weight, friction: M.friction, cat: DROP, mask: STATIC | LETTER | SHELL | HARD, owner: 'drop', idx: ++dropSeq, near: 0, drag: 0.998, data: { ch, age: 0, still: 0, ang: Math.PI * 1.5, form: pinned ? 0 : 1 } });
     world.setVel(p, vx, vy);
@@ -498,18 +461,18 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   }
   function addStreamDrop(x, y, v) {
     const p = addDrop(x, y, 0, v, nextWaterCh());
-    p.data.stream = { v }; p.data.ang = Math.PI * 1.5; p.gs = MAT.water.weight * 0.06; p.drag = 1;
+    p.data.stream = { v }; p.data.ang = Math.PI * 1.5; p.gs = wMat.weight * 0.06; p.drag = 1;
     return p;
   }
   // water leaves in clumps: a few letters held together loosely (surface tension) that wobble as
   // they fall and split when they hit something hard
-  const clumpN = () => 1 + Math.floor(Math.random() * MAT.water.clump);
+  const clumpN = () => 1 + Math.floor(Math.random() * wMat.clump);
   // (x, y): where its top is, so it never starts inside what it falls from
   function addClump(x, y, vx, vy, n, pinned = false) {
     const ps = [], rr = n > 1 ? F * 0.62 / (2 * Math.sin(Math.PI / n)) : 0, a0 = Math.random() * Math.PI * 2;
     y += rr + F * 0.3;
     for (let i = 0; i < n; i++) { const a = a0 + i / n * Math.PI * 2; ps.push(addDrop(x + Math.cos(a) * rr, y + Math.sin(a) * rr, vx, vy, nextWaterCh(), pinned)); }
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) world.link(ps[i], ps[j], { k: 0.12, breakAt: MAT.water.mass * world.gravity * 5, tag: 'clump' });
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) world.link(ps[i], ps[j], { k: 0.12, breakAt: wMat.mass * world.gravity * 5, tag: 'clump' });
     ps[0].data.n = n;
     return ps[0];
   }
@@ -527,7 +490,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       p.data.form = 1; p.data.ride = ride; p.data.off = { x: Math.cos(a) * rr, y: Math.sin(a) * rr }; p.data.mask = p.mask; p.data.cat = p.cat; p.mask = 0; p.cat = 0;
       ride.ps.push(p);
     }
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) world.link(ride.ps[i], ride.ps[j], { k: 0.12, breakAt: MAT.water.mass * world.gravity * 5, tag: 'clump' });
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) world.link(ride.ps[i], ride.ps[j], { k: 0.12, breakAt: wMat.mass * world.gravity * 5, tag: 'clump' });
     rides.push(ride);
     placeRide(ride);
   }
@@ -557,7 +520,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function tick() {
     tickNo++; waterVol = water.volume();
     // the water in the pot weighs (a full pot is much harder to shove than an empty one)
-    { const m = (MAT.pot.mass + (vLetter > 0 ? waterVol / vLetter : 0) * MAT.water.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
+    { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
       (path, c, prop, v) => { if (path === 'hob/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
     runConnections(conns, (path, c, prop) => (path === 'faucet/tap' && c === 'control' && prop === 'value' ? open : undefined),
@@ -587,7 +550,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         if ((streamT -= dt) <= 0) { streamT = lerp(0.8, 0.22, rate / 0.3); const p = addClump(sx, faucet.spout.y, 0, 0, 1, true); p.data.formT = streamT * 0.85; }
       } else if (rate < 0.65) {
         // half open: clumps, bigger and closer together the more it opens
-        const n = Math.max(1, Math.min(MAT.water.clump, 2 + Math.round((rate - 0.3) / 0.35 * (MAT.water.clump - 2))));
+        const n = Math.max(1, Math.min(wMat.clump, 2 + Math.round((rate - 0.3) / 0.35 * (wMat.clump - 2))));
         if (!lastDrop || lastDrop.dead || lastDrop.data.stream || Math.hypot(lastDrop.x - sx, lastDrop.y - faucet.spout.y) >= adv * 1.05 * (lastDrop.data.n || 1) + F * lerp(2.2, 0.6, (rate - 0.3) / 0.35)) lastDrop = addClump(sx, faucet.spout.y, 0, v0, n);
       } else {
         // open: a smooth stream, a column of letters one right behind the other that reads as a line
@@ -599,7 +562,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     } else {
       if (openMax > 0.03) { drip = { n: Math.round(faucet.src.drips * (0.4 + 0.6 * openMax)), t: 0.15, gap: 0.3 }; openMax = 0; lastDrop = null; }
-      if (drip.n > 0 && (drip.t -= dt) <= 0) { drip.n--; drip.t = drip.gap; drip.gap *= 1.6; addClump(faucet.spout.x, faucet.spout.y + F * 0.3, 0, 0, 1 + Math.floor(Math.random() * Math.min(3, MAT.water.clump)), true); }
+      if (drip.n > 0 && (drip.t -= dt) <= 0) { drip.n--; drip.t = drip.gap; drip.gap *= 1.6; addClump(faucet.spout.x, faucet.spout.y + F * 0.3, 0, 0, 1 + Math.floor(Math.random() * Math.min(3, wMat.clump)), true); }
     }
     stepSpills(dt);
     for (const p of world.particles) if (p.owner === 'drop' && p.pin && !p.data.ride) { p.data.form += dt / (p.data.formT || 0.45); if (p.data.form >= 1) { p.data.form = 1; p.pin = null; } }
@@ -620,7 +583,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     if (b > 0 && Math.random() < 0.6 * b) water.push(lerp(water.xs[0], water.xs[water.N - 1], Math.random()), (Math.random() - 0.5) * 4 * b * k);
     // boiling water slowly goes up as steam (a letter of water at a time leaves the pot)
     if (b > 0 && waterVol > vLetter) {
-      evapAcc += dt * MAT.water.evaporate * b * vLetter;
+      evapAcc += dt * wMat.evaporate * b * vLetter;
       while (evapAcc >= vLetter) { evapAcc -= vLetter; water.remove(vLetter); }
     }
     // and the steam you see: wisps of letters off hot water, a cloud of them at a full boil
@@ -646,7 +609,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         p.data.age += dt;
         if (p.data.ride) continue; // still running over the rim (no physics yet)
         // a stream letter that hits something is a loose drop from then on: full weight, air drag
-        if (p.data.stream && (Math.abs(vx) > 0.15 * k || vy < p.data.stream.v * 0.85)) { p.data.stream = null; p.gs = MAT.water.weight; p.drag = 0.998; }
+        if (p.data.stream && (Math.abs(vx) > 0.15 * k || vy < p.data.stream.v * 0.85)) { p.data.stream = null; p.gs = wMat.weight; p.drag = 0.998; }
         if (Math.hypot(vx, vy) > 0.4) p.data.ang = Math.atan2(vy, vx) + Math.PI;
         p.data.still = Math.hypot(vx, vy) < 0.3 ? p.data.still + dt : 0;
         // a drop joins the water when it touches it, or lands anywhere inside the pot
@@ -690,8 +653,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     }
     for (const s of strands) {
       const soft = smooth(0.1, 0.75, s.cook);
-      s.g.k = MAT.spaghetti.stiffness * (1 - soft) * (1 - soft);
-      const kb = lerp(1, MAT.spaghetti.cooked, soft); for (const l of s.bend) l.k = kb;
+      s.g.k = spMat.stiffness * (1 - soft) * (1 - soft);
+      const kb = lerp(1, spMat.cooked, soft); for (const l of s.bend) l.k = kb;
       for (let j = 0; j < s.crack.length; j++) s.crack[j] = Math.max(0, s.crack[j] - dt * 0.8);
       if (s.shake > 0) s.shake -= dt;
     }
@@ -787,31 +750,31 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // spaghetti come by the handful: every strand you can see within reach of the touch is taken by
     // its nearest letter (the material's grab range), not only the one under the finger
     if (hit && hit.p.owner?.kind === 'strand') {
-      const R = MAT.spaghetti.grab * F, grip = [];
+      const R = spMat.grab * F, grip = [];
       for (const s of strands) { let best = null, bd = R; for (const p of s.nodes) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd && !hidden(p.x, p.y, polys)) { bd = d; best = p; } } if (best) grip.push(best); }
       if (!grip.includes(hit.p)) grip.push(hit.p);
       return grip.length > 1 ? { kind: 'patch', grip, strand: hit.p } : { kind: 'particle', p: hit.p, strand: hit.p };
     }
     if (hit) return { kind: 'particle', p: hit.p };
     // the packet: anywhere on it, or near its outline
-    { const R = MAT.packet.grab * F;
+    { const R = packet.mat.grab * F;
       const on = polys.findIndex(pg => inside(pg, x, y) || pg.some((q, i) => segDist(x, y, q, pg[(i + 1) % pg.length]) < R * 0.6));
       if (on >= 0) { const piece = on === 0 ? packet.right : packet.left, ns = piece.flatMap(c => c.nodes), rr = Math.max(F * 1.8, R * 1.4);
         let grip = ns.filter(p => Math.hypot(p.x - x, p.y - y) < rr); if (!grip.length) grip = [nearestNode(ns, x, y, Infinity)];
-        return { kind: 'patch', grip, hand: MAT.packet.hand }; } }
+        return { kind: 'patch', grip, hand: packet.mat.hand }; } }
     // the plate and the pot: near their lines
-    { const c = plateCentre(), dx = (x - c.x) / (plate.RX + MAT.plate.grab * F * 0.6), dy = (y - c.y) / (plate.RY + MAT.plate.grab * F * 0.6);
-      if (dx * dx + dy * dy < 1) return { kind: 'body', p: nearestNode(plate.ps, x, y, Infinity), hand: MAT.plate.hand }; }
-    { const R = MAT.pot.grab * F; if (pot.ps.some((q, i) => i < pot.ps.length - 1 && segDist(x, y, q, pot.ps[i + 1]) < R)) return { kind: 'body', p: nearestNode(pot.ps, x, y, Infinity), hand: MAT.pot.hand }; }
-    if (Math.hypot(x - knob.x, y - knob.y) < knob.R + MAT.knob.grab * F) return { kind: 'knob' };
-    { const rx = faucet.hw + MAT.faucet.grab * F * 0.6, ry = faucet.hh + MAT.faucet.grab * F * 0.6; if (Math.abs(x - faucet.hub.x) < rx && Math.abs(y - faucet.hub.y) < ry) return { kind: 'faucet' }; }
+    { const c = plateCentre(), dx = (x - c.x) / (plate.RX + plate.mat.grab * F * 0.6), dy = (y - c.y) / (plate.RY + plate.mat.grab * F * 0.6);
+      if (dx * dx + dy * dy < 1) return { kind: 'body', p: nearestNode(plate.ps, x, y, Infinity), hand: plate.mat.hand }; }
+    { const R = pot.mat.grab * F; if (pot.ps.some((q, i) => i < pot.ps.length - 1 && segDist(x, y, q, pot.ps[i + 1]) < R)) return { kind: 'body', p: nearestNode(pot.ps, x, y, Infinity), hand: pot.mat.hand }; }
+    if (Math.hypot(x - knob.x, y - knob.y) < knob.R + knob.mat.grab * F) return { kind: 'knob' };
+    { const rx = faucet.hw + faucet.mat.grab * F * 0.6, ry = faucet.hh + faucet.mat.grab * F * 0.6; if (Math.abs(x - faucet.hub.x) < rx && Math.abs(y - faucet.hub.y) < ry) return { kind: 'faucet' }; }
     if (nearWater(x, y)) return { kind: 'water' };
     return null;
   }
-  const nearWater = (x, y) => { const R = MAT.water.grab * F, l = toL(x, y); if (l.y > pot.top - R && l.y < pot.bottom(l.x) && l.x > pot.left(l.y) && l.x < pot.right(l.y) && l.y > water.surfaceY(l.x) - R) return true; return world.particles.some(p => p.owner === 'drop' && Math.hypot(p.x - x, p.y - y) < R); };
+  const nearWater = (x, y) => { const R = wMat.grab * F, l = toL(x, y); if (l.y > pot.top - R && l.y < pot.bottom(l.x) && l.x > pot.left(l.y) && l.x < pot.right(l.y) && l.y > water.surfaceY(l.x) - R) return true; return world.particles.some(p => p.owner === 'drop' && Math.hypot(p.x - x, p.y - y) < R); };
   // a finger (or the cursor) through the water: drops get swept along, the surface is pushed and dented
   function stir(x, y, vx, vy, hand = false) {
-    const R = MAT.water.grab * F;
+    const R = wMat.grab * F;
     for (const p of world.particles) {
       if (p.owner !== 'drop' || p.pin) continue;
       const d = Math.hypot(p.x - x, p.y - y); if (d > R) continue;
@@ -828,7 +791,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (lv.y > 0 && Math.abs(l.y - sy) < R * 0.5) water.dip(l.x, Math.min(lv.y, F) * 0.3);
       // flicked up out of the water, a finger throws some of it
       if (hand && lv.y < -F * 0.6 && l.y - lv.y > sy && l.y < sy + F && waterVol > vLetter * 4) {
-        const n = Math.min(MAT.water.clump, 1 + Math.floor(-lv.y / F)), got = water.take(l.x, vLetter * n);
+        const n = Math.min(wMat.clump, 1 + Math.floor(-lv.y / F)), got = water.take(l.x, vLetter * n);
         if (got >= vLetter * 0.9) { const q = toW(l.x, sy - F * 2.2); addClump(q.x, q.y, vx * 0.6, Math.min(vy, -F * 0.3) * 0.6, Math.max(1, Math.round(got / vLetter))); }
       }
     }

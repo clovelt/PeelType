@@ -140,8 +140,38 @@ export function createLetterWorld(opt = {}) {
     if (wp) friction(p, dx / d, dy / d, lam * wp);
   }
   function wall(p, nx, ny, depth) { p.x += nx * depth; p.y += ny * depth; friction(p, nx, ny, depth); }
-  let grid = new Map(), cell = 8;
-  const key = (ix, iy) => ix * 73856093 ^ iy * 19349663;
+  // The broadphase: a hashed grid in flat typed arrays, rebuilt each substep by counting sort and reused
+  // (a Map of arrays per substep was half of the frame). Each particle keeps its true cell, and a query
+  // only takes the particles of the cell it asked for, so two cells sharing a bucket never mix.
+  let cell = 8, T = 0, mask = 0, start = new Int32Array(1), heads = new Int32Array(1), items = new Int32Array(1), cellOf = new Int32Array(1), cx = new Int32Array(1), cy = new Int32Array(1);
+  const bucket = (ix, iy) => (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663)) & mask;
+  function buildGrid(ps) {
+    const n = ps.length;
+    if (T < n * 2 || T < 1024) { T = 1024; while (T < n * 2) T *= 2; mask = T - 1; start = new Int32Array(T + 1); heads = new Int32Array(T); }
+    if (cellOf.length < n) { cellOf = new Int32Array(n * 2); items = new Int32Array(n * 2); cx = new Int32Array(n * 2); cy = new Int32Array(n * 2); }
+    start.fill(0);
+    for (let i = 0; i < n; i++) {
+      const p = ps[i]; if (!p.cat && !p.mask) { cellOf[i] = -1; continue; }
+      const ix = Math.floor(p.x / cell), iy = Math.floor(p.y / cell), b = bucket(ix, iy);
+      cx[i] = ix; cy[i] = iy; cellOf[i] = b; start[b + 1]++;
+    }
+    for (let b = 0; b < T; b++) start[b + 1] += start[b];
+    heads.set(start.subarray(0, T));
+    for (let i = 0; i < n; i++) { const b = cellOf[i]; if (b >= 0) items[heads[b]++] = i; }
+  }
+  // one pair of particles: push apart if they overlap, with friction
+  function pair(p, q) {
+    if (!((p.mask & q.cat) || (q.mask & p.cat))) return;
+    if (p.owner && p.owner === q.owner && Math.abs(p.idx - q.idx) <= Math.max(p.near, q.near)) return;
+    const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < 1e-9) return;
+    const wp = inv(p), wq = inv(q), sum = wp + wq; if (!sum) return;
+    const d = Math.sqrt(d2), lam = (R - d) / sum, nx = dx / d, ny = dy / d;
+    p.x -= nx * lam * wp; p.y -= ny * lam * wp; q.x += nx * lam * wq; q.y += ny * lam * wq;
+    // friction between them: the slip of one against the other, shared by their masses
+    const rx = (q.x - q.px) - (p.x - p.px), ry = (q.y - q.py) - (p.y - p.py), rn = rx * nx + ry * ny, tx = rx - nx * rn, ty = ry - ny * rn, tl = Math.hypot(tx, ty);
+    if (tl > 1e-9) { const mu = (p.fr + q.fr) / 2, lim = lam * mu, f = tl <= lim * 1.25 ? 1 : lim / tl; p.x += tx * f * wp / sum; p.y += ty * f * wp / sum; q.x -= tx * f * wq / sum; q.y -= ty * f * wq / sum; }
+  }
+  const FWD = [1, -1, 1, 0, 1, 1, 0, 1]; // the four neighbour cells ahead (the other four see this one)
   function collide() {
     const ps = w.particles;
     for (const p of ps) {
@@ -160,37 +190,29 @@ export function createLetterWorld(opt = {}) {
     }
     // a grid of everything that touches anything
     cell = 8; for (const p of ps) if (p.r * 2 > cell) cell = p.r * 2;
-    grid = new Map();
-    for (let n = 0; n < ps.length; n++) { const p = ps[n]; if (!p.cat && !p.mask) continue; const kk = key((p.x / cell) | 0, (p.y / cell) | 0); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(n); }
+    buildGrid(ps);
     // solid links (edges) against particles of other owners
     for (const e of w.edges) {
       const A = e.link.a, B = e.link.b, wa = inv(A), wb = inv(B), pad = cell + e.r;
       const gx0 = Math.floor((Math.min(A.x, B.x) - pad) / cell), gx1 = Math.floor((Math.max(A.x, B.x) + pad) / cell);
       const gy0 = Math.floor((Math.min(A.y, B.y) - pad) / cell), gy1 = Math.floor((Math.max(A.y, B.y) + pad) / cell);
       for (let ix = gx0; ix <= gx1; ix++) for (let iy = gy0; iy <= gy1; iy++) {
-        const a = grid.get(key(ix, iy)); if (!a) continue;
-        for (const n of a) { const p = ps[n]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B) continue; segContact(p, A, B, p.r + e.r, wa, wb); }
+        const bk = bucket(ix, iy);
+        for (let j = start[bk], je = start[bk + 1]; j < je; j++) {
+          const i = items[j]; if (cx[i] !== ix || cy[i] !== iy) continue;
+          const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B) continue; segContact(p, A, B, p.r + e.r, wa, wb);
+        }
       }
     }
-    // particle against particle
+    // particle against particle: its own cell (each pair once) and the four cells ahead
     for (let n = 0; n < ps.length; n++) {
-      const p = ps[n]; if (!p.cat) continue;
-      const gx = (p.x / cell) | 0, gy = (p.y / cell) | 0;
-      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
-        const a = grid.get(key(ix, iy)); if (!a) continue;
-        for (const m of a) {
-          if (m <= n) continue;
-          const q = ps[m]; if (!q.cat) continue;
-          if (!((p.mask & q.cat) || (q.mask & p.cat))) continue;
-          if (p.owner && p.owner === q.owner && Math.abs(p.idx - q.idx) <= Math.max(p.near, q.near)) continue;
-          const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < 1e-9) continue;
-          const wp = inv(p), wq = inv(q), sum = wp + wq; if (!sum) continue;
-          const d = Math.sqrt(d2), lam = (R - d) / sum, nx = dx / d, ny = dy / d;
-          p.x -= nx * lam * wp; p.y -= ny * lam * wp; q.x += nx * lam * wq; q.y += ny * lam * wq;
-          // friction between them: the slip of one against the other, shared by their masses
-          const rx = (q.x - q.px) - (p.x - p.px), ry = (q.y - q.py) - (p.y - p.py), rn = rx * nx + ry * ny, tx = rx - nx * rn, ty = ry - ny * rn, tl = Math.hypot(tx, ty);
-          if (tl > 1e-9) { const mu = (p.fr + q.fr) / 2, lim = lam * mu, f = tl <= lim * 1.25 ? 1 : lim / tl; p.x += tx * f * wp / sum; p.y += ty * f * wp / sum; q.x -= tx * f * wq / sum; q.y -= ty * f * wq / sum; }
-        }
+      const p = ps[n]; if (!p.cat || cellOf[n] < 0) continue;
+      const gx = cx[n], gy = cy[n];
+      { const bk = cellOf[n];
+        for (let j = start[bk], je = start[bk + 1]; j < je; j++) { const m = items[j]; if (m <= n || cx[m] !== gx || cy[m] !== gy) continue; const q = ps[m]; if (q.cat) pair(p, q); } }
+      for (let f = 0; f < 8; f += 2) {
+        const ix = gx + FWD[f], iy = gy + FWD[f + 1], bk = bucket(ix, iy);
+        for (let j = start[bk], je = start[bk + 1]; j < je; j++) { const m = items[j]; if (cx[m] !== ix || cy[m] !== iy) continue; const q = ps[m]; if (q.cat) pair(p, q); }
       }
     }
   }

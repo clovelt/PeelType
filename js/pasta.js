@@ -198,7 +198,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const font = px => `${BOLD ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
   let W = 1, H = 1, VH = 1, DPR = 1, k = 1, F = 15, ox = 0, oy = 0, L = null, built = false;
-  let alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
+  let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
@@ -896,7 +896,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function loop(now) {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
-    if (!alive) return;
+    if (!alive || paused) return;
     if (!host.isConnected) { destroy(); return; }
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     raf = requestAnimationFrame(loop);
@@ -922,6 +922,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { W = 0; resize(); },
+    // tests: stop the clock, then run exactly n ticks and draw once (same input, same picture)
+    pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
+    resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
+    step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); },
+    set(o = {}) { if ('open' in o) open = clamp(o.open); if ('heat' in o) { heat = clamp(o.heat); knob.ang = heat * Math.PI * 1.5; } },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
     debug: () => {
       if (!built) return null;

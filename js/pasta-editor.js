@@ -88,12 +88,9 @@ export function renderPastaEditor(root, cfg, api) {
   const numRows = rows => rows.map(([key, label, help, def, lo, hi, st]) => row(label, help, numIn(key, cfg[key] ?? def, lo, hi, st))).join('');
   root.innerHTML = `
     <div class="tw-editor">
-      <div class="editor-row">
-        <label data-help="Put everything back: empty pot, closed packet, knob off">Scene</label>
-        <div class="lineart-draw-tools tw-tools">
-          <button type="button" data-pa="restart" data-help="Put everything back: empty pot, closed packet, knob off">Restart</button>
-          <button type="button" data-pa="disable" class="danger-icon-button" data-help="Remove the spaghetti kitchen from this scene">×</button>
-        </div>
+      <div class="pa-actions">
+        <button type="button" data-pa="restart" data-help="Put everything back: empty pot, closed packet, knob off">Restart</button>
+        <button type="button" data-pa="disable" class="danger-icon-button" data-help="Remove the spaghetti kitchen from this scene">×</button>
       </div>
       ${group('texts', 'Texts', 'Every text in the kitchen, in Spanish and in English.', true, TEXTS.map(([k, label, help, rows]) => `
         ${row(label, help, `<textarea data-k="${k}" data-list="${rows > 1 ? 1 : ''}" rows="${rows}">${esc(asLines(cfg[k]))}</textarea>`, 'editor-row')}

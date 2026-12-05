@@ -2773,6 +2773,9 @@ body.mobile-runtime #atmospherePanel {
 .editor-section[open] .editor-subgroup:not([open]) > summary::after { content: "+"; color: rgba(74, 74, 74, 0.7); }
 .editor-subgroup > summary { padding-left: 2px; }
 .pa-mat-name { font-weight: 600; }
+.pa-actions { display: flex; gap: 6px; }
+.pa-actions > button:first-child { flex: 1; }
+.pa-actions > .danger-icon-button { flex: 0 0 auto; width: 30px; padding: 0; }
 .tw-editor .tw-hair .tie-top { grid-template-columns: 1fr 1fr auto; }
 .tw-editor .tw-hair.is-selected { border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 70%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ux-accent, #1f6f52) 15%, transparent); }
 .tw-editor .tw-hair-status { font-size: 11px; opacity: 0.7; }

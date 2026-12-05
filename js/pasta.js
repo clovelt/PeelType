@@ -27,7 +27,7 @@ import { makeSfx } from './ingrown.js';
 import { createLetterWorld, STATIC } from './letter-world.js';
 import { createTextWater } from './text-water.js';
 import { normalizeMaterials } from './materials.js';
-import { pickLayout, stageFit, resolveWorld, runConnections, matApply } from './world-doc.js';
+import { pickLayout, stageFit, resolveWorld, runConnections, matApply, mergeWorld, validateWorld } from './world-doc.js';
 import { pastaWorldDoc } from './pasta-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -122,7 +122,9 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
     streamSpeed: clamp(num(raw.streamSpeed, 2), 0.3, 6), // a full-open stream's speed (× how fast the tap pours)
     spillSpeed: clamp(num(raw.spillSpeed, 1), 0.2, 5),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
-    materials: mat
+    materials: mat,
+    // the editor's placement edits: a partial prefab document merged over pastaWorldDoc(cfg)
+    world: raw.world && typeof raw.world === 'object' && !Array.isArray(raw.world) ? raw.world : null
   };
 }
 
@@ -150,7 +152,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
-  let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
+  let doc = null, forcedLayout = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
   let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
@@ -685,7 +687,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-    if (cfg.parallax) { parX += (parTX - parX) * 0.06; parY += (parTY - parY) * 0.06; }
+    if (hooks.placing?.()) { parX = 0; parY = 0; } // while the editor places things, the drawing holds still under its handles
+    else if (cfg.parallax) { parX += (parTX - parX) * 0.06; parY += (parTY - parY) * 0.06; }
     const base = () => g.setTransform(DPR, 0, 0, DPR, DPR * parX, DPR * parY);
     base();
     g.strokeStyle = INK_S; g.fillStyle = INK_S; g.lineWidth = cfg.lineWidth * k; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -846,17 +849,32 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   if (cfg.parallax) window.addEventListener('pointermove', onParMove, { passive: true });
 
   // ── Size: one screen; the drawing scales as one picture ──
+  // the kitchen's document: generated from the panel's settings, with the editor's stored placement over it
+  // (a patch that doesn't validate is ignored, so it can never break the scene)
+  function worldDoc() {
+    const base = pastaWorldDoc(cfg);
+    if (!cfg.world) return base;
+    try {
+      const merged = mergeWorld(base, cfg.world), errs = validateWorld(merged);
+      if (!errs.length) return merged;
+      console.warn('pasta: stored placement ignored:', errs);
+    } catch (e) { console.warn('pasta: stored placement ignored:', e); }
+    return base;
+  }
   function resize() {
     const vh = Math.max(240, window.innerHeight); // (phones on their side are ~360–430 tall: the whole kitchen fits on one screen)
     if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
-    if (nw === W && nh === H && built) return true;
+    // the editor's screen chooser can force a layout (placing the phone's kitchen on a desktop)
+    const fl = hooks.layout?.() ?? null, forced = fl === 'wide' || fl === 'tall' || fl === 'low' ? fl : null;
+    if (nw === W && nh === H && built && forced === forcedLayout) return true;
+    forcedLayout = forced;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    doc = pastaWorldDoc(cfg);
+    doc = worldDoc();
     const stage = doc.scenes[doc.root].stage;
-    layoutName = pickLayout(stage, W, VH);
+    layoutName = forcedLayout && stage.layouts?.[forcedLayout] ? forcedLayout : pickLayout(stage, W, VH);
     const fit = stageFit(stage, layoutName, W, VH);
     k = fit.k; ox = fit.ox; oy = fit.oy; F = fit.textPx();
     build();
@@ -891,6 +909,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { W = 0; resize(); },
+    // for the editor's handles: where the kitchen is on screen (x = ox + sketch x · k + parX) and its document
+    stage: () => ({ layout: layoutName, k, ox, oy, parX, parY, W, H, doc }),
     // tests: stop the clock, then run exactly n ticks and draw once (same input, same picture)
     pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },

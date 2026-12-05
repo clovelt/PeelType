@@ -164,12 +164,6 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 
 // The drawing, in the sketch's own pixels (2025 × 1073). 'wide' is the sketch; 'tall' stacks it
 // for portrait screens.
-const FAUCET = { // one stroke: pipe top, stem, the handle (a T), stem, spout, pipe bottom
-  pre: [[1070, 183], [993, 183], [993, 163]],
-  handle: [[993, 163], [1020, 163], [1020, 143], [940, 143], [940, 163], [965, 163]],
-  post: [[965, 163], [965, 185], [895, 185], [888, 232], [893, 285], [945, 285], [945, 215], [1070, 215]],
-  hub: [979, 153], spout: [919, 288]
-};
 const LAYOUTS = {
   wide: { counters: [848], knob: [767, 930, 38], plate: [325, 795, 292, 52], packet: [1345, 848, 430, 98] },
   // portrait: pot on top, the knob and the plate under it, the packet (centred) on a counter below
@@ -204,11 +198,12 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
   let doc = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null;
   let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
-  let open = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
+  let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
   let surfGlyphs = [], surfS = null, packet = null, strip = null, strands = [], ptr = null, hoverAt = null;
   let dropSeq = 0, pending = [], steam = [], evapAcc = 0, potV = { x: 0, y: 0 }, potA = { x: 0, y: 0 }, contact = 0;
   const P = (x, y) => ({ x: ox + x * k, y: oy + y * k });
+  const Pm = (m, x, y) => { const q = matApply(m, x, y); return P(q.x, q.y); }; // a point in an entity's frame → screen
   const waterGlyphs = () => graphemes(liqText.water);
 
   function measure(text) { g.font = font(F); return graphemes(text).map(ch => ({ ch, w: g.measureText(ch).width })); }
@@ -287,7 +282,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       knob = { x: c.x, y: c.y, R: Math.max(r * k, F * 1.6, longest * adv * 1.05 / (2 * Math.PI)), ang: 0, clicks: ctl.clicks ?? cfg.knobClicks };
       const n = Math.floor(2 * Math.PI * knob.R / (adv * 1.02));
       knob.steps = texts.map(t => { const gl = graphemes(t); return fillTo(t, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))); }); }
-    faucet = { hub: P(...FAUCET.hub), spout: P(...FAUCET.spout), hw: 40 * k, hh: 10 * k };
+    // the faucet: a lever (its handle squeezes as it opens) and the spout the water comes from
+    { const e = ents.get('faucet/tap'), ctl = e.components.control, src = e.components.source, d = doc.assets[e.components.drawing.asset].content.strokes[0].points;
+      faucet = { m: e.m, shape: d, squeeze: new Set(ctl.squeeze.points), by: ctl.squeeze.by, src, hub: Pm(e.m, ctl.hub.x, ctl.hub.y), spout: Pm(e.m, src.at.x, src.at.y), hw: ctl.w * k, hh: ctl.h * k }; rate = 0; }
     // the water, in the pot's frame
     const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material;
     liq = we.components.liquid; liqText = we.texts;
@@ -565,6 +562,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const m = (MAT.pot.mass + (vLetter > 0 ? waterVol / vLetter : 0) * MAT.water.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
       (path, c, prop, v) => { if (path === 'hob/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
+    runConnections(conns, (path, c, prop) => (path === 'faucet/tap' && c === 'control' && prop === 'value' ? open : undefined),
+      (path, c, prop, v) => { if (path === 'faucet/tap' && c === 'source' && prop === 'rate') rate = v; });
     const dt = 1 / TICK, b = boil();
     // the pot's motion: shoving it pushes the water to the back, tilting it leans the water
     { const vx = pot.g.cx - potPrev.x, vy = pot.g.cy - potPrev.y; potPrev = { x: pot.g.cx, y: pot.g.cy };
@@ -581,27 +580,27 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       // (once it boils, the flame only decides how hard: that follows the knob much faster)
       temp += (aim - temp) * Math.min(1, dt * (temp >= 1 ? 4 : 1) / (liq.heatTime * clamp(waterVol / (vLetter * liq.fillLetters), 0.3, 2))); }
     // the faucet: a stream while open; when it closes, a few drops form and let go
-    if (open > 0.03) {
-      openMax = Math.max(openMax, open); drip.n = 0;
-      const v0 = (0.4 + 1.6 * open) * k * cfg.flow, sx = faucet.spout.x, sy = faucet.spout.y + F * 0.3;
-      if (open < 0.3) {
+    if (rate > 0.03) {
+      openMax = Math.max(openMax, rate); drip.n = 0;
+      const v0 = (0.4 + 1.6 * rate) * k * faucet.src.flow, sx = faucet.spout.x, sy = faucet.spout.y + F * 0.3;
+      if (rate < 0.3) {
         // barely open: it drips, one letter at a time forming at the spout and letting go
         lastDrop = null;
-        if ((streamT -= dt) <= 0) { streamT = lerp(0.8, 0.22, open / 0.3); const p = addClump(sx, faucet.spout.y, 0, 0, 1, true); p.data.formT = streamT * 0.85; }
-      } else if (open < 0.65) {
+        if ((streamT -= dt) <= 0) { streamT = lerp(0.8, 0.22, rate / 0.3); const p = addClump(sx, faucet.spout.y, 0, 0, 1, true); p.data.formT = streamT * 0.85; }
+      } else if (rate < 0.65) {
         // half open: clumps, bigger and closer together the more it opens
-        const n = Math.max(1, Math.min(MAT.water.clump, 2 + Math.round((open - 0.3) / 0.35 * (MAT.water.clump - 2))));
-        if (!lastDrop || lastDrop.dead || lastDrop.data.stream || Math.hypot(lastDrop.x - sx, lastDrop.y - faucet.spout.y) >= adv * 1.05 * (lastDrop.data.n || 1) + F * lerp(2.2, 0.6, (open - 0.3) / 0.35)) lastDrop = addClump(sx, faucet.spout.y, 0, v0, n);
+        const n = Math.max(1, Math.min(MAT.water.clump, 2 + Math.round((rate - 0.3) / 0.35 * (MAT.water.clump - 2))));
+        if (!lastDrop || lastDrop.dead || lastDrop.data.stream || Math.hypot(lastDrop.x - sx, lastDrop.y - faucet.spout.y) >= adv * 1.05 * (lastDrop.data.n || 1) + F * lerp(2.2, 0.6, (rate - 0.3) / 0.35)) lastDrop = addClump(sx, faucet.spout.y, 0, v0, n);
       } else {
         // open: a smooth stream, a column of letters one right behind the other that reads as a line
         // of text. A steady stream barely speeds up as it falls (its letters only feel a little of
         // gravity until they hit something), so it stays one even column
-        const sp = adv * 1.02, vs = v0 * cfg.streamSpeed;
+        const sp = adv * 1.02, vs = v0 * faucet.src.streamSpeed;
         if (!lastDrop || lastDrop.dead || !lastDrop.data.stream) lastDrop = addStreamDrop(sx, sy, vs);
         for (let m = 0; m < 6 && lastDrop.y - sy >= sp; m++) lastDrop = addStreamDrop(sx, lastDrop.y - sp, vs);
       }
     } else {
-      if (openMax > 0.03) { drip = { n: Math.round(cfg.drips * (0.4 + 0.6 * openMax)), t: 0.15, gap: 0.3 }; openMax = 0; lastDrop = null; }
+      if (openMax > 0.03) { drip = { n: Math.round(faucet.src.drips * (0.4 + 0.6 * openMax)), t: 0.15, gap: 0.3 }; openMax = 0; lastDrop = null; }
       if (drip.n > 0 && (drip.t -= dt) <= 0) { drip.n--; drip.t = drip.gap; drip.gap *= 1.6; addClump(faucet.spout.x, faucet.spout.y + F * 0.3, 0, 0, 1 + Math.floor(Math.random() * Math.min(3, MAT.water.clump)), true); }
     }
     stepSpills(dt);
@@ -731,9 +730,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     g.strokeStyle = INK_S; g.fillStyle = INK_S; g.lineWidth = cfg.lineWidth * k; g.lineCap = 'round'; g.lineJoin = 'round';
     { const c = plateCentre(); g.beginPath(); g.ellipse(c.x, c.y, plate.RX, plate.RY, plate.g.ang, 0, Math.PI * 2); g.stroke(); }
     poly(pot.ps);
-    { const hx = FAUCET.hub[0], sq = 1 - 0.8 * open;
-      const pts = [...FAUCET.pre, ...FAUCET.handle.map(([x, y]) => (y < 163.5 && (x < 965 || x > 993) ? [hx + (x - hx) * sq, y] : [x, y])), ...FAUCET.post];
-      poly(pts.map(([x, y]) => P(x, y))); }
+    { const sq = 1 - faucet.by * open;
+      poly(faucet.shape.map(([x, y], i) => Pm(faucet.m, faucet.squeeze.has(i) ? x * sq : x, y))); }
     // the packet's lines: its top and bottom, the zigzag ends, the window (torn stitches draw nothing)
     for (const l of packet.links) if (!l.broken && (l.tag === 'outline' || l.tag2 === 'outline')) poly([l.a, l.b]);
     zig(packet.left[0].nodes, -1); zig(packet.right[packet.right.length - 1].nodes, 1);

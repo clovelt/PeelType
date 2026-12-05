@@ -43,8 +43,8 @@ export function pastaWorldDoc(cfg = {}) {
         entities: {
           // the counters (what things rest on): one on wide screens; the upright phone stacks the kitchen on three
           counter: { components: { instance: { scene: 'counter', at: { x: 0, y: 848 } } } },
-          counter2: { components: { instance: { scene: 'counter', at: { x: 0, y: 1000 }, layouts: { wide: { hidden: true }, low: { hidden: true } } } } },
-          counter3: { components: { instance: { scene: 'counter', at: { x: 0, y: 1335 }, layouts: { wide: { hidden: true }, low: { hidden: true } } } } },
+          counter2: { components: { instance: { scene: 'counter', at: { x: 0, y: 1000 }, hidden: true, layouts: { tall: { hidden: false } } } } },
+          counter3: { components: { instance: { scene: 'counter', at: { x: 0, y: 1335 }, hidden: true, layouts: { tall: { hidden: false } } } } },
           stove: { components: { instance: { scene: 'stove', at: { x: 0, y: 0 }, order: 2000 } } },
           // the packet: its film's bottom-left corner (centre on the upright phone, on the bottom counter)
           packet: { components: { instance: {
@@ -162,7 +162,11 @@ export function pastaWorldDoc(cfg = {}) {
           // the water in it: a height field of letters in the pot's frame
           water: { name: { es: 'Agua', en: 'Water' }, components: {
             liquid: { container: 'pot', text: 'water', surfaceText: 'surface', bubbleText: 'bubbles',
-              fillLetters: cfg.fillLetters ?? 360, fullAt: cfg.fullAt ?? 0.74, cols: 40, spread: 5, heatTime: cfg.heatTime ?? 11, boilAt: cfg.boilAt ?? 0.5 },
+              fillLetters: cfg.fillLetters ?? 360, fullAt: cfg.fullAt ?? 0.74, cols: 40, spread: 5, heatTime: cfg.heatTime ?? 11, boilAt: cfg.boilAt ?? 0.5,
+              // how it boils: how much harder full heat boils, the bubbles, the steam, the surface and the spill over the rim
+              boilOver: cfg.boilOver ?? 0.5, bubbleGrow: cfg.bubbleGrow ?? 1.4, bubblePop: cfg.bubblePop ?? 0.07, bubbleRise: cfg.bubbleRise ?? 1,
+              bubbleRate: cfg.bubbleRate ?? 72, bubbleRoom: cfg.bubbleRoom ?? 2.4, steam: cfg.steam ?? 30, steamLife: cfg.steamLife ?? 3,
+              waves: cfg.waves ?? 1, waveSpeed: cfg.waveSpeed ?? 1, spillSpeed: cfg.spillSpeed ?? 1 },
             text: { slots: { water: cfg.waterText ?? '', surface: cfg.surfaceText ?? '', bubbles: cfg.bubbleText ?? '' } },
             material: { asset: 'water' }
           } },

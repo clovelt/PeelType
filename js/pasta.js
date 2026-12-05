@@ -235,7 +235,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let waterVol = 0;
   const wet = (x, y) => { if (!water || waterVol <= 1) return false; const l = toL(x, y); return inPotL(l) && l.y > water.surfaceY(l.x); };
   // temp: 0 = cold from the tap, 1 = the boiling point; hotter than that it boils harder (up to 1 + boilOver)
-  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - 1) / (cfg.boilOver * 0.7)) : 0);
+  const boil = () => (water && water.level() > pot.depth * 0.08 ? clamp((temp - 1) / (liq.boilOver * 0.7)) : 0);
   const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
@@ -282,7 +282,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the water, in the pot's frame
     const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material;
     liq = we.components.liquid; liqText = we.texts;
-    water = createTextWater({ x0: pot.left(midY), x1: pot.right(midY), cols: liq.cols, spread: liq.spread, bottomAt: pot.bottom, rimY: pot.top, bubbleGrow: cfg.bubbleGrow, bubblePop: cfg.bubblePop, flow: Mw.flow, damping: Mw.slosh, viscosity: Mw.viscosity, bedFriction: Mw.drag * k, substeps: 2 });
+    water = createTextWater({ x0: pot.left(midY), x1: pot.right(midY), cols: liq.cols, spread: liq.spread, bottomAt: pot.bottom, rimY: pot.top, bubbleGrow: liq.bubbleGrow, bubblePop: liq.bubblePop, flow: Mw.flow, damping: Mw.slosh, viscosity: Mw.viscosity, bedFriction: Mw.drag * k, substeps: 2 });
     vLetter = liq.fullAt * pot.depth * (water.dx * water.N) / liq.fillLetters;
     { const width = water.dx * water.N - F; let gl = measure(liqText.surface), tot = gl.reduce((a, o) => a + o.w, 0); while (tot > width && gl.length > 1) tot -= gl.pop().w; surfGlyphs = gl; }
     bubbleWords = liqText.bubbles.split(/\s+/).filter(Boolean); if (!bubbleWords.length) bubbleWords = ['o'];
@@ -445,9 +445,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function stepSurface(b) {
     const n = surfGlyphs.length; if (!n) return;
     if (!surfS || surfS.y.length !== n) surfS = { y: new Float64Array(n), v: new Float64Array(n), init: false };
-    const t = tickNo / TICK * cfg.waveSpeed, lam = (surfX(n - 1) - surfX(0)) * 0.7, tgt = new Float64Array(n);
+    const t = tickNo / TICK * liq.waveSpeed, lam = (surfX(n - 1) - surfX(0)) * 0.7, tgt = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      const x = surfX(i), y = water.surfaceY(x), A = F * (0.12 + 0.6 * b) * cfg.waves * clamp((pot.bottom(x) - y) / (F * 3));
+      const x = surfX(i), y = water.surfaceY(x), A = F * (0.12 + 0.6 * b) * liq.waves * clamp((pot.bottom(x) - y) / (F * 3));
       tgt[i] = y + A * Math.sin(x / lam * Math.PI * 2 + t * (0.8 + 5 * b)) + A * 0.35 * Math.sin(x / lam * 9 - t * (1.6 + 8 * b)) + A * 0.4 * b * Math.sin(x / lam * 23 + t * 13 * b);
     }
     const { y, v } = surfS;
@@ -542,11 +542,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function stepSpills(dt) {
     for (let n = rides.length - 1; n >= 0; n--) {
       const r = rides[n];
-      r.t = Math.min(1, r.t + dt * Math.max(2.5, F * 10 / r.len) * cfg.spillSpeed);
+      r.t = Math.min(1, r.t + dt * Math.max(2.5, F * 10 / r.len) * liq.spillSpeed);
       const { A, B } = placeRide(r);
       if (r.t < 1) continue;
       // off the end: physics again, carrying on the way it was going (and with the pot's motion)
-      const L = Math.hypot(B.x - A.x, B.y - A.y) || 1, sp = Math.min(r.len * Math.max(2.5, F * 10 / r.len) * cfg.spillSpeed * 1.65 / TICK, k * 1.2 * cfg.spillSpeed), v = rotW((B.x - A.x) / L * sp, (B.y - A.y) / L * sp);
+      const L = Math.hypot(B.x - A.x, B.y - A.y) || 1, sp = Math.min(r.len * Math.max(2.5, F * 10 / r.len) * liq.spillSpeed * 1.65 / TICK, k * 1.2 * liq.spillSpeed), v = rotW((B.x - A.x) / L * sp, (B.y - A.y) / L * sp);
       for (const p of r.ps) { p.pin = null; p.mask = p.data.mask; p.cat = p.data.cat; p.data.ride = null; world.setVel(p, v.x + potV.x, v.y + potV.y); }
       rides.splice(n, 1);
     }
@@ -574,7 +574,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       contact = over * down * clamp(1 - Math.abs(pot.g.ang - (pot.ang0 ?? 0)) * 6); }
     // the knob below boilAt keeps the water under the boiling point; above it, the water boils, harder
     // the more heat. More water takes longer to warm up (heatTime is for a full pot) and to cool down.
-    { const h = burnerHeat * contact, aim = h < liq.boilAt ? h / liq.boilAt : 1.02 + Math.max(0, cfg.boilOver - 0.02) * (h - liq.boilAt) / Math.max(0.05, 1 - liq.boilAt);
+    { const h = burnerHeat * contact, aim = h < liq.boilAt ? h / liq.boilAt : 1.02 + Math.max(0, liq.boilOver - 0.02) * (h - liq.boilAt) / Math.max(0.05, 1 - liq.boilAt);
       // (once it boils, the flame only decides how hard: that follows the knob much faster)
       temp += (aim - temp) * Math.min(1, dt * (temp >= 1 ? 4 : 1) / (liq.heatTime * clamp(waterVol / (vLetter * liq.fillLetters), 0.3, 2))); }
     // the faucet: a stream while open; when it closes, a few drops form and let go
@@ -605,9 +605,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     for (const p of world.particles) if (p.owner === 'drop' && p.pin && !p.data.ride) { p.data.form += dt / (p.data.formT || 0.45); if (p.data.form >= 1) { p.data.form = 1; p.pin = null; } }
     // the knob's heat makes bubbles: rings of letters that spread out, spin, rise and pop
     if (water.level() > pot.depth * 0.08 && temp > 0.75) {
-      bubbleAcc += dt * (temp < 1 ? 0.6 : Math.min(2, cfg.bubbleRate) + Math.max(0, cfg.bubbleRate - 2) * b * b);
+      bubbleAcc += dt * (temp < 1 ? 0.6 : Math.min(2, liq.bubbleRate) + Math.max(0, liq.bubbleRate - 2) * b * b);
       while (bubbleAcc >= 1) {
-        bubbleAcc -= 1; if (water.bubbles.length >= (Math.min(0.2, cfg.bubbleRoom) + Math.max(0, cfg.bubbleRoom - 0.2) * b) * (water.xs[water.N - 1] - water.xs[0]) / F) continue; // as many as the pot has room for
+        bubbleAcc -= 1; if (water.bubbles.length >= (Math.min(0.2, liq.bubbleRoom) + Math.max(0, liq.bubbleRoom - 0.2) * b) * (water.xs[water.N - 1] - water.xs[0]) / F) continue; // as many as the pot has room for
         const word = bubbleWords[bubbleIdx++ % bubbleWords.length], gl = measure(word), tot = gl.reduce((a, o) => a + o.w, 0);
         const R = Math.max(F * 0.85, tot / (2 * Math.PI) * 1.35), x = lerp(water.xs[1], water.xs[water.N - 2], Math.random());
         // at a full boil they form all through the lower water, not only on the bottom
@@ -616,7 +616,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
     // a popping bubble heaves the surface up where it breaks
-    water.stepBubbles(dt, (0.45 + 1.4 * b) * k * cfg.bubbleRise, u => { water.dip(u.x, -u.R * 0.9); sfx.beep(500 + Math.random() * 500, 260, 0.06, 'sine', 0.05); });
+    water.stepBubbles(dt, (0.45 + 1.4 * b) * k * liq.bubbleRise, u => { water.dip(u.x, -u.R * 0.9); sfx.beep(500 + Math.random() * 500, 260, 0.06, 'sine', 0.05); });
     if (b > 0 && Math.random() < 0.6 * b) water.push(lerp(water.xs[0], water.xs[water.N - 1], Math.random()), (Math.random() - 0.5) * 4 * b * k);
     // boiling water slowly goes up as steam (a letter of water at a time leaves the pot)
     if (b > 0 && waterVol > vLetter) {
@@ -625,11 +625,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     }
     // and the steam you see: wisps of letters off hot water, a cloud of them at a full boil
     if (waterVol > vLetter && temp > 0.7) {
-      steamAcc += dt * cfg.steam * (temp < 1 ? 0.1 * (temp - 0.7) / 0.3 : 0.13 + 0.87 * b);
+      steamAcc += dt * liq.steam * (temp < 1 ? 0.1 * (temp - 0.7) / 0.3 : 0.13 + 0.87 * b);
       while (steamAcc >= 1) {
         steamAcc -= 1;
         const lx = lerp(water.xs[0], water.xs[water.N - 1], Math.random()), q = toW(lx, water.surfaceY(lx) - F * 0.3);
-        steam.push({ x: q.x, y: q.y, ch: nextWaterCh(), age: 0, life: cfg.steamLife * (0.73 + Math.random() * 0.53), vx: (Math.random() - 0.5) * 0.25 * k, ang: (Math.random() - 0.5) * 0.6, spin: (Math.random() - 0.5) * 1.2 });
+        steam.push({ x: q.x, y: q.y, ch: nextWaterCh(), age: 0, life: liq.steamLife * (0.73 + Math.random() * 0.53), vx: (Math.random() - 0.5) * 0.25 * k, ang: (Math.random() - 0.5) * 0.6, spin: (Math.random() - 0.5) * 1.2 });
       }
     }
     for (let i = steam.length - 1; i >= 0; i--) { const s = steam[i]; s.age += dt; s.x += s.vx + Math.sin(s.age * 3 + i) * 0.12 * k; s.y -= (0.35 + s.age * 0.25) * k; s.ang += s.spin * dt; if (s.age > s.life) steam.splice(i, 1); }

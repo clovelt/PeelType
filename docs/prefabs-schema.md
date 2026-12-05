@@ -350,3 +350,16 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
    - Map the zone with `matApply(e.m, …)` (the "Geometry is local" rule in §1).
 3. and 4. are in §8b, "Runtime rules".
 5. No change needed. `LAYOUTS` shrinks as step 4 moves each piece.
+
+**Found in step 4 (Spaghetti):** the whole kitchen now comes from `js/pasta-world.js`, and `LAYOUTS` is gone. Each piece was committed on its own (69d6654 pot + water, 604f94d faucet, ff68e87 plate, caaea9c packet, 0421596 counters). After each one, the 40 seeded shots were identical to the references taken before the port.
+
+6. **Ellipse strokes.** The plate is drawn as one ellipse, so its drawing has `{ "ellipse": [cx, cy, rx, ry] }` as a stroke. `validateWorld` rejects it ("needs 2+ points"). Proposal: a stroke is either `points` or `ellipse`.
+7. **`floor {}`** (new component): a counter is a floor across the whole screen at the entity's height. It isn't drawn. The counters are instances of a `counter` scene. Two of them exist only on the upright phone, written as `layouts.wide.hidden` + `layouts.low.hidden`. An instance-level `hidden: true` with `layouts.tall.hidden: false` would read better.
+8. **The lever's props.** The faucet's `control` is `{ kind: "lever", hub, w, h, squeeze: { stroke, points: [4, 5, 6, 7], by: 0.8 } }`: the hand grabs a box of w × h around the hub, and the handle's arm points move toward the hub by `by × value` as it opens. The control row should list these for `lever`.
+9. **`source.streamSpeed`** (new): how fast a full-open stream falls (× flow). It's the proposal's "speed of the stream at full" setting.
+10. **`softFilm` is a minimum box, not a stroke:** `{ length, height, anchor: "left" | "centre", solidEdges }`. Its bottom edge sits at the entity's origin, at its left end or its centre. It grows to fit its strands and the strip's letters, so an outline stroke couldn't describe it. The upright phone centres it with a layout override.
+11. **The pot and the water are two entities in the hob:** `pot` (drawing, rigidShell, container, material pot) and `water` (liquid with `container: "pot"`, its text slots, material water). That way each has its own material, as the liquid row asks.
+12. **Bubbles, steam, waves and the spill are still panel fields** (cfg), read by pasta.js directly: `boilOver`, `bubbleGrow`, `bubblePop`, `bubbleRise`, `bubbleRate`, `bubbleRoom`, `steam`, `steamLife`, `waves`, `waveSpeed`, `spillSpeed`. The proposal puts them in the pot + water prefab. Proposal: add them to the `liquid` row, and I'll move them in the next pass.
+13. **Materials:** the document's material assets are built from `cfg.materials`. Each piece's build reads `e.material`, but the per-tick code still reads `MAT.<name>`. The values are the same, so this waits for the shared `js/materials.js`.
+14. **Scale isn't always exact in floats:** 292 × (215/292) = 214.99999999999997, and no double gives exactly 215. The plate on the phone held sideways is still pixel-identical, but where a size must come out exact, an override of the size is safer than a scale.
+15. **Test noise:** at 390×844@3, two shots (knob at 9, boil) sometimes come out with 1–4 pixels differing by 1 brightness level. It's the browser's raster, not the simulation (the later shots match again). The shot script retries a size once before counting it as a difference.

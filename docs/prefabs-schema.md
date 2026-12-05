@@ -320,4 +320,10 @@ What an instance shows outward: its panel, and what outer connections may reach.
 
 ### Changes found while porting
 
-(none yet)
+Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the burner from it). 40 seeded screenshots (4 screens × 10 moments, knob through every step) are identical before and after.
+
+1. **`control.clicks`** (new): how many clicks the dial makes over its full turn (the sound). It is not `steps`: the knob has 3 step texts and 12 clicks. Proposal: keep `steps` for the texts and add `clicks` (number, default = steps).
+2. **`heater.zone` follows the pot, not the stove.** On the phone the pot is 0.82 as wide (about x 942), so the burner needed a `layouts.tall` override with hand-computed numbers (710.76, 1186.36). Once the pot is a prefab, the zone should come from where the pot stands at build (or the pot instance's own scale), not from numbers copied by hand.
+3. **A restart resets the tick clocks** (the wave clock and the drop numbering). Without that, the same seed gave different pictures depending on how many frames ran before the test paused it. Rule for every runtime component: clocks and counters start from zero at build.
+4. Test hooks every ported scene should keep: `pause()`, `step(n)` (n fixed ticks, then one draw), `set({...})` for control values, `resume()`.
+5. Until the rest of the kitchen moves, `LAYOUTS` in pasta.js still holds the counters, plate, packet and the pot's phone scale; only the layout spans moved to `stage.layouts`.

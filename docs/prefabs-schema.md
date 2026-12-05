@@ -12,6 +12,8 @@ own components.
 - `resolveWorld`: the flat entity list, with instances unfolded and overrides merged at any depth, materials and texts resolved, and connections checked against `exposed`;
 - `runConnections` / `applyMap`;
 - `validateWorld`: it catches numbers saved as strings, bad ids and unknown layouts.
+- `mergeWorld(base, patch)`: the editor's edits stored as a partial document over a generated one. Objects merge deeply, arrays and values replace, and `null` deletes a key (right-click reset).
+- `instanceBounds(doc, path, layout)`: the sketch-unit box of an entity or everything inside an instance, so the editor and the games measure objects the same way.
 
 A game imports it and builds its bodies from `resolveWorld(...).entities`. When a module first imports it, add `'world-doc'` to the `shared` list in `tirita.html` and bump `PEELTYPE_MAIN`.
 
@@ -91,6 +93,7 @@ How sketch units reach the screen, and which layout a screen gets. These are tod
     { "layout": "wide" }
   ],
   "fit": { "margin": [0.96, 0.94], "alignY": 0.45 },  // k = min(W·0.96 / spanW, VH·0.94 / spanH)
+  // fit.mode: "contain" (default, the whole span shows) | "cover" (fills the screen, crops) | "height" | "width"
   "text": { "size": 13, "mul": 1.15, "min": 0.75 },   // letter px = size × max(min, mul × k)
   "line": { "width": 1.2 }                             // ink line px = width × k
 }
@@ -133,7 +136,7 @@ something come from the material (§5.2). No setting lives in two places.
 | Component | Props | Built as |
 |---|---|---|
 | `material` | `asset`, `overrides {field: value}` | Which material this entity is made of. Every body component reads its numbers from here. |
-| `rigidShell` | `stroke` (index into its drawing), `solid: "both"` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
+| `rigidShell` | `stroke` (index into its drawing) or `points` (its own closed outline, when the collider isn't the drawing: Mario's bodies), `solid: "both"`, `fixed` (doesn't move), `lockRotation`, `layer` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
 | `softFilm` | `length`, `height` (the smallest box, sketch units), `anchor: "left" \| "centre"` (where the entity's origin sits on its bottom edge), `solidEdges: ["top","bottom","ends"]` | A triangle mesh that keeps its area: the packet's film. It grows to fit its strands and the strip's letters, which is why it's a box, not a stroke. |
 | `strand` | `text` (slot), `count`, `state: "raw"` | A rod of letters, one strand per text line: spaghetti. Stiffness, snap and cooking come from the material. |
 | `tearSeam` | `between: [entityA, entityB]`, `along` (stroke index), `text` (slot) | A strip stitched to both sides; it tears with the material's `tear`/`toughness`: the packet's easy-rip strip. |
@@ -141,7 +144,7 @@ something come from the material (§5.2). No setting lives in two places.
 | `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt`; boil and surface: `boilOver`, `bubbleGrow`, `bubblePop`, `bubbleRise`, `bubbleRate`, `bubbleRoom`, `steam`, `steamLife`, `waves`, `waveSpeed`, `spillSpeed` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
 | `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. The burner shares a frame with the pot's resting place (§10, the hob), so a layout that narrows the pot narrows the zone too. |
 | `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `streamSpeed` (how fast a full-open stream falls, × flow), `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
-| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), lever: `hub {x,y}`, `w`, `h` (the box around the hub the hand grabs), `squeeze: { stroke, points: [i…], by }` (those points of that stroke move toward the hub by `by × value`); `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
+| `control` | `kind: "dial" \| "lever" \| "slider" \| "press"` (press: 1 while held, eased at `speed`; `range` is what it drives from 0 to 1, from Mario's input mappings), `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), lever: `hub {x,y}`, `w`, `h` (the box around the hub the hand grabs), `squeeze: { stroke, points: [i…], by }` (those points of that stroke move toward the hub by `by × value`); `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
 | `cookable` | `time` (s at full boil), `from: "raw"`, `to: "cooked"` | Swaps the strand's text list and material state when cooked. Output prop: `done` (0–1). |
 | `floor` | (none) | A one-way floor across the whole screen at the entity's height, not drawn: a counter. |
 | `text` | `slots: { "<name>": Text \| [Text] }` | The entity's texts. Other components refer to them by slot name (`"text": "raw"`). Letters made from them are real letters in the world. |
@@ -273,17 +276,20 @@ What an instance shows outward: its panel, and what outer connections may reach.
 - **Seeding is done by the test, not the site.** It injects a seeded `Math.random` with `Page.addScriptToEvaluateOnNewDocument` before load.
 - **Particles are reached through the world's handles** (indices from `world.add`, links and groups by index). Never through particle objects or arrays that alias storage. That keeps a later switch to typed-array particles invisible to components.
 
-## 9. Mario compatibility (last, optional: step 6)
+## 9. Mario compatibility: done (`js/mario-import.js`)
 
-- **The same shape**, so one of his `scene.json` files reads as our document.
-- **The importer:**
-  - turns his bodies (`polygonCollider` + `physicsBody` + `collision`) into `rigidShell` + `material.overrides`;
-  - turns his drawings' faces into strokes;
-  - keeps `pinJoint`/`bend`;
-  - maps `inputMapping` drives to `control` + connections.
-- **His units** are normalised world units (around ±2) with y probably up. The importer scales them to sketch units and flips y if needed: check against a screenshot of the same scene in his player.
-- **His engine is not ours.** Our components keep running on letter-world and text-water.
-- **The PNG drop** (his `vmDc` chunk is this JSON, deflated) comes after all of this, as a debug aid.
+`importMarioDoc(json, { height: 1000 }) → { doc, notes, unitsPerMetre }`.
+
+- **Units:** his metres with y up become sketch units with y down. A point (x, y) becomes (x·U, −y·U), angles change sign, and a bend's min and max swap. U makes the root viewport `height` units tall, and the viewport becomes the stage (`fit` → contain, `fill` → cover, `height` → height). His transform is pos + scale · rotate(local), the same composition as ours.
+- **Drawings:** each face contour becomes a closed ink stroke, and colours, tints and opacity are dropped.
+- **Bodies:** `polygonCollider`/`polygon` + `physicsBody`/`dynamicBody` + `collision` become `rigidShell { points, fixed, lockRotation, layer }` plus material overrides (mass when not automatic, drag, angularDrag, friction, bounce, softness).
+- **Joints and groups:** `pinJoint`, `bend`, `group`, `collisionGroup` and `boundary` keep his names, with ids remapped.
+- **Inputs:** `inputMapping` becomes `control { kind: "press" }`, plus connections that carry its off → on as a map. Which key or touch presses it isn't in his files, so it's set in the editor.
+- **Instances:** these become our instances. Override paths are remapped scene by scene, and transforms inside overrides are converted.
+- **Dropped, and listed in `notes`:** sounds, collision sounds, scripts, background colour, and his `exposed` handles. Choose exposed props in the editor instead.
+- **Checked on his 4 published scenes** (apple, bird with 7 instances of one bird prefab, bounce, the jointed figure): all validate clean and resolve with no errors. Drawn side by side with his player at 900×900, every shape faces the same way at the same size and place. The apple's table edge is within 2 px. Bodies that his physics had already moved (the bird, the bouncing figure) differ, as expected.
+- **Not done:** running his scenes. Our components don't simulate `pinJoint`/`bend` yet. That's needed if an imported scene should move, not only be placed and drawn.
+- **The PNG drop:** his `vmDc` chunk is this JSON, deflated. It stays last, as a debug aid.
 
 ## 10. Worked example: knob + burner (step 3)
 

@@ -134,15 +134,16 @@ something come from the material (§5.2). No setting lives in two places.
 |---|---|---|
 | `material` | `asset`, `overrides {field: value}` | Which material this entity is made of. Every body component reads its numbers from here. |
 | `rigidShell` | `stroke` (index into its drawing), `solid: "both"` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
-| `softFilm` | `outline` (stroke index), `spacing` (letters), `solidEdges: ["top","bottom","ends"]` | A triangle mesh that keeps its area: the packet's film. |
+| `softFilm` | `length`, `height` (the smallest box, sketch units), `anchor: "left" \| "centre"` (where the entity's origin sits on its bottom edge), `solidEdges: ["top","bottom","ends"]` | A triangle mesh that keeps its area: the packet's film. It grows to fit its strands and the strip's letters, which is why it's a box, not a stroke. |
 | `strand` | `text` (slot), `count`, `state: "raw"` | A rod of letters, one strand per text line: spaghetti. Stiffness, snap and cooking come from the material. |
 | `tearSeam` | `between: [entityA, entityB]`, `along` (stroke index), `text` (slot) | A strip stitched to both sides; it tears with the material's `tear`/`toughness`: the packet's easy-rip strip. |
 | `container` | `inside` (stroke index; the open polyline whose inside holds things), `rim` | What liquid and floating things are "in". Requires a `rigidShell` on the same entity. |
-| `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
+| `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt`; boil and surface: `boilOver`, `bubbleGrow`, `bubblePop`, `bubbleRise`, `bubbleRate`, `bubbleRoom`, `steam`, `steamLife`, `waves`, `waveSpeed`, `spillSpeed` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
 | `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. The burner shares a frame with the pot's resting place (§10, the hob), so a layout that narrows the pot narrows the zone too. |
-| `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
-| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
+| `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `streamSpeed` (how fast a full-open stream falls, × flow), `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
+| `control` | `kind: "dial" \| "lever" \| "slider"`, `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), lever: `hub {x,y}`, `w`, `h` (the box around the hub the hand grabs), `squeeze: { stroke, points: [i…], by }` (those points of that stroke move toward the hub by `by × value`); `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
 | `cookable` | `time` (s at full boil), `from: "raw"`, `to: "cooked"` | Swaps the strand's text list and material state when cooked. Output prop: `done` (0–1). |
+| `floor` | (none) | A one-way floor across the whole screen at the entity's height, not drawn: a counter. |
 | `text` | `slots: { "<name>": Text \| [Text] }` | The entity's texts. Other components refer to them by slot name (`"text": "raw"`). Letters made from them are real letters in the world. |
 
 **Output and input props** are what connections read and write: `control.value`, `liquid.level`,
@@ -176,6 +177,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
 ```
 
 - **Layouts:** `layouts.<name>` takes `at`, `rotation`, `scale`, `order` and `hidden`, and may also take `overrides`, merged over the instance's own. Layout names are the stage's (`wide`, `tall`, `low`). There is no per-layout copy of a scene.
+- **Hidden:** `instance.hidden` is the default for every layout, and `layouts.<name>.hidden` overrides it. A counter that only exists on upright phones is `hidden: true` with `layouts.tall.hidden: false`.
 - **Overrides:** keyed by path inside the instance, any depth (`"stove/knob"` from two levels up). Any prop of any inner component can be overridden. Only exposed props appear in the instance's panel (§7).
 - **Merge order** for an inner entity's component: prefab value → overrides of the instance nearest the entity → overrides further out → the current layout's overrides at each level. Mario merges the same way (`Object.assign` per component, outer last).
 
@@ -194,6 +196,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
 }
 ```
 
+- A stroke is either `{ "points": [[x,y]…], "closed"? }` or `{ "ellipse": [cx, cy, rx, ry] }` (the plate). `strokePoints(stroke, n)` in the reader samples either as points.
 - Each stroke is one single ink line, drawn with the stage's line width in the scene's ink. There are no colours, no fills and no widths per stroke. That's the house style; another weight would need a request from the user first.
 - Points are in the prefab's local sketch units.
 - Components refer to strokes by index (`"stroke": 0`).
@@ -363,3 +366,14 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
 13. **Materials:** the document's material assets are built from `cfg.materials`. Each piece's build reads `e.material`, but the per-tick code still reads `MAT.<name>`. The values are the same, so this waits for the shared `js/materials.js`.
 14. **Scale isn't always exact in floats:** 292 × (215/292) = 214.99999999999997, and no double gives exactly 215. The plate on the phone held sideways is still pixel-identical, but where a size must come out exact, an override of the size is safer than a scale.
 15. **Test noise:** at 390×844@3, two shots (knob at 9, boil) sometimes come out with 1–4 pixels differing by 1 brightness level. It's the browser's raster, not the simulation (the later shots match again). The shot script retries a size once before counting it as a difference.
+
+**How the schema takes 6–15 (Playables, after step 4):**
+
+- 6. Ellipse strokes are in §5.1. The reader validates them and samples them with `strokePoints`. Your real document now validates clean.
+- 7. `floor` is in the components table. Instance-level `hidden` with layout exceptions is in the reader and in §4.3: write the extra counters as `hidden: true` plus `layouts.tall.hidden: false`.
+- 8, 9, 10. The lever props, `source.streamSpeed` and the `softFilm` box are in their rows.
+- 11. Agreed: two entities, each with its own material.
+- 12. The boil and surface fields are in the `liquid` row. Move them in.
+- 13. The shared table move (`PASTA_MATERIALS` / `PASTA_MATERIAL_FIELDS` → `js/materials.js` as `MATERIALS` / `MATERIAL_FIELDS`) is Spaghetti's, because every file that uses them is. Per-tick code should read the material captured at build (`pot.mat = e.material`), not `MAT.<name>`, so instance overrides reach the tick.
+- 14. Agreed. Where a size must be exact, override the size rather than the scale.
+- 15. Fine as long as the retry is logged: a difference that survives the retry still fails the test.

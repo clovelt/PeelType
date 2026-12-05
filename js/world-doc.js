@@ -122,7 +122,7 @@ export function resolveWorld(doc, { layout = 'wide', lang = 'es', root } = {}) {
       const inst = comps.instance;
       if (inst) {
         const lay = isObj(inst.layouts?.[layout]) ? inst.layouts[layout] : {};
-        if (lay.hidden) continue;
+        if (lay.hidden ?? inst.hidden) continue; // hidden: the instance's default, a layout can say otherwise
         const im = matMul(m, matFrom(lay.at ?? inst.at, lay.rotation ?? inst.rotation, lay.scale ?? inst.scale));
         // this instance's own overrides (and its layout's), then everything from further out, re-keyed
         const own = [isObj(inst.overrides) ? inst.overrides : {}, isObj(lay.overrides) ? lay.overrides : {}];
@@ -194,6 +194,16 @@ export function runConnections(connections, get, set) {
   }
 }
 
+// a stroke as points: polylines as they are, an ellipse sampled (n points, closed)
+export function strokePoints(stroke, n = 48) {
+  if (Array.isArray(stroke?.ellipse)) {
+    const [cx, cy, rx, ry] = stroke.ellipse.map(v => finite(v, 0)), out = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI; out.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) }); }
+    return out;
+  }
+  return (Array.isArray(stroke?.points) ? stroke.points : []).map(p => pt(p));
+}
+
 // a prop by dotted name ('slots.steps')
 export function getProp(obj, name) {
   let o = obj;
@@ -224,7 +234,10 @@ export function validateWorld(doc) {
     for (const x of sc?.exposed || []) if (!x?.label || !x?.help) errors.push(`${sid}: exposed ${x?.path}.${x?.component}.${x?.prop} needs a label and a help sentence`);
   }
   for (const [aid, a] of Object.entries(doc.assets || {})) {
-    if (a?.kind === 'drawing') for (const [i, s] of (a.content?.strokes || []).entries()) if (!Array.isArray(s?.points) || s.points.length < 2) errors.push(`drawing ${aid} stroke ${i}: needs 2+ points`);
+    if (a?.kind === 'drawing') for (const [i, s] of (a.content?.strokes || []).entries()) {
+      if (Array.isArray(s?.ellipse)) { if (s.ellipse.length !== 4 || s.ellipse.some(v => typeof v !== 'number')) errors.push(`drawing ${aid} stroke ${i}: ellipse is [cx, cy, rx, ry] (numbers)`); }
+      else if (!Array.isArray(s?.points) || s.points.length < 2) errors.push(`drawing ${aid} stroke ${i}: needs 2+ points, or an ellipse [cx, cy, rx, ry]`);
+    }
     if (a?.kind === 'material') for (const [f, v] of Object.entries(a.values || {})) num(v, `material ${aid}.${f}`);
   }
   errors.push(...resolveWorld(doc).errors.filter(e => !errors.includes(e)));

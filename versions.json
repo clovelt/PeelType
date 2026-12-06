@@ -253,6 +253,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "08336a61612613276fd83fcc9d7ed03d32879cfd",
+     "date": "2026-12-06",
+     "note": "Same to play; Restart after the lights go out turns them back on."
+    },
+    {
      "sha": "29975ea6263d6cf99b8ad44e238bb9fc989d238d",
      "date": "2026-12-06",
      "note": "Same to play; in the editor you can drag the faces, mouths and ears on the page (Shape)."

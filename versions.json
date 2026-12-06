@@ -298,6 +298,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "1406584777bfe248d0c8d6c9639fce3fcfb622a6",
+     "date": "2026-12-06",
+     "note": "Same to play; the faces sway faintly against each other as the mouse moves up and down (left down, right up), like a slow dance."
+    },
+    {
      "sha": "08336a61612613276fd83fcc9d7ed03d32879cfd",
      "date": "2026-12-06",
      "note": "Same to play; Restart after the lights go out turns them back on."

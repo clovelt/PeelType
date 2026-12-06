@@ -1867,10 +1867,17 @@ function uxSetTool(tool) {
   for (const t of UX_TOOLS) document.body.classList.toggle(`ux-tool-${t.id}`, t.id === tool);
   uxToolbar.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
   // in a game, Select is the object handles (the game doesn't take the mouse); Play gives the mouse back
-  const placing = tool === 'select' && Boolean(uxWD && uxWorldGame());
+  // (with the interface hidden the page is the reader's: the game keeps the mouse whatever the tool)
+  const placing = tool === 'select' && !document.body.classList.contains('ui-hidden') && Boolean(uxWD && uxWorldGame());
   if (placing !== Boolean(state.worldPlacing)) uxWorldSetPlacing(placing);
 }
 state.uxSetTool = uxSetTool;
+// hiding or showing the interface: hand the mouse back to the game, or the handles back to Select
+let uxUiHidden = document.body.classList.contains('ui-hidden');
+new MutationObserver(() => {
+  const now = document.body.classList.contains('ui-hidden');
+  if (now !== uxUiHidden) { uxUiHidden = now; if (state.uxTool) uxSetTool(state.uxTool); }
+}).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 // a game opens ready to play (as it always did); a paragraph scene opens on Select
 function uxDefaultTool() { uxSetTool(uxIsGame() ? 'play' : 'select'); }
 uxToolbar.addEventListener('click', (e) => {

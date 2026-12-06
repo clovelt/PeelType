@@ -125,7 +125,8 @@ export function importMarioDoc(src, { height = 1000 } = {}) {
         out.material = { overrides: ov };
         if (!col) note('a body without a collider uses its drawing\'s first stroke as its outline');
       }
-      if (c.pinJoint) out.pinJoint = { ...c.pinJoint, parts: (c.pinJoint.parts || []).map(p => ({ body: ids[p.body] ?? p.body, at: P(p.at), angle: ANG(p.angle) })) };
+      // a part with no body is pinned to the world: its point is then in the scene's frame
+      if (c.pinJoint) out.pinJoint = { ...c.pinJoint, parts: (c.pinJoint.parts || []).map(p => p?.body ? { body: ids[p.body] ?? p.body, at: P(p.at), angle: ANG(p.angle) } : { body: null, at: isRoot ? ROOT(p?.at) : P(p?.at), angle: ANG(p?.angle) }) };
       if (c.bend) {
         const b = c.bend; // angles flip sign, so min and max swap
         out.bend = { ...b, joint: ids[b.joint] ?? b.joint, a: ids[b.a] ?? b.a, b: ids[b.b] ?? b.b, min: ANG(b.max), max: ANG(b.min), offset: ANG(b.offset) };
@@ -182,7 +183,7 @@ export function importMarioDoc(src, { height = 1000 } = {}) {
   if (src.scriptBundle || src.scripts) note('scripts not imported');
 
   return {
-    doc: { format: 1, id: 'mario-' + (slug(src.name) || 'scene'), name: src.name || 'Imported', rev: 1, root: sceneIds[src.root], scenes, assets, settings: {} },
+    doc: { format: 1, id: 'mario-' + (slug(src.name) || 'scene'), name: src.name || 'Imported', rev: 1, root: sceneIds[src.root], scenes, assets, settings: { gravity: num(src.settings?.gravity, 9.81), unitsPerMetre: r6(U) } },
     notes, unitsPerMetre: U
   };
 }

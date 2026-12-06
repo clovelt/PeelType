@@ -391,7 +391,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // ── Build everything ──
   function build() {
     ptr = null; open = 0; openMax = 0; heat = 0; temp = 0; knobStep = 0; lastDrop = null; drip = { n: 0, t: 0, gap: 0.3 }; spill = { '-1': 0, 1: 0 }; bubbleAcc = 0; rides = []; streamT = 0; steamAcc = 0;
-    tickNo = 0; dropSeq = 0; pending = []; steam = []; evapAcc = 0; potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; contact = 1;
+    tickNo = 0; dropSeq = 0; ghosts.clear(); pending = []; steam = []; evapAcc = 0; potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; contact = 1;
     adv = measure('o')[0]?.w || F * 0.6;
     const phone = W < 760 || matchMedia?.('(pointer: coarse)')?.matches;
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
@@ -693,7 +693,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── Tick ──
   function tick() {
-    tickNo++; waterVol = water.volume();
+    tickNo++; waterVol = water.volume(); settleGhosts();
     // the water in the pot weighs (a full pot is much harder to shove than an empty one)
     { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
@@ -980,6 +980,23 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
   }
+  // Spaghetti in the hand pass in front of the pot and the plate (and other rigid bodies) instead of shoving
+  // them: on the upright phone a handful lifted from the packet's counter would hit the pot from below and
+  // push it off the burner. Let go, each letter turns solid again as soon as it touches none of them.
+  const ghosts = new Set();
+  function ghostStrands(grip) {
+    for (const s of new Set(grip.map(p => p.owner).filter(o => o?.kind === 'strand'))) for (const p of s.nodes) if (p.mask & HARD) { p.mask &= ~HARD; ghosts.add(p); }
+  }
+  function settleGhosts() {
+    if (!ghosts.size) return;
+    const hard = world.edges.filter(e => e.cat === HARD && !e.link.broken), inHand = new Set();
+    for (const p of ghosts) if (p.held) inHand.add(p.owner); // a strand any letter of which is in the hand stays a ghost
+    for (const p of ghosts) {
+      if (p.dead) { ghosts.delete(p); continue; }
+      if (inHand.has(p.owner)) continue;
+      if (hard.every(e => segDist(p.x, p.y, e.link.a, e.link.b) > p.r + e.r + 1)) { p.mask |= HARD; ghosts.delete(p); }
+    }
+  }
   const grabAt = (t) => {
     if (ptr.kind === 'particle' || ptr.kind === 'body') ptr.p.held = { x: t.x, y: t.y, f: handF(1, ptr.hand ?? 1) };
     if (ptr.kind === 'patch') { const f = handF(ptr.offs.length, ptr.hand ?? 1); for (const [p, ox_, oy_] of ptr.offs) p.held = { x: t.x + ox_, y: t.y + oy_, f }; }
@@ -995,7 +1012,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     if (hit.kind === 'patch') { ptr.offs = hit.grip.map(p => [p, p.x - t.x, p.y - t.y]); if (!hit.strand) sfx.burst(400, 0.05, 0.12, 0, 0.7); }
     if (hit.kind === 'body') { ptr.p.holdOff = null; sfx.burst(hit.p.owner === pot ? 180 : 700, 0.05, 0.12, 0, 0.8); }
     grabAt(t);
-    if (hit.strand) knock(hit.strand.owner, hit.strand.idx);
+    if (hit.strand) { knock(hit.strand.owner, hit.strand.idx); ghostStrands(hit.kind === 'patch' ? hit.grip : [hit.p]); }
     if (hit.kind === 'knob') ptr.a0 = Math.atan2(t.y - knob.y, t.x - knob.x);
     if (hit.kind === 'faucet') ptr.open0 = open;
   });

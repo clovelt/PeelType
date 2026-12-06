@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=368';
+    var PEELTYPE_MAIN = './js/main.js?v=369';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -1115,6 +1115,17 @@
           <div id="inkEditorRoot"></div>
         </div>
       </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A dark hole in the floor: loose letters that fall over it drop through and are gone.">Floor hole</summary>
+        <div class="editor-section-body"><div id="floorHoleEditorRoot"></div></div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="The page sways a little against the cursor, for depth (mouse only).">Parallax</summary>
+        <div class="editor-section-body"><div id="parallaxEditorRoot"></div></div>
+      </details>
+    </div>
+    <textarea id="editorJson" spellcheck="false"></textarea>
+    <footer>
       <button id="editorReset" data-help="Go back to the original version of this scene. Your edited version is kept in History, and Undo brings it back.">Original…</button>
       <button id="editorDownload" data-help="Download current configuration as a .json file.">Download JSON</button>
       <button id="editorApply" data-help="Save and start the piece again from the top.">Save + Replay</button>

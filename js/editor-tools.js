@@ -2313,7 +2313,14 @@ async function uxLibImport(file) {
   const name = String(doc.name || file.name.replace(/\.[^.]+$/, '') || 'Imported');
   if (scenes[doc.root]) scenes[doc.root].name = { es: name, en: name }; // his root scene has no name of its own
   const notes = [...(res.notes || [])];
-  if (JSON.stringify(scenes).match(/"(pinJoint|bend)":/)) notes.push('joints and bends are kept but the game does not hold them yet: jointed parts fall freely for now');
+  // pins and fixed angles at the top of the scene hold in the game; a bend with a range of motion,
+  // or one inside a prefab placed several times (the Bird's hinges), still turns freely for now
+  const bendsIn = (sc) => Object.values(sc?.entities || {}).map(e => e?.components?.bend).filter(Boolean);
+  const loose = Object.entries(scenes).some(([sid, sc]) => bendsIn(sc).some(b => sid !== doc.root || Number(b.min) !== Number(b.max)));
+  if (loose) notes.push('jointed parts with a range of motion fall freely for now');
+  let bodies = 0;
+  try { bodies = (uxWD.resolveWorld(doc).entities || []).filter(e => e.components?.rigidShell).length; } catch {}
+  if (bodies > 40) notes.push(`heavy: ${bodies} moving parts, it can slow the page down`);
   v.items[key] = { name, rev: 1, game: null, scene: doc.root, scenes, assets, imported: { from: 'mario', file: file.name, notes }, saved: new Date().toISOString() };
   const ok = uxLibSaveMine(v);
   uxLib.note = ok ? `${T('Imported')}: ${name}` : T('Your library is full: delete something from it first.');

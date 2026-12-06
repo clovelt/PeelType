@@ -95,6 +95,7 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     hairUpright: Boolean(raw.hairUpright), // hairs written vertically: upright letters stacked along the hair
     parallax: clamp(num(raw.parallax, 0), 0, 60), // the scene shifts a little with the cursor (px at the top, when the drawing is 900px tall)
     whipSound: String(raw.whipSound ?? 'sounds/tapeworm-whip.mp3'), painSound: String(raw.painSound ?? 'sounds/tapeworm-pain.mp3'),
+    on: raw.on && typeof raw.on === 'object' ? raw.on : {}, // moment → actions (see emit below), like the events of text scenes
     ...(raw.onCollapse ? { onCollapse: raw.onCollapse } : {})
   };
 }
@@ -599,6 +600,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     sfx.beep(1250 + Math.random() * 400, 820, 0.04, 'sine', 0.14); sfx.burst(2400, 0.03, 0.2, 0, 2);
     puff(A.x, A.y, 4);
     plucked++;
+    emit('pluck', A); if (plucked === collapseAfter()) emit('lastPluck', A);
     cheeks[h.rootIdx < crackIdx ? 0 : 1].kick(h.rootIdx, 1, 1.4); // its cheek trembles
     if (worm) {
       if (cfg.addPlucked) addToWorm(cfg.hairs[h.idx]?.text || h.glyphs.map(q => q.ch).join('')); // its words join the tapeworm
@@ -623,7 +625,15 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     stage++; buildWorm();
     worm.target = wormTarget(); worm.pause = Math.round(0.5 * TICK);
   }
+  // a moment of the game runs the actions set for it in cfg.on (sound, lightsOut, nextScene…, the
+  // events system's actions); returns how many ran
+  function emit(moment, p) {
+    const list = [].concat(cfg.on?.[moment] || []).filter(a => a && a.type);
+    for (const a of list) { try { hooks.runAction?.(a, p || { x: W / 2, y: H / 2 }); } catch (e) { console.warn('action failed', moment, e); } }
+    return list.length;
+  }
   function collapse() {
+    emit('collapse');
     const peak = worm ? worm.anchorIdx : anchorIndex();
     collapsed = true; collapseT = 0; shake = 0.45;
     sfx.burst(180, 0.5, 0.35, 0, 0.7); sfx.beep(120, 50, 0.6, 'sine', 0.2);
@@ -678,6 +688,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     s.connect(gn); gn.connect(sfx.master); s.start(); s.stop(ctx.currentTime + dur);
   }
   function whip() {
+    emit('whip');
     fail = cfg.whipStatic ? { t: 0, snow: false, pain: null } : null; // without the static, nothing else follows
     // the tapeworm snaps back up at the butt
     const A = curvePts[crackIdx];

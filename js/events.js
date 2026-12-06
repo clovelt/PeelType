@@ -1,5 +1,7 @@
 const state = globalThis.__tiritaState || (globalThis.__tiritaState = {});
 import { playNamedSound, runAmbientAction } from './audio.js';
+import { playSoundFx, isSoundFx } from './sound-fx.js';
+import { runFinaleAction } from './finale-fx.js';
 import { createParticleEmitter, spawnParticles, createPhysicsProp } from './effects.js';
 import { normalizeForceFields } from './force-fields.js';
 import { normalizeWord } from './bbcode.js';
@@ -29,7 +31,8 @@ export function runTriggerAction(action, anchor) {
     else spawnParticles(action.preset || 'spark', anchor, Number(action.count || 12), action.color);
   }
   if (action.type === 'physicsObject') createPhysicsProp(anchor, action);
-  if (action.type === 'sound') playNamedSound(action.name);
+  if (action.type === 'sound') { if (isSoundFx(action.name)) playSoundFx(action.name, action); else playNamedSound(action.name); } // game sounds (twang, snap, ring…) or the old presets
+  runFinaleAction(action); // lightsOut, lightsOn, staticSnow, shake, nextScene
   if (action.type === 'ambient') runAmbientAction(action);
   if (action.type === 'bgColor') state.runBgColorAction(action);
   if (action.type === 'textColor') {

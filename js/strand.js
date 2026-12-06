@@ -64,6 +64,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     trembleTime: clamp(num(raw.trembleTime, 1.2), 0.1, 20),
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     parallax: clamp(num(raw.parallax, 10), 0, 60),
+    on: raw.on && typeof raw.on === 'object' ? raw.on : {}, // moment → actions (see emit below), like the events of text scenes
     sound: raw.sound === undefined ? true : Boolean(raw.sound)
   };
 }
@@ -82,7 +83,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
 
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   let strand = null, cord = null, ptr = null, dark = false, step = 0, offset = 0, offsetTarget = 0, gap0 = 0, gapClose = 0, cordT = -1;
-  let sw = 0, swTarget = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
+  let ended = false, sw = 0, swTarget = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
   const faceTremble = [createTremble(), createTremble()];
   let inkCache = null; // the faces' ink lines, recomputed only when the faces move
   const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
@@ -98,7 +99,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const mouthR = () => { const p = toPx(MOUTH_R); return { x: p.x - offset, y: p.y }; };
 
   function build() {
-    dark = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = swTarget = 0; gapeK = 0;
+    dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = swTarget = 0; gapeK = 0;
     faceTremble.forEach(t => { t.set(0, 0); t.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     const a = toPx(MOUTH_L), b = toPx(MOUTH_R), d = Math.hypot(b.x - a.x, b.y - a.y);
     if (!cfg.text) { strand = null; offset = offsetTarget = 0; return; }
@@ -114,6 +115,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
   function dropCord() {
     if (!cfg.cordText || cord) return;
+    emit('close');
     const top = { x: toPx([CORD_X, 0]).x, y: -F * 0.5 };
     const c = chainOf(cfg.cordText, top, { x: top.x, y: top.y + 10 });
     // it starts rolled up above the page and falls in
@@ -137,7 +139,15 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     if (!cord || !ptr || ptr.chain !== cord || !ptr.node.held) return 0;
     return stretchBeyond(cord.top, ptr.node.held, arcBetween(cord, 0, cord.nodes.indexOf(ptr.node)), F);
   }
+  // a moment of the game runs the actions set for it in cfg.on (sound, lightsOut, nextScene…, the
+  // events system's actions); returns how many ran
+  function emit(moment, p) {
+    const list = [].concat(cfg.on?.[moment] || []).filter(a => a && a.type);
+    for (const a of list) { try { hooks.runAction?.(a, p || { x: W / 2, y: H / 2 }); } catch (e) { console.warn('action failed', moment, e); } }
+    return list.length;
+  }
   function pluck() {
+    emit('pluck');
     step = Math.min(cfg.plucks, step + 1);
     const gap = lerp(gap0, gapClose, step / cfg.plucks), d = (() => { const a = toPx(MOUTH_L), b = toPx(MOUTH_R); return Math.hypot(b.x - a.x, b.y - a.y); })();
     offsetTarget = Math.max(0, (d - gap) / 2);
@@ -172,10 +182,12 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       if (cordPull() > cfg.pullAt) lightsOut();
     }
   }
+  // the cord pulled: its actions (cfg.on.cordPull, e.g. lightsOut) — or, with none set, the page goes black here
   function lightsOut() {
-    dark = true;
     if (ptr) { ptr.node.held = null; ptr = null; }
     sfx.burst(3200, 0.02, 0.5, 0, 3); sfx.beep(140, 70, 0.07, 'square', 0.12, 0.01); // the switch
+    if (emit('cordPull')) { ended = true; return; }
+    dark = true;
   }
 
   // the twang: a plucked string (Karplus-Strong), rendered once per pluck
@@ -282,7 +294,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     return best;
   }
   cv.addEventListener('pointerdown', e => {
-    if (!alive || ptr || dark) return;
+    if (!alive || ptr || dark || ended) return;
     const t = local(e), hit = nearest(t.x, t.y);
     if (!hit) return;
     e.stopPropagation(); e.preventDefault();

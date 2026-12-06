@@ -56,6 +56,7 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
     ringAfter: clamp(num(raw.ringAfter, 1.2), 0, 10),   // seconds of silence before the phone rings
     rings: clamp(Math.round(num(raw.rings, 6)), 0, 40), // how many times it rings
     gravity: clamp(num(raw.gravity, 1), 0, 3),
+    on: raw.on && typeof raw.on === 'object' ? raw.on : {}, // moment → actions (see emit below), like the events of text scenes
     sound: raw.sound === undefined ? true : Boolean(raw.sound)
   };
 }
@@ -165,7 +166,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   function tick() {
     step();
     if (!ripped && pull() > cfg.rip) { // ripped off the mast
-      ripped = true; ripT = 0;
+      ripped = true; ripT = 0; emit('rip');
       const M = wire.nodes[wire.mid]; M.pin = null; M.py = M.y + F * 0.4; // it springs up off the insulator
       sfx.snap(); sfx.beep(150, 62, 0.55, 'triangle', 0.16, 0.01); // a snap, and the line thrums
     }
@@ -173,7 +174,15 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   }
 
   // ── The phone: an old double ring, a few times, then nothing ──
+  // a moment of the game runs the actions set for it in cfg.on (sound, lightsOut, nextScene…, the
+  // events system's actions); returns how many ran
+  function emit(moment, p) {
+    const list = [].concat(cfg.on?.[moment] || []).filter(a => a && a.type);
+    for (const a of list) { try { hooks.runAction?.(a, p || { x: W / 2, y: H / 2 }); } catch (e) { console.warn('action failed', moment, e); } }
+    return list.length;
+  }
   function ring() {
+    emit('ring');
     ringing = { stops: [] };
     const ctx = sfx.ctx; if (!ctx || !sfx.master) return;
     const t0 = ctx.currentTime + 0.05, period = 3, on = 0.4, gap = 0.2;

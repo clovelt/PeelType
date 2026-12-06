@@ -10,6 +10,7 @@
 // next ones are cfg.then[] ({ text, textEn, hairs }). ui.stage picks which one the text and hairs
 // fields edit (and which one the page shows while editing).
 //   })
+import { momentsHtml, bindMoments } from './moment-actions.js';
 import { DEFAULT_TAPEWORM_CURVE } from './tapeworm.js';
 // the editor turns number inputs into text inputs (for drag-to-change), marked data-number-input
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
@@ -139,12 +140,14 @@ export function renderTapewormEditor(root, cfg, api) {
       <datalist id="${dl}">${(api.blockIds || []).map(id => `<option value="${esc(id)}"></option>`).join('')}</datalist>
     </div>`;
 
+  root.querySelector('.tw-editor')?.insertAdjacentHTML('beforeend', momentsHtml(cfg, [{ key: 'pluck', label: 'Hair plucked', help: 'Each time a hair is plucked.' }, { key: 'lastPluck', label: 'Last hair', help: 'When the last hair is plucked.' }, { key: 'whip', label: 'Whip', help: 'When a hard pull makes the tapeworm whip the butt.' }, { key: 'collapse', label: 'Collapse', help: 'When the butt comes down.' }]));
   let timer = 0;
   const changed = (remount = true, rerender = false, wait = 0) => {
     clearTimeout(timer);
     const go = () => { api.onChange(cfg, { remount }); if (rerender) renderTapewormEditor(root, cfg, api); };
     if (wait) timer = setTimeout(go, wait); else go();
   };
+  bindMoments(root, cfg, () => changed(true));
   const evName = el => (el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input');
   root.querySelectorAll('[data-k]').forEach(el => el.addEventListener(evName(el), e => {
     const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;

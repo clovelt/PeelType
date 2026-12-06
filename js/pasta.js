@@ -161,7 +161,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
   let doc = null, forcedLayout = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
-  let wallR = 1, world = null, water = null, pot = null, plate = null, knob = null, faucet = null, burner = null;
+  let wallR = 1, world = null, water = null, pot = null, plate = null, extras = { bodies: [], inks: [], dials: [] }, knob = null, faucet = null, burner = null;
   let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
   let surfGlyphs = [], surfS = null, packet = null, strip = null, strands = [], ptr = null, hoverAt = null;
@@ -212,8 +212,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
-  function buildPlate() {
-    const e = ents.get('plate/dish'), [ex, ey, erx, ery] = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].ellipse;
+  function buildPlate(e) {
+    const [ex, ey, erx, ery] = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].ellipse;
     const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
     const c = Pm(e.m, ex, ey), RX = erx * sx * k, RY = ery * sy * k, M = e.material, o = { kind: 'plate', RX, RY, mat: M };
     const pts = [], nd = Math.max(2, Math.ceil(RX * 1.8 / (F * 2)));
@@ -224,9 +224,63 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     for (let j = 0; j < nd; j++) world.link(ps[j], ps[j + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
     o.ps = ps; o.g = world.group(ps, { k: 1 });
     o.c = world.toLocal(o.g, c.x, c.y);
-    plate = o;
+    return o;
   }
-  const plateCentre = () => world.toWorld(plate.g, plate.c.x, plate.c.y);
+  const dishCentre = d => world.toWorld(d.g, d.c.x, d.c.y);
+  const plateCentre = () => dishCentre(plate);
+
+  // ── Objects the editor placed from the library (cfg.world): everything the kitchen doesn't build itself.
+  // A copy of the plate is a real plate; any other drawn shape with a rigidShell and a material is a rigid
+  // body you can grab; a drawing alone is ink; a dial (a copy of the knob) shows its ring. Built after the
+  // kitchen, so with nothing placed the world is exactly the same. ──
+  const OWN = new Set(['hob/pot', 'hob/water', 'hob/burner', 'faucet/tap', 'stove/knob', 'plate/dish', 'packet/film', 'packet/strip', 'packet/spaghetti']);
+  const strokesOf = e => { const a = e.components.drawing && doc.assets?.[e.components.drawing.asset]; return a?.kind === 'drawing' && Array.isArray(a.content?.strokes) ? a.content.strokes : []; };
+  const matScale = m => ({ sx: m[1] === 0 ? Math.abs(m[0]) : Math.hypot(m[0], m[1]), sy: m[2] === 0 ? Math.abs(m[3]) : Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) });
+  function buildShell(e, points, closed) {
+    const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
+    if (closed) pts.push(pts[0]);
+    for (let i = 0; i < pts.length - 1; i++) { const A = pts[i], B = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2))); for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) }); }
+    if (!closed) nodes.push(pts[pts.length - 1]);
+    if (nodes.length < 2) return null;
+    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass: (M.mass ?? 8) / nodes.length, friction: M.friction ?? 0.4, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
+    for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
+    if (closed) world.link(ps[ps.length - 1], ps[0], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
+    o.ps = ps; o.g = world.group(ps, { k: 1 });
+    return o;
+  }
+  function buildExtras(entities) {
+    extras = { bodies: [], inks: [], dials: [] };
+    for (const e of entities) {
+      if (OWN.has(e.path)) continue;
+      const c = e.components, strokes = strokesOf(e);
+      if (c.rigidShell) {
+        const st = strokes[c.rigidShell.stroke ?? 0];
+        if (st?.ellipse) { extras.bodies.push(buildPlate(e)); continue; }
+        const pts = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? c.rigidShell.points : st?.points;
+        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed); if (b) { extras.bodies.push(b); continue; } }
+      }
+      if (strokes.length) extras.inks.push({ m: e.m, strokes });
+      if (c.control?.kind === 'dial') {
+        const at = Pm(e.m, 0, 0), texts = e.texts[c.control.texts]?.length ? e.texts[c.control.texts] : cfg.knobTexts, t0 = texts[0] || '·';
+        const R = Math.max((c.control.r ?? 38) * matScale(e.m).sx * k, F * 1.6, Math.max(1, ...texts.map(t => graphemes(t).length)) * adv * 1.05 / (2 * Math.PI));
+        const n = Math.floor(2 * Math.PI * R / (adv * 1.02)), gl = graphemes(t0);
+        extras.dials.push({ x: at.x, y: at.y, R, ring: fillTo(t0, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))) });
+      }
+    }
+  }
+  function drawExtras() {
+    for (const b of extras.bodies) {
+      if (b.kind === 'plate') { const c = dishCentre(b); g.beginPath(); g.ellipse(c.x, c.y, b.RX, b.RY, b.g.ang, 0, Math.PI * 2); g.stroke(); }
+      else poly(b.ps, b.closed);
+    }
+    for (const d of extras.inks) for (const st of d.strokes) {
+      if (st.ellipse) { const [cx, cy, rx, ry] = st.ellipse, c = Pm(d.m, cx, cy), q = matScale(d.m); g.beginPath(); g.ellipse(c.x, c.y, Math.abs(rx * q.sx * k), Math.abs(ry * q.sy * k), q.ang, 0, Math.PI * 2); g.stroke(); }
+      else if (Array.isArray(st.points) && st.points.length > 1) poly(st.points.map(p => (Array.isArray(p) ? Pm(d.m, p[0], p[1]) : Pm(d.m, p.x, p.y))), !!st.closed);
+    }
+  }
+  function drawDials() {
+    for (const d of extras.dials) { const m = d.ring.length; for (let i = 0; i < m; i++) { const a = i / m * Math.PI * 2 - Math.PI / 2; letter(d.ring[i], d.x + Math.cos(a) * d.R, d.y + Math.sin(a) * d.R, a + Math.PI / 2); } }
+  }
 
   // ── Build everything ──
   function build() {
@@ -243,7 +297,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const e = ents.get('hob/burner'), z = e.components.heater.zone, a = matApply(e.m, z[0], z[2]), b = matApply(e.m, z[1], z[2]), A = P(a.x, a.y), B = P(b.x, b.y);
       burner = { x0: Math.min(A.x, B.x), x1: Math.max(A.x, B.x), y: Math.max(A.y, B.y) }; burnerHeat = 0; }
     buildPot();
-    buildPlate();
+    plate = buildPlate(ents.get('plate/dish'));
     { const e = ents.get('stove/knob'), ctl = e.components.control, at = matApply(e.m, 0, 0), c = P(at.x, at.y), r = ctl.r ?? 38;
       const texts = e.texts[ctl.texts] && e.texts[ctl.texts].length ? e.texts[ctl.texts] : cfg.knobTexts, longest = Math.max(1, ...texts.map(t => graphemes(t).length));
       knob = { x: c.x, y: c.y, R: Math.max(r * k, F * 1.6, longest * adv * 1.05 / (2 * Math.PI)), ang: 0, clicks: ctl.clicks ?? cfg.knobClicks, mat: e.material };
@@ -260,6 +314,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const width = water.dx * water.N - F; let gl = measure(liqText.surface), tot = gl.reduce((a, o) => a + o.w, 0); while (tot > width && gl.length > 1) tot -= gl.pop().w; surfGlyphs = gl; }
     bubbleWords = liqText.bubbles.split(/\s+/).filter(Boolean); if (!bubbleWords.length) bubbleWords = ['o'];
     buildPacket();
+    buildExtras(r.entities);
     world.medium = medium;
     // every stitch that goes is a tick; the last one, a rip
     world.onBreak = null;
@@ -702,6 +757,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     g.strokeStyle = INK_S; g.fillStyle = INK_S; g.lineWidth = cfg.lineWidth * k; g.lineCap = 'round'; g.lineJoin = 'round';
     { const c = plateCentre(); g.beginPath(); g.ellipse(c.x, c.y, plate.RX, plate.RY, plate.g.ang, 0, Math.PI * 2); g.stroke(); }
     poly(pot.ps);
+    drawExtras();
     { const sq = 1 - faucet.by * open;
       poly(faucet.shape.map(([x, y], i) => Pm(faucet.m, faucet.squeeze.has(i) ? x * sq : x, y))); }
     // the packet's lines: its top and bottom, the zigzag ends, the window (torn stitches draw nothing)
@@ -713,6 +769,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const steps = knob.steps, ns = steps.length, t = heat * (ns - 1), b0 = Math.min(ns - 1, Math.floor(t)), fr = t - b0;
       const ring = (st, from, to) => { const m = st.length; for (let i = 0; i < m; i++) { const q = i / m; if (q < from || q >= to) continue; const a = knob.ang + q * Math.PI * 2 - Math.PI / 2; letter(st[i], knob.x + Math.cos(a) * knob.R, knob.y + Math.sin(a) * knob.R, a + Math.PI / 2); } };
       if (b0 + 1 < ns && fr > 0) { ring(steps[b0 + 1], 0, fr); ring(steps[b0], fr, 1); } else ring(steps[b0], 0, 1); }
+    drawDials();
     // the water's surface: its text rides the waves; where it is only a film, it fades
     if (water.volume() > 1) {
       const n = surfGlyphs.length, Y = i => (surfS?.init ? surfS.y[Math.max(0, Math.min(n - 1, i))] : water.surfaceY(surfX(i)));
@@ -776,6 +833,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the plate and the pot: near their lines
     { const c = plateCentre(), dx = (x - c.x) / (plate.RX + plate.mat.grab * F * 0.6), dy = (y - c.y) / (plate.RY + plate.mat.grab * F * 0.6);
       if (dx * dx + dy * dy < 1) return { kind: 'body', p: nearestNode(plate.ps, x, y, Infinity), hand: plate.mat.hand }; }
+    for (const b of extras.bodies) {
+      const R = (b.mat.grab ?? 1.2) * F;
+      if (b.kind === 'plate') { const c = dishCentre(b), dx = (x - c.x) / (b.RX + R * 0.6), dy = (y - c.y) / (b.RY + R * 0.6); if (dx * dx + dy * dy < 1) return { kind: 'body', p: nearestNode(b.ps, x, y, Infinity), hand: b.mat.hand ?? 1 }; }
+      else if (b.ps.some((q, i) => i < b.ps.length - 1 && segDist(x, y, q, b.ps[i + 1]) < R)) return { kind: 'body', p: nearestNode(b.ps, x, y, Infinity), hand: b.mat.hand ?? 1 };
+    }
     { const R = pot.mat.grab * F; if (pot.ps.some((q, i) => i < pot.ps.length - 1 && segDist(x, y, q, pot.ps[i + 1]) < R)) return { kind: 'body', p: nearestNode(pot.ps, x, y, Infinity), hand: pot.mat.hand }; }
     if (Math.hypot(x - knob.x, y - knob.y) < knob.R + knob.mat.grab * F) return { kind: 'knob' };
     { const rx = faucet.hw + faucet.mat.grab * F * 0.6, ry = faucet.hh + faucet.mat.grab * F * 0.6; if (Math.abs(x - faucet.hub.x) < rx && Math.abs(y - faucet.hub.y) < ry) return { kind: 'faucet' }; }
@@ -936,7 +998,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         rms: Math.sqrt(ke / Math.max(1, world.particles.length)), vmax, inverted,
         seams: packet.seams.filter(l => !l.broken).length + '/' + packet.seams.length,
         broken: packet.seams.map((l, i) => (l.broken ? i : -1)).filter(i => i >= 0), tearDamage: +(packet.damage || 0).toFixed(2), tearPull: Math.round((packet.pull || 0) / packet.rowTear * 100), seamRows: (() => { const m = new Map(); for (const l of packet.seams) if (!l.broken) m.set(l.row, (m.get(l.row) || 0) + Math.max(0, l.force)); return [...m].map(([r, f]) => r + ':' + Math.round(f / packet.rowTear * 100)).join(' '); })(),
-        faucet: xy(faucet.hub), knob: { ...xy(knob), R: knob.R }, plate: xy(plateCentre()), plateAng: plate.g.ang,
+        faucet: xy(faucet.hub), knob: { ...xy(knob), R: knob.R }, plate: xy(plateCentre()), plateAng: plate.g.ang, extras: { bodies: extras.bodies.map(b => ({ kind: b.kind, at: xy(b.kind === 'plate' ? dishCentre(b) : b.ps[0]), n: b.ps.length })), inks: extras.inks.length, dials: extras.dials.length },
         pot: { x: Math.round(top.x), top: Math.round(top.y), bottom: Math.round(bot.y), ang: pot.g.ang, cx: pot.g.cx, cy: pot.g.cy, rim: xy(pot.ps[pot.corner[1]]) },
         surfaceY: Math.round(sw.y), ptr: ptr && ptr.kind,
         surface: water.xs.filter((_, i) => i % 4 === 0).map(x => Math.round(toW(x, water.surfaceY(x)).y)),

@@ -19,6 +19,7 @@
 // full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, keepApart, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -82,22 +83,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   const toPx = ([x, y]) => ({ x: (x + hillShift) * W, y: boxTop() + y * boxH() });
 
   // ── The hill: control points smoothed (Catmull-Rom), sampled finely; also the ground ──
-  function sampleHill() {
-    const P = cfg.hill.map(toPx), out = [];
-    for (let i = 0; i < P.length - 1; i++) {
-      const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
-      const n = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / (6 * U)));
-      for (let k = 0; k < n; k++) {
-        const t = k / n, t2 = t * t, t3 = t2 * t;
-        out.push({
-          x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-          y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
-        });
-      }
-    }
-    out.push(P[P.length - 1]);
-    return out;
-  }
+  const sampleHill = () => catmull(cfg.hill.map(toPx), 6 * U); // a smooth curve through the hill's points (js/ink-line.js)
   function groundY(x) { // the hill's height at x
     const P = hillPts; if (!P.length) return H;
     if (x <= P[0].x) return P[0].y;

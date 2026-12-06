@@ -13,6 +13,7 @@
 // Config: pieceConfig.strand (schema: normalizeStrandConfig).
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
+import { inkLine as inkLineFx, strokeInk } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf } from './letter-string.js';
 
 const TAU = Math.PI * 2;
@@ -202,37 +203,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Ink: the thick scene's line style (straight strokes between uneven corners) ──
-  function catmull(P, spacing) {
-    const out = [];
-    for (let i = 0; i < P.length - 1; i++) {
-      const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
-      const n = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / spacing));
-      for (let k = 0; k < n; k++) {
-        const t = k / n, t2 = t * t, t3 = t2 * t;
-        out.push({ x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-                   y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3) });
-      }
-    }
-    out.push(P[P.length - 1]);
-    return out;
-  }
-  function inkLine(P, seed, step = 12) { // smooth the traced points, then corners every step–2·step px, nudged a little
-    const pts = catmull(P, 4 * U); if (pts.length < 3) return pts;
-    let s = seed; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    const amp = cfg.wave * 0.85 * 1.2 * U * (step / 20), out = [pts[0]];
-    let acc = 0, next = (step + rnd() * step) * U;
-    for (let i = 1; i < pts.length - 1; i++) {
-      acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-      if (acc >= next) {
-        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)], nx = -(b.y - a.y), ny = b.x - a.x, l = Math.hypot(nx, ny) || 1;
-        const o = amp * (rnd() * 2 - 1) * 0.8;
-        out.push({ x: pts[i].x + nx / l * o, y: pts[i].y + ny / l * o });
-        acc = 0; next = (step + rnd() * step) * U;
-      }
-    }
-    out.push(pts[pts.length - 1]);
-    return out;
-  }
+  // the game line style (js/ink-line.js)
+  const inkLine = (P, seed, step = 12) => inkLineFx(P, { seed, step, wave: cfg.wave, u: U });
   function ellipsePts(c, rx, ry, dx) { const p = toPx(c), out = []; for (let k = 0; k <= 16; k++) { const a = TAU * k / 16; out.push({ x: p.x + dx + Math.cos(a) * rx / SK_W * boxW(), y: p.y + Math.sin(a) * ry / SK_H * boxH() }); } return out; }
   function faceInk() {
     if (inkCache) return inkCache;
@@ -260,7 +232,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   if (cfg.parallax) window.addEventListener('pointermove', onParMove, { passive: true });
 
   // ── Draw ──
-  function strokePath(P) { if (P.length < 2) return; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p.x + PX(p.y), p.y + PY(p.y)) : g.moveTo(p.x + PX(p.y), p.y + PY(p.y)))); g.stroke(); }
+  const strokePath = P => strokeInk(g, P, p => ({ x: PX(p.y), y: PY(p.y) }));
   function drawLetters(c) {
     drawString(g, c, { font: font(F), color: INK_S, dpr: DPR, shift: p => ({ x: PX(p.y), y: PY(p.y) }),
       skip: (i, p) => c === strand && p.inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35 }); // swallowed letters stay hidden

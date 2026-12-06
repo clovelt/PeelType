@@ -9,13 +9,13 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=367';
+    var PEELTYPE_MAIN = './js/main.js?v=368';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry'];
+        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');
@@ -1109,6 +1109,12 @@
     </div>
     <textarea id="editorJson" spellcheck="false"></textarea>
     <footer>
+      <details class="editor-section" open data-special>
+        <summary data-help="Lines drawn by hand on the page, in the game scenes' ink style (black, straight strokes between uneven corners). Draw: drag on the page; Erase: click a line.">Ink drawing</summary>
+        <div class="editor-section-body">
+          <div id="inkEditorRoot"></div>
+        </div>
+      </details>
       <button id="editorReset" data-help="Go back to the original version of this scene. Your edited version is kept in History, and Undo brings it back.">Original…</button>
       <button id="editorDownload" data-help="Download current configuration as a .json file.">Download JSON</button>
       <button id="editorApply" data-help="Save and start the piece again from the top.">Save + Replay</button>

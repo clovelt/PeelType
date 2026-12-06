@@ -1026,7 +1026,7 @@ function uxKeyLabel(combo) {
 }
 function uxShortcutFor(combo) { return combo ? UX_SHORTCUTS.find(s => uxKeysOf(s) === combo) : null; }
 const uxTyping = (t) => (state.isTypingTarget ? state.isTypingTarget(t) : /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || ''));
-function uxOverlayOpen() { return !uxSettingsEl.hidden || !uxPalette.hidden || !uxCs.hidden || document.getElementById('customDialog')?.style.display !== 'none' || !!document.querySelector('.ux-new-dialog:not([hidden]), .ux-modal:not([hidden])'); }
+function uxOverlayOpen() { return !uxSettingsEl.hidden || !uxPalette.hidden || !uxCs.hidden || document.getElementById('customDialog')?.style.display !== 'none' || !!document.querySelector('.ux-new-dialog:not([hidden]), .ux-modal:not([hidden])') || document.body.classList.contains('ux-pfe-open'); }
 // older handlers (F, E, /) ask this first, so a key the user gave to something else wins
 state.shortcutsTakeKey = (e) => {
   if (!uxS.shortcuts) return false;

@@ -1490,6 +1490,36 @@ Save as prefab ⟶ Guardar como prefab
 Keep this object, as it is here (its texts and materials), in your library to place it again. ⟶ Guarda este objeto tal como está aquí (sus textos y materiales) en tu biblioteca para colocarlo otra vez.
 Remove from the scene ⟶ Quitar de la escena
 Take away this object you placed. ⟶ Quita este objeto que colocaste.
+Edit prefab ⟶ Editar prefab
+Open this object alone to draw its parts, pick their materials and write their texts (double-click it too). ⟶ Abre este objeto solo para dibujar sus partes, elegir sus materiales y escribir sus textos (también con doble clic).
+Coming later: the game can’t make a second one of these yet. ⟶ Más adelante: el juego aún no sabe hacer otro de estos.
+Show on the object ⟶ Mostrar en el objeto
+Show this text on the object, so it can be changed there (Objects → the object) without opening the prefab. ⟶ Muestra este texto en el objeto, para cambiarlo ahí (Objetos → el objeto) sin abrir el prefab.
+The text this part writes. One per line where it takes several. ⟶ El texto que escribe esta parte. Uno por línea donde lleva varios.
+Back to the scene. The change goes to every object made from this prefab here (Esc). ⟶ Volver a la escena. El cambio llega a todos los objetos hechos con este prefab aquí (Esc).
+Back to the scene ⟶ Volver a la escena
+Prefab name ⟶ Nombre del prefab
+The prefab’s name, as the library and the objects list show it. ⟶ El nombre del prefab, tal como lo muestran la biblioteca y la lista de objetos.
+How many objects in this scene are made from this prefab: they all change. ⟶ Cuántos objetos de esta escena están hechos con este prefab: cambian todos.
+object ⟶ objeto
+objects ⟶ objetos
+Close without keeping what you changed here. ⟶ Cierra sin guardar lo que cambiaste aquí.
+Discard changes ⟶ Descartar cambios
+Click a part to choose it. ⟶ Haz clic en una parte para elegirla.
+Drag to draw a line on the chosen part (or on a new one). ⟶ Arrastra para dibujar una línea en la parte elegida (o en una nueva).
+The parts this prefab is made of. ⟶ Las partes de las que está hecho este prefab.
+Parts ⟶ Partes
+Choose this part. Right-click to remove it. ⟶ Elige esta parte. Clic derecho para quitarla.
+A new part with nothing in it yet: draw its shape with Draw. ⟶ Una parte nueva, aún vacía: dibuja su forma con Dibujar.
+New part ⟶ Parte nueva
+What this part is made of: how it grabs, weighs and grips. ⟶ De qué está hecha esta parte: cómo se agarra, cuánto pesa y cuánto agarra.
+Pick the material this part is made of. ⟶ Elige el material del que está hecha esta parte.
+Lines drawn on this part. ⟶ Líneas dibujadas en esta parte.
+Remove every line of this part. ⟶ Quita todas las líneas de esta parte.
+The texts this part writes. The eye shows a text on the object, so it can be changed there. ⟶ Los textos que escribe esta parte. El ojo muestra un texto en el objeto, para cambiarlo ahí.
+This part is made of nothing in particular. ⟶ Esta parte no está hecha de nada en particular.
+Remove this part ⟶ Quitar esta parte
+Take this part out of the prefab (and whatever shows it on the object). ⟶ Saca esta parte del prefab (y lo que la muestra en el objeto).
 Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
 One per line. ⟶ Uno por línea.
 Reset ⟶ Restablecer

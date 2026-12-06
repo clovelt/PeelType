@@ -1703,6 +1703,7 @@ function uxWorldMenu(id, x, y) {
     { head: m?.items.find(i => i.id === id)?.name || id, raw: true },
     { label: 'Reset on this screen', icon: 'undo', disabled: !h.here, help: 'Back to where the scene had it on this screen.', run: () => uxWorldReset(id, false) },
     { label: 'Reset on every screen', icon: 'restart', disabled: !h.any, help: 'Forget every move, turn and resize of this object.', run: () => uxWorldReset(id, true) },
+    { label: 'Edit prefab', icon: 'pencil', help: 'Open this object alone to draw its parts, pick their materials and write their texts (double-click it too).', run: () => uxPfOpen(id) },
     { label: 'Save as prefab', icon: 'save', help: 'Keep this object, as it is here (its texts and materials), in your library to place it again.', run: () => uxWorldSavePrefab(id) },
     ...(uxWorldPlaced(id) ? [{ label: 'Remove from the scene', icon: 'trash', help: 'Take away this object you placed.', run: () => uxWorldRemove(id) }] : [])
   ]);
@@ -2060,13 +2061,20 @@ function uxLibEntries(m) {
   for (const [sid, sc] of Object.entries(doc.scenes || {})) {
     if (sid === doc.root || sc?.from) continue; // the page itself, and copies already placed
     if (!Object.keys(sc?.entities || {}).length) continue;
-    out.push({ key: `game:${sid}`, shelf: 'game', sid, name: sc.name ?? sid, rev: sc.rev ?? 1, doc });
+    out.push({ key: `game:${sid}`, shelf: 'game', sid, name: sc.name ?? sid, rev: sc.rev ?? 1, doc, later: !uxLibPlaceable(doc, sid) });
   }
   for (const [id, it] of Object.entries(uxLibMine().items)) {
     if (!it?.scenes?.[it.scene] || (it.game && it.game !== m.g.key)) continue;
     out.push({ key: `mine:${id}`, shelf: 'mine', id, sid: it.scene, name: it.name ?? id, rev: it.rev ?? 1, doc: { format: 1, root: it.scene, scenes: it.scenes, assets: it.assets || {} } });
   }
   return out;
+}
+// something the game can make a new one of: a drawing, a shell, a floor or a dial (the packet's film,
+// strip and strands are built by the kitchen alone, so a second packet would be empty)
+function uxLibPlaceable(doc, sid, seen = new Set()) {
+  if (seen.has(sid)) return false;
+  seen.add(sid);
+  return Object.values(doc.scenes?.[sid]?.entities || {}).some(e => { const c = e?.components || {}; return c.drawing || c.rigidShell || c.floor || c.control?.kind === 'dial' || (c.instance && uxLibPlaceable(doc, c.instance.scene, seen)); });
 }
 // its outline in sketch units, placed at (0, 0)
 function uxLibShapes(entry) {
@@ -2090,7 +2098,7 @@ function uxLibRender() {
   const m = uxWD && uxWorldModel();
   if (!uxLib.open || !m) { uxLibPop.hidden = true; return; }
   const entries = uxLibEntries(m), lang = uxWLang();
-  const tile = (e) => `<button type="button" class="ux-lib-tile${uxLib.fresh === e.key ? ' fresh' : ''}" data-key="${esc(e.key)}" aria-pressed="${uxLib.armed === e.key}" data-help="${esc(T('Pick it, then click the page where it should stand.'))}">${uxLibThumb(e)}<span>${esc(uxWD.pickText(e.name, lang))}</span></button>`;
+  const tile = (e) => `<button type="button" class="ux-lib-tile${uxLib.fresh === e.key ? ' fresh' : ''}" data-key="${esc(e.key)}" aria-pressed="${uxLib.armed === e.key}"${e.later ? ' disabled' : ''} data-help="${esc(T(e.later ? 'Coming later: the game can’t make a second one of these yet.' : 'Pick it, then click the page where it should stand.'))}">${uxLibThumb(e)}<span>${esc(uxWD.pickText(e.name, lang))}</span></button>`;
   const shelf = (title, help, list, empty) => `<div class="ux-lib-shelf"><div class="ux-lib-head" data-help="${esc(T(help))}">${esc(T(title))}</div>${list.length ? `<div class="ux-lib-grid">${list.map(tile).join('')}</div>` : `<em class="ux-lib-none">${esc(T(empty))}</em>`}</div>`;
   uxLibPop.innerHTML = `<div class="ux-lib-top"><span data-help="${esc(T('Objects you can put in this scene: the game’s own and the ones you saved.'))}">${esc(T('Library'))}</span><button type="button" class="ux-lib-x" aria-label="${esc(T('Close'))}" data-help="${esc(T('Close the library (Esc).'))}">${I('x')}</button></div>
     ${shelf('In this game', 'The objects this game is made of. A new one starts as the game has it.', entries.filter(e => e.shelf === 'game'), 'This game has no objects to place.')}
@@ -2110,7 +2118,7 @@ function uxLibOpen(on) {
 uxLibPop.addEventListener('click', (e) => {
   if (e.target.closest('.ux-lib-x')) { uxSetTool('select'); return; }
   const t = e.target.closest('.ux-lib-tile');
-  if (!t) return;
+  if (!t || t.disabled) return;
   uxLib.armed = uxLib.armed === t.dataset.key ? null : t.dataset.key;
   uxLib.note = ''; uxLib.fresh = null;
   uxLibRender();
@@ -2250,6 +2258,335 @@ document.addEventListener('pointermove', (e) => {
 }, { passive: true });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.uxTool === 'place') { if (uxLib.armed) { uxLib.armed = null; uxLibGhost(null); uxLibRender(); } else uxSetTool('select'); } });
 window.addEventListener('resize', () => { if (uxLib.open) uxLibRender(); });
+
+// ── The prefab editor (docs/editor-ux-proposal.md: "Objetos: de la biblioteca al prefab") ──
+// Double-click an object (or right-click → Edit prefab): it opens alone on a sheet over the page.
+// Its parts are listed; draw a part's shape (Draw / Erase, the same pen as the page), pick its
+// material, write its texts and choose which of them show on the object. Back applies the change to
+// every object made from it in this scene (one undo step, a patch in the game's cfg.world). A part's
+// drawing is copied before it changes, so a drawing other prefabs share stays as it is.
+const uxPf = { open: false, sid: null, scene: null, assets: null, orig: null, part: null, tool: 'select', live: null, dirty: false, pf: null, g: null, inst: null };
+const uxPfEl = document.createElement('div');
+uxPfEl.className = 'ux-pfe';
+uxPfEl.hidden = true;
+uxPfEl.setAttribute('role', 'dialog');
+document.body.appendChild(uxPfEl);
+const uxPfLoad = () => uxPf.pf ? Promise.resolve(uxPf.pf) : import(new URL('js/vendor/perfect-freehand.js', document.baseURI).href).then(m => (uxPf.pf = m));
+const uxPfDoc = () => ({ ...uxPf.base, scenes: { ...uxPf.base.scenes, [uxPf.sid]: uxPf.scene, __pf: { entities: { o: { components: { instance: { scene: uxPf.sid, at: { x: 0, y: 0 } } } } } } }, assets: uxPf.assets, root: '__pf' });
+// each part: its shapes in sketch units; drawing strokes keep their index (Erase removes them)
+function uxPfParts() {
+  const doc = uxPfDoc();
+  let r;
+  try { r = uxWD.resolveWorld(doc, { layout: 'wide', lang: uxWLang() }); } catch { r = { entities: [] }; }
+  const parts = [];
+  for (const [path, ent] of Object.entries(uxPf.scene.entities || {})) {
+    const e = r.entities.find(x => x.path === `o/${path}`), c = ent.components || {};
+    const m = e?.m || [1, 0, 0, 1, 0, 0], strokes = [], others = [];
+    const dr = c.drawing && uxPf.assets[c.drawing.asset];
+    (dr?.content?.strokes || []).forEach((s, i) => strokes.push({ i, pts: uxWD.strokePoints(s, 48).map(p => uxWD.matApply(m, p.x, p.y)), closed: Boolean(s.ellipse || s.closed) }));
+    if (e) for (const poly of uxWorldShapes(doc, `o/${path}`, [-600, -600, 600, 600], { entities: [{ ...e, components: { ...e.components, drawing: undefined } }] })) if (poly.length > 1) others.push(poly);
+    parts.push({ path, ent, m, strokes, others, name: uxWD.pickText(ent.name, uxWLang()) || path });
+  }
+  return parts;
+}
+function uxPfOpen(id) {
+  const m = uxWorldModel(), it = m?.items.find(x => x.id === id);
+  if (!it) return;
+  const doc = m.st.doc, sid = it.inst.scene;
+  uxPf.g = m.g; uxPf.sid = sid; uxPf.inst = id; uxPf.base = doc;
+  uxPf.orig = structuredClone(doc.scenes[sid]);
+  uxPf.scene = structuredClone(doc.scenes[sid]);
+  uxPf.assets = structuredClone(doc.assets || {});
+  uxPf.origAssets = new Set(Object.keys(uxPf.assets));
+  uxPf.part = Object.keys(uxPf.scene.entities || {})[0] || null;
+  uxPf.tool = 'select'; uxPf.live = null; uxPf.dirty = false; uxPf.open = true;
+  uxPf.users = m.items.filter(x => x.inst.scene === sid).length;
+  document.body.classList.add('ux-pfe-open');
+  uxPfLoad().catch(() => {});
+  uxPfRender();
+}
+function uxPfClose(apply) {
+  if (!uxPf.open) return;
+  if (apply && uxPf.dirty) uxPfApply();
+  uxPf.open = false;
+  document.body.classList.remove('ux-pfe-open');
+  uxPfEl.hidden = true; uxPfEl.innerHTML = '';
+}
+// a patch from a to b: changed values replace, objects recurse, keys gone become null
+function uxPfDiff(a, b) {
+  const isO = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  if (!isO(a) || !isO(b)) return uxSame(a, b) ? undefined : structuredClone(b);
+  const out = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!(k in b)) { out[k] = null; continue; }
+    const d = k in a ? uxPfDiff(a[k], b[k]) : structuredClone(b[k]);
+    if (d !== undefined) out[k] = d;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+// a patch over a patch: nulls are kept (they delete from the game's own document)
+function uxPfMerge(p, q) {
+  const isO = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  for (const [k, v] of Object.entries(q)) {
+    if (isO(v) && isO(p[k])) uxPfMerge(p[k], v);
+    else p[k] = structuredClone(v);
+  }
+  return p;
+}
+function uxPfApply() {
+  const cfg = cfgNow(), gc = cfg[uxPf.g.key];
+  if (!gc) return;
+  const patch = {};
+  const sd = uxPfDiff(uxPf.orig, uxPf.scene);
+  if (sd) patch.scenes = { [uxPf.sid]: sd };
+  const added = Object.fromEntries(Object.entries(uxPf.assets).filter(([k]) => !uxPf.origAssets.has(k) || !uxSame(uxPf.assets[k], uxPf.base.assets?.[k])));
+  if (Object.keys(added).length) patch.assets = added;
+  if (!Object.keys(patch).length) return;
+  const next = uxWD.mergeWorld(uxPf.base, patch), errs = uxWD.validateWorld(next) || [];
+  if (errs.length) { console.warn('prefab editor:', errs); return; }
+  gc.world = uxPfMerge(gc.world && typeof gc.world === 'object' ? gc.world : {}, patch);
+  // a prefab from your library: the library keeps the new version too
+  const from = uxPf.scene.from;
+  if (from?.library === 'mine') {
+    const v = uxLibMine(), item = v.items[from.scene];
+    if (item) {
+      const rev = (item.rev || 1) + 1, sc = structuredClone(uxPf.scene);
+      delete sc.from;
+      item.scenes[item.scene] = sc; item.rev = rev;
+      for (const [k, a] of Object.entries(added)) item.assets[k] = structuredClone(a);
+      uxLibSaveMine(v);
+      gc.world.scenes[uxPf.sid].from = { ...from, rev };
+    }
+  }
+  uxWorldCommit(uxPf.g, cfg, `${T('Edit prefab')}: ${uxWD.pickText(uxPf.scene.name, uxWLang()) || uxPf.sid}`);
+}
+function uxPfRender() {
+  if (!uxPf.open) return;
+  const lang = uxWLang(), parts = uxPfParts(), part = parts.find(p => p.path === uxPf.part);
+  const all = parts.flatMap(p => [...p.strokes.map(s => s.pts), ...p.others]).flat();
+  let x0 = -100, y0 = -100, x1 = 100, y1 = 100;
+  if (all.length) { x0 = Math.min(...all.map(p => p.x)); y0 = Math.min(...all.map(p => p.y)); x1 = Math.max(...all.map(p => p.x)); y1 = Math.max(...all.map(p => p.y)); }
+  if (!uxPf.view || !uxPf.keepView) { const pad = Math.max(60, (x1 - x0) * 0.25, (y1 - y0) * 0.25); uxPf.view = [x0 - pad, y0 - pad, Math.max(240, x1 - x0 + 2 * pad), Math.max(180, y1 - y0 + 2 * pad)]; }
+  const pl = (pts, closed) => `<polyline points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}${closed && pts.length ? ` ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}` : ''}"/>`;
+  const svgParts = parts.map(p => `<g class="ux-pfe-part${p.path === uxPf.part ? ' sel' : ''}" data-path="${esc(p.path)}">${p.strokes.map(s => `<g class="ux-pfe-stroke" data-i="${s.i}">${pl(s.pts, s.closed)}</g>`).join('')}${p.others.map(o => `<g class="ux-pfe-other">${pl(o, false)}</g>`).join('')}</g>`).join('');
+  const c = part?.ent?.components || {};
+  const mats = Object.entries(uxPf.assets).filter(([, a]) => a?.kind === 'material');
+  const matName = c.material ? (uxWD.pickText(uxPf.assets[c.material.asset]?.name, lang) || c.material.asset) : T('None');
+  const exposed = uxPf.scene.exposed || [];
+  const slots = Object.entries(c.text?.slots || {});
+  const slotRows = slots.map(([slot, v]) => {
+    const on = exposed.some(x => x.path === uxPf.part && x.component === 'text' && x.prop === `slots.${slot}`);
+    const bi = uxIsBi(v), langs = bi ? ['es', 'en'] : [uxSceneLang()];
+    return `<div class="ux-pfe-slot" data-slot="${esc(slot)}">
+      <div class="ux-pfe-slot-head"><span>${esc(slot)}</span><button type="button" class="ux-pfe-expose" data-slot="${esc(slot)}" aria-pressed="${on}" aria-label="${esc(T('Show on the object'))}" data-help="${esc(T('Show this text on the object, so it can be changed there (Objects → the object) without opening the prefab.'))}">${I(on ? 'eye' : 'eyeOff')}</button></div>
+      ${langs.map(l => `<textarea rows="2" spellcheck="false" data-slot="${esc(slot)}" data-lang="${l}" placeholder="${l === 'es' ? 'Español' : 'English'}" data-help="${esc(T('The text this part writes. One per line where it takes several.'))}">${esc(uxAsLines(bi ? v[l] : v))}</textarea>`).join('')}
+    </div>`;
+  }).join('');
+  const tool = (id, icon, label, keys, help) => `<button type="button" class="ux-pfe-tool" data-tool="${id}" aria-pressed="${uxPf.tool === id}" aria-label="${esc(T(label))}" data-help-title="${esc(T(label))} (${keys})" data-help="${esc(T(help))}">${I(icon)}</button>`;
+  uxPfEl.innerHTML = `<div class="ux-pfe-bar">
+      <button type="button" class="ux-pfe-back" data-act="back" data-help="${esc(T('Back to the scene. The change goes to every object made from this prefab here (Esc).'))}">${I('chevronRight')}<span>${esc(T('Back to the scene'))}</span></button>
+      <input class="ux-pfe-name" value="${esc(uxWD.pickText(uxPf.scene.name, uxSceneLang()) || uxPf.sid)}" aria-label="${esc(T('Prefab name'))}" data-help="${esc(T('The prefab’s name, as the library and the objects list show it.'))}">
+      <span class="ux-pfe-users" data-help="${esc(T('How many objects in this scene are made from this prefab: they all change.'))}">${esc(`${uxPf.users} ${T(uxPf.users === 1 ? 'object' : 'objects')}`)}</span>
+      <span class="ux-pfe-sp"></span>
+      <button type="button" data-act="discard" ${uxPf.dirty ? '' : 'disabled'} data-help="${esc(T('Close without keeping what you changed here.'))}">${I('x')}<span>${esc(T('Discard changes'))}</span></button>
+    </div>
+    <div class="ux-pfe-body">
+      <div class="ux-pfe-tools">${tool('select', 'pointer', 'Select', 'V', 'Click a part to choose it.')}${tool('draw', 'pencil', 'Draw', 'D', 'Drag to draw a line on the chosen part (or on a new one).')}${tool('erase', 'eraser', 'Erase', 'Shift+E', 'Click a line, or drag across lines, to remove them.')}</div>
+      <svg class="ux-pfe-svg tool-${uxPf.tool}" viewBox="${uxPf.view.map(v => v.toFixed(1)).join(' ')}" preserveAspectRatio="xMidYMid meet">${svgParts}<g class="ux-pfe-live"></g></svg>
+      <div class="ux-pfe-side">
+        <div class="ux-pfe-h" data-help="${esc(T('The parts this prefab is made of.'))}">${esc(T('Parts'))}</div>
+        <div class="ux-pfe-parts">${parts.map(p => `<button type="button" class="ux-pfe-row" data-path="${esc(p.path)}" aria-pressed="${p.path === uxPf.part}" data-help="${esc(T('Choose this part. Right-click to remove it.'))}">${I(p.strokes.length ? 'pencil' : 'shapes')}<span>${esc(p.name)}</span></button>`).join('')}
+          <button type="button" class="ux-pfe-row ux-pfe-add" data-act="addpart" data-help="${esc(T('A new part with nothing in it yet: draw its shape with Draw.'))}">${I('plus')}<span>${esc(T('New part'))}</span></button></div>
+        ${part ? `<div class="ux-pfe-h">${esc(part.name)}</div>
+        <div class="ux-pfe-field"><label data-help="${esc(T('What this part is made of: how it grabs, weighs and grips.'))}">${esc(T('Material'))}</label><button type="button" class="ux-pfe-mat" data-act="material" data-help="${esc(T('Pick the material this part is made of.'))}">${esc(matName)}${I('chevronDown')}</button></div>
+        <div class="ux-pfe-field"><label data-help="${esc(T('Lines drawn on this part.'))}">${esc(T('Lines'))}</label><span>${part.strokes.length}</span>${part.strokes.length ? `<button type="button" data-act="clear" data-help="${esc(T('Remove every line of this part.'))}">${esc(T('Clear'))}</button>` : ''}</div>
+        ${slots.length ? `<div class="ux-pfe-h" data-help="${esc(T('The texts this part writes. The eye shows a text on the object, so it can be changed there.'))}">${esc(T('Texts'))}</div>${slotRows}` : ''}` : ''}
+      </div>
+    </div>`;
+  uxPfEl.hidden = false;
+  uxPf.keepView = true;
+}
+function uxPfChanged() { uxPf.dirty = true; uxPfRender(); }
+function uxPfOwnDrawing(path) { // the part's drawing, copied for this prefab before it changes
+  const ent = uxPf.scene.entities[path];
+  ent.components ||= {};
+  const cur = ent.components.drawing?.asset;
+  const mine = `${uxPf.sid}~${path}`;
+  if (cur === mine && uxPf.assets[mine]) return uxPf.assets[mine];
+  let id = mine, n = 2;
+  while (uxPf.origAssets.has(id) && id !== cur) id = `${mine}-${n++}`;
+  uxPf.assets[id] = { kind: 'drawing', content: { strokes: structuredClone(uxPf.assets[cur]?.content?.strokes || []) } };
+  ent.components.drawing = { ...(ent.components.drawing || {}), asset: id };
+  return uxPf.assets[id];
+}
+function uxPfNewPart() {
+  const ents = (uxPf.scene.entities ||= {});
+  let n = 1; while (ents[`part-${n}`]) n++;
+  ents[`part-${n}`] = { name: { es: `Parte ${n}`, en: `Part ${n}` }, components: { transform: { pos: { x: 0, y: 0 } } } };
+  uxPf.part = `part-${n}`;
+  return uxPf.part;
+}
+const uxPfPt = (e) => { const svg = uxPfEl.querySelector('.ux-pfe-svg'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; };
+function uxPfStrokeAt(pt, onlyPart) {
+  const tol = uxPf.view[2] / 120;
+  let best = null, bd = tol;
+  for (const p of uxPfParts()) {
+    if (onlyPart && p.path !== onlyPart) continue;
+    for (const s of p.strokes) for (let k = 1; k < s.pts.length; k++) {
+      const a = s.pts[k - 1], b = s.pts[k], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2));
+      const d = Math.hypot(pt.x - a.x - t * dx, pt.y - a.y - t * dy);
+      if (d < bd) { bd = d; best = { path: p.path, i: s.i }; }
+    }
+  }
+  return best;
+}
+function uxPfPartAt(pt) {
+  const hit = uxPfStrokeAt(pt);
+  if (hit) return hit.path;
+  const tol = uxPf.view[2] / 80;
+  for (const p of uxPfParts()) for (const o of p.others) if (o.some(q => Math.hypot(q.x - pt.x, q.y - pt.y) < tol)) return p.path;
+  return null;
+}
+uxPfEl.addEventListener('pointerdown', (e) => {
+  const svg = e.target.closest?.('.ux-pfe-svg');
+  if (!svg || e.button !== 0) return;
+  e.preventDefault();
+  const pt = uxPfPt(e);
+  if (uxPf.tool === 'select') { const p = uxPfPartAt(pt); if (p) { uxPf.part = p; uxPfRender(); } return; }
+  svg.setPointerCapture(e.pointerId);
+  uxPf.live = { id: e.pointerId, pts: [pt], gone: new Map() };
+  if (uxPf.tool === 'erase') { const h = uxPfStrokeAt(pt); if (h) uxPf.live.gone.set(`${h.path}|${h.i}`, h); uxPfLiveDraw(); }
+});
+uxPfEl.addEventListener('pointermove', (e) => {
+  const L = uxPf.live;
+  if (!L || e.pointerId !== L.id) return;
+  for (const s of (e.getCoalescedEvents?.() || []).length ? e.getCoalescedEvents() : [e]) {
+    const pt = uxPfPt(s), last = L.pts[L.pts.length - 1];
+    if (uxPf.tool === 'erase') {
+      const n = Math.max(1, Math.ceil(Math.hypot(pt.x - last.x, pt.y - last.y) / (uxPf.view[2] / 300)));
+      for (let k = 1; k <= n; k++) { const h = uxPfStrokeAt({ x: last.x + (pt.x - last.x) * k / n, y: last.y + (pt.y - last.y) * k / n }); if (h) L.gone.set(`${h.path}|${h.i}`, h); }
+    }
+    if (pt.x !== last.x || pt.y !== last.y) L.pts.push(pt);
+  }
+  if (!L.raf) L.raf = requestAnimationFrame(() => { L.raf = 0; uxPfLiveDraw(); });
+});
+function uxPfCentre(pts, live) {
+  const sw = Math.max(2, uxPf.view[2] / 400) + 1, streamline = Math.min(0.74, Math.max(0.64, 0.64 + (sw - 9) / 7 * 0.1));
+  if (!uxPf.pf) return pts;
+  return uxPf.pf.getStrokePoints(pts.map(p => [p.x, p.y]), { size: sw, thinning: 0, streamline, smoothing: 0.62, simulatePressure: false, easing: (t) => t, last: !live }).map(s => ({ x: s.point[0], y: s.point[1] }));
+}
+function uxPfLiveDraw() {
+  const L = uxPf.live, g = uxPfEl.querySelector('.ux-pfe-live');
+  if (!L || !g) return;
+  if (uxPf.tool === 'draw') { const P = uxPfCentre(L.pts, true); g.innerHTML = P.length > 1 ? `<polyline points="${P.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>` : ''; }
+  else uxPfEl.querySelectorAll('.ux-pfe-stroke').forEach(s => s.classList.toggle('gone', L.gone.has(`${s.parentElement.dataset.path}|${s.dataset.i}`)));
+}
+function uxPfUp(e) {
+  const L = uxPf.live;
+  if (!L || e.pointerId !== L.id) return;
+  uxPf.live = null;
+  if (uxPf.tool === 'draw') {
+    const P = uxPfCentre(L.pts, false), len = P.reduce((a, p, i) => a + (i ? Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y) : 0), 0);
+    if (P.length < 2 || len < uxPf.view[2] / 200) { uxPfRender(); return; }
+    const path = uxPf.part && uxPf.scene.entities[uxPf.part] ? uxPf.part : uxPfNewPart();
+    const m = uxPfParts().find(p => p.path === path)?.m || [1, 0, 0, 1, 0, 0], inv = uxWD.matInvert(m);
+    const gap = uxPf.view[2] / 400, keep = [P[0]];
+    for (let i = 1; i < P.length - 1; i++) { const l = keep[keep.length - 1]; if (Math.hypot(P[i].x - l.x, P[i].y - l.y) >= gap) keep.push(P[i]); }
+    keep.push(P[P.length - 1]);
+    const dr = uxPfOwnDrawing(path);
+    dr.content.strokes.push({ points: keep.map(p => { const q = uxWD.matApply(inv, p.x, p.y); return [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10]; }), closed: false });
+    uxPfChanged();
+  } else if (uxPf.tool === 'erase' && L.gone.size) {
+    const byPath = new Map();
+    for (const h of L.gone.values()) { if (!byPath.has(h.path)) byPath.set(h.path, new Set()); byPath.get(h.path).add(h.i); }
+    for (const [path, idx] of byPath) { const dr = uxPfOwnDrawing(path); dr.content.strokes = dr.content.strokes.filter((_, i) => !idx.has(i)); }
+    uxPfChanged();
+  } else uxPfRender();
+}
+uxPfEl.addEventListener('pointerup', uxPfUp);
+uxPfEl.addEventListener('pointercancel', uxPfUp);
+uxPfEl.addEventListener('click', (e) => {
+  const tb = e.target.closest('.ux-pfe-tool');
+  if (tb) { uxPf.tool = tb.dataset.tool; uxPfRender(); return; }
+  const row = e.target.closest('.ux-pfe-row[data-path]');
+  if (row) { uxPf.part = row.dataset.path; uxPfRender(); return; }
+  const ex = e.target.closest('.ux-pfe-expose');
+  if (ex) {
+    const slot = ex.dataset.slot, list = (uxPf.scene.exposed ||= []);
+    const k = list.findIndex(x => x.path === uxPf.part && x.component === 'text' && x.prop === `slots.${slot}`);
+    if (k >= 0) list.splice(k, 1);
+    else { const nm = uxPfParts().find(p => p.path === uxPf.part)?.name || uxPf.part; list.push({ path: uxPf.part, component: 'text', prop: `slots.${slot}`, label: { es: `${nm}: ${slot}`, en: `${nm}: ${slot}` } }); }
+    uxPfChanged();
+    return;
+  }
+  const a = e.target.closest('[data-act]');
+  if (!a || a.disabled) return;
+  const act = a.dataset.act;
+  if (act === 'back') uxPfClose(true);
+  else if (act === 'discard') uxPfClose(false);
+  else if (act === 'addpart') { uxPfNewPart(); uxPf.tool = 'draw'; uxPfChanged(); }
+  else if (act === 'clear') { uxPfOwnDrawing(uxPf.part).content.strokes = []; uxPfChanged(); }
+  else if (act === 'material') {
+    const r = a.getBoundingClientRect(), ent = uxPf.scene.entities[uxPf.part];
+    const set = (asset) => { ent.components ||= {}; if (asset) ent.components.material = { ...(ent.components.material?.asset === asset ? ent.components.material : {}), asset }; else delete ent.components.material; uxPfChanged(); };
+    uxOpenCtx(r.left, r.bottom + 4, [
+      { head: 'Material' },
+      { label: 'None', icon: ent.components?.material ? 'dot' : 'check', help: 'This part is made of nothing in particular.', run: () => set(null) },
+      ...Object.entries(uxPf.assets).filter(([, x]) => x?.kind === 'material').map(([id, x]) => ({ label: uxWD.pickText(x.name, uxWLang()) || id, raw: true, icon: ent.components?.material?.asset === id ? 'check' : 'dot', run: () => set(id) }))
+    ]);
+  }
+});
+uxPfEl.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.ux-pfe-row[data-path]');
+  if (!row) return;
+  e.preventDefault();
+  const path = row.dataset.path;
+  uxOpenCtx(e.clientX, e.clientY, [
+    { head: row.textContent.trim(), raw: true },
+    { label: 'Remove this part', icon: 'trash', help: 'Take this part out of the prefab (and whatever shows it on the object).', run: () => {
+      delete uxPf.scene.entities[path];
+      uxPf.scene.exposed = (uxPf.scene.exposed || []).filter(x => x.path !== path);
+      uxPf.scene.connections = (uxPf.scene.connections || []).filter(c => c.from?.entity !== path && c.to?.entity !== path);
+      if (uxPf.part === path) uxPf.part = Object.keys(uxPf.scene.entities)[0] || null;
+      uxPfChanged();
+    } }
+  ]);
+});
+let uxPfTextTimer = 0;
+uxPfEl.addEventListener('input', (e) => {
+  const ta = e.target.closest('textarea[data-slot]'), nm = e.target.closest('.ux-pfe-name');
+  if (nm) { const l = uxSceneLang(), cur = uxPf.scene.name; uxPf.scene.name = uxIsBi(cur) ? { ...cur, [l]: nm.value } : { es: nm.value, en: nm.value }; uxPf.dirty = true; uxPfEl.querySelector('[data-act=discard]')?.removeAttribute('disabled'); return; }
+  if (!ta) return;
+  clearTimeout(uxPfTextTimer);
+  uxPfTextTimer = setTimeout(() => {
+    const slots = uxPf.scene.entities[uxPf.part]?.components?.text?.slots;
+    if (!slots) return;
+    const cur = slots[ta.dataset.slot], list = Array.isArray(cur) || Array.isArray(cur?.es) || Array.isArray(cur?.en);
+    const parse = (v) => (list ? v.split('\n').filter(s => s.trim()) : v);
+    if (uxIsBi(cur)) slots[ta.dataset.slot] = { ...cur, [ta.dataset.lang]: parse(ta.value) };
+    else slots[ta.dataset.slot] = parse(ta.value);
+    uxPf.dirty = true;
+    uxPfEl.querySelector('[data-act=discard]')?.removeAttribute('disabled');
+  }, 300);
+});
+// keys while it is open: V / D / Shift+E pick its tools, Esc goes back (the scene's shortcuts wait)
+window.addEventListener('keydown', (e) => {
+  if (!uxPf.open) return;
+  const typing = e.target.closest?.('input, textarea');
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (typing) e.target.blur(); else uxPfClose(true); return; }
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.key === 'v' ? 'select' : e.key === 'd' ? 'draw' : (e.key === 'E' && e.shiftKey) ? 'erase' : null;
+  e.stopImmediatePropagation();
+  if (t) { e.preventDefault(); uxPf.tool = t; uxPfRender(); }
+}, true);
+// open it: double-click an object on the page, or its right-click menu
+document.addEventListener('dblclick', (e) => {
+  if (!state.worldPlacing || state.uxTool !== 'select' || !e.target.closest?.('.ux-world-layer')) return;
+  const box = uxW.sel && uxWorldModel()?.items.find(x => x.id === uxW.sel)?.box, r = document.querySelector(uxWorldGame()?.layer || 'x')?.getBoundingClientRect();
+  const inSel = box && r && e.clientX - r.left >= box.x0 - 4 && e.clientX - r.left <= box.x1 + 4 && e.clientY - r.top >= box.y0 - 4 && e.clientY - r.top <= box.y1 + 4;
+  const id = uxWorldHit(e) || (inSel ? uxW.sel : null); // on its lines, or anywhere in the selected one's box
+  if (id) { e.preventDefault(); e.stopPropagation(); uxPfOpen(id); }
+}, true);
 
 // ── The toolbar: one tool at a time on the page (docs/editor-ux-proposal.md) ──
 // Select: paragraphs and objects can be picked and moved (in a game, the object handles are on).

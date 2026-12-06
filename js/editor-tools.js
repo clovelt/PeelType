@@ -1600,6 +1600,7 @@ function uxWorldDown(e) {
   e.preventDefault(); e.stopPropagation();
   const m = uxWorldModel();
   if (!m) return;
+  if (state.uxTool === 'place') { if (uxLib.armed) uxLibPlace(m, uxLibAt(m, e)); return; } // Place: a click puts the picked object there
   const handle = e.target.closest?.('[data-h]')?.dataset.h;
   const id = handle ? uxW.sel : uxWorldHit(e);
   uxW.sel = id;
@@ -1701,7 +1702,9 @@ function uxWorldMenu(id, x, y) {
   uxOpenCtx(x, y, [
     { head: m?.items.find(i => i.id === id)?.name || id, raw: true },
     { label: 'Reset on this screen', icon: 'undo', disabled: !h.here, help: 'Back to where the scene had it on this screen.', run: () => uxWorldReset(id, false) },
-    { label: 'Reset on every screen', icon: 'restart', disabled: !h.any, help: 'Forget every move, turn and resize of this object.', run: () => uxWorldReset(id, true) }
+    { label: 'Reset on every screen', icon: 'restart', disabled: !h.any, help: 'Forget every move, turn and resize of this object.', run: () => uxWorldReset(id, true) },
+    { label: 'Save as prefab', icon: 'save', help: 'Keep this object, as it is here (its texts and materials), in your library to place it again.', run: () => uxWorldSavePrefab(id) },
+    ...(uxWorldPlaced(id) ? [{ label: 'Remove from the scene', icon: 'trash', help: 'Take away this object you placed.', run: () => uxWorldRemove(id) }] : [])
   ]);
 }
 function uxWorldSetHidden(id, hidden) {
@@ -1952,6 +1955,9 @@ uxWorldRoot?.addEventListener('contextmenu', (e) => {
   uxWorldMenu(row.dataset.id, e.clientX, e.clientY);
 });
 // while the handles are on, follow the game (it may remount or the window may change size): a cheap check per frame
+const uxDocIds = new WeakMap();
+let uxDocNext = 0;
+const uxDocId = (d) => (d && typeof d === 'object' ? (uxDocIds.get(d) ?? (uxDocIds.set(d, ++uxDocNext), uxDocNext)) : 0);
 function uxWorldSetPlacing(on) {
   state.worldPlacing = Boolean(on); // the selection stays: the inspector keeps showing it in Play
   uxRenderWorldPanel();
@@ -1962,8 +1968,9 @@ function uxWorldSetPlacing(on) {
   const tick = () => {
     if (!state.worldPlacing || !editorIsOpen()) { if (state.worldPlacing) uxWorldSetPlacing(false); return; }
     const g = uxWorldGame(), st = g?.st;
-    const now = st ? `${st.layout}|${st.k}|${st.ox}|${st.oy}|${Math.round(st.parX || 0)}|${Math.round(st.parY || 0)}|${!!document.querySelector(`${g.layer} > .ux-world-layer`)}` : '';
+    const now = st ? `${st.layout}|${st.k}|${st.ox}|${st.oy}|${Math.round(st.parX || 0)}|${Math.round(st.parY || 0)}|${!!document.querySelector(`${g.layer} > .ux-world-layer`)}|${uxDocId(st.doc)}` : ''; // a rebuilt document (an object placed, removed…) redraws too
     if (now !== last && !uxW.drag) { last = now; uxDrawWorld(); uxRenderWorldPanel(); }
+    if (uxLib.open && uxLibPop.hidden) uxLibRender(); // opened while the game was remounting
     uxW.raf = requestAnimationFrame(tick);
   };
   uxW.raf = requestAnimationFrame(tick);
@@ -1971,6 +1978,7 @@ function uxWorldSetPlacing(on) {
 // leaving the editor puts the scene back as it plays: this screen's own layout, the mouse to the game
 function uxWorldLeave() {
   state.worldEditLayout = null;
+  if (uxLib.open) uxLibOpen(false);
   if (state.worldPlacing) uxWorldSetPlacing(false);
 }
 uxWDLoad().then(() => { uxRenderWorldPanel(); }).catch((e) => console.warn('world-doc:', e));
@@ -2019,6 +2027,230 @@ function uxSyncTabs() {
 assignEditorTabs();
 setEditorTab(activeEditorTab);
 
+// ── The object library and the Place tool (docs/prefabs-schema.md §8) ────────
+// Two shelves: the game's own objects (the prefab scenes of its document) and yours (localStorage
+// tirita.prefabs, made with "Save as prefab" on an object's right-click menu). Place (Shift+O) opens
+// the library; pick one, click the page, and a new object stands there, selected with its handles.
+// A placed object is an instance added in the game's cfg.world: the game's own prefabs are used as
+// they are (they are in its document already); yours are copied in with `from: { library: 'mine', … }`.
+const UX_LIB_KEY = 'tirita.prefabs';
+const uxLib = { open: false, armed: null, ghost: null, note: '', fresh: null };
+function uxLibMine() { try { const v = JSON.parse(localStorage.getItem(UX_LIB_KEY) || '{}'); return v && typeof v === 'object' && v.items ? v : { format: 1, items: {} }; } catch { return { format: 1, items: {} }; } }
+function uxLibSaveMine(v) { try { localStorage.setItem(UX_LIB_KEY, JSON.stringify(v)); return true; } catch { return false; } }
+// every asset a scene (and the scenes it holds) points at, and those scenes
+function uxLibDeps(doc, sid, out = { scenes: {}, assets: {} }) {
+  const sc = doc.scenes?.[sid];
+  if (!sc || out.scenes[sid]) return out;
+  out.scenes[sid] = sc;
+  const walk = (v) => {
+    if (!v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'asset' && typeof x === 'string' && doc.assets?.[x]) out.assets[x] = doc.assets[x];
+      else if (k === 'instance' && x && typeof x.scene === 'string') { uxLibDeps(doc, x.scene, out); walk(x); }
+      else walk(x);
+    }
+  };
+  walk(sc.entities);
+  return out;
+}
+// the shelves: [{ key, shelf: 'game' | 'mine', sid, name, doc (a document whose root holds it), rev }]
+function uxLibEntries(m) {
+  const out = [], doc = m.st.doc;
+  for (const [sid, sc] of Object.entries(doc.scenes || {})) {
+    if (sid === doc.root || sc?.from) continue; // the page itself, and copies already placed
+    if (!Object.keys(sc?.entities || {}).length) continue;
+    out.push({ key: `game:${sid}`, shelf: 'game', sid, name: sc.name ?? sid, rev: sc.rev ?? 1, doc });
+  }
+  for (const [id, it] of Object.entries(uxLibMine().items)) {
+    if (!it?.scenes?.[it.scene] || (it.game && it.game !== m.g.key)) continue;
+    out.push({ key: `mine:${id}`, shelf: 'mine', id, sid: it.scene, name: it.name ?? id, rev: it.rev ?? 1, doc: { format: 1, root: it.scene, scenes: it.scenes, assets: it.assets || {} } });
+  }
+  return out;
+}
+// its outline in sketch units, placed at (0, 0)
+function uxLibShapes(entry) {
+  const doc = { ...entry.doc, root: '__lib', scenes: { ...entry.doc.scenes, __lib: { entities: { o: { components: { instance: { scene: entry.sid, at: { x: 0, y: 0 } } } } } } } };
+  try { const r = uxWD.resolveWorld(doc, { layout: 'wide', lang: uxWLang() }); return uxWorldShapes(doc, 'o', [-2000, -2000, 2000, 2000], r).filter(p => p.length > 1); } catch { return []; }
+}
+function uxLibThumb(entry) {
+  const polys = uxLibShapes(entry);
+  if (!polys.length) return `<svg viewBox="0 0 64 44" aria-hidden="true"><circle cx="32" cy="22" r="3"/></svg>`;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of polys.flat()) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), s = Math.min(56 / w, 36 / h), ox = 32 - (x0 + w / 2) * s, oy = 22 - (y0 + h / 2) * s;
+  return `<svg viewBox="0 0 64 44" aria-hidden="true">${polys.map(poly => `<polyline points="${poly.map(p => `${(ox + p.x * s).toFixed(1)},${(oy + p.y * s).toFixed(1)}`).join(' ')}"/>`).join('')}</svg>`;
+}
+const uxLibPop = document.createElement('div');
+uxLibPop.className = 'ux-lib';
+uxLibPop.hidden = true;
+uxLibPop.setAttribute('role', 'dialog');
+document.body.appendChild(uxLibPop);
+function uxLibRender() {
+  const m = uxWD && uxWorldModel();
+  if (!uxLib.open || !m) { uxLibPop.hidden = true; return; }
+  const entries = uxLibEntries(m), lang = uxWLang();
+  const tile = (e) => `<button type="button" class="ux-lib-tile${uxLib.fresh === e.key ? ' fresh' : ''}" data-key="${esc(e.key)}" aria-pressed="${uxLib.armed === e.key}" data-help="${esc(T('Pick it, then click the page where it should stand.'))}">${uxLibThumb(e)}<span>${esc(uxWD.pickText(e.name, lang))}</span></button>`;
+  const shelf = (title, help, list, empty) => `<div class="ux-lib-shelf"><div class="ux-lib-head" data-help="${esc(T(help))}">${esc(T(title))}</div>${list.length ? `<div class="ux-lib-grid">${list.map(tile).join('')}</div>` : `<em class="ux-lib-none">${esc(T(empty))}</em>`}</div>`;
+  uxLibPop.innerHTML = `<div class="ux-lib-top"><span data-help="${esc(T('Objects you can put in this scene: the game’s own and the ones you saved.'))}">${esc(T('Library'))}</span><button type="button" class="ux-lib-x" aria-label="${esc(T('Close'))}" data-help="${esc(T('Close the library (Esc).'))}">${I('x')}</button></div>
+    ${shelf('In this game', 'The objects this game is made of. A new one starts as the game has it.', entries.filter(e => e.shelf === 'game'), 'This game has no objects to place.')}
+    ${shelf('Mine', 'Objects you saved: right-click an object on the page and choose Save as prefab. Right-click one here to rename or delete it.', entries.filter(e => e.shelf === 'mine'), 'Nothing saved yet. Right-click an object on the page → Save as prefab.')}
+    <div class="ux-lib-foot">${esc(uxLib.note || T(uxLib.armed ? 'Click the page to place it. Esc to stop.' : 'Pick an object.'))}</div>`;
+  uxLibPop.hidden = false;
+  const r = uxToolbar.getBoundingClientRect(), w = uxLibPop.offsetWidth || 260;
+  const left = uxToolbar.dataset.dock === 'right' ? r.left - w - 8 : r.right + 8;
+  uxLibPop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, left))}px`;
+  uxLibPop.style.top = `${Math.max(56, Math.min(innerHeight - uxLibPop.offsetHeight - 8, r.top))}px`;
+}
+function uxLibOpen(on) {
+  uxLib.open = Boolean(on);
+  if (!on) { uxLib.armed = null; uxLib.note = ''; uxLib.fresh = null; uxLibGhost(null); }
+  uxLibRender();
+}
+uxLibPop.addEventListener('click', (e) => {
+  if (e.target.closest('.ux-lib-x')) { uxSetTool('select'); return; }
+  const t = e.target.closest('.ux-lib-tile');
+  if (!t) return;
+  uxLib.armed = uxLib.armed === t.dataset.key ? null : t.dataset.key;
+  uxLib.note = ''; uxLib.fresh = null;
+  uxLibRender();
+});
+uxLibPop.addEventListener('contextmenu', (e) => {
+  const t = e.target.closest('.ux-lib-tile[data-key^="mine:"]');
+  if (!t) return;
+  e.preventDefault();
+  const id = t.dataset.key.slice(5), mine = uxLibMine(), it = mine.items[id];
+  if (!it) return;
+  uxOpenCtx(e.clientX, e.clientY, [
+    { head: uxWD.pickText(it.name, uxWLang()), raw: true },
+    { label: 'Rename', icon: 'pencil', help: 'Give it another name in your library.', run: () => uxLibRename(id, t) },
+    { label: 'Delete from my library', icon: 'trash', help: 'Objects already placed in scenes stay as they are.', run: () => { const v = uxLibMine(); delete v.items[id]; uxLibSaveMine(v); if (uxLib.armed === `mine:${id}`) uxLib.armed = null; uxLibRender(); } }
+  ]);
+});
+function uxLibRename(id, tile) {
+  const span = tile.querySelector('span'), v = uxLibMine(), it = v.items[id];
+  const input = document.createElement('input');
+  input.type = 'text'; input.className = 'ux-lib-rename'; input.value = uxWD.pickText(it.name, uxWLang());
+  input.setAttribute('data-help', T('Its name in your library. Enter to keep it, Esc to cancel.'));
+  span.replaceWith(input); input.focus(); input.select();
+  let done = false;
+  const finish = (keep) => {
+    if (done) return; done = true;
+    const name = input.value.trim();
+    if (keep && name) { const w = uxLibMine(); if (w.items[id]) { w.items[id].name = name; uxLibSaveMine(w); } }
+    uxLibRender();
+  };
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('click', (e) => e.stopPropagation());
+}
+// the armed object's outline under the pointer, where it will stand
+function uxLibGhost(pt) {
+  uxLib.ghost = pt;
+  const m = uxWD && uxWorldModel(), l = m && uxWorldLayer(m.g);
+  const svg = l?.querySelector('.ux-world-svg');
+  svg?.querySelector('.ux-lib-ghost')?.remove();
+  const entry = pt && uxLib.armed && m && uxLibEntries(m).find(e => e.key === uxLib.armed);
+  if (!entry || !svg) return;
+  const polys = uxLibShapes(entry).map(poly => poly.map(p => m.S({ x: pt.x + p.x, y: pt.y + p.y })));
+  svg.insertAdjacentHTML('beforeend', `<g class="ux-lib-ghost">${polys.map(poly => `<polyline points="${poly.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>`).join('')}</g>`);
+}
+// screen px (relative to the game layer) → sketch units of the current screen
+function uxLibAt(m, e) {
+  const r = document.querySelector(m.g.layer).getBoundingClientRect(), st = m.st;
+  return { x: Math.round((e.clientX - r.left - st.ox - (st.parX || 0)) / st.k), y: Math.round((e.clientY - r.top - st.oy - (st.parY || 0)) / st.k) };
+}
+function uxLibPlace(m, at) {
+  const entry = uxLibEntries(m).find(e => e.key === uxLib.armed);
+  if (!entry) return;
+  const cfg = cfgNow(), gc = cfg[m.g.key];
+  if (!gc) return;
+  gc.world = gc.world && typeof gc.world === 'object' ? gc.world : {};
+  const root = m.st.doc.root, ents = uxObjPath(gc.world, ['scenes', root, 'entities']);
+  let sid = entry.sid;
+  if (entry.shelf === 'mine') {
+    // copy it in (its scenes and assets, under their own names), once per library rev
+    const deps = uxLibDeps(entry.doc, entry.sid), have = m.st.doc;
+    const rename = {};
+    for (const s of Object.keys(deps.scenes)) { let n = `mine-${entry.id}-${s}`; rename[s] = n; }
+    const swap = (v) => {
+      if (!v || typeof v !== 'object') return v;
+      if (Array.isArray(v)) return v.map(swap);
+      const o = {};
+      for (const [k, x] of Object.entries(v)) o[k] = k === 'instance' && x && rename[x.scene] ? { ...swap(x), scene: rename[x.scene] } : swap(x);
+      return o;
+    };
+    gc.world.scenes ||= {};
+    for (const [s, sc] of Object.entries(deps.scenes)) {
+      if (have.scenes?.[rename[s]]?.from?.rev === entry.rev) continue;
+      gc.world.scenes[rename[s]] = { ...swap(structuredClone(sc)), from: { library: 'mine', scene: entry.id, rev: entry.rev } };
+    }
+    gc.world.assets ||= {};
+    for (const [a, v] of Object.entries(deps.assets)) if (!have.assets?.[a]) gc.world.assets[a] = structuredClone(v);
+    if (!Object.keys(gc.world.assets).length) delete gc.world.assets;
+    sid = rename[entry.sid];
+  }
+  const base = uxWD.pickText(entry.name, 'en').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'object';
+  let id = base, n = 2;
+  while (m.st.doc.scenes?.[root]?.entities?.[id] || ents[id]) id = `${base}-${n++}`;
+  const inst = { scene: sid, at: { x: at.x, y: at.y } };
+  if (m.L !== 'wide') inst.layouts = { [m.L]: { at: { x: at.x, y: at.y } } };
+  ents[id] = { components: { instance: inst } };
+  uxW.sel = id;
+  uxWorldCommit(m.g, cfg, `${T('Place')} ${uxWD.pickText(entry.name, uxWLang())}`);
+  uxLib.armed = null;
+  uxLibGhost(null);
+  uxSetTool('select'); // there it is, with its handles
+}
+// placed objects can go again (the game's own can only be hidden)
+function uxWorldPlaced(id) {
+  const m = uxWorldModel(), gc = m && cfgNow()[m.g.key];
+  return Boolean(gc?.world?.scenes?.[m.st.doc.root]?.entities?.[id]?.components?.instance?.scene);
+}
+function uxWorldRemove(id) {
+  const m = uxWorldModel();
+  if (!m) return;
+  const cfg = cfgNow(), gc = cfg[m.g.key], ents = gc?.world?.scenes?.[m.st.doc.root]?.entities;
+  if (!ents?.[id]) return;
+  const name = m.items.find(x => x.id === id)?.name || id;
+  delete ents[id];
+  if (uxW.sel === id) uxW.sel = null;
+  uxWorldCommit(m.g, cfg, `${T('Remove')} ${name}`);
+}
+// "Save as prefab": the object as it is here (its texts and materials), into your library
+function uxWorldSavePrefab(id) {
+  const m = uxWorldModel(), it = m?.items.find(x => x.id === id);
+  if (!it) return;
+  const doc = m.st.doc, deps = uxLibDeps(doc, it.inst.scene);
+  const scenes = structuredClone(deps.scenes), sc = scenes[it.inst.scene];
+  delete sc.from;
+  for (const [path, comps] of Object.entries(it.inst.overrides || {})) { // overrides baked in (one level, as they resolve)
+    const ent = sc.entities?.[path];
+    if (!ent || !comps || typeof comps !== 'object') continue;
+    ent.components ||= {};
+    for (const [c, props] of Object.entries(comps)) ent.components[c] = { ...(ent.components[c] || {}), ...structuredClone(props) };
+  }
+  const v = uxLibMine();
+  const names = new Set(Object.values(v.items).map(x => uxWD.pickText(x.name, uxWLang())));
+  let name = it.name, n = 2;
+  while (names.has(name)) name = `${it.name} ${n++}`;
+  const key = `p${Date.now().toString(36)}`;
+  v.items[key] = { name, rev: 1, game: m.g.key, scene: it.inst.scene, scenes, assets: structuredClone(deps.assets), saved: new Date().toISOString() };
+  const ok = uxLibSaveMine(v);
+  uxLib.note = ok ? `${T('Saved in your library')}: ${name}` : T('Your library is full: delete something from it first.');
+  uxLib.fresh = ok ? `mine:${key}` : null;
+  uxSetTool('place'); // there it is, on your shelf
+}
+// the Place tool on the page: the ghost follows, a click places
+document.addEventListener('pointermove', (e) => {
+  if (state.uxTool !== 'place' || !uxLib.armed) return;
+  const m = uxWD && uxWorldModel(), layer = m && document.querySelector(m.g.layer);
+  if (!layer || !layer.contains(e.target)) { if (uxLib.ghost) uxLibGhost(null); return; }
+  uxLibGhost(uxLibAt(m, e));
+}, { passive: true });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.uxTool === 'place') { if (uxLib.armed) { uxLib.armed = null; uxLibGhost(null); uxLibRender(); } else uxSetTool('select'); } });
+window.addEventListener('resize', () => { if (uxLib.open) uxLibRender(); });
+
 // ── The toolbar: one tool at a time on the page (docs/editor-ux-proposal.md) ──
 // Select: paragraphs and objects can be picked and moved (in a game, the object handles are on).
 // Play: the scene takes the mouse as a reader's would; no gizmos, handles or picks on the page.
@@ -2026,6 +2258,7 @@ setEditorTab(activeEditorTab);
 const UX_TOOLS = [
   { id: 'select', icon: 'pointer', label: 'Select', key: 'toolSelect', help: 'Click a paragraph or an object to pick it, and drag its handles to move it.' },
   { id: 'play', icon: 'play', label: 'Play', key: 'toolPlay', help: 'Use the scene as a reader would, with the editor still open: no handles or gizmos on the page.' },
+  { id: 'place', icon: 'shapes', label: 'Place', key: 'toolPlace', help: 'Open the library of objects; pick one and click the page to put it there. In games.' },
   { id: 'draw', icon: 'pencil', label: 'Draw', key: 'toolDraw', help: 'Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing.' },
   { id: 'erase', icon: 'eraser', label: 'Erase', key: 'toolErase', help: 'Click a drawn line, or drag across lines, to remove them.' }
 ];
@@ -2056,15 +2289,26 @@ for (const id of ['editorUndo', 'editorRedo']) {
   const src = document.getElementById(id);
   if (src) new MutationObserver(uxSyncToolbarUndo).observe(src, { attributes: true, attributeFilter: ['disabled'] });
 }
+const uxToolRetry = { t: 0, n: 0 };
 function uxSetTool(tool) {
-  if (!UX_TOOLS.some(t => t.id === tool)) tool = 'select';
+  const world = Boolean(uxWD && uxWorldGame());
+  const worldScene = UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]); // mounted or not (a remount must not drop Place)
+  if (!UX_TOOLS.some(t => t.id === tool) || (tool === 'place' && !worldScene)) tool = 'select';
+  const pb = uxToolbar.querySelector('[data-tool=place]');
+  if (pb) pb.hidden = !worldScene;
   state.uxTool = tool;
   for (const t of UX_TOOLS) document.body.classList.toggle(`ux-tool-${t.id}`, t.id === tool);
   uxToolbar.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
   // in a game, Select is the object handles (the game doesn't take the mouse); Play gives the mouse back
   // (with the interface hidden the page is the reader's: the game keeps the mouse whatever the tool)
-  const placing = tool === 'select' && !document.body.classList.contains('ui-hidden') && Boolean(uxWD && uxWorldGame());
+  const wantPlacing = (tool === 'select' || tool === 'place') && !document.body.classList.contains('ui-hidden') && worldScene;
+  const placing = wantPlacing && world;
   if (placing !== Boolean(state.worldPlacing)) uxWorldSetPlacing(placing);
+  // the game is remounting (an object placed, a setting changed): try again once it is back
+  clearTimeout(uxToolRetry.t);
+  if (wantPlacing && !world && uxToolRetry.n++ < 60) uxToolRetry.t = setTimeout(() => uxSetTool(state.uxTool), 100);
+  else if (world) uxToolRetry.n = 0;
+  if ((tool === 'place') !== uxLib.open) uxLibOpen(tool === 'place');
   // Draw and Erase are the ink drawing's tools (Scene → Ink drawing); drawing in a scene without one adds it
   const ink = tool === 'draw' || tool === 'erase';
   if (ink && !currentInk) {

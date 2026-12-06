@@ -963,6 +963,7 @@ const UX_SHORTCUTS = [
   // tools (the toolbar on the page)
   { id: 'toolSelect', keys: 'v', group: 'Tools', label: 'Select tool', run: () => state.uxSetTool?.('select') },
   { id: 'toolPlay', keys: 'p', group: 'Tools', label: 'Play tool (use the scene as a reader)', run: () => state.uxSetTool?.('play') },
+  { id: 'toolPlace', keys: 'shift+o', group: 'Tools', label: 'Place tool (the object library, in games)', run: () => state.uxSetTool?.('place') },
   { id: 'toolDraw', keys: 'd', group: 'Tools', label: 'Draw tool (ink lines on the page)', run: () => state.uxSetTool?.('draw') },
   { id: 'toolErase', keys: 'shift+e', group: 'Tools', label: 'Erase tool (remove drawn lines)', run: () => state.uxSetTool?.('erase') },
   // editor

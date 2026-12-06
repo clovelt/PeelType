@@ -99,6 +99,7 @@ const [
   { renderStrandEditor, defaultStrandConfig },
   { createInkDrawing },
   { renderInkEditor, defaultInkConfig },
+  { tickLineFx, kickLineFx, lineFxOffsets, renderLineFxEditor, defaultLineFxConfig },
   { createPageHole },
   { renderFloorHoleEditor, renderParallaxEditor }
 ] = await Promise.all([
@@ -141,6 +142,7 @@ const [
   import(`./strand-editor.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
   import(`./ink-editor.js?v=${_v}`),
+  import(`./lineart-fx.js?v=${_v}`),
   import(`./page-hole.js?v=${_v}`),
   import(`./page-depth-editor.js?v=${_v}`)
 ]);
@@ -858,6 +860,7 @@ const textBlocks = activeBlocks.map((blockConfig, blockIdx) => {
     groupPeelReveal: Boolean(blockConfig.groupPeelReveal),
     eraseCompleted: Boolean(blockConfig.eraseCompleted),
     hidden: Boolean(blockConfig.hidden),
+    lineFx: blockConfig.lineFx || null,
     widths: blockGraphemeWidths(blockConfig, parsedText, blockIdx)
   };
 });
@@ -3248,7 +3251,9 @@ function simulatePeelStrokes() {
   const minY = -frameViewport.containerTop;
   const maxX = frameViewport.width  - frameViewport.containerLeft;
   const maxY = frameViewport.height - frameViewport.containerTop;
+state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx]);
 
+  tickLineFx(peelStrokes, peelStrokeDrags, textBlocks); // line effects (js/lineart-fx.js); paced by the clock
   syncPeelStrokeOrigins(false);
   const isEditor = document.body.classList.contains('editor-open');
   const draggedNodesByStroke = new Map();
@@ -3347,6 +3352,7 @@ function simulatePeelStrokes() {
       }
       // End-side: scan from back
       let lastFreeEnd = -1;
+            kickLineFx(peelStrokes, stroke, lastFreeStart + 1, textBlocks[stroke.blockIdx]);
       for (let i = N - 1; i >= 0; i--) { if (!stroke.nodes[i].locked) lastFreeEnd = i; else break; }
       if (lastFreeEnd >= 0 && lastFreeEnd > 0) {
         const nextL = stroke.nodes[lastFreeEnd - 1];
@@ -3360,6 +3366,7 @@ function simulatePeelStrokes() {
       }
       if (stroke.nodes.every(n => !n.locked)) { stroke.fullyPeeled = true; playPeelPointCompleteSound(); }
     }
+            kickLineFx(peelStrokes, stroke, lastFreeEnd - 1, textBlocks[stroke.blockIdx]);
   }
 }
 

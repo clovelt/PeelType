@@ -219,7 +219,17 @@ export function createMastGame(host, rawConfig, hooks = {}) {
       drawString(g, wire, { font: letterFont, color: INK_S, dpr: DPR, skip: (i, p) => p.x < -F || p.x > W + F,
         glyph: (gl, sn) => atlas.draw(g, gl.ch, letterFont, INK_S, DPR, Math.abs(sn) > 0.02) });
     }
+    if (editTool === 'hill') { // the hill's points, to drag (editor)
+      g.save(); g.lineWidth = 1.5; g.strokeStyle = '#1f6f52'; g.fillStyle = 'rgba(31,111,82,0.18)';
+      for (const p of cfg.hill.map(toPx)) { if (p.x < -10 || p.x > W + 10) continue; g.beginPath(); g.arc(p.x, p.y, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }
+      g.restore();
+    }
   }
+
+  // ── Hill tool (editor): drag the hill's points on the page ──
+  let editTool = 'off', drag = null;
+  function setEditTool(t) { editTool = t === 'hill' ? 'hill' : 'off'; drag = null; if (editTool === 'hill' && ptr) { ptr.node.held = null; ptr = null; } cv.style.cursor = ''; }
+  const hillAt = (x, y) => { let best = -1, bd = 12; cfg.hill.forEach((q, i) => { const p = toPx(q), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } }); return best; };
 
   // ── Input ──
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -228,6 +238,12 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     return nearestNode([wire], x, y, F * 0.9)?.node || null;
   }
   cv.addEventListener('pointerdown', e => {
+    if (alive && editTool === 'hill') {
+      e.stopPropagation(); e.preventDefault();
+      const t = local(e), i = hillAt(t.x, t.y);
+      if (i >= 0) { try { cv.setPointerCapture(e.pointerId); } catch (_) {} drag = { id: e.pointerId, i }; }
+      return;
+    }
     if (!alive || ptr) return;
     const t = local(e), hit = nearest(t.x, t.y);
     if (!hit) return;
@@ -238,11 +254,18 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   });
   cv.addEventListener('pointermove', e => {
     const t = local(e);
+    if (editTool === 'hill') {
+      if (drag && e.pointerId === drag.id) { cfg.hill[drag.i] = [+(t.x / W - hillShift).toFixed(4), +((t.y - boxTop()) / boxH()).toFixed(4)]; hillPts = sampleHill(); }
+      const c = drag ? 'grabbing' : hillAt(t.x, t.y) >= 0 ? 'grab' : 'default';
+      if (cv.style.cursor !== c) cv.style.cursor = c;
+      return;
+    }
     if (!ptr) { const c = nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
     if (e.pointerId !== ptr.id) return;
     ptr.node.held = { x: t.x, y: t.y };
   });
   const release = e => {
+    if (drag && (!e || e.pointerId === drag.id)) { drag = null; hooks.onEdit?.({ hill: cfg.hill.map(p => p.slice()) }); build(); return; } // a hill point dropped: the mast stands on the new hill
     if (!ptr || (e && e.pointerId !== ptr.id)) return;
     ptr.node.held = null; ptr = null; cv.style.cursor = '';
   };
@@ -275,6 +298,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
       if (++sleepTicks % 30 === 0) { const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; }
       if (!visible) return;
     }
+    if (editTool !== 'off' && hooks.isEditor && !hooks.isEditor()) { setEditTool('off'); hooks.onToolOff?.(); } // the editor closed
     if (!resize()) return;
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
@@ -289,8 +313,10 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); stopRing(); sfx.close(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
+  setEditTool(hooks.editTool);
   return {
-    destroy,
+    destroy, setEditTool,
+    get editTool() { return editTool; },
     restart: () => { W = 0; resize(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({

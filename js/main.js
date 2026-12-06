@@ -5609,12 +5609,12 @@ async function performSoftReload() {
   mountPasta();
   mountPageParallax();
   mountStrand();
+  mountInk();
 
   // Re-init loose parts
   textBlocks.forEach((block, blockIdx) => {
     if (block.attachment?.type !== 'lineart' || !block.attachment.loose?.src) return;
     const loose = block.attachment.loose; const el = document.createElement('img');
-  mountInk();
     el.className = 'lineart-loose'; el.src = loose.src; el.draggable = false;
     const w = Math.max(10, Number(loose.width || 44)), h = Math.max(10, Number(loose.height || 92));
     el.style.width = `${w}px`; el.style.height = `${h}px`; el.style.opacity = '0';

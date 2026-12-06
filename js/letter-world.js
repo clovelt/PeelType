@@ -255,7 +255,40 @@ export function createLetterWorld(opt = {}) {
   w.vel = p => { const n = Math.max(1, w.substeps | 0); return { x: (p.x - p.px) * n, y: (p.y - p.py) * n }; };
   w.setVel = (p, vx, vy) => { const n = Math.max(1, w.substeps | 0); p.px = p.x - vx / n; p.py = p.y - vy / n; };
   w.kick = (p, dvx, dvy) => { const n = Math.max(1, w.substeps | 0); p.px -= dvx / n; p.py -= dvy / n; };
+  // ── sleep: when nothing has moved more than SLEEP_EPS px a tick for SLEEP_TICKS ticks, the whole world
+  // stops stepping (resting things jitter by ~0.005 px a tick and never quite stop). It wakes the moment
+  // anything could change: a hand or a pin, a particle moved or kicked from outside, particles or links
+  // added or removed, gravity, or what the medium does to any particle. w.sleep = false turns it off.
+  const SLEEP_EPS = 0.02, SLEEP_TICKS = 60;
+  let quiet = 0, asleep = false, sleepSig = '';
+  w.sleep = opt.sleep ?? true;
+  w.asleep = () => asleep;
+  w.wake = () => { asleep = false; quiet = 0; };
+  const sig = () => `${w.particles.length}|${w.links.length}|${w.tris.length}|${w.groups.length}|${w.edges.length}|${w.segs.length}|${w.floors.length}|${w.gravity}|${w.substeps}`;
+  const mediumKey = m => (m ? `${m.drag ?? ''},${m.gravity ?? ''},${m.fx ?? ''},${m.fy ?? ''}` : '');
+  function stillAsleep() {
+    if (!w.sleep || sig() !== sleepSig) return false;
+    for (const p of w.particles) {
+      if (p.held || p.pin || p.x !== p.sx || p.y !== p.sy || p.px !== p.x || p.py !== p.y) return false;
+      if (w.medium && mediumKey(w.medium(p)) !== p.sm) return false;
+    }
+    return true;
+  }
+  function fallAsleep() {
+    asleep = true; sleepSig = sig();
+    for (const p of w.particles) { p.px = p.x; p.py = p.y; p.sx = p.x; p.sy = p.y; p.sm = w.medium ? mediumKey(w.medium(p)) : ''; }
+    for (const l of w.links) l.force = 0;
+  }
   w.step = () => {
+    if (asleep) { if (stillAsleep()) return; asleep = false; quiet = 0; }
+    stepAwake();
+    if (!w.sleep) return;
+    let moved = 0, held = false;
+    for (const p of w.particles) { if (p.held || p.pin) { held = true; break; } if (p.w > 0) { const d = Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy); if (d > moved) moved = d; } }
+    quiet = !held && moved < SLEEP_EPS ? quiet + 1 : 0;
+    if (quiet >= SLEEP_TICKS) fallAsleep();
+  };
+  function stepAwake() {
     const ps = w.particles, n = sub = Math.max(1, w.substeps | 0), h2 = 1 / (n * n);
     const drag0 = Math.pow(w.damping, 1 / n), vmax = w.maxSpeed / n;
     for (const p of ps) { p.m = w.medium ? w.medium(p) : null; p.hx = p.x; p.hy = p.y; p.d0 = p.drag != null ? Math.pow(p.drag, 1 / n) : drag0; }
@@ -286,7 +319,7 @@ export function createLetterWorld(opt = {}) {
     // nothing may ever go NaN or fly off: back to where it was this tick, at rest
     for (const p of ps) if (!Number.isFinite(p.x + p.y + p.px + p.py)) { p.x = p.px = Number.isFinite(p.hx) ? p.hx : 0; p.y = p.py = Number.isFinite(p.hy) ? p.hy : 0; }
     for (const g of w.groups) pose(g);
-  };
+  }
   // the particle a touch at (x, y) grabs: nearest relative to its own reach (p.grab, px)
   w.nearest = (x, y, ok = () => true) => {
     let best = null, bd = 1;

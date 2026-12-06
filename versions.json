@@ -193,6 +193,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "c804bcdb6154296e17e66b654c40bedd84db81ad",
+     "date": "2026-12-06",
+     "note": "Spaghetti you carry pass in front of the pot and the plate instead of pushing them; on an upright phone the pot now stays on the burner while you fill it."
+    },
+    {
      "sha": "b47fa86f6d901b1ed949e83290be4bcd084eb1d6",
      "date": "2026-12-06",
      "note": "Plays the same; imported Mario scenes collide the way they do in his engine."

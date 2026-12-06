@@ -24,6 +24,7 @@
 //   const p = w.add(x, y, { r, mass, gravity, friction, cat, mask, owner, idx });
 //   w.link(a, b, { k, rest, breakAt, edge: { cat, r }, tag });   w.seg(A, B, r);   w.floor(y, x0, x1);
 //   w.tri(a, b, c, { k });   const g = w.group(particles, { k });  g.k = …;  w.split(g, i) → [g1, g2];
+//   w.angleLimit(gA, gB, pinA, pinB, { min, max, softness }) (a hinge's range between two groups);
 //   g.cx, g.cy, g.ang (its pose; w.toLocal(g, x, y) / w.toWorld(g, lx, ly));
 //   w.step();   w.vel(p) / w.setVel(p, vx, vy) / w.kick(p, dvx, dvy) (px per tick);   w.remove(p => …);   w.onBreak = link => …;   w.medium = p => ({ drag, gravity, fx, fy });
 
@@ -31,7 +32,7 @@ export const STATIC = 1; // the scenery: every particle whose mask has it hits s
 
 export function createLetterWorld(opt = {}) {
   const w = {
-    particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [],
+    particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [], angles: [],
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null
@@ -68,7 +69,7 @@ export function createLetterWorld(opt = {}) {
   w.group = (ps, o = {}) => makeGroup(ps, ps.map(p => [p.x, p.y]), o.k ?? 1);
   w.split = (g, i) => { // [0..i] and [i+1..]: two groups, each keeping its part of the rest shape
     if (i < 0 || i >= g.ps.length - 1) return [g];
-    w.groups.splice(w.groups.indexOf(g), 1);
+    w.groups.splice(w.groups.indexOf(g), 1); g.gone = true;
     const c = Math.cos(g.ang), s = Math.sin(g.ang), worldRest = g.r0.map(([x, y]) => [x * c - y * s, x * s + y * c]);
     return [makeGroup(g.ps.slice(0, i + 1), worldRest.slice(0, i + 1), g.k, 0), makeGroup(g.ps.slice(i + 1), worldRest.slice(i + 1), g.k, 0)];
   };
@@ -95,7 +96,8 @@ export function createLetterWorld(opt = {}) {
     w.links = w.links.filter(l => !(l.a.dead || l.b.dead));
     w.edges = w.edges.filter(e => !(e.link.a.dead || e.link.b.dead));
     w.tris = w.tris.filter(t => !(t.a.dead || t.b.dead || t.c.dead));
-    for (const g of w.groups.slice()) if (g.ps.some(p => p.dead)) w.groups.splice(w.groups.indexOf(g), 1);
+    for (const g of w.groups.slice()) if (g.ps.some(p => p.dead)) { w.groups.splice(w.groups.indexOf(g), 1); g.gone = true; }
+    w.angles = w.angles.filter(c => !(c.gA?.gone || c.gB.gone || c.a.dead || c.b.dead));
   };
   const kin = p => !!(p.pin || (p.held && !(p.hold < 1))); // moved by hand or pinned: nothing else moves it
   const free = p => !kin(p) && p.w > 0;
@@ -255,6 +257,44 @@ export function createLetterWorld(opt = {}) {
   w.vel = p => { const n = Math.max(1, w.substeps | 0); return { x: (p.x - p.px) * n, y: (p.y - p.py) * n }; };
   w.setVel = (p, vx, vy) => { const n = Math.max(1, w.substeps | 0); p.px = p.x - vx / n; p.py = p.y - vy / n; };
   w.kick = (p, dvx, dvy) => { const n = Math.max(1, w.substeps | 0); p.px -= dvx / n; p.py -= dvy / n; };
+  // ── angle limits between two rigid groups (a hinge's range: an elbow, a beak, a lid) ──
+  //   w.angleLimit(gA, gB, a, b, { min, max, softness }) — gB's turn relative to gA (radians, + = clockwise
+  //   on screen), measured from how they stand now, kept within [min, max] (min = max: held at that angle).
+  //   a, b: the two pin particles (one in each group; the pivot is between them). gA = null: against the
+  //   world. softness 0–1 lets it give. Each substep, after the groups: both turn about the pivot, shared
+  //   by how hard each is to turn. c.min / c.max / c.offset can change at any time (a motor: move offset).
+  w.angleLimit = (gA, gB, a, b, o = {}) => {
+    const c = { gA, gB, a, b, min: o.min ?? 0, max: o.max ?? 0, offset: o.offset ?? 0, softness: o.softness ?? 0, rel0: 0 };
+    c.rel0 = gB.ang - (gA ? gA.ang : 0);
+    w.angles.push(c); return c;
+  };
+  const wrapPi = x => { while (x > Math.PI) x -= 2 * Math.PI; while (x < -Math.PI) x += 2 * Math.PI; return x; };
+  function turnGroup(g, cx, cy, d) {
+    const c = Math.cos(d), s = Math.sin(d);
+    for (const p of g.ps) { if (!free(p)) continue; const x = p.x - cx, y = p.y - cy; p.x = cx + x * c - y * s; p.y = cy + x * s + y * c; }
+    const gx = g.cx - cx, gy = g.cy - cy; g.cx = cx + gx * c - gy * s; g.cy = cy + gx * s + gy * c; g.ang += d;
+  }
+  function turnWeight(g, cx, cy) { // 1 / moment of inertia about the pivot (0: can't turn)
+    if (!g) return 0; let I = 0;
+    for (const p of g.ps) if (free(p)) I += ((p.x - cx) ** 2 + (p.y - cy) ** 2) / p.w;
+    return I > 0 ? 1 / I : 0;
+  }
+  function solveAngles(n) {
+    for (const c of w.angles) {
+      const { gA, gB } = c;
+      if (gB.gone || gA?.gone) continue;
+      const rel = wrapPi(gB.ang - (gA ? gA.ang : 0) - c.rel0), lo = c.min + c.offset, hi = c.max + c.offset;
+      let C = rel < lo ? lo - rel : rel > hi ? hi - rel : 0;
+      if (!C) continue;
+      C = wrapPi(C);
+      const soft = Math.min(0.98, Math.max(0, c.softness)), ks = soft > 0 ? 1 - Math.pow(soft, 1 / n) : 1;
+      const cx = (c.a.x + c.b.x) / 2, cy = (c.a.y + c.b.y) / 2, wa = turnWeight(gA, cx, cy), wb = turnWeight(gB, cx, cy), sum = wa + wb;
+      if (!sum) continue;
+      if (wb) turnGroup(gB, cx, cy, C * ks * wb / sum);
+      if (wa) turnGroup(gA, cx, cy, -C * ks * wa / sum);
+    }
+  }
+
   // ── sleep: when nothing has moved more than SLEEP_EPS px a tick for SLEEP_TICKS ticks, the whole world
   // stops stepping (resting things jitter by ~0.005 px a tick and never quite stop). It wakes the moment
   // anything could change: a hand or a pin, a particle moved or kicked from outside, particles or links
@@ -264,7 +304,7 @@ export function createLetterWorld(opt = {}) {
   w.sleep = opt.sleep ?? true;
   w.asleep = () => asleep;
   w.wake = () => { asleep = false; quiet = 0; };
-  const sig = () => `${w.particles.length}|${w.links.length}|${w.tris.length}|${w.groups.length}|${w.edges.length}|${w.segs.length}|${w.floors.length}|${w.gravity}|${w.substeps}`;
+  const sig = () => `${w.particles.length}|${w.links.length}|${w.tris.length}|${w.groups.length}|${w.edges.length}|${w.segs.length}|${w.floors.length}|${w.angles.length}|${w.angles.map(c => c.offset + ',' + c.min + ',' + c.max).join(';')}|${w.gravity}|${w.substeps}`;
   const mediumKey = m => (m ? `${m.drag ?? ''},${m.gravity ?? ''},${m.fx ?? ''},${m.fy ?? ''}` : '');
   function stillAsleep() {
     if (!w.sleep || sig() !== sleepSig) return false;
@@ -313,6 +353,7 @@ export function createLetterWorld(opt = {}) {
       solveLinks();
       solveTris();
       solveGroups();
+      if (w.angles.length) solveAngles(n);
       collide();
     }
     for (const l of w.links) if (!l.broken && l.breakAt !== Infinity && l.force > l.breakAt) w.cut(l);

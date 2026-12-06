@@ -117,7 +117,7 @@ export function importMarioDoc(src, { height = 1000 } = {}) {
         if (c.collision) { ov.friction = num(c.collision.friction, 0.5); ov.bounce = num(c.collision.bounce, 0); ov.softness = num(c.collision.softness, 0); }
         out.rigidShell = {
           ...(col?.points?.length >= 2 ? { points: col.points.map(PA) } : draw ? { stroke: 0 } : {}),
-          solid: 'both',
+          solid: c.collision ? 'both' : 'none', // no collision in his file: it passes through other parts (still rests on floors)
           fixed: !body || body.lockPosition === true,
           ...(body?.lockRotation ? { lockRotation: true } : {}),
           ...(c.collision?.layer ? { layer: c.collision.layer } : {})

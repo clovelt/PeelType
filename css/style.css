@@ -521,6 +521,8 @@ body.ui-hidden #skipButton,
 body.ui-hidden #editorQuickAdd,
 body.ui-hidden #editorPanel,
 body.ui-hidden #editorUtilityPanel,
+body.ui-hidden #uxToolbar,
+body.ui-hidden .ux-world-layer,
 body.ui-hidden #debugPanel,
 body.ui-hidden #mobileFps {
   display: none !important;

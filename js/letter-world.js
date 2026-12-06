@@ -24,6 +24,7 @@
 //   const p = w.add(x, y, { r, mass, gravity, friction, cat, mask, owner, idx });
 //   w.link(a, b, { k, rest, breakAt, edge: { cat, r }, tag });   w.seg(A, B, r);   w.floor(y, x0, x1);
 //   w.tri(a, b, c, { k });   const g = w.group(particles, { k });  g.k = …;  w.split(g, i) → [g1, g2];
+//   owner.ignore = new Set([otherOwner]) (those two pass through each other: pairs and solid edges);
 //   w.angleLimit(gA, gB, pinA, pinB, { min, max, softness }) (a hinge's range between two groups);
 //   g.cx, g.cy, g.ang (its pose; w.toLocal(g, x, y) / w.toWorld(g, lx, ly));
 //   w.step();   w.vel(p) / w.setVel(p, vx, vy) / w.kick(p, dvx, dvy) (px per tick);   w.remove(p => …);   w.onBreak = link => …;   w.medium = p => ({ drag, gravity, fx, fy });
@@ -35,7 +36,8 @@ export function createLetterWorld(opt = {}) {
     particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [], angles: [],
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
-    medium: null, onBreak: null
+    medium: null, onBreak: null,
+    ignoreOwners: true // an owner object may carry ignore: Set of other owners it passes through (both ways)
   };
 
   w.add = (x, y, o = {}) => {
@@ -165,6 +167,7 @@ export function createLetterWorld(opt = {}) {
   function pair(p, q) {
     if (!((p.mask & q.cat) || (q.mask & p.cat))) return;
     if (p.owner && p.owner === q.owner && Math.abs(p.idx - q.idx) <= Math.max(p.near, q.near)) return;
+    if (p.owner?.ignore?.has(q.owner) || q.owner?.ignore?.has(p.owner)) return; // owners told to pass through each other
     const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < 1e-9) return;
     const wp = inv(p), wq = inv(q), sum = wp + wq; if (!sum) return;
     const d = Math.sqrt(d2), lam = (R - d) / sum, nx = dx / d, ny = dy / d;
@@ -202,7 +205,7 @@ export function createLetterWorld(opt = {}) {
         const bk = bucket(ix, iy);
         for (let j = start[bk], je = start[bk + 1]; j < je; j++) {
           const i = items[j]; if (cx[i] !== ix || cy[i] !== iy) continue;
-          const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B) continue; segContact(p, A, B, p.r + e.r, wa, wb);
+          const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B || p.owner?.ignore?.has(e.owner) || e.owner?.ignore?.has(p.owner)) continue; segContact(p, A, B, p.r + e.r, wa, wb);
         }
       }
     }

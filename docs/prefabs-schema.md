@@ -284,6 +284,12 @@ What an instance shows outward: its panel, and what outer connections may reach.
 - **Drawings:** each face contour becomes a closed ink stroke, and colours, tints and opacity are dropped.
 - **Bodies:** `polygonCollider`/`polygon` + `physicsBody`/`dynamicBody` + `collision` become `rigidShell { points, fixed, lockRotation, layer }` plus material overrides (mass when not automatic, drag, angularDrag, friction, bounce, softness).
 - **Joints and groups:** `pinJoint`, `bend`, `group`, `collisionGroup` and `boundary` keep his names, with ids remapped.
+- **What touches what** (read from his engine's own help text):
+  - A shape without his `collision` component is `solid: "none"`: nothing runs into it, but it's still drawn, still weighs, still swings, and still rests on floors and the screen edges.
+  - `collisionGroup` members "pass through each other".
+  - Pinned bodies otherwise do touch. His Bird lists its own pinned parts in a set for exactly that reason, so don't make whole jointed chains non-colliding.
+  - `layer` (0–7) pairs through `settings.layerMasks` (a bit per layer). With no table, only equal layer numbers touch, and every shape defaults to 0.
+  - The importer keeps `rigidShell.layer` and `settings.layerMasks`.
 - **Inputs:** `inputMapping` becomes `control { kind: "press" }`, plus connections that carry its off → on as a map. Which key or touch presses it isn't in his files, so it's set in the editor.
 - **Instances:** these become our instances. Override paths are remapped scene by scene, and transforms inside overrides are converted.
 - **Dropped, and listed in `notes`:** sounds, collision sounds, scripts, background colour, and his `exposed` handles. Choose exposed props in the editor instead.

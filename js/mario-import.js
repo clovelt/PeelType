@@ -117,6 +117,11 @@ export function importMarioDoc(src, { height = 1000 } = {}) {
         if (c.collision) { ov.friction = num(c.collision.friction, 0.5); ov.bounce = num(c.collision.bounce, 0); ov.softness = num(c.collision.softness, 0); }
         out.rigidShell = {
           ...(col?.points?.length >= 2 ? { points: col.points.map(PA) } : draw ? { stroke: 0 } : {}),
+          // his `collision` component: "let things run into this shape — off, it is still drawn, still weighs
+          // and still swings". Layers: two shapes touch when their layers pair in settings.layerMasks (bit
+          // per layer, 0–7); with no table, only equal numbers touch (everything defaults to 0).
+          // collisionGroup members "pass through each other"; pinned bodies otherwise do touch (his Bird
+          // lists its own pinned parts in a set for exactly that reason).
           solid: c.collision ? 'both' : 'none', // no collision in his file: it passes through other parts (still rests on floors)
           fixed: !body || body.lockPosition === true,
           ...(body?.lockRotation ? { lockRotation: true } : {}),
@@ -183,7 +188,7 @@ export function importMarioDoc(src, { height = 1000 } = {}) {
   if (src.scriptBundle || src.scripts) note('scripts not imported');
 
   return {
-    doc: { format: 1, id: 'mario-' + (slug(src.name) || 'scene'), name: src.name || 'Imported', rev: 1, root: sceneIds[src.root], scenes, assets, settings: { gravity: num(src.settings?.gravity, 9.81), unitsPerMetre: r6(U) } },
+    doc: { format: 1, id: 'mario-' + (slug(src.name) || 'scene'), name: src.name || 'Imported', rev: 1, root: sceneIds[src.root], scenes, assets, settings: { gravity: num(src.settings?.gravity, 9.81), unitsPerMetre: r6(U), ...(isObj(src.settings?.layerMasks) ? { layerMasks: { ...src.settings.layerMasks } } : {}) } },
     notes, unitsPerMetre: U
   };
 }

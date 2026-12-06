@@ -317,7 +317,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   return {
     destroy, setEditTool,
     get editTool() { return editTool; },
-    restart: () => { W = 0; resize(); },
+    restart: () => { W = 0; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
       W, H, F, ripped, ringing: Boolean(ringing), pull: pull(),

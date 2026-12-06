@@ -75,7 +75,7 @@ export function pastaWorldDoc(cfg = {}) {
           knob: { components: {
             transform: { pos: { x: 767, y: 930 } },
             control: { kind: 'dial', r: 38, texts: 'steps', clicks: cfg.knobClicks ?? 12 },
-            text: { slots: { steps: cfg.knobTexts || [] } },
+            text: { slots: { steps: cfg.texts?.knobTexts ?? cfg.knobTexts ?? [] } },
             material: { asset: 'knob' }
           } }
         },
@@ -102,12 +102,12 @@ export function pastaWorldDoc(cfg = {}) {
           // (it grows to fit its strands and the strip's letters)
           film: { components: { transform: { pos: { x: 0, y: 0 } }, softFilm: { length: 430, height: 98, anchor: 'left', solidEdges: ['top', 'bottom', 'ends'] }, material: { asset: 'packet' } } },
           // the easy-rip strip across it, stitched to both halves; it tears row by row from the tab
-          strip: { components: { tearSeam: { between: ['film', 'film'], text: 'strip' }, text: { slots: { strip: cfg.stripText ?? '' } }, material: { asset: 'strip' } } },
+          strip: { components: { tearSeam: { between: ['film', 'film'], text: 'strip' }, text: { slots: { strip: cfg.texts?.stripText ?? cfg.stripText ?? '' } }, material: { asset: 'strip' } } },
           // one rigid rod of letters per line; boiling cooks them into the cooked lines
           spaghetti: { components: {
             strand: { text: 'raw', state: 'raw' },
             cookable: { time: cfg.cookTime ?? 12, from: 'raw', to: 'cooked' },
-            text: { slots: { raw: cfg.raw || [], cooked: cfg.cooked || [] } },
+            text: { slots: { raw: cfg.texts?.raw ?? cfg.raw ?? [], cooked: cfg.texts?.cooked ?? cfg.cooked ?? [] } },
             material: { asset: 'spaghetti' }
           } }
         },
@@ -167,7 +167,7 @@ export function pastaWorldDoc(cfg = {}) {
               boilOver: cfg.boilOver ?? 0.5, bubbleGrow: cfg.bubbleGrow ?? 1.4, bubblePop: cfg.bubblePop ?? 0.07, bubbleRise: cfg.bubbleRise ?? 1,
               bubbleRate: cfg.bubbleRate ?? 72, bubbleRoom: cfg.bubbleRoom ?? 2.4, steam: cfg.steam ?? 30, steamLife: cfg.steamLife ?? 3,
               waves: cfg.waves ?? 1, waveSpeed: cfg.waveSpeed ?? 1, spillSpeed: cfg.spillSpeed ?? 1 },
-            text: { slots: { water: cfg.waterText ?? '', surface: cfg.surfaceText ?? '', bubbles: cfg.bubbleText ?? '' } },
+            text: { slots: { water: cfg.texts?.waterText ?? cfg.waterText ?? '', surface: cfg.texts?.surfaceText ?? cfg.surfaceText ?? '', bubbles: cfg.texts?.bubbleText ?? cfg.bubbleText ?? '' } },
             material: { asset: 'water' }
           } },
           // the burner: heats whatever pot sits on it (zone in the hob's frame: x0, x1, y)
@@ -178,6 +178,9 @@ export function pastaWorldDoc(cfg = {}) {
         },
         connections: [],
         exposed: [
+          { path: 'water', component: 'text', prop: 'slots.water', label: { es: 'Agua del grifo', en: 'Tap water' }, help: { es: 'Las letras que caen del grifo y llenan la olla.', en: 'The letters that fall from the tap and fill the pot.' } },
+          { path: 'water', component: 'text', prop: 'slots.surface', label: { es: 'Superficie', en: 'Surface' }, help: { es: 'La línea de texto que flota sobre el agua.', en: 'The line of text floating on the water.' } },
+          { path: 'water', component: 'text', prop: 'slots.bubbles', label: { es: 'Burbujas', en: 'Bubbles' }, help: { es: 'Las palabras de las burbujas cuando hierve, separadas por espacios.', en: 'The words the bubbles say when it boils, separated by spaces.' } },
           { path: 'burner', component: 'heater', prop: 'heat',
             label: { es: 'Calor', en: 'Heat' },
             help: { es: 'Cuánto calienta el fuego lo que tiene encima.', en: 'How hard the burner heats what sits on it.' } }

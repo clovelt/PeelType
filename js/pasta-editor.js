@@ -11,7 +11,6 @@ const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cls}"><label data-help="${esc(help)}">${label}</label>${input}</div>`;
 const numIn = (k, v, min, max, step, extra = '') => `<input data-k="${k}" ${extra} type="number" min="${min}" max="${max}" step="${step}" value="${esc(v)}">`;
-const asLines = v => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
 
 export function defaultPastaConfig() {
   const es = PASTA_TEXT.es, en = PASTA_TEXT.en, o = {};
@@ -19,15 +18,7 @@ export function defaultPastaConfig() {
   return o;
 }
 
-const TEXTS = [
-  ['waterText', 'Water', 'The stream from the faucet: these letters, over and over.', 1],
-  ['surfaceText', 'Surface', 'The water\'s surface: a line of text across the pot (as much as fits).', 1],
-  ['bubbleText', 'Bubbles', 'Words for the boiling bubbles, one word per bubble.', 1],
-  ['knobTexts', 'Knob', 'The knob\'s ring, one line per position from off to full heat; it changes letter by letter as it turns.', 4],
-  ['stripText', 'Easy rip', 'The tear strip across the packet (a column of text, about 16 letters).', 1],
-  ['raw', 'Spaghetti', 'One line per strand, as they come out of the packet (up to ~32 letters).', 6],
-  ['cooked', 'Cooked', 'The same strands once cooked, line for line (same length as the raw line reads best).', 6]
-];
+// (the kitchen's texts are edited on their objects: Objects → select → the inspector, in both languages)
 const MAT_LABEL = { spaghetti: 'Spaghetti', packet: 'Packet', strip: 'Easy rip', water: 'Water', pot: 'Pot', plate: 'Plate', faucet: 'Faucet', knob: 'Knob' };
 const MAT_FIELD_LABEL = { grab: 'Grab', hand: 'Hand', mass: 'Mass', weight: 'Weight', stiffness: 'Stiffness', cooked: 'Cooked', bend: 'Bend', tear: 'Tear', toughness: 'Toughness', friction: 'Friction', buoyancy: 'Buoyancy', flow: 'Flow', slosh: 'Slosh', viscosity: 'Viscosity', drag: 'Drag', evaporate: 'Evaporate', clump: 'Clump', snap: 'Snap' };
 
@@ -93,9 +84,6 @@ export function renderPastaEditor(root, cfg, api) {
         <button type="button" data-pa="restart" data-help="Put everything back: empty pot, closed packet, knob off">Restart</button>
         <button type="button" data-pa="disable" class="danger-icon-button" data-help="Remove the spaghetti kitchen from this scene">×</button>
       </div>
-      ${group('texts', 'Texts', 'Every text in the kitchen, in Spanish and in English.', true, TEXTS.map(([k, label, help, rows]) => `
-        ${row(label, help, `<textarea data-k="${k}" data-list="${rows > 1 ? 1 : ''}" rows="${rows}">${esc(asLines(cfg[k]))}</textarea>`, 'editor-row')}
-        ${row(label + ' EN', 'In English (empty: the same text).', `<textarea data-k="${k}En" data-list="${rows > 1 ? 1 : ''}" rows="${rows}">${esc(asLines(cfg[k + 'En']))}</textarea>`, 'editor-row')}`).join(''))}
       ${GROUPS.map(([id, title, help, open, rows]) => group(id, title, help, open, numRows(rows) + (id === 'world' ? row('Sound', 'Water, bubbles, knob clicks, the tear.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`) : ''))).join('')}
       ${group('materials', 'Materials', 'How each thing in the kitchen behaves when you handle it.', false, matRows)}
     </div>`;
@@ -108,9 +96,7 @@ export function renderPastaEditor(root, cfg, api) {
       const [, name, f] = k.split('.');
       cfg.materials = cfg.materials || {}; cfg.materials[name] = cfg.materials[name] || {};
       if (v === '') delete cfg.materials[name][f]; else cfg.materials[name][f] = Number(v);
-    } else if (k.endsWith('En') && !String(v).trim()) delete cfg[k];
-    else if (el.dataset.list) cfg[k] = String(v).split('\n').filter(s => s.trim());
-    else if (isNum(el)) { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
+    } else if (isNum(el)) { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
     else cfg[k] = v;
     changed(e.type === 'input' ? 400 : 0);
   }));

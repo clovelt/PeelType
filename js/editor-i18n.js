@@ -1458,6 +1458,11 @@ Changed on this object. Right-click to go back to its own text. ⟶ Cambiado en 
 What this object lets you change. Changes stay on this object; the object itself is untouched. ⟶ Lo que este objeto te deja cambiar. Los cambios se quedan en este objeto; el objeto original no se toca.
 Nothing to change on this object yet. ⟶ Todavía no hay nada que cambiar en este objeto.
 Back to the object’s own text ⟶ Volver al texto propio del objeto
+Material ⟶ Material
+How this part behaves when you handle it, on this object only. Right-click a number to go back to the material. ⟶ Cómo se comporta esta parte al manipularla, solo en este objeto. Clic derecho en un número para volver al material.
+Back to the material’s value ⟶ Volver al valor del material
+Back to the material ⟶ Volver al material
+Forget every change made to this part’s material on this object. ⟶ Olvida todos los cambios hechos al material de esta parte en este objeto.
 Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
 One per line. ⟶ Uno por línea.
 Reset ⟶ Restablecer

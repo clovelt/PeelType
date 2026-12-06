@@ -118,6 +118,7 @@ const UXI = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
   flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.67a1 1 0 0 1 1.33.95v10.5a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a8 8 0 0 0-4 1"/>',
+  eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
   brush: '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
   hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
   cursor: '<path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1M7 22h1a4 4 0 0 0 4-4v-1M7 2h1a4 4 0 0 1 4 4v1"/>',
@@ -962,6 +963,8 @@ const UX_SHORTCUTS = [
   // tools (the toolbar on the page)
   { id: 'toolSelect', keys: 'v', group: 'Tools', label: 'Select tool', run: () => state.uxSetTool?.('select') },
   { id: 'toolPlay', keys: 'p', group: 'Tools', label: 'Play tool (use the scene as a reader)', run: () => state.uxSetTool?.('play') },
+  { id: 'toolDraw', keys: 'd', group: 'Tools', label: 'Draw tool (ink lines on the page)', run: () => state.uxSetTool?.('draw') },
+  { id: 'toolErase', keys: 'shift+e', group: 'Tools', label: 'Erase tool (remove drawn lines)', run: () => state.uxSetTool?.('erase') },
   // editor
   { id: 'tabScene', keys: '1', group: 'Editor', label: 'Scene tab', run: tab('scene') },
   { id: 'tabObjects', keys: '2', group: 'Editor', label: 'Objects tab', run: tab('objects') },

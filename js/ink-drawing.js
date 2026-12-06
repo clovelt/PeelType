@@ -6,8 +6,15 @@
 // from the top of the page, so a drawing keeps its shape and weight on every screen.
 //
 // The layer lets clicks through to the scene unless a tool is on: 'draw' (drag to draw a line) or
-// 'erase' (click a line to remove it). Every change goes to hooks.onChange(cfg).
+// 'erase' (click a line, or drag across lines, to remove them). Every change goes to hooks.onChange(cfg),
+// once per finished line or erase gesture.
+//
+// The pen is Tavo Notes' (tldraw's solid-line settings for perfect-freehand): every pointer sample is
+// kept (coalesced events too), the centre line is perfect-freehand's streamlined points, and that is
+// what is stored (thinned to one point every ~2 px) and drawn as the ink line. A pen on the screen
+// wins over the palm: touches are ignored while a pen is down.
 import { inkLine, strokeInk } from './ink-line.js';
+import { getStrokePoints } from './vendor/perfect-freehand.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const num = (v, d) => { const n = Number(v); return (v === '' || v === null || v === undefined || !Number.isFinite(n)) ? d : n; };
@@ -59,8 +66,8 @@ export function createInkDrawing(host, rawConfig, hooks = {}) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.strokeStyle = ink(); g.lineWidth = cfg.lineWidth * U; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const P of lines()) strokeInk(g, P, cfg.parallax ? shift : null);
-    if (live && live.length > 1) strokeInk(g, inkLine(live, { seed: 7919 * (cfg.strokes.length + 1), step: cfg.step, wave: cfg.wave, u: U }));
+    lines().forEach((P, i) => { if (!erasing?.has(i)) strokeInk(g, P, cfg.parallax ? shift : null); });
+    if (live && live.length > 1) { const P = centre(live, true); if (P.length > 1) strokeInk(g, inkLine(P, { seed: 7919 * (cfg.strokes.length + 1), step: cfg.step, wave: cfg.wave, u: U })); }
   }
   function frame() {
     raf = 0; if (!alive) return;
@@ -84,33 +91,66 @@ export function createInkDrawing(host, rawConfig, hooks = {}) {
     tool = ['draw', 'erase'].includes(t) ? t : 'off';
     host.style.pointerEvents = tool === 'off' ? 'none' : 'auto';
     cv.style.cursor = tool === 'draw' ? 'crosshair' : tool === 'erase' ? 'pointer' : '';
+    cv.style.touchAction = tool === 'off' ? '' : 'none'; // a finger draws instead of scrolling
+    live = null; erasing = null; pointer = null; penDown = null; dirty = true;
   }
   function strokeAt(x, y) { // the drawn line nearest (x, y), within a few px
     let best = -1, bd = Math.max(10, cfg.lineWidth * U * 3);
     lines().forEach((P, i) => { for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = clamp(((x - a.x) * dx + (y - a.y) * dy) / l2), d = Math.hypot(x - a.x - t * dx, y - a.y - t * dy); if (d < bd) { bd = d; best = i; } } });
     return best;
   }
+  // perfect-freehand's centre line through the samples (Tavo Notes' tlSolid: size = line width + 1)
+  const easeLinear = t => t;
+  function centre(P, isLive) {
+    const sw = cfg.lineWidth * U + 1, streamline = Math.min(0.74, Math.max(0.64, 0.64 + (sw - 9) / 7 * 0.1));
+    return getStrokePoints(P.map(p => [p.x, p.y]), { size: sw, thinning: 0, streamline, smoothing: 0.62, simulatePressure: false, easing: easeLinear, last: !isLive })
+      .map(s => ({ x: s.point[0], y: s.point[1] }));
+  }
+  let pointer = null, penDown = null, erasing = null, eraseAt = null; // erasing: the lines a drag has crossed so far
+  const samples = e => (e.getCoalescedEvents?.() || []).length ? e.getCoalescedEvents() : [e];
   cv.addEventListener('pointerdown', e => {
-    if (tool === 'off') return;
+    if (tool === 'off' || pointer !== null) return;
+    if (e.pointerType === 'touch' && penDown !== null) return; // the palm, while a pen draws
+    if (e.button > 0) return;
     e.preventDefault(); e.stopPropagation();
-    const t = local(e);
-    if (tool === 'erase') {
-      const i = strokeAt(t.x, t.y);
-      if (i >= 0) { cfg.strokes.splice(i, 1); cache = null; dirty = true; hooks.onChange?.(cfg); }
-      return;
-    }
+    pointer = e.pointerId; if (e.pointerType === 'pen') penDown = e.pointerId;
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    live = [t]; dirty = true;
+    const t = local(e);
+    if (tool === 'erase') { erasing = new Set(); eraseAt = t; const i = strokeAt(t.x, t.y); if (i >= 0) erasing.add(i); }
+    else live = [t];
+    dirty = true;
   });
   cv.addEventListener('pointermove', e => {
-    if (!live) return;
-    const t = local(e), l = live[live.length - 1];
-    if (Math.hypot(t.x - l.x, t.y - l.y) >= 4) { live.push(t); dirty = true; }
+    if (e.pointerId !== pointer) return;
+    for (const s of samples(e)) {
+      const t = local(s);
+      if (live) { const l = live[live.length - 1]; if (t.x !== l.x || t.y !== l.y) live.push(t); }
+      else if (erasing) { // everything the eraser passed over, not only where the samples landed
+        const a = eraseAt || t, n = Math.max(1, Math.ceil(Math.hypot(t.x - a.x, t.y - a.y) / 4));
+        for (let k = 1; k <= n; k++) { const i = strokeAt(a.x + (t.x - a.x) * k / n, a.y + (t.y - a.y) * k / n); if (i >= 0) erasing.add(i); }
+        eraseAt = t;
+      }
+    }
+    dirty = true; // drawn on the next frame, once
   });
-  const finish = () => {
-    if (!live) return;
-    if (live.length >= 2) { cfg.strokes.push({ pts: live.map(p => fromPx(p.x, p.y)) }); cache = null; hooks.onChange?.(cfg); }
-    live = null; dirty = true;
+  const finish = e => {
+    if (e.pointerId !== pointer) return;
+    pointer = null; if (penDown === e.pointerId) penDown = null;
+    if (live) {
+      const P = live.length >= 2 ? centre(live, false) : [];
+      const len = P.reduce((a, p, i) => a + (i ? Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y) : 0), 0);
+      if (len >= 3) { // a click is not a line
+        const keep = [P[0]], gap = 2 * Math.max(0.5, U);
+        for (let i = 1; i < P.length - 1; i++) { const l = keep[keep.length - 1]; if (Math.hypot(P[i].x - l.x, P[i].y - l.y) >= gap) keep.push(P[i]); }
+        keep.push(P[P.length - 1]);
+        cfg.strokes.push({ pts: keep.map(p => fromPx(p.x, p.y)) }); cache = null; hooks.onChange?.(cfg);
+      }
+      live = null;
+    } else if (erasing) {
+      const gone = erasing; erasing = null;
+      if (gone.size) { cfg.strokes = cfg.strokes.filter((_, i) => !gone.has(i)); cache = null; hooks.onChange?.(cfg); }
+    }
+    dirty = true;
   };
   cv.addEventListener('pointerup', finish);
   cv.addEventListener('pointercancel', finish);

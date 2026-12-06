@@ -20,10 +20,10 @@ export function renderInkEditor(root, cfg, api) {
   root.innerHTML = `
     <div class="tw-editor">
       <div class="editor-row">
-        <label data-help="Draw: drag on the page to draw a line. Erase: click a line to remove it.">Canvas tool</label>
+        <label data-help="Draw: drag on the page to draw a line. Erase: click a line, or drag across lines, to remove them.">Canvas tool</label>
         <div class="lineart-draw-tools tw-tools">
           ${tool('draw', 'Draw', 'Drag on the page to draw a line.')}
-          ${tool('erase', 'Erase', 'Click a line on the page to remove it.')}
+          ${tool('erase', 'Erase', 'Click a line on the page, or drag across lines, to remove them.')}
           <button type="button" data-ik="undo" data-help="Remove the last line drawn" ${n ? '' : 'disabled'}>Undo line</button>
           <button type="button" data-ik="disable" class="danger-icon-button" data-help="Remove the ink drawing from this scene">×</button>
         </div>

@@ -1468,6 +1468,28 @@ Text: the selected paragraph — its words, how it peels, its font, colour, illu
 What stands in the scene and where it sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Lo que hay en la escena y dónde está en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.
 Select tool ⟶ Herramienta Seleccionar
 Play tool (use the scene as a reader) ⟶ Herramienta Probar (usar la escena como un lector)
+Draw tool (ink lines on the page) ⟶ Herramienta Dibujar (líneas de tinta en la página)
+Erase tool (remove drawn lines) ⟶ Herramienta Borrar (quitar líneas dibujadas)
+Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing. ⟶ Arrastra sobre la página para dibujar una línea de tinta. Las líneas se guardan en Escena → Dibujo a tinta.
+Click a drawn line, or drag across lines, to remove them. ⟶ Haz clic en una línea dibujada, o arrastra por encima de varias, para quitarlas.
+Ink drawing ⟶ Dibujo a tinta
+Add ink drawing ⟶ Añadir dibujo a tinta
+Draw lines on the page by hand, in the game scenes' ink style (black, uneven corners), in any scene. ⟶ Dibuja líneas a mano sobre la página, con la tinta de las escenas de juego (negra, con esquinas irregulares), en cualquier escena.
+Lines drawn by hand on the page, in the game scenes' ink style (black, straight strokes between uneven corners). Draw: drag on the page; Erase: click a line, or drag across lines. ⟶ Líneas dibujadas a mano sobre la página, con la tinta de las escenas de juego (trazos rectos entre esquinas irregulares). Dibujar: arrastra sobre la página; Borrar: haz clic en una línea o arrastra por encima.
+Draw: drag on the page to draw a line. Erase: click a line, or drag across lines, to remove them. ⟶ Dibujar: arrastra sobre la página para trazar una línea. Borrar: haz clic en una línea, o arrastra por encima de varias, para quitarlas.
+Drag on the page to draw a line. ⟶ Arrastra sobre la página para trazar una línea.
+Click a line on the page, or drag across lines, to remove them. ⟶ Haz clic en una línea de la página, o arrastra por encima de varias, para quitarlas.
+Undo line ⟶ Deshacer línea
+Remove the last line drawn ⟶ Quita la última línea dibujada
+Remove the ink drawing from this scene ⟶ Quita el dibujo a tinta de esta escena
+How many lines are drawn ⟶ Cuántas líneas hay dibujadas
+Thickness, px when the drawing is 900 px tall (2.2 = the game scenes). ⟶ Grosor, en px cuando el dibujo mide 900 px de alto (2,2 = las escenas de juego).
+How uneven the lines are (0 = smooth curves). ⟶ Lo irregulares que son las líneas (0 = curvas suaves).
+Corner spacing ⟶ Separación de esquinas
+How far apart the corners are (px at a 900-px drawing): smaller = more corners. ⟶ Distancia entre esquinas (px en un dibujo de 900 px): menos = más esquinas.
+Colour ⟶ Color
+Ink colour. Empty = the text colour of the scene. ⟶ Color de la tinta. Vacío = el color del texto de la escena.
+The drawing sways a little against the cursor (px; 0 = still). ⟶ El dibujo se mece un poco con el cursor (px; 0 = quieto).
 Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Dónde está cada objeto de la escena en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.
 Select it on the page (switches to the Select tool). Right-click to undo what you placed. ⟶ Selecciónalo en la página (pasa a la herramienta Seleccionar). Clic derecho para deshacer lo que colocaste.
 `;

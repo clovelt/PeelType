@@ -1931,7 +1931,9 @@ setEditorTab(activeEditorTab);
 // It stands on the left by default; drag its grip anywhere, or let go near an edge to dock it there.
 const UX_TOOLS = [
   { id: 'select', icon: 'pointer', label: 'Select', key: 'toolSelect', help: 'Click a paragraph or an object to pick it, and drag its handles to move it.' },
-  { id: 'play', icon: 'play', label: 'Play', key: 'toolPlay', help: 'Use the scene as a reader would, with the editor still open: no handles or gizmos on the page.' }
+  { id: 'play', icon: 'play', label: 'Play', key: 'toolPlay', help: 'Use the scene as a reader would, with the editor still open: no handles or gizmos on the page.' },
+  { id: 'draw', icon: 'pencil', label: 'Draw', key: 'toolDraw', help: 'Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing.' },
+  { id: 'erase', icon: 'eraser', label: 'Erase', key: 'toolErase', help: 'Click a drawn line, or drag across lines, to remove them.' }
 ];
 const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand'].some(k => pieceConfig?.[k]);
 const uxToolbar = document.createElement('div');
@@ -1969,8 +1971,25 @@ function uxSetTool(tool) {
   // (with the interface hidden the page is the reader's: the game keeps the mouse whatever the tool)
   const placing = tool === 'select' && !document.body.classList.contains('ui-hidden') && Boolean(uxWD && uxWorldGame());
   if (placing !== Boolean(state.worldPlacing)) uxWorldSetPlacing(placing);
+  // Draw and Erase are the ink drawing's tools (Scene → Ink drawing); drawing in a scene without one adds it
+  const ink = tool === 'draw' || tool === 'erase';
+  if (ink && !currentInk) {
+    currentInk = defaultInkConfig();
+    X.nameNextStep?.(T('Add ink drawing'));
+    applyLiveEditorState();
+    state.remountInk?.();
+  }
+  if (ink || UX_INK_TOOLS.includes(inkUi.tool)) { uxBaseSetInkTool(ink ? tool : 'off'); renderInkPanel(); }
 }
 state.uxSetTool = uxSetTool;
+// the ink panel's own Draw / Erase buttons move the toolbar too
+const UX_INK_TOOLS = ['draw', 'erase'];
+const uxBaseSetInkTool = setInkTool;
+setInkTool = function (t) {
+  uxBaseSetInkTool(t);
+  const want = UX_INK_TOOLS.includes(t) ? t : UX_INK_TOOLS.includes(state.uxTool) ? 'select' : state.uxTool;
+  if (want && want !== state.uxTool) uxSetTool(want);
+};
 // hiding or showing the interface: hand the mouse back to the game, or the handles back to Select
 let uxUiHidden = document.body.classList.contains('ui-hidden');
 new MutationObserver(() => {

@@ -2526,11 +2526,11 @@ export function buildExampleScenes(defaultPieceConfig) {
     // between their mouths that is a line of poetry; pluck it to bring them closer, then a cord falls.
     const c = structuredClone(defaultPieceConfig);
     c.id = 'game-one-strand';
-    c.presetRev = 3; // bump when changing this preset: replaces stored copies (kept in History)
+    c.presetRev = 4; // bump when changing this preset: replaces stored copies (kept in History)
     c.style = { ...gameStyle(c.style), font: `17px ${GAME_FONT}` };
     c.behaviors = { fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 }, stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false } };
     c.strand = {
-      fontFamily: GAME_FONT, bold: true, fontSize: 13, lineWidth: 2.2, parallax: 10, plucks: 6,
+      fontFamily: GAME_FONT, bold: true, fontSize: 13, lineWidth: 2.2, parallax: 10, dance: 12, plucks: 6,
       text: 'te dije que no tenía hambre y aun así compartimos el mismo hilo hasta el final',
       textEn: "i said i wasn't hungry and still we shared the same thread until the end",
       cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark',

@@ -76,6 +76,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     trembleTime: clamp(num(raw.trembleTime, 1.2), 0.1, 20),
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     parallax: clamp(num(raw.parallax, 10), 0, 60),
+    dance: clamp(num(raw.dance, 0), 0, 60),               // px at a 900-px drawing: the faces drift against each other with the cursor's height (up: left face down, right face up)
     on: raw.on && typeof raw.on === 'object' ? raw.on : {}, // moment → actions (see emit below), like the events of text scenes
     shape: normalizeShape(raw.shape),
     sound: raw.sound === undefined ? true : Boolean(raw.sound)
@@ -241,20 +242,30 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   const parK = y => 1 - 0.75 * clamp(y / Math.max(1, H));
   const PX = y => parX * parK(y), PY = y => parY * parK(y);
-  const onParMove = e => { if (e.pointerType !== 'mouse' || !cfg.parallax) return; const a = cfg.parallax * U; parTX = -(e.clientX / Math.max(1, innerWidth) - 0.5) * 2 * a; parTY = -(e.clientY / Math.max(1, innerHeight) - 0.5) * 2 * a * 0.6; };
-  if (cfg.parallax) window.addEventListener('pointermove', onParMove, { passive: true });
+  // the dance: the cursor's height tilts the pair, the left face one way and the right face the other;
+  // the strand between them follows (0 at the middle)
+  let danY = 0, danT = 0;
+  const DY = x => { if (!danY) return 0; const a = mouthL().x, b = mouthR().x; return danY * (1 - 2 * clamp((x - a) / ((b - a) || 1))); };
+  const SX = p => PX(p.y), SY = p => PY(p.y) + DY(p.x);
+  const onParMove = e => {
+    if (e.pointerType !== 'mouse') return;
+    const a = cfg.parallax * U, my = e.clientY / Math.max(1, innerHeight) - 0.5;
+    parTX = -(e.clientX / Math.max(1, innerWidth) - 0.5) * 2 * a; parTY = -my * 2 * a * 0.6;
+    danT = -my * 2 * cfg.dance * U;
+  };
+  if (cfg.parallax || cfg.dance) window.addEventListener('pointermove', onParMove, { passive: true });
 
   // ── Draw ──
-  const strokePath = P => strokeInk(g, P, p => ({ x: PX(p.y), y: PY(p.y) }));
+  const strokePath = P => strokeInk(g, P, p => ({ x: SX(p), y: SY(p) }));
   function drawLetters(c) {
-    drawString(g, c, { font: font(F), color: INK_S, dpr: DPR, shift: p => ({ x: PX(p.y), y: PY(p.y) }),
+    drawString(g, c, { font: font(F), color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }),
       skip: (i, p) => c === strand && p.inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35 }); // swallowed letters stay hidden
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (dark) { g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); return; }
     g.clearRect(0, 0, cv.width, cv.height);
-    const still = editTool !== 'off'; parX += ((still ? 0 : parTX) - parX) * 0.06; parY += ((still ? 0 : parTY) - parY) * 0.06; // the Shape tool holds the drawing still
+    const still = editTool !== 'off'; parX += ((still ? 0 : parTX) - parX) * 0.06; parY += ((still ? 0 : parTY) - parY) * 0.06; danY += ((still ? 0 : danT) - danY) * 0.05; if (Math.abs(danY) < 0.01) danY = 0; // the Shape tool holds the drawing still
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.strokeStyle = INK_S; g.fillStyle = INK_S; g.lineWidth = cfg.lineWidth * U; g.lineCap = 'round'; g.lineJoin = 'round';
     for (const P of faceInk()) strokePath(P);
@@ -265,8 +276,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       const e = cord.nodes[cord.nodes.length - 1], b = cord.nodes[cord.nodes.length - 2] || e;
       const dl = Math.hypot(e.x - b.x, e.y - b.y) || 1, r = F * 0.62;
       const kx = e.x + (e.x - b.x) / dl * (r + F * 0.45), ky = e.y + (e.y - b.y) / dl * (r + F * 0.45);
-      g.beginPath(); g.moveTo(e.x + (e.x - b.x) / dl * F * 0.4 + PX(e.y), e.y + (e.y - b.y) / dl * F * 0.4 + PY(e.y)); g.lineTo(kx - (e.x - b.x) / dl * r + PX(ky), ky - (e.y - b.y) / dl * r + PY(ky)); g.stroke(); // the knob's neck
-      g.beginPath(); g.arc(kx + PX(ky), ky + PY(ky), r, 0, TAU); g.stroke();                   // the knob
+      g.beginPath(); g.moveTo(e.x + (e.x - b.x) / dl * F * 0.4 + SX(e), e.y + (e.y - b.y) / dl * F * 0.4 + SY(e)); g.lineTo(kx - (e.x - b.x) / dl * r + PX(ky), ky - (e.y - b.y) / dl * r + PY(ky) + DY(kx)); g.stroke(); // the knob's neck
+      g.beginPath(); g.arc(kx + PX(ky), ky + PY(ky) + DY(kx), r, 0, TAU); g.stroke();                   // the knob
       cord.knob = { x: kx, y: ky, r };
     }
   }
@@ -284,7 +295,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const toSketch = (x, y, k) => [+(((x - sideOf(k)) - W / 2) / boxW() * SK_W + SK_W / 2).toFixed(1), +((y - boxTop()) / boxH() * SK_H).toFixed(1)];
   function drawHandles() {
     g.save(); g.lineWidth = 1.5; g.strokeStyle = '#1f6f52'; g.fillStyle = 'rgba(31,111,82,0.18)';
-    for (const h of handles()) { g.beginPath(); g.arc(h.x + PX(h.y), h.y + PY(h.y), h.big ? 7 : 4, 0, TAU); g.fill(); g.stroke(); }
+    for (const h of handles()) { g.beginPath(); g.arc(h.x + SX(h), h.y + SY(h), h.big ? 7 : 4, 0, TAU); g.fill(); g.stroke(); }
     g.restore();
   }
   function setEditTool(t) {
@@ -309,7 +320,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Input ──
-  const local = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - PX(y), y: y - PY(y) }; };
+  const local = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, lx = x - PX(y); return { x: lx, y: y - PY(y) - DY(lx) }; };
   function nearest(x, y) {
     const hit = nearestNode([strand, cord], x, y, Math.max(F * 1.1, 16));
     let best = hit ? { chain: hit.string, node: hit.node } : null;
@@ -402,7 +413,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     restart: () => { built = false; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
-      W, H, F, U, step, plucks: cfg.plucks, dark, offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,
+      W, H, F, U, step, plucks: cfg.plucks, dark, dance: danY, offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,
       gap: (() => { const a = mouthL(), b = mouthR(); return Math.hypot(b.x - a.x, b.y - a.y); })(),
       cord: cord ? { n: cord.nodes.length, top: cord.top, end: cord.nodes[cord.nodes.length - 1], knob: cord.knob } : null,
       strand: strand ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],

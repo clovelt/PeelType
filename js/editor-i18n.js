@@ -1370,6 +1370,7 @@ Font size ⟶ Tamaño de letra
 Letter size, px when the drawing is 900px tall (it scales with the screen). ⟶ Tamaño de las letras, px con el dibujo a 900px de alto (escala con la pantalla).
 Line width ⟶ Grosor de línea
 Parallax ⟶ Parallax
+Dance ⟶ Baile
 Texts ⟶ Textos
 Every text in the kitchen, in Spanish and in English. ⟶ Todos los textos de la cocina, en español y en inglés.
 Materials ⟶ Materiales
@@ -1624,6 +1625,7 @@ Letter size, px when the drawing is 900 px tall. ⟶ Tamaño de letra, en px con
 Thickness of the lines of the faces, px when the drawing is 900 px tall. ⟶ Grosor de las líneas de las caras, en px con el dibujo de 900 px de alto.
 How uneven the ink lines are (0 = smooth). ⟶ Lo irregulares que son las líneas de tinta (0 = lisas).
 The page sways a little against the cursor (px; 0 = still). ⟶ La página se mece un poco contra el cursor (px; 0 = quieta).
+The two faces drift against each other with the cursor's height: up, the left one sinks and the right one rises (px when the drawing is 900 px tall; 0 = still). Mouse only. ⟶ Las dos caras se mecen una contra otra con la altura del cursor: arriba, la izquierda baja y la derecha sube (px con el dibujo de 900 px de alto; 0 = quietas). Solo con ratón.
 How heavy the letters are. ⟶ Lo que pesan las letras.
 Bold letters. ⟶ Letras en negrita.
 The twang and the light switch. ⟶ El tañido y el interruptor de la luz.

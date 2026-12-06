@@ -2226,7 +2226,11 @@ function mountMast() {
       const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
       runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
     },
-    armAudio: () => armAudio()
+    armAudio: () => armAudio(),
+    editTool: state.mastTool || 'off',
+    isEditor: () => document.body.classList.contains('editor-open'),
+    onEdit: c => state.onMastEdit?.(c),
+    onToolOff: () => { state.mastTool = 'off'; state.onMastToolOff?.(); }
   });
   state.mastGame = mastGame;
   return mastGame;
@@ -2277,7 +2281,11 @@ function mountStrand() {
       const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
       runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
     },
-    armAudio: () => armAudio()
+    armAudio: () => armAudio(),
+    editTool: state.strandTool || 'off',
+    isEditor: () => document.body.classList.contains('editor-open'),
+    onEdit: c => state.onStrandEdit?.(c),
+    onToolOff: () => { state.strandTool = 'off'; state.onStrandToolOff?.(); }
   });
   state.strandGame = strandGame;
   return strandGame;

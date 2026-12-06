@@ -1,7 +1,7 @@
 // Editor panel for One strand (pieceConfig.strand, js/strand.js).
 // Edits a plain config object in place and reports changes through api.onChange.
 //
-//   renderStrandEditor(root, cfg | null, { onEnable(), onDisable(), onChange(cfg), onRestart() })
+//   renderStrandEditor(root, cfg | null, { ui: { tool }, onEnable(), onDisable(), onChange(cfg), onRestart(), onTool(tool), onResetShape() })
 // the editor turns number inputs into text inputs (for drag-to-change), marked data-number-input
 import { momentsHtml, bindMoments } from './moment-actions.js';
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
@@ -26,6 +26,13 @@ export function renderStrandEditor(root, cfg, api) {
         <div class="lineart-draw-tools tw-tools">
           <button type="button" data-st="restart" data-help="Back to the start: faces apart, no cord, lights on">Restart</button>
           <button type="button" data-st="disable" class="danger-icon-button" data-help="Remove One strand from this scene">×</button>
+        </div>
+      </div>
+      <div class="editor-row">
+        <label data-help="Shape: drag the points of the faces, the mouths and the ears on the page to redraw them.">Drawing</label>
+        <div class="lineart-draw-tools tw-tools">
+          <button type="button" data-st="shape" class="${api.ui?.tool === 'shape' ? 'active' : ''}" aria-pressed="${api.ui?.tool === 'shape'}" data-help="Drag the points of the faces, the mouths and the ears on the page. Moving a mouth starts the strand again.">Shape</button>
+          <button type="button" data-st="resetShape" ${cfg.shape ? '' : 'disabled'} data-help="Back to the faces of the original sketch">Reset shape</button>
         </div>
       </div>
       ${row('Strand', 'The strand between their mouths: a line of poetry. If it is shorter than the gap, the faces start closer.', `<textarea data-k="text" rows="2">${esc(cfg.text)}</textarea>`, 'editor-row')}
@@ -64,5 +71,7 @@ export function renderStrandEditor(root, cfg, api) {
   root.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.st === 'restart') api.onRestart?.();
     if (b.dataset.st === 'disable') api.onDisable?.();
+    if (b.dataset.st === 'shape') api.onTool?.(api.ui?.tool === 'shape' ? 'off' : 'shape');
+    if (b.dataset.st === 'resetShape') api.onResetShape?.();
   }));
 }

@@ -780,11 +780,18 @@ state.onInkToolOff = () => { inkUi.tool = 'off'; renderInkPanel(); };
 const strandEditorRoot = document.getElementById('strandEditorRoot');
 let currentStrand = null, strandLoaded = false;
 function commitStrand() { applyLiveEditorState(); state.remountStrand?.(); }
+const strandUi = { tool: state.strandTool || 'off' };
+function setStrandTool(tool) { strandUi.tool = tool; state.strandTool = tool; state.strandGame?.setEditTool(tool); }
+state.onStrandEdit = c => { if (!currentStrand) return; currentStrand.shape = c.shape; applyLiveEditorState(); renderStrandPanel(); }; // a point dragged on the page
+state.onStrandToolOff = () => { strandUi.tool = 'off'; renderStrandPanel(); };
 function renderStrandPanel() {
   if (!strandEditorRoot) return;
   renderStrandEditor(strandEditorRoot, currentStrand, {
+    ui: strandUi,
+    onTool: tool => { setStrandTool(tool); renderStrandPanel(); },
+    onResetShape: () => { if (!currentStrand) return; delete currentStrand.shape; commitStrand(); renderStrandPanel(); },
     onEnable: () => { currentStrand = defaultStrandConfig(); commitStrand(); renderStrandPanel(); },
-    onDisable: () => { currentStrand = null; commitStrand(); renderStrandPanel(); },
+    onDisable: () => { setStrandTool('off'); currentStrand = null; commitStrand(); renderStrandPanel(); },
     onChange: () => commitStrand(),
     onRestart: () => state.strandGame?.restart()
   });
@@ -795,11 +802,18 @@ function renderStrandPanel() {
 const mastEditorRoot = document.getElementById('mastEditorRoot');
 let currentMast = null, mastLoaded = false;
 function commitMast() { applyLiveEditorState(); state.remountMast?.(); }
+const mastUi = { tool: state.mastTool || 'off' };
+function setMastTool(tool) { mastUi.tool = tool; state.mastTool = tool; state.mastGame?.setEditTool(tool); }
+state.onMastEdit = c => { if (!currentMast) return; currentMast.hill = c.hill; applyLiveEditorState(); renderMastPanel(); }; // a hill point dragged on the page
+state.onMastToolOff = () => { mastUi.tool = 'off'; renderMastPanel(); };
 function renderMastPanel() {
   if (!mastEditorRoot) return;
   renderMastEditor(mastEditorRoot, currentMast, {
+    ui: mastUi,
+    onTool: tool => { setMastTool(tool); renderMastPanel(); },
+    onResetHill: () => { if (!currentMast) return; delete currentMast.hill; commitMast(); renderMastPanel(); },
     onEnable: () => { currentMast = defaultMastConfig(); commitMast(); renderMastPanel(); },
-    onDisable: () => { currentMast = null; commitMast(); renderMastPanel(); },
+    onDisable: () => { setMastTool('off'); currentMast = null; commitMast(); renderMastPanel(); },
     onChange: () => commitMast(),
     onRestart: () => state.mastGame?.restart()
   });

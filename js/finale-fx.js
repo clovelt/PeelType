@@ -4,7 +4,8 @@
 //   { type: 'staticSnow', seconds: 1 }               a burst of TV static over everything (with its hiss)
 //   { type: 'shake', strength: 1, seconds: 0.5 }     the page jolts
 //   { type: 'nextScene', scene: '' }                 go to a scene (empty: the next one in its group)
-// They sit over the scene, under the interface; a new scene starts without them.
+// They sit over the scene, under the interface; a new scene, a soft reload or a game's Restart starts
+// without them (clearFinales).
 import { playSoundFx } from './sound-fx.js';
 
 const state = globalThis.__tiritaState || (globalThis.__tiritaState = {});
@@ -56,6 +57,13 @@ export function nextScene({ scene = '' } = {}) {
   const key = scene || state.nextSceneKey?.();
   if (key && state.loadScene) state.loadScene(key);
 }
+
+// a restart: the lights back on, no static (soft reloads and the games' Restart call this)
+export function clearFinales() {
+  snow?.stop();
+  if (overlay) { overlay.style.transition = 'none'; overlay.style.opacity = '0'; }
+}
+state.clearFinales = clearFinales;
 
 // run one finale action; true if it was one
 export function runFinaleAction(action = {}) {

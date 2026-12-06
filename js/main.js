@@ -2230,6 +2230,7 @@ function mountMast() {
       runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
     },
     armAudio: () => armAudio(),
+    onRestart: () => state.clearFinales?.(), // the lights come back on
     editTool: state.mastTool || 'off',
     isEditor: () => document.body.classList.contains('editor-open'),
     onEdit: c => state.onMastEdit?.(c),
@@ -2285,6 +2286,7 @@ function mountStrand() {
       runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
     },
     armAudio: () => armAudio(),
+    onRestart: () => state.clearFinales?.(), // the lights come back on
     editTool: state.strandTool || 'off',
     isEditor: () => document.body.classList.contains('editor-open'),
     onEdit: c => state.onStrandEdit?.(c),
@@ -5455,6 +5457,7 @@ async function performSoftReload() {
   persistPieceConfig(nextConfig);
   
   // 1. Teardown existing scene components
+  state.clearFinales?.(); // lights back on (js/finale-fx.js)
   if (_peelSaveTimer) { clearTimeout(_peelSaveTimer); _peelSaveTimer = null; }
   container.replaceChildren(); // Wipes letters, buttons, etc.
   blockInDom.clear();

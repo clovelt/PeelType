@@ -399,7 +399,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   return {
     destroy, setEditTool,
     get editTool() { return editTool; },
-    restart: () => { built = false; resize(); },
+    restart: () => { built = false; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
       W, H, F, U, step, plucks: cfg.plucks, dark, offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,

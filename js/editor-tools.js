@@ -1720,7 +1720,7 @@ function uxRenderWorldPanel() {
   uxW.sig = sig;
   const screenName = (L) => T(UX_SCREENS.find(s => s[0] === L)?.[1] || L);
   uxWorldRoot.innerHTML = `<details class="editor-subgroup ux-world-group"${open ? ' open' : ''}>
-    <summary data-help="Where each object of the scene sits on each screen. Turn on the handles, then drag an object on the page.">${esc(T('Objects'))}</summary>
+    <summary data-help="Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed.">${esc(T('Objects'))}</summary>
     <div class="editor-row inline ux-world-bar">
       <label for="uxWorldScreen" data-help="Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side.">${esc(T('Screen'))}</label>
       <div class="ux-world-bar-in">
@@ -1728,13 +1728,12 @@ function uxRenderWorldPanel() {
           <option value=""${forced ? '' : ' selected'}>${esc(`${T('This screen')} (${screenName(m.L)})`)}</option>
           ${UX_SCREENS.map(([v, n]) => `<option value="${v}"${forced === v ? ' selected' : ''}>${esc(T(n))}</option>`).join('')}
         </select>
-        <button type="button" id="uxWorldPlace" class="ux-icon-only" aria-pressed="${state.worldPlacing}" aria-label="${esc(T('Handles'))}" data-help="Handles on the page: drag an object to move it, the corner to resize it, the dot above to turn it. Right-click to undo what you placed. The scene doesn't take the mouse while they're on.">${X.icon ? X.icon('move', 'ux-btn-ico') : '✥'}</button>
       </div>
     </div>
     <div class="ux-world-list">${m.items.map(it => {
       const edit = uxWorldHasEdit(it.id, m.L).here;
       return `<div class="ux-world-item${it.id === uxW.sel ? ' on' : ''}${it.place.hidden ? ' off' : ''}" data-id="${esc(it.id)}">
-        <button type="button" class="ux-world-pick" data-help="${esc(T('Select it on the page (turns the handles on). Right-click to undo what you placed.'))}">${esc(it.name)}${edit ? `<span class="ux-world-edited" data-help="${esc(T('Placed by hand on this screen.'))}"></span>` : ''}</button>
+        <button type="button" class="ux-world-pick" data-help="${esc(T('Select it on the page (switches to the Select tool). Right-click to undo what you placed.'))}">${esc(it.name)}${edit ? `<span class="ux-world-edited" data-help="${esc(T('Placed by hand on this screen.'))}"></span>` : ''}</button>
         <button type="button" class="ux-world-eye ux-icon-only" aria-pressed="${!it.place.hidden}" aria-label="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}" data-help="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}">${X.icon ? X.icon(it.place.hidden ? 'eyeOff' : 'eye', 'ux-btn-ico') : ''}</button>
       </div>`;
     }).join('')}</div>
@@ -1747,13 +1746,12 @@ uxWorldRoot?.addEventListener('change', (e) => {
   requestAnimationFrame(() => requestAnimationFrame(() => { uxRenderWorldPanel(); uxDrawWorld(); }));
 });
 uxWorldRoot?.addEventListener('click', (e) => {
-  if (e.target.closest('#uxWorldPlace')) { uxWorldSetPlacing(!state.worldPlacing); return; }
   const row = e.target.closest('.ux-world-item');
   if (!row) return;
   if (e.target.closest('.ux-world-eye')) { uxWorldSetHidden(row.dataset.id, !row.classList.contains('off')); return; }
   if (row.classList.contains('off')) return;
   uxW.sel = uxW.sel === row.dataset.id ? null : row.dataset.id;
-  if (uxW.sel && !state.worldPlacing) uxWorldSetPlacing(true);
+  if (uxW.sel && state.uxTool !== 'select') uxSetTool('select');
   else { uxRenderWorldPanel(); uxDrawWorld(); }
 });
 uxWorldRoot?.addEventListener('contextmenu', (e) => {
@@ -1788,6 +1786,95 @@ function uxWorldLeave() {
 uxWDLoad().then(() => { uxRenderWorldPanel(); }).catch((e) => console.warn('world-doc:', e));
 // object names come from the document in the editor's language: draw the block again when it changes
 state.uxOnSetting?.((key) => { if (key === 'lang' && uxWD) { uxW.sig = ''; uxRenderWorldPanel(); } });
+
+// ── The toolbar: one tool at a time on the page (docs/editor-ux-proposal.md) ──
+// Select: paragraphs and objects can be picked and moved (in a game, the object handles are on).
+// Play: the scene takes the mouse as a reader's would; no gizmos, handles or picks on the page.
+// It stands on the left by default; drag its grip anywhere, or let go near an edge to dock it there.
+const UX_TOOLS = [
+  { id: 'select', icon: 'pointer', label: 'Select', key: 'toolSelect', help: 'Click a paragraph or an object to pick it, and drag its handles to move it.' },
+  { id: 'play', icon: 'play', label: 'Play', key: 'toolPlay', help: 'Use the scene as a reader would, with the editor still open: no handles or gizmos on the page.' }
+];
+const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand'].some(k => pieceConfig?.[k]);
+const uxToolbar = document.createElement('div');
+uxToolbar.id = 'uxToolbar';
+uxToolbar.className = 'ux-toolbar';
+uxToolbar.setAttribute('role', 'toolbar');
+document.body.appendChild(uxToolbar);
+function uxRenderToolbar() {
+  const key = (k) => keyOf(k);
+  uxToolbar.setAttribute('aria-label', T('Tools'));
+  uxToolbar.innerHTML = `<div class="ux-tb-grip" data-help="${esc(T('Drag to move the toolbar. Let go near an edge of the window to dock it there.'))}"></div>
+    ${UX_TOOLS.map(t => `<button type="button" class="ux-tb-tool" data-tool="${t.id}" aria-pressed="${state.uxTool === t.id}" aria-label="${esc(T(t.label))}" data-help-title="${esc(T(t.label))}${key(t.key) ? ` (${esc(key(t.key))})` : ''}" data-help="${esc(T(t.help))}">${I(t.icon)}</button>`).join('')}
+    <div class="ux-tb-sep"></div>
+    <button type="button" class="ux-tb-act" data-act="undo" aria-label="${esc(T('Undo'))}" data-help-title="${esc(T('Undo'))} (${esc(key('undo'))})" data-help="${esc(T('Step back to the previous saved state.'))}">${I('undo')}</button>
+    <button type="button" class="ux-tb-act" data-act="redo" aria-label="${esc(T('Redo'))}" data-help-title="${esc(T('Redo'))} (${esc(key('redo'))})" data-help="${esc(T('Step forward to the next saved state.'))}">${I('redo')}</button>`;
+  uxSyncToolbarUndo();
+  uxPlaceToolbar();
+}
+function uxSyncToolbarUndo() {
+  for (const [act, id] of [['undo', 'editorUndo'], ['redo', 'editorRedo']]) {
+    const b = uxToolbar.querySelector(`[data-act=${act}]`), src = document.getElementById(id);
+    if (b) b.disabled = Boolean(src?.disabled);
+  }
+}
+for (const id of ['editorUndo', 'editorRedo']) {
+  const src = document.getElementById(id);
+  if (src) new MutationObserver(uxSyncToolbarUndo).observe(src, { attributes: true, attributeFilter: ['disabled'] });
+}
+function uxSetTool(tool) {
+  if (!UX_TOOLS.some(t => t.id === tool)) tool = 'select';
+  state.uxTool = tool;
+  for (const t of UX_TOOLS) document.body.classList.toggle(`ux-tool-${t.id}`, t.id === tool);
+  uxToolbar.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+  // in a game, Select is the object handles (the game doesn't take the mouse); Play gives the mouse back
+  const placing = tool === 'select' && Boolean(uxWD && uxWorldGame());
+  if (placing !== Boolean(state.worldPlacing)) uxWorldSetPlacing(placing);
+}
+state.uxSetTool = uxSetTool;
+// a game opens ready to play (as it always did); a paragraph scene opens on Select
+function uxDefaultTool() { uxSetTool(uxIsGame() ? 'play' : 'select'); }
+uxToolbar.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tool]');
+  if (t) { uxSetTool(t.dataset.tool); return; }
+  const a = e.target.closest('[data-act]');
+  if (a && !a.disabled) document.getElementById(a.dataset.act === 'undo' ? 'editorUndo' : 'editorRedo')?.click();
+});
+// where it stands: { dock: 'left' | 'right' | 'float', x, y } (CSS px), remembered
+const UX_TB_KEY = 'tirita.uxToolbar';
+function uxToolbarPos() { try { return { dock: 'left', y: 60, ...JSON.parse(localStorage.getItem(UX_TB_KEY) || '{}') }; } catch { return { dock: 'left', y: 60 }; } }
+function uxPlaceToolbar(pos = uxToolbarPos()) {
+  const h = uxToolbar.offsetHeight || 140, w = uxToolbar.offsetWidth || 40;
+  const y = Math.max(56, Math.min(innerHeight - h - 8, Number(pos.y) || 60));
+  uxToolbar.dataset.dock = pos.dock;
+  uxToolbar.style.top = `${y}px`;
+  if (pos.dock === 'right') { uxToolbar.style.left = ''; uxToolbar.style.right = '16px'; }
+  else { uxToolbar.style.right = ''; uxToolbar.style.left = `${pos.dock === 'float' ? Math.max(8, Math.min(innerWidth - w - 8, Number(pos.x) || 16)) : 16}px`; }
+}
+uxToolbar.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !e.target.closest('.ux-tb-grip')) return;
+  e.preventDefault();
+  const r = uxToolbar.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  uxToolbar.classList.add('dragging');
+  uxToolbar.setPointerCapture(e.pointerId);
+  const move = (ev) => uxPlaceToolbar({ dock: 'float', x: ev.clientX - dx, y: ev.clientY - dy });
+  const up = (ev) => {
+    uxToolbar.removeEventListener('pointermove', move);
+    uxToolbar.removeEventListener('pointerup', up);
+    uxToolbar.classList.remove('dragging');
+    const x = ev.clientX - dx, y = ev.clientY - dy, w = uxToolbar.offsetWidth;
+    const pos = x < 48 ? { dock: 'left', y } : x + w > innerWidth - 48 ? { dock: 'right', y } : { dock: 'float', x, y };
+    try { localStorage.setItem(UX_TB_KEY, JSON.stringify(pos)); } catch {}
+    uxPlaceToolbar(pos);
+  };
+  uxToolbar.addEventListener('pointermove', move);
+  uxToolbar.addEventListener('pointerup', up);
+});
+window.addEventListener('resize', () => uxPlaceToolbar());
+state.uxOnSetting?.((key) => { if (key === 'lang' || key === 'keys') uxRenderToolbar(); });
+uxRenderToolbar();
+uxSetTool('select');
+setTimeout(() => { if (editorIsOpen()) uxDefaultTool(); }, 0);
 
 // ── Page → Lettering: the font, bold and ink a game scene's drawing is written in ──
 // (config.style.fontFamily / bold / color; every canvas game reads them when it mounts)
@@ -1851,13 +1938,14 @@ function uxAfterRefresh() {
   uxRenderList();
   uxSyncLettering();
   if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); }
+  if (state.uxTool) uxSetTool(state.uxTool); // a game may have mounted since: Select turns its handles on
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
 if (typeof toggleEditor === 'function') {
   const baseToggle = toggleEditor;
   toggleEditor = function (...args) {
     const r = baseToggle.apply(this, args);
-    setTimeout(() => { uxAfterRefresh(); if (editorIsOpen()) uxBackupReminder(); else uxWorldLeave(); }, 0);
+    setTimeout(() => { uxAfterRefresh(); if (editorIsOpen()) { uxBackupReminder(); uxDefaultTool(); } else uxWorldLeave(); }, 0);
     return r;
   };
 }

@@ -957,8 +957,11 @@ const UX_SHORTCUTS = [
   { id: 'startOver', keys: '0', group: 'Playing', label: 'Start over (every letter back)', run: () => X.rebuildAndPeel?.(0) },
   { id: 'gravity', keys: 'f', group: 'Playing', label: 'Let everything fall', builtin: true },
   { id: 'altSkip', keys: 'alt+arrowright', group: 'Playing', label: 'Peel the current paragraph', builtin: true },
-  { id: 'freeze', keys: 'p', group: 'Playing', label: 'Freeze / unfreeze the physics', run: () => uxFreezeBtn.click() },
+  { id: 'freeze', keys: 'alt+p', group: 'Playing', label: 'Freeze / unfreeze the physics', run: () => uxFreezeBtn.click() },
   { id: 'autoUpdate', keys: 'u', group: 'Playing', label: 'Auto update on / off', run: () => uxAutoBtn.click() },
+  // tools (the toolbar on the page)
+  { id: 'toolSelect', keys: 'v', group: 'Tools', label: 'Select tool', run: () => state.uxSetTool?.('select') },
+  { id: 'toolPlay', keys: 'p', group: 'Tools', label: 'Play tool (use the scene as a reader)', run: () => state.uxSetTool?.('play') },
   // editor
   { id: 'tabContent', keys: '1', group: 'Editor', label: 'Content tab', run: tab('content') },
   { id: 'tabDesign', keys: '2', group: 'Editor', label: 'Design tab', run: tab('design') },

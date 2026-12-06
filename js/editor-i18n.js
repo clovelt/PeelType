@@ -1446,6 +1446,17 @@ Back to where the scene had it on this screen. ⟶ Vuelve a donde lo tenía la e
 Forget every move, turn and resize of this object. ⟶ Olvida cada movimiento, giro y cambio de tamaño de este objeto.
 Drag to resize it. Shift: width and height separately. ⟶ Arrastra para cambiar su tamaño. Mayús: ancho y alto por separado.
 Drag to turn it. Shift: in steps of 15°. ⟶ Arrastra para girarlo. Mayús: de 15° en 15°.
+Select ⟶ Seleccionar
+Play ⟶ Probar
+Click a paragraph or an object to pick it, and drag its handles to move it. ⟶ Haz clic en un párrafo o en un objeto para elegirlo, y arrastra sus tiradores para moverlo.
+Use the scene as a reader would, with the editor still open: no handles or gizmos on the page. ⟶ Usa la escena como lo haría un lector, con el editor abierto: sin tiradores ni gizmos en la página.
+Drag to move the toolbar. Let go near an edge of the window to dock it there. ⟶ Arrastra para mover la barra. Suéltala cerca de un borde de la ventana para pegarla ahí.
+Step back to the previous saved state. ⟶ Volver al estado guardado anterior.
+Step forward to the next saved state. ⟶ Avanzar al siguiente estado guardado.
+Select tool ⟶ Herramienta Seleccionar
+Play tool (use the scene as a reader) ⟶ Herramienta Probar (usar la escena como un lector)
+Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Dónde está cada objeto de la escena en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.
+Select it on the page (switches to the Select tool). Right-click to undo what you placed. ⟶ Selecciónalo en la página (pasa a la herramienta Seleccionar). Clic derecho para deshacer lo que colocaste.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

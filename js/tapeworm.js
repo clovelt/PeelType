@@ -19,6 +19,7 @@
 // Config: pieceConfig.tapeworm (schema: normalizeTapewormConfig). The game owns
 // one full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
+import { createTremble, gapeWeight } from './line-fx.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
 
 const TAU = Math.PI * 2;
@@ -69,7 +70,13 @@ export function normalizeTapewormConfig(raw = {}, lang = 'es') {
     curve: curve.length >= 2 ? curve : DEFAULT_TAPEWORM_CURVE.map(p => p.slice()),
     pointy: raw.pointy !== false,
     wave: clamp(num(raw.wave, 3), 0, 14),
-    lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12), // the butt line's thickness, px when the drawing is 900px tall (it scales with the drawing, so it looks the same on every screen)
+    lineWidth: clamp(num(raw.lineWidth, 1.8), 0.5, 12),
+    // line effects (js/line-fx.js): the crack gaping while the tapeworm inches down, a cheek trembling on a pluck
+    gape: clamp(num(raw.gape, 0.55), 0, 3),            // how far the crack's sides part (× letter size)
+    gapeWidth: clamp(num(raw.gapeWidth, 9), 1, 60),    // how far along the line it reaches (line samples)
+    tremble: clamp(num(raw.tremble, 1), 0, 6),         // how strong a cheek trembles
+    trembleSpeed: clamp(num(raw.trembleSpeed, 3), 0.2, 20), // shivers per second
+    trembleTime: clamp(num(raw.trembleTime, 1.9), 0.1, 20), // seconds until it calms down // the butt line's thickness, px when the drawing is 900px tall (it scales with the drawing, so it looks the same on every screen)
     anchor: raw.anchor === undefined || raw.anchor === null || raw.anchor === '' ? null : clamp(num(raw.anchor, 0.5), 0, 1),
     hairs,
     collapseAfter: raw.collapseAfter === undefined || raw.collapseAfter === null || raw.collapseAfter === '' ? null : Math.max(1, Math.round(num(raw.collapseAfter, 5))),
@@ -114,7 +121,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   let curvePts = [], curve = null, worm = null, hairs = [], strands = [], plucked = 0, collapsed = false, collapseT = 0, ptr = null, shake = 0;
   const lastStage = cfg.stages.length - 1, startStage = () => clamp(Math.round(hooks.startStage?.() || 0), 0, lastStage);
   let stage = startStage();
-  let crackIdx = 0, trem = [0, 0], tremRoot = [0, 0], curveN = [], gape = 0, lineMoved = false; // cheek tremble [left, right], crack gape
+  let crackIdx = 0, curveN = [], gape = 0, lineMoved = false; // crack gape
+  const cheeks = [createTremble(), createTremble()]; // the left and right cheek's tremble (js/line-fx.js)
   const ST = () => cfg.stages[stage];
   let editTool = 'off', editDrag = null, editSel = -1;
   const parts = [];
@@ -241,7 +249,8 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     curve = { kind: 'curve', nodes: curvePts.map(p => ({ ...node(p.x, p.y), pin: { x: p.x, y: p.y } })), rest: [] };
     for (let i = 0; i < curve.nodes.length - 1; i++) curve.rest.push(Math.hypot(curvePts[i + 1].x - curvePts[i].x, curvePts[i + 1].y - curvePts[i].y));
     buildBody();
-    crackIdx = anchorIndex(); trem = [0, 0]; tremRoot = [0, 0]; gape = 0; lineMoved = false;
+    crackIdx = anchorIndex(); gape = 0; lineMoved = false;
+    cheeks.forEach(c => { c.set(0, 0); c.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     curveN = curvePts.map((_, i) => normalAt(i, 'below'));
     buildHole();
     buildWorm(); buildHairs();
@@ -391,27 +400,25 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     else {
       // the crack gapes a little while the tapeworm inches down, and closes again after
       gape += ((worm && worm.lurch > 0 ? 1 : 0) - gape) * 0.06; if (gape < 0.002) gape = 0;
-      if (trem[0] > 0 || trem[1] > 0 || gape > 0 || lineMoved) {
+      if (cheeks[0].level > 0 || cheeks[1].level > 0 || gape > 0 || lineMoved) {
         const n = curve.nodes.length, tt = tickNo / TICK;
         for (let i = 0; i < n; i++) {
           const p = curve.nodes[i], b = curvePts[i]; if (!p.pin || i === crackIdx) continue;
-          const sd = i < crackIdx ? 0 : 1, a = trem[sd];
+          const sd = i < crackIdx ? 0 : 1;
           let ox = 0, oy = 0;
-          if (a > 0) { // a cheek that just lost a hair trembles (most around where it was; crack and ends stay put)
-            const u = sd === 0 ? i / Math.max(1, crackIdx) : (n - 1 - i) / Math.max(1, n - 1 - crackIdx);
-            const env = Math.sin(Math.PI * u) * (0.5 + 0.9 * Math.exp(-(((i - tremRoot[sd]) / 14) ** 2)));
-            const o = F * 0.15 * a * env * Math.sin(tt * TAU * 3 + i * 0.12), nv = curveN[i];
-            ox += nv.x * o; oy += nv.y * o;
-          }
+          // a cheek that just lost a hair trembles (most around where it was; crack and ends stay put)
+          const u = sd === 0 ? i / Math.max(1, crackIdx) : (n - 1 - i) / Math.max(1, n - 1 - crackIdx);
+          const o = cheeks[sd].offset(i, u, tt);
+          if (o) { const nv = curveN[i]; ox += nv.x * o; oy += nv.y * o; }
           if (gape > 0) { // the sides of the crack part (most right next to it)
-            const g = F * 0.55 * gape * Math.exp(-(((i - crackIdx) / 9) ** 2));
+            const g = F * cfg.gape * gape * gapeWeight(i - crackIdx, cfg.gapeWidth);
             ox += (sd === 0 ? -1 : 1) * g; oy += g * 0.25;
           }
           p.pin.x = p.x = p.px = b.x + ox; p.pin.y = p.y = p.py = b.y + oy;
         }
-        lineMoved = trem[0] > 0 || trem[1] > 0 || gape > 0;
+        lineMoved = cheeks[0].level > 0 || cheeks[1].level > 0 || gape > 0;
       }
-      for (let k = 0; k < 2; k++) if (trem[k] > 0) { trem[k] *= 0.99; if (trem[k] < 0.01) trem[k] = 0; }
+      cheeks.forEach(c => c.tick());
     }
     // tapeworm: slides out through the crack towards how much the plucked hairs let out. What
     // is still inside runs straight up from the crack; the first letter stays caught at it.
@@ -592,7 +599,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     sfx.beep(1250 + Math.random() * 400, 820, 0.04, 'sine', 0.14); sfx.burst(2400, 0.03, 0.2, 0, 2);
     puff(A.x, A.y, 4);
     plucked++;
-    { const sd = h.rootIdx < crackIdx ? 0 : 1; trem[sd] = Math.min(1.4, trem[sd] + 1); tremRoot[sd] = h.rootIdx; } // its cheek trembles
+    cheeks[h.rootIdx < crackIdx ? 0 : 1].kick(h.rootIdx, 1, 1.4); // its cheek trembles
     if (worm) {
       if (cfg.addPlucked) addToWorm(cfg.hairs[h.idx]?.text || h.glyphs.map(q => q.ch).join('')); // its words join the tapeworm
       worm.target = wormTarget(); // and it comes further out
@@ -677,7 +684,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     for (const p of worm.nodes) if (!p.pin && !p.held) { const dx = A.x - p.x, dy = A.y - p.y; p.px = p.x - dx * 0.12; p.py = p.y - dy * 0.12; }
     // both cheeks smart
     const n = curve.nodes.length;
-    trem[0] = trem[1] = 4; tremRoot[0] = Math.round(crackIdx / 2); tremRoot[1] = Math.round((crackIdx + n) / 2); shake = 0.5;
+    cheeks[0].set(4, Math.round(crackIdx / 2)); cheeks[1].set(4, Math.round((crackIdx + n) / 2)); shake = 0.5;
     playSample('whip'); const pain = playSample('pain', 1, 0.08); if (fail) fail.pain = pain;
   }
   // then, abruptly, a second of static snow; the poem starts over underneath it
@@ -957,6 +964,6 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     setEditTool(tool) { editTool = ['curve', 'hairs', 'anchor'].includes(tool) ? tool : 'off'; editDrag = null; if (ptr) { ptr.node.held = null; ptr = null; } build(); },
     get editTool() { return editTool; },
     select(i) { editSel = i; },
-    debug: () => ({ W, H, F, stage, plucked, fail: fail && { t: +fail.t.toFixed(2), snow: fail.snow }, samples: Object.keys(samples), pull: wormPull(), gape, trem: trem.slice(), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
+    debug: () => ({ W, H, F, stage, plucked, fail: fail && { t: +fail.t.toFixed(2), snow: fail.snow }, samples: Object.keys(samples), pull: wormPull(), gape, trem: cheeks.map(c => c.level), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
   };
 }

@@ -35,6 +35,12 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Pluck at', 'How far (letters) to pull the strand aside before letting go counts as a pluck.', numIn('pluckAt', cfg.pluckAt ?? 1, 0.2, 8, 0.1))}
       ${row('Close at', 'Mouth to mouth when they are close, px when the drawing is 900 px tall (96 ≈ an inch).', numIn('closeGap', cfg.closeGap ?? 96, 20, 600, 1))}
       ${row('Pull at', 'How hard (letters of stretch) to pull the cord to turn the lights out.', numIn('pullAt', cfg.pullAt ?? 1.4, 0.3, 10, 0.1))}
+      ${row('Swallow', 'How much of the strand they have swallowed by the end, both together (0–0.9).', numIn('swallow', cfg.swallow ?? 0.3, 0, 0.9, 0.05))}
+      ${row('Gape', 'How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never.', numIn('gape', cfg.gape ?? 0.6, 0, 3, 0.05))}
+      ${row('Gape width', 'How far along the lips the opening reaches (px when the drawing is 900 px tall).', numIn('gapeWidth', cfg.gapeWidth ?? 26, 1, 200, 1))}
+      ${row('Tremble', 'How strongly it trembles when hit (0 = never).', numIn('tremble', cfg.tremble ?? 0, 0, 6, 0.1))}
+      ${row('Tremble speed', 'Shivers per second.', numIn('trembleSpeed', cfg.trembleSpeed ?? 3, 0.2, 20, 0.1))}
+      ${row('Tremble time', 'Seconds until a tremble calms down.', numIn('trembleTime', cfg.trembleTime ?? 1.2, 0.1, 20, 0.1))}
       ${row('Font size', 'Letter size, px when the drawing is 900 px tall.', numIn('fontSize', cfg.fontSize ?? 13, 8, 48, 1))}
       ${row('Line width', 'Thickness of the lines of the faces, px when the drawing is 900 px tall.', numIn('lineWidth', cfg.lineWidth ?? 2.2, 0.5, 12, 0.1))}
       ${row('Wave', 'How uneven the ink lines are (0 = smooth).', numIn('wave', cfg.wave ?? 2.5, 0, 14, 0.5))}

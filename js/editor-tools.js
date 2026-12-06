@@ -1711,17 +1711,16 @@ function uxWorldSetHidden(id, hidden) {
 function uxRenderWorldPanel() {
   if (!uxWorldRoot) return;
   const m = uxWD && uxWorldModel();
-  uxWorldRoot.hidden = !m;
-  if (!m) { uxWorldRoot.innerHTML = ''; return; }
-  const open = localStorage.getItem('tirita.uxWorldOpen') !== '0';
+  const sec = document.getElementById('uxObjectsSection');
+  if (sec) sec.hidden = !m;
+  uxSyncTabs();
+  if (!m) { uxWorldRoot.innerHTML = ''; uxW.sig = ''; return; }
   const forced = state.worldEditLayout || '';
-  const sig = JSON.stringify([open, forced, m.L, state.worldPlacing, uxW.sel, uxWLang(), m.items.map(it => [it.id, it.name, it.place.hidden, uxWorldHasEdit(it.id, m.L).here])]);
+  const sig = JSON.stringify([forced, m.L, state.worldPlacing, uxW.sel, uxWLang(), m.items.map(it => [it.id, it.name, it.place.hidden, uxWorldHasEdit(it.id, m.L).here])]);
   if (sig === uxW.sig && uxWorldRoot.firstChild) return;
   uxW.sig = sig;
   const screenName = (L) => T(UX_SCREENS.find(s => s[0] === L)?.[1] || L);
-  uxWorldRoot.innerHTML = `<details class="editor-subgroup ux-world-group"${open ? ' open' : ''}>
-    <summary data-help="Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed.">${esc(T('Objects'))}</summary>
-    <div class="editor-row inline ux-world-bar">
+  uxWorldRoot.innerHTML = `<div class="editor-row inline ux-world-bar">
       <label for="uxWorldScreen" data-help="Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side.">${esc(T('Screen'))}</label>
       <div class="ux-world-bar-in">
         <select id="uxWorldScreen" data-help="Which screen you are placing: the scene keeps a place for each object on wide screens, upright phones and phones on their side.">
@@ -1736,10 +1735,8 @@ function uxRenderWorldPanel() {
         <button type="button" class="ux-world-pick" data-help="${esc(T('Select it on the page (switches to the Select tool). Right-click to undo what you placed.'))}">${esc(it.name)}${edit ? `<span class="ux-world-edited" data-help="${esc(T('Placed by hand on this screen.'))}"></span>` : ''}</button>
         <button type="button" class="ux-world-eye ux-icon-only" aria-pressed="${!it.place.hidden}" aria-label="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}" data-help="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}">${X.icon ? X.icon(it.place.hidden ? 'eyeOff' : 'eye', 'ux-btn-ico') : ''}</button>
       </div>`;
-    }).join('')}</div>
-  </details>`;
+    }).join('')}</div>`;
 }
-uxWorldRoot?.addEventListener('toggle', (e) => { if (e.target.matches?.('.ux-world-group')) localStorage.setItem('tirita.uxWorldOpen', e.target.open ? '1' : '0'); }, true);
 uxWorldRoot?.addEventListener('change', (e) => {
   if (e.target.id !== 'uxWorldScreen') return;
   state.worldEditLayout = e.target.value || null; // the game rebuilds for it on its next frame
@@ -1786,6 +1783,48 @@ function uxWorldLeave() {
 uxWDLoad().then(() => { uxRenderWorldPanel(); }).catch((e) => console.warn('world-doc:', e));
 // object names come from the document in the editor's language: draw the block again when it changes
 state.uxOnSetting?.((key) => { if (key === 'lang' && uxWD) { uxW.sig = ''; uxRenderWorldPanel(); } });
+
+// ── Tabs in the order a scene is made: Scene → Objects → Text → Behavior ──
+// Text holds what used to be split between Content and Design. Objects only exists in a game with
+// objects; Behavior only when there are paragraphs to give behaviour to. When the scene changes, the
+// editor opens on the tab that has the work: Objects in a game, Text in a paragraph scene.
+const uxTabBtn = (t) => editorTabs.querySelector(`button[data-tab="${t}"]`);
+function uxHasParagraphs() { try { return getEditableBlocks(getMutableConfigFromEditor()).length > 0; } catch { return true; } }
+function uxTabAvailable(t) {
+  if (t === 'objects') return Boolean(uxWD && uxWorldGame());
+  if (t === 'behavior') return uxHasParagraphs();
+  return t === 'scene' || t === 'content';
+}
+const uxBaseAssignTabs = assignEditorTabs;
+// the base goes by each section's English title; once the editor is in Spanish those titles are
+// translated, so a section keeps the tab it got the first time (otherwise it shows on every tab)
+const uxSectionTab = new WeakMap();
+assignEditorTabs = function () {
+  uxBaseAssignTabs();
+  for (const sec of editorPanel.querySelectorAll('.editor-section')) {
+    if (sec.dataset.editorTab) uxSectionTab.set(sec, sec.dataset.editorTab);
+    else if (uxSectionTab.has(sec)) sec.dataset.editorTab = uxSectionTab.get(sec);
+  }
+  document.querySelectorAll('[data-editor-tab="design"]').forEach(el => { el.dataset.editorTab = 'content'; });
+  document.getElementById('uxObjectsSection')?.setAttribute('data-editor-tab', 'objects');
+};
+const uxBaseSetTab = setEditorTab;
+setEditorTab = function (tab) {
+  if (tab === 'design') tab = 'content';
+  if (!uxTabAvailable(tab)) tab = uxTabAvailable('objects') ? 'objects' : uxHasParagraphs() ? 'content' : 'scene';
+  uxBaseSetTab(tab);
+};
+let uxTabScene = null;
+function uxSyncTabs() {
+  for (const t of ['objects', 'behavior']) { const b = uxTabBtn(t); if (b) b.hidden = !uxTabAvailable(t); }
+  const key = `${X.sceneKey?.() || ''}|${uxTabAvailable('objects')}`; // a game's objects show up once it has mounted
+  if (key !== uxTabScene && editorIsOpen()) {
+    uxTabScene = key;
+    setEditorTab(uxTabAvailable('objects') ? 'objects' : uxHasParagraphs() ? 'content' : 'scene');
+  } else if (!uxTabAvailable(activeEditorTab)) setEditorTab(activeEditorTab);
+}
+assignEditorTabs();
+setEditorTab(activeEditorTab);
 
 // ── The toolbar: one tool at a time on the page (docs/editor-ux-proposal.md) ──
 // Select: paragraphs and objects can be picked and moved (in a game, the object handles are on).
@@ -1939,6 +1978,7 @@ function uxAfterRefresh() {
   uxSyncLettering();
   if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); }
   if (state.uxTool) uxSetTool(state.uxTool); // a game may have mounted since: Select turns its handles on
+  uxSyncTabs();
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
 if (typeof toggleEditor === 'function') {

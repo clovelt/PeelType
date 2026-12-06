@@ -1454,6 +1454,13 @@ Drag to move the toolbar. Let go near an edge of the window to dock it there. �
 Step back to the previous saved state. ⟶ Volver al estado guardado anterior.
 Step forward to the next saved state. ⟶ Avanzar al siguiente estado guardado.
 Objects tab ⟶ Pestaña Objetos
+Changed on this object. Right-click to go back to its own text. ⟶ Cambiado en este objeto. Clic derecho para volver a su propio texto.
+What this object lets you change. Changes stay on this object; the object itself is untouched. ⟶ Lo que este objeto te deja cambiar. Los cambios se quedan en este objeto; el objeto original no se toca.
+Nothing to change on this object yet. ⟶ Todavía no hay nada que cambiar en este objeto.
+Back to the object’s own text ⟶ Volver al texto propio del objeto
+Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
+One per line. ⟶ Uno por línea.
+Reset ⟶ Restablecer
 Text tab ⟶ Pestaña Texto
 Scene: the page and its lettering, how paragraphs come in, the camera, and scene-wide mechanics. Where a new scene starts. ⟶ Escena: la página y sus letras, cómo entran los párrafos, la cámara y las mecánicas de toda la escena. Por aquí empieza una escena nueva.
 Objects: what stands in a game scene, where it sits on each screen, and what each one says and is made of. ⟶ Objetos: lo que hay en una escena de juego, dónde está en cada pantalla, qué dice cada uno y de qué está hecho.

@@ -19,6 +19,7 @@
 // full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { measureGlyphs, restsFor, makeString, stepString, keepApart, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -103,13 +104,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     return P[P.length - 1].y;
   }
 
-  function measure(text, px) {
-    g.font = font(px);
-    let s = 0;
-    const out = graphemes(text).map(ch => { const w = g.measureText(ch).width; const o = { ch, w }; s += w; return o; });
-    return { glyphs: out, L: s };
-  }
-  const node = (x, y) => ({ x, y, px: x, py: y });
+  const measure = (text, px) => measureGlyphs(g, text, font(px));
 
   // ── Build: the mast on the hill, and the line from it to the next mast, off the page ──
   function makeMast(x) {
@@ -122,7 +117,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   function build() {
     ripped = false; ripT = 0; stopRing(); ringing = null; ptr = null;
     const m = measure(cfg.text, F);
-    const rest = []; for (let i = 0; i < m.glyphs.length - 1; i++) rest.push((m.glyphs[i].w + m.glyphs[i + 1].w) / 2 * K);
+    const rest = restsFor(m.glyphs, K);
     const Lr = rest.reduce((a, r) => a + r, 0), D = Lr / (1 + cfg.sag);
     // the line ends at the right edge (its last letter just inside it); the mast stands where the
     // poem, starting at its crossarm, reaches exactly there. The hill moves with it, so it stands
@@ -140,46 +135,17 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     mast = makeMast(mx); masts = [mast];
     if (!cfg.text) { wire = null; return; }
     const P = [mast.tie, end], S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
-    const nodes = []; let d = 0;
-    for (let i = 0; i < m.glyphs.length; i++) { const t = d / Math.max(1, Lr); nodes.push(node(lerp(P[0].x, P[1].x, t), lerp(P[0].y, P[1].y, t))); if (i < rest.length) d += rest[i]; }
-    nodes[0].pin = { ...P[0] }; nodes[nodes.length - 1].pin = { ...P[1] };
-    wire = { glyphs: m.glyphs, nodes, rest, mid: 0, lettered: m.glyphs.map((_, i) => i), P, S };
+    const line = makeString(m.glyphs, rest, P[0], P[1]); // the poem, a string of letters (js/letter-string.js)
+    line.nodes[0].pin = { ...P[0] }; line.nodes[line.nodes.length - 1].pin = { ...P[1] };
+    wire = { ...line, mid: 0, P, S };
     for (let k = 0; k < 400; k++) step(); // let it settle before it shows
   }
 
   // ── Physics ──
-  function link(a, b, rest) {
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001, k = (d - rest) / d;
-    const pa = a.pin || a.held, pb = b.pin || b.held;
-    if (pa && pb) return;
-    if (pa) { b.x -= dx * k; b.y -= dy * k; } else if (pb) { a.x += dx * k; a.y += dy * k; }
-    else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; b.x -= dx * k * 0.5; b.y -= dy * k * 0.5; }
-  }
   function step() {
     if (!wire) return;
-    const gr = 0.15 * cfg.gravity * U;
-    for (const p of wire.nodes) {
-      if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; continue; }
-      if (p.held) { p.px = p.x; p.py = p.y; p.x = p.held.x; p.y = p.held.y; continue; }
-      let vx = (p.x - p.px) * DAMP, vy = (p.y - p.py) * DAMP; const sp = Math.hypot(vx, vy);
-      if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
-      p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gr;
-    }
-    for (let it = 0; it < ITER; it++) for (let i = 0; i < wire.rest.length; i++) link(wire.nodes[i], wire.nodes[i + 1], wire.rest[i]);
-    // letters keep their volume: two that are not neighbours on the line can't overlap
-    const ns = wire.nodes, L = wire.lettered, n = L.length, md = F * 0.55, md2 = md * md;
-    for (let ii = 0; ii < n; ii++) {
-      const a = ns[L[ii]];
-      for (let jj = ii + 2; jj < n; jj++) {
-        const b = ns[L[jj]], dx = b.x - a.x; if (dx > md || dx < -md) continue;
-        const dy = b.y - a.y; if (dy > md || dy < -md) continue;
-        const d2 = dx * dx + dy * dy; if (d2 >= md2 || d2 < 1e-6) continue;
-        const d = Math.sqrt(d2), k = (md - d) / d * 0.5, fa = a.pin || a.held ? 0 : 1, fb = b.pin || b.held ? 0 : 1;
-        if (!fa && !fb) continue;
-        const wa = fa / (fa + fb), wb = fb / (fa + fb);
-        a.x -= dx * k * 2 * wa; a.y -= dy * k * 2 * wa; b.x += dx * k * 2 * wb; b.y += dy * k * 2 * wb;
-      }
-    }
+    stepString(wire, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: ITER });
+    keepApart(wire, F * 0.55); // letters keep their volume
     // the hill is the ground (letters rest on it, half a letter up)
     const lift = F * 0.32;
     for (const p of wire.nodes) {
@@ -194,8 +160,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     if (!wire || !ptr || !ptr.node.held) return 0;
     const ns = wire.nodes, j = ns.indexOf(ptr.node), h = ptr.node.held, M = ns[wire.mid];
     if (j < 0 || !M.pin) return 0;
-    let arc = 0; for (let i = Math.min(j, wire.mid); i < Math.max(j, wire.mid); i++) arc += wire.rest[i];
-    return (Math.hypot(h.x - M.pin.x, h.y - M.pin.y) - arc) / F;
+    return stretchBeyond(M.pin, h, arcBetween(wire, j, wire.mid), F);
   }
   function tick() {
     step();
@@ -256,14 +221,8 @@ export function createMastGame(host, rawConfig, hooks = {}) {
       g.stroke();
       // the poem: its letters, reading along the line
       const letterFont = font(F);
-      for (const i of wire.lettered) {
-        const gl = wire.glyphs[i]; if (gl.ch === ' ') continue;
-        const p = ns[i]; if (p.x < -F || p.x > W + F) continue;
-        const a0 = ns[Math.max(0, i - 1)], a1 = ns[Math.min(n - 1, i + 1)];
-        const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x), c = Math.cos(ang), sn = Math.sin(ang);
-        g.setTransform(DPR * c, DPR * sn, -DPR * sn, DPR * c, DPR * p.x, DPR * p.y); atlas.draw(g, gl.ch, letterFont, INK_S, DPR, Math.abs(sn) > 0.02);
-      }
-      g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      drawString(g, wire, { font: letterFont, color: INK_S, dpr: DPR, skip: (i, p) => p.x < -F || p.x > W + F,
+        glyph: (gl, sn) => atlas.draw(g, gl.ch, letterFont, INK_S, DPR, Math.abs(sn) > 0.02) });
     }
   }
 
@@ -271,9 +230,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function nearest(x, y) {
     if (!wire) return null;
-    let best = null, bd = F * 0.9;
-    wire.nodes.forEach(p => { if (p.pin) return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } });
-    return best;
+    return nearestNode([wire], x, y, F * 0.9)?.node || null;
   }
   cv.addEventListener('pointerdown', e => {
     if (!alive || ptr) return;
@@ -343,7 +300,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
       W, H, F, ripped, ringing: Boolean(ringing), pull: pull(),
-      P: wire?.P, mid: wire?.mid, n: wire?.nodes.length, lettered: wire ? [wire.lettered[0], wire.lettered[wire.lettered.length - 1]] : null,
+      P: wire?.P, mid: wire?.mid, n: wire?.nodes.length, lettered: wire ? [0, wire.nodes.length - 1] : null,
       nodes: wire ? wire.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
       mast: mast && { base: mast.base, top: mast.top }
     })

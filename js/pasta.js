@@ -161,7 +161,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
   let doc = null, forcedLayout = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
-  let wallR = 1, world = null, water = null, pot = null, plate = null, extras = { bodies: [], inks: [], dials: [] }, knob = null, faucet = null, burner = null;
+  let wallR = 1, world = null, water = null, pot = null, plate = null, extras = { bodies: [], inks: [], dials: [] }, partInks = [], knob = null, faucet = null, burner = null;
   let open = 0, rate = 0, openMax = 0, heat = 0, temp = 0, knobStep = 0, adv = 9, vLetter = 1;
   let waterIdx = 0, lastDrop = null, drip = { n: 0, t: 0, gap: 0.3 }, spill = { '-1': 0, 1: 0 }, spillN = { '-1': 0, 1: 0 }, bubbleIdx = 0, bubbleWords = [], bubbleAcc = 0, rides = [], streamT = 0, steamAcc = 0;
   let surfGlyphs = [], surfS = null, packet = null, strip = null, strands = [], ptr = null, hoverAt = null;
@@ -179,7 +179,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // ── The pot: a heavy rigid body; its walls are solid both ways. Its shape (and the water) live
   // in its own frame: pot.left(y), pot.right(y), pot.bottom(x), pot.top are local. ──
   function buildPot() {
-    const e = ents.get('hob/pot'), shape = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].points;
+    const e = ents.get('hob/pot'), shape = shapeStroke(e, 'points', 'pot-shape', 6).points;
     const pts = shape.map(([x, y]) => { const q = matApply(e.m, x, y); return P(q.x, q.y); }), M = e.material, nodes = [], corner = [];
     const o = { kind: 'pot', mat: M };
     for (let i = 0; i < pts.length - 1; i++) {
@@ -213,7 +213,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
   function buildPlate(e) {
-    const [ex, ey, erx, ery] = doc.assets[e.components.drawing.asset].content.strokes[e.components.rigidShell.stroke ?? 0].ellipse;
+    const [ex, ey, erx, ery] = shapeStroke(e, 'ellipse', 'plate-shape').ellipse;
     const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
     const c = Pm(e.m, ex, ey), RX = erx * sx * k, RY = ery * sy * k, M = e.material, o = { kind: 'plate', RX, RY, mat: M };
     const pts = [], nd = Math.max(2, Math.ceil(RX * 1.8 / (F * 2)));
@@ -227,6 +227,32 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     return o;
   }
   const dishCentre = d => world.toWorld(d.g, d.c.x, d.c.y);
+  // The stroke a body's physics is built from (its rigidShell's, else the first), with the built-in shape as
+  // a fallback when the editor erased it; every other stroke of its drawing is extra ink (see addInk)
+  // (the pot and its water need its six corners: rim, wall, base, base, wall, rim)
+  function shapeStroke(e, kind, fallback, nPoints = 0) {
+    const strokes = strokesOf(e), i = e.components.rigidShell?.stroke ?? 0, st = strokes[i];
+    if (st?.[kind] && (!nPoints || st[kind].length === nPoints)) return { ...st, index: i };
+    return { ...doc.assets[fallback].content.strokes[0], index: -1 };
+  }
+  // extra strokes drawn on a part: they ride its body (grp) if it has one, else stay where the entity is
+  function addInk(e, used, grp = null) {
+    const list = [];
+    strokesOf(e).forEach((st, i) => {
+      if (i === used) return;
+      const loc = q => (grp ? world.toLocal(grp, q.x, q.y) : q);
+      if (st.ellipse) { const [cx, cy, rx, ry] = st.ellipse, q = matScale(e.m); list.push({ ellipse: true, c: loc(Pm(e.m, cx, cy)), rx: Math.abs(rx * q.sx * k), ry: Math.abs(ry * q.sy * k), ang: q.ang - (grp ? grp.ang : 0) }); }
+      else if (Array.isArray(st.points) && st.points.length > 1) list.push({ pts: st.points.map(p => loc(Array.isArray(p) ? Pm(e.m, p[0], p[1]) : Pm(e.m, p.x, p.y))), closed: !!st.closed });
+    });
+    if (list.length) partInks.push({ grp, list });
+  }
+  function drawPartInks() {
+    for (const { grp, list } of partInks) for (const it of list) {
+      const W = q => (grp ? world.toWorld(grp, q.x, q.y) : q);
+      if (it.ellipse) { const c = W(it.c); g.beginPath(); g.ellipse(c.x, c.y, it.rx, it.ry, it.ang + (grp ? grp.ang : 0), 0, Math.PI * 2); g.stroke(); }
+      else poly(it.pts.map(W), it.closed);
+    }
+  }
   const plateCentre = () => dishCentre(plate);
 
   // ── Objects the editor placed from the library (cfg.world): everything the kitchen doesn't build itself.
@@ -255,9 +281,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       const c = e.components, strokes = strokesOf(e);
       if (c.rigidShell) {
         const st = strokes[c.rigidShell.stroke ?? 0];
-        if (st?.ellipse) { extras.bodies.push(buildPlate(e)); continue; }
+        if (st?.ellipse) { const b = buildPlate(e); b.e = e; b.used = c.rigidShell.stroke ?? 0; extras.bodies.push(b); continue; }
         const pts = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? c.rigidShell.points : st?.points;
-        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed); if (b) { extras.bodies.push(b); continue; } }
+        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed); if (b) { b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
       }
       if (strokes.length) extras.inks.push({ m: e.m, strokes });
       if (c.control?.kind === 'dial') {
@@ -304,7 +330,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       const n = Math.floor(2 * Math.PI * knob.R / (adv * 1.02));
       knob.steps = texts.map(t => { const gl = graphemes(t); return fillTo(t, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))); }); }
     // the faucet: a lever (its handle squeezes as it opens) and the spout the water comes from
-    { const e = ents.get('faucet/tap'), ctl = e.components.control, src = e.components.source, d = doc.assets[e.components.drawing.asset].content.strokes[0].points;
+    { const e = ents.get('faucet/tap'), ctl = e.components.control, src = e.components.source, d = shapeStroke(e, 'points', 'faucet-shape').points;
       faucet = { mat: e.material, m: e.m, shape: d, squeeze: new Set(ctl.squeeze.points), by: ctl.squeeze.by, src, hub: Pm(e.m, ctl.hub.x, ctl.hub.y), spout: Pm(e.m, src.at.x, src.at.y), hw: ctl.w * k, hh: ctl.h * k }; rate = 0; }
     // the water, in the pot's frame
     const we = ents.get('hob/water'), midY = pot.top + pot.depth * 0.5, Mw = we.material; wMat = Mw;
@@ -315,6 +341,10 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     bubbleWords = liqText.bubbles.split(/\s+/).filter(Boolean); if (!bubbleWords.length) bubbleWords = ['o'];
     buildPacket();
     buildExtras(r.entities);
+    partInks = [];
+    { const pe = ents.get('hob/pot'), de = ents.get('plate/dish'), fe = ents.get('faucet/tap');
+      addInk(pe, shapeStroke(pe, 'points', 'pot-shape', 6).index, pot.g); addInk(de, shapeStroke(de, 'ellipse', 'plate-shape').index, plate.g); addInk(fe, shapeStroke(fe, 'points', 'faucet-shape').index); }
+    for (const b of extras.bodies) if (b.e) addInk(b.e, b.used, b.g);
     world.medium = medium;
     // every stitch that goes is a tick; the last one, a rip
     world.onBreak = null;
@@ -758,6 +788,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     { const c = plateCentre(); g.beginPath(); g.ellipse(c.x, c.y, plate.RX, plate.RY, plate.g.ang, 0, Math.PI * 2); g.stroke(); }
     poly(pot.ps);
     drawExtras();
+    drawPartInks();
     { const sq = 1 - faucet.by * open;
       poly(faucet.shape.map(([x, y], i) => Pm(faucet.m, faucet.squeeze.has(i) ? x * sq : x, y))); }
     // the packet's lines: its top and bottom, the zigzag ends, the window (torn stitches draw nothing)

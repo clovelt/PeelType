@@ -1560,6 +1560,331 @@ Ink colour. Empty = the text colour of the scene. ⟶ Color de la tinta. Vacío 
 The drawing sways a little against the cursor (px; 0 = still). ⟶ El dibujo se mece un poco con el cursor (px; 0 = quieto).
 Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Dónde está cada objeto de la escena en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.
 Select it on the page (switches to the Select tool). Right-click to undo what you placed. ⟶ Selecciónalo en la página (pasa a la herramienta Seleccionar). Clic derecho para deshacer lo que colocaste.
++ Add to the scene… ⟶ + Añadir a la escena…
++ Add to this paragraph… ⟶ + Añadir a este párrafo…
+Freeze: stop the physics while you edit (the letters stay where they are). ⟶ Congelar: para la física mientras editas (las letras se quedan donde están).
+Auto update: a change that needs a restart (↻) restarts the piece by itself. ⟶ Actualizar solo: un cambio que necesita reinicio (↻) reinicia la pieza por sí solo.
+Scene-wide mechanics: force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast… ⟶ Mecánicas de toda la escena: campos de fuerza, lazos, enredos, líneas encarnadas, la tenia, el poste de teléfono…
+Everything this paragraph can have: peel points, seams, orbit, drain, illustration, shape, chat bubble, events… Picking one switches it on and takes you to its settings. ⟶ Todo lo que puede tener este párrafo: puntos de despegue, costuras, órbita, sumidero, ilustración, forma, globo de chat, eventos… Al elegir uno se activa y te lleva a sus ajustes.
+Save translations to locales/es.js ⟶ Guardar las traducciones en locales/es.js
+Add a new language file ⟶ Añadir un archivo de idioma nuevo
+Set main language ⟶ Elegir el idioma principal
+Changing this restarts the piece (with Auto update on) ⟶ Cambiar esto reinicia la pieza (con Actualizar solo activado)
+The colour of the paragraph’s letters. ⟶ El color de las letras del párrafo.
+The colours that Letters and Random pick from. Click one to change it. ⟶ Los colores entre los que eligen Letras y Aleatorio. Haz clic en uno para cambiarlo.
+One colour for every letter of the paragraph. ⟶ Un color para todas las letras del párrafo.
+A gradient across the paragraph, from one side to the other. ⟶ Un degradado a lo ancho del párrafo, de un lado al otro.
+A gradient from the centre of the paragraph outwards. ⟶ Un degradado desde el centro del párrafo hacia fuera.
+The palette’s colours one after another, letter by letter. ⟶ Los colores de la paleta uno tras otro, letra a letra.
+Each letter takes a random colour from the palette. ⟶ Cada letra toma un color al azar de la paleta.
+One colour, each letter shifted a little at random. ⟶ Un color, cada letra un poco desviada al azar.
+Edit this tapeworm's text (the page shows it) ⟶ Editar el texto de esta tenia (la página la muestra)
+One strand ⟶ Un hilo
+Drawing ⟶ Dibujo
+Reset shape ⟶ Restablecer la forma
+Strand ⟶ Hilo
+Strand EN ⟶ Hilo EN
+Cord ⟶ Cordón
+Cord EN ⟶ Cordón EN
+Plucks ⟶ Pellizcos
+Pluck at ⟶ Pellizco a
+Close at ⟶ Cerca a
+Pull at ⟶ Tirón a
+Swallow ⟶ Tragar
+Gape ⟶ Abertura
+Gape width ⟶ Ancho de la abertura
+Tremble ⟶ Temblor
+Tremble speed ⟶ Velocidad del temblor
+Tremble time ⟶ Duración del temblor
+When… ⟶ Cuando…
+Strand plucked ⟶ Hilo pellizcado
+They are close ⟶ Están cerca
+Cord pulled ⟶ Cordón tirado
+Two faces in profile share one strand of spaghetti that is a line of poetry. Pluck it like a guitar string to bring them closer; once they are close a pull-cord falls from the sky, and pulling it turns the lights out. ⟶ Dos caras de perfil comparten un espagueti que es un verso. Pellízcalo como una cuerda de guitarra para acercarlas; cuando están cerca cae del cielo un cordón, y al tirar de él se apaga la luz.
+Back to the start: faces apart, no cord, lights on ⟶ Volver al principio: caras separadas, sin cordón, luz encendida
+Remove One strand from this scene ⟶ Quitar Un hilo de esta escena
+Shape: drag the points of the faces, the mouths and the ears on the page to redraw them. ⟶ Forma: arrastra en la página los puntos de las caras, las bocas y las orejas para redibujarlas.
+Drag the points of the faces, the mouths and the ears on the page. Moving a mouth starts the strand again. ⟶ Arrastra en la página los puntos de las caras, las bocas y las orejas. Mover una boca empieza el hilo de nuevo.
+Back to the faces of the original sketch ⟶ Volver a las caras del boceto original
+The strand between their mouths: a line of poetry. If it is shorter than the gap, the faces start closer. ⟶ El hilo entre sus bocas: un verso. Si es más corto que la distancia, las caras empiezan más cerca.
+The strand in English (empty: the same text). ⟶ El hilo en inglés (vacío: el mismo texto).
+The pull-cord that falls from the sky once the faces are close; its knob hangs at the end. ⟶ El cordón que cae del cielo cuando las caras están cerca; su tirador cuelga al final.
+The cord in English (empty: the same text). ⟶ El cordón en inglés (vacío: el mismo texto).
+How many plucks bring the faces close. ⟶ Cuántos pellizcos acercan las caras.
+How far (letters) to pull the strand aside before letting go counts as a pluck. ⟶ Cuánto (en letras) hay que apartar el hilo antes de soltarlo para que cuente como pellizco.
+Mouth to mouth when they are close, px when the drawing is 900 px tall (96 ≈ an inch). ⟶ De boca a boca cuando están cerca, en px con el dibujo de 900 px de alto (96 ≈ una pulgada).
+How hard (letters of stretch) to pull the cord to turn the lights out. ⟶ Con qué fuerza (letras de estiramiento) hay que tirar del cordón para apagar la luz.
+How much of the strand they have swallowed by the end, both together (0–0.9). ⟶ Cuánto del hilo se han tragado al final, entre los dos (0–0,9).
+How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never. ⟶ Cuánto se separa la línea (× el tamaño de letra), como la grieta al abrirse o los labios al tragar. 0 = nunca.
+How far along the lips the opening reaches (px when the drawing is 900 px tall). ⟶ Hasta dónde llega la abertura a lo largo de los labios (px con el dibujo de 900 px de alto).
+How strongly it trembles when hit (0 = never). ⟶ Cuánto tiembla al golpearlo (0 = nunca).
+Shivers per second. ⟶ Sacudidas por segundo.
+Seconds until a tremble calms down. ⟶ Segundos hasta que un temblor se calma.
+Letter size, px when the drawing is 900 px tall. ⟶ Tamaño de letra, en px con el dibujo de 900 px de alto.
+Thickness of the lines of the faces, px when the drawing is 900 px tall. ⟶ Grosor de las líneas de las caras, en px con el dibujo de 900 px de alto.
+How uneven the ink lines are (0 = smooth). ⟶ Lo irregulares que son las líneas de tinta (0 = lisas).
+The page sways a little against the cursor (px; 0 = still). ⟶ La página se mece un poco contra el cursor (px; 0 = quieta).
+How heavy the letters are. ⟶ Lo que pesan las letras.
+Bold letters. ⟶ Letras en negrita.
+The twang and the light switch. ⟶ El tañido y el interruptor de la luz.
+What happens at each moment of this scene: the same actions as paragraph events, plus the game sounds and finales. ⟶ Lo que pasa en cada momento de esta escena: las mismas acciones que los eventos de párrafo, más los sonidos y finales del juego.
+Each time the strand is plucked. ⟶ Cada vez que se pellizca el hilo.
+When the faces are close and the cord falls. ⟶ Cuando las caras están cerca y cae el cordón.
+When the cord is pulled. With nothing set, the page goes black. ⟶ Cuando se tira del cordón. Sin nada elegido, la página se queda a oscuras.
+Hill ⟶ Colina
+Reset hill ⟶ Restablecer la colina
+Text EN ⟶ Texto EN
+Mast height ⟶ Altura del poste
+Mast at least at ⟶ Poste como mínimo en
+Sag ⟶ Comba
+Rip at ⟶ Arranque a
+Ring after ⟶ Suena tras
+Line ripped ⟶ Línea arrancada
+Phone rings ⟶ Suena el teléfono
+Hill: drag the points of the hill on the page to redraw it. The mast stands on it again when you let go. ⟶ Colina: arrastra en la página los puntos de la colina para redibujarla. El poste vuelve a plantarse en ella al soltar.
+Drag the points of the hill on the page. ⟶ Arrastra en la página los puntos de la colina.
+Back to the original hill ⟶ Volver a la colina original
+The poem: the telephone line, from the mast to the right edge of the page. The mast moves so the poem ends at the edge. ⟶ El poema: la línea de teléfono, del poste al borde derecho de la página. El poste se mueve para que el poema termine en el borde.
+The poem in English (empty: the same text). ⟶ El poema en inglés (vacío: el mismo texto).
+Thickness of the hill and the mast, px when the drawing is 900px tall. ⟶ Grosor de la colina y el poste, en px con el dibujo de 900 px de alto.
+How tall the mast is (× the drawing's height). ⟶ Lo alto que es el poste (× la altura del dibujo).
+The mast never stands further left than this (× the page width); a poem too long to fit runs off the edge. ⟶ El poste nunca queda más a la izquierda que esto (× el ancho de la página); un poema demasiado largo se sale por el borde.
+How much longer the line is than straight (0 = taut). ⟶ Cuánto más larga es la línea que en recto (0 = tensa).
+How hard you have to pull to rip it off the mast (letters of stretch). ⟶ Con qué fuerza hay que tirar para arrancarla del poste (letras de estiramiento).
+Seconds of silence between the rip and the first ring. ⟶ Segundos de silencio entre el arranque y el primer timbre.
+How many times the phone rings (0 = it never rings). ⟶ Cuántas veces suena el teléfono (0 = nunca suena).
+The snap and the ring. ⟶ El chasquido y el timbre.
+When the line is ripped off the mast. ⟶ Cuando la línea se arranca del poste.
+When the phone starts ringing. ⟶ Cuando el teléfono empieza a sonar.
+Curve ⟶ Curva
+Hairs ⟶ Pelos
+Anchor ⟶ Ancla
+Next ⟶ Siguiente
+Collapse after ⟶ Se derrumba tras
+All out with ⟶ Toda fuera con
+Hair size ⟶ Tamaño del pelo
+Area height ⟶ Altura del área
+Hole ⟶ Agujero
+Hole width ⟶ Ancho del agujero
+Grow to fit ⟶ Crecer para caber
+Face left ⟶ Mirar a la izquierda
+Tracking ⟶ Espaciado
+Add plucked ⟶ Sumar lo arrancado
+Pointy crack ⟶ Grieta en punta
+Whip fail ⟶ Fallo de latigazo
+Static after whip ⟶ Estática tras el latigazo
+Scream sound ⟶ Sonido del grito
+On collapse ⟶ Al derrumbarse
+Along ⟶ A lo largo
+Lean ⟶ Inclinación
+Sink ⟶ Hundido
+Curl ⟶ Rizo
+Hair ⟶ Pelo
+Hair plucked ⟶ Pelo arrancado
+Last hair ⟶ Último pelo
+Whip ⟶ Latigazo
+Collapse ⟶ Derrumbe
+Drag the line's points. Click the line to add a point; double-click a point to remove it. ⟶ Arrastra los puntos de la línea. Clic en la línea para añadir un punto; doble clic en un punto para quitarlo.
+Slide hairs along the line. Click one to select it here. ⟶ Desliza los pelos a lo largo de la línea. Haz clic en uno para seleccionarlo aquí.
+Click the line where the tapeworm should hang from. ⟶ Haz clic en la línea donde debe colgar la tenia.
+This tapeworm's own text, hidden inside at first and let out a share per plucked hair. Can be empty: then the tapeworm is only what you pluck. ⟶ El texto propio de esta tenia, escondido dentro al principio y que sale a trozos con cada pelo arrancado. Puede estar vacío: entonces la tenia es solo lo que arrancas.
+English version (shown when the page is in English). Empty = the main text. ⟶ Versión en inglés (se ve cuando la página está en inglés). Vacío = el texto principal.
+How many hairs are still left when the tapeworm has slid all the way out (each pluck before that lets out an equal share). ⟶ Cuántos pelos quedan cuando la tenia ha salido del todo (cada arranque antes de eso saca una parte igual).
+Font of the tapeworm and its hairs: a family name, or a CSS stack like ui-monospace, Menlo, monospace. Empty = the page font. ⟶ Fuente de la tenia y sus pelos: un nombre de familia o una lista CSS como ui-monospace, Menlo, monospace. Vacío = la fuente de la página.
+Size of the tapeworm's letters (px, adapts to the screen). ⟶ Tamaño de las letras de la tenia (px, se adapta a la pantalla).
+Hair letters relative to the tapeworm's (×). ⟶ Letras de los pelos respecto a las de la tenia (×).
+Gravity on the letters (× PeelType letters). ⟶ Gravedad sobre las letras (× las letras de PeelType).
+Height of the area in px. 0 = one screen. ⟶ Altura del área en px. 0 = una pantalla.
+A hole in the floor under the crack: whatever falls over it drops in. ⟶ Un agujero en el suelo bajo la grieta: lo que cae encima se cuela dentro.
+Width of the hole (× the page width). ⟶ Ancho del agujero (× el ancho de la página).
+Make the area taller than the screen so the whole tapeworm hangs free (page scrolls). Off: one screen. ⟶ Hace el área más alta que la pantalla para que la tenia entera cuelgue libre (la página se desplaza). Apagado: una pantalla.
+Bold letters for the tapeworm and the hairs. ⟶ Letras en negrita para la tenia y los pelos.
+Mirror the tapeworm: its letters face left and it reads from the bottom up, so its text comes out of the crack in reading order. ⟶ Refleja la tenia: sus letras miran a la izquierda y se lee de abajo arriba, así su texto sale de la grieta en orden de lectura.
+Letter spacing of the tapeworm and the hairs (× normal; lower = tighter). ⟶ Espaciado de letras de la tenia y los pelos (× normal; menos = más apretado).
+Plucked words join the tapeworm at the crack (so it ends up a remix of everything you plucked). Off: plucking only lets more of its own text out. ⟶ Las palabras arrancadas se unen a la tenia en la grieta (así acaba siendo una mezcla de todo lo que arrancaste). Apagado: arrancar solo saca más de su propio texto.
+The line comes to a sharp point where the tapeworm comes out (the highest point in the middle, or the control point at the anchor). ⟶ La línea termina en punta donde sale la tenia (el punto más alto del centro, o el punto de control en el ancla).
+A slight cartoon wave along the line, in px (0 = smooth). ⟶ Una ligera onda de dibujo animado a lo largo de la línea, en px (0 = lisa).
+How far along the line the crack opens (line samples). ⟶ Cuánto se abre la grieta a lo largo de la línea (muestras de línea).
+How thick the butt line is, in px. ⟶ Lo gruesa que es la línea del trasero, en px.
+Plucks, knocks and the collapse. ⟶ Arranques, golpes y el derrumbe.
+Pull the tapeworm hard and let go: it whips the butt and a scream plays. ⟶ Tira fuerte de la tenia y suelta: azota el trasero y suena un grito.
+After the whip: a second of static snow, and the poem starts over. ⟶ Tras el latigazo: un segundo de nieve estática, y el poema empieza de nuevo.
+The sound file played after the whip (path from the page, e.g. sounds/tapeworm-grunt.mp3). ⟶ El archivo de sonido que suena tras el latigazo (ruta desde la página, p. ej. sounds/tapeworm-grunt.mp3).
+What happens when everything comes down. ⟶ Lo que pasa cuando todo se viene abajo.
+Where on the line it grows (0 = left end, 1 = right end). Or drag it with the Hairs tool. ⟶ Dónde crece en la línea (0 = extremo izquierdo, 1 = extremo derecho). O arrástralo con la herramienta Pelos.
+Which side of the line it grows from. ⟶ De qué lado de la línea crece.
+How far the hair leans away from standing straight out of the line, in degrees (−80…80). Empty = almost straight out. ⟶ Cuánto se inclina el pelo respecto a salir recto de la línea, en grados (−80…80). Vacío = casi recto.
+Positive: how much of the hair starts past the line (0.5 = half), so its word crosses it. Negative: it sits that much away from the line, on the skin. ⟶ Positivo: cuánto del pelo empieza al otro lado de la línea (0,5 = la mitad), así su palabra la cruza. Negativo: queda así de lejos de la línea, sobre la piel.
+A fixed direction on the page, in degrees (-90 = straight up, 0 = right, 90 = down), for hairs on the skin away from the line. Empty = straight out of the line (plus Lean). ⟶ Una dirección fija en la página, en grados (-90 = hacia arriba, 0 = derecha, 90 = abajo), para pelos sobre la piel lejos de la línea. Vacío = recto desde la línea (más Inclinación).
+How much the hair bends along its length, in degrees (negative = the other way, 0 = straight). Empty = a little curl of its own. ⟶ Cuánto se curva el pelo a lo largo, en grados (negativo = hacia el otro lado, 0 = recto). Vacío = un pequeño rizo propio.
+Each time a hair is plucked. ⟶ Cada vez que se arranca un pelo.
+When the last hair is plucked. ⟶ Cuando se arranca el último pelo.
+When a hard pull makes the tapeworm whip the butt. ⟶ Cuando un tirón fuerte hace que la tenia azote el trasero.
+When the butt comes down. ⟶ Cuando el trasero se viene abajo.
+Snap at ⟶ Rompe a
+Open effort ⟶ Esfuerzo para abrir
+Pain ⟶ Dolor
+Pores ⟶ Poros
+Pale ink ⟶ Tinta pálida
+Black & white ⟶ Blanco y negro
+Pore reach ⟶ Alcance del poro
+Pore reach (touch) ⟶ Alcance del poro (táctil)
+Red scratches ⟶ Arañazos rojos
+Meaty pores ⟶ Poros carnosos
+Camera ⟶ Cámara
+Pan time ⟶ Tiempo de paneo
+Endless ⟶ Sin fin
+On complete ⟶ Al completar
+Text pool ⟶ Reserva de texto
+Pool EN ⟶ Reserva EN
+Fuzz ⟶ Pelusa
+Fuzz words ⟶ Palabras de pelusa
+Fuzz EN ⟶ Pelusa EN
+On clear ⟶ Al vaciar
+Depth ⟶ Profundidad
+Snags ⟶ Enganches
+Hidden ⟶ Oculta
+Pale ⟶ Pálida
+Chain ⟶ Cadena
+Twin ⟶ Gemela
+Twin EN ⟶ Gemela EN
+On extract ⟶ Al sacarla
+Size of the letters (px, adapts to the screen). ⟶ Tamaño de las letras (px, se adapta a la pantalla).
+Height of the buried area in px. 0 = one screen. ⟶ Altura del área enterrada en px. 0 = una pantalla.
+How hard lines are to draw out (×). Higher = slower. ⟶ Lo que cuesta sacar las líneas (×). Más = más lento.
+How much stretch a line takes before it snaps (×). ⟶ Cuánto estiramiento aguanta una línea antes de romperse (×).
+How much rubbing opens a pore (×). ⟶ Cuánto frotar abre un poro (×).
+How fast rubbing bare page makes it flinch (×). 0 = never. ⟶ Lo rápido que se estremece al frotar la página desnuda (×). 0 = nunca.
+Gravity on pulled text (× PeelType letters). ⟶ Gravedad sobre el texto sacado (× las letras de PeelType).
+Density of the page’s pores. 0 = none. ⟶ Densidad de los poros de la página. 0 = ninguno.
+Colour of the lines. Empty = the scene’s text colour. ⟶ Color de las líneas. Vacío = el color del texto de la escena.
+Colour of pale lines. ⟶ Color de las líneas pálidas.
+Font family. Empty = the scene’s font. ⟶ Familia de fuente. Vacío = la fuente de la escena.
+Scratches and dust in ink instead of red. ⟶ Arañazos y polvo en tinta en vez de rojo.
+How far from a pore you can rub it open or grab its line (×). ⟶ Desde qué distancia de un poro puedes abrirlo frotando o agarrar su línea (×).
+Extra reach on touch screens, on top of Pore reach (×). ⟶ Alcance extra en pantallas táctiles, además del Alcance del poro (×).
+Scratch lines keep their red, even in black & white. ⟶ Los arañazos conservan su rojo, incluso en blanco y negro.
+Pores keep their red (even in black & white) and are a little bigger and stronger, so they read better. ⟶ Los poros conservan su rojo (incluso en blanco y negro) y son algo más grandes y marcados, para que se lean mejor.
+Scraping, sliding, strain and pop sounds. ⟶ Sonidos de raspado, deslizamiento, tensión y chasquido.
+Where the next set of lines is. right/left/down/up: the rounds lie side by side across a wider page, and when one is cleared the view pans to the next. none: the next round grows in where you are. ⟶ Dónde está la siguiente tanda de líneas. right/left/down/up: las rondas están una junto a otra en una página más grande, y al vaciar una la vista se desplaza a la siguiente. none: la siguiente ronda crece donde estás.
+Seconds the camera takes to glide to the next set. ⟶ Segundos que tarda la cámara en deslizarse a la siguiente tanda.
+After the last round (or for rounds with no lines), keep growing random lines from the text pool. ⟶ Tras la última ronda (o en rondas sin líneas), seguir creando líneas al azar de la reserva de texto.
+What happens when the last round is cleared. ⟶ Lo que pasa al vaciar la última ronda.
+One line per row. Endless mode grows random lines from these. ⟶ Una línea por fila. El modo sin fin crea líneas al azar con estas.
+English text pool, one line per row. Empty = the main pool. ⟶ Reserva de texto en inglés, una línea por fila. Vacío = la reserva principal.
+Short words already standing out of pores (pinch and pluck). ⟶ Palabras cortas que ya asoman de los poros (pellizca y arranca).
+Words for the fuzz, separated by spaces. ⟶ Palabras para la pelusa, separadas por espacios.
+English fuzz words. Empty = the main ones. ⟶ Palabras de pelusa en inglés. Vacío = las principales.
+yes no so… ⟶ sí no ya…
+Where this round lies, in screens across (camera mode only). Empty = next along the camera direction. ⟶ Dónde está esta ronda, en pantallas a lo ancho (solo con cámara). Vacío = la siguiente en la dirección de la cámara.
+Where this round lies, in screens down (camera mode only). Empty = next along the camera direction. ⟶ Dónde está esta ronda, en pantallas hacia abajo (solo con cámara). Vacío = la siguiente en la dirección de la cámara.
+What happens when this round’s lines are all out. ⟶ Lo que pasa cuando todas las líneas de esta ronda están fuera.
+buried text… ⟶ texto enterrado…
+arc: a gentle curve · wave: curly · hook: curls at the root · pin: doubles back on itself · loop: crosses itself once · knot: tangled · coil: a spiral · giant: a big deep spiral · spring: a run of curls, twisting on itself · eight: twisted into a figure eight · fold: zig-zags back and forth · bridge: a curve of text already out, going in through two pores close together — pull the curve and it comes out of both sides ⟶ arc: una curva suave · wave: rizada · hook: se riza en la raíz · pin: vuelve sobre sí misma · loop: se cruza una vez · knot: enredada · coil: una espiral · giant: una espiral grande y honda · spring: una serie de rizos que se retuercen · eight: retorcida en forma de ocho · fold: va y viene en zigzag · bridge: una curva de texto ya fuera que entra por dos poros cercanos; tira de la curva y sale por los dos lados
+How deep it lies (0–1): deeper = more rubbing to open, slower and heavier to pull, fainter. Empty = random for its shape. ⟶ A qué profundidad está (0–1): más honda = más frotar para abrir, más lenta y pesada de sacar, más tenue. Vacío = al azar según su forma.
+Gaps between words where it catches; a firm tug gets it through. ⟶ Huecos entre palabras donde se engancha; un tirón firme la hace pasar.
+Fraction of the text that runs deeper than you can see (0–0.9): longer than it looks. ⟶ Parte del texto que sigue más hondo de lo que se ve (0–0,9): más larga de lo que parece.
+Pale ink, like a white hair. ⟶ Tinta pálida, como una cana.
+Pulling it out drags the tips of nearby buried lines out too. ⟶ Al sacarla arrastra también las puntas de las líneas enterradas cercanas.
+English version of the text (used when the page is in English). Empty = the main text. ⟶ Versión en inglés del texto (se usa cuando la página está en inglés). Vacío = el texto principal.
+A second line joined to the root of this one: as you pull, it follows the first out. ⟶ Una segunda línea unida a la raíz de esta: al tirar, sale detrás de la primera.
+English version of the twin. ⟶ Versión en inglés de la gemela.
+Centre across the page (0–1). Empty = placed automatically. Drag it with Move lines. ⟶ Centro a lo ancho de la página (0–1). Vacío = colocada automáticamente. Arrástrala con Mover líneas.
+Centre down the buried area (0–1). Empty = automatic. ⟶ Centro a lo alto del área enterrada (0–1). Vacío = automático.
+Direction it grows from the tip (degrees). Empty = random. With Move lines, drag the numbered tip to turn it. ⟶ Dirección en que crece desde la punta (grados). Vacío = al azar. Con Mover líneas, arrastra la punta numerada para girarla.
+What happens when this line comes out whole. ⟶ Lo que pasa cuando esta línea sale entera.
+How many hairs must be plucked before everything comes down (with several tapeworms, the plucks are split evenly between them). Empty = all of them (# here). ⟶ Cuántos pelos hay que arrancar antes de que todo se venga abajo (con varias tenias, los arranques se reparten por igual). Vacío = todos (# aquí).
+Wind ⟶ Viento
+Blows loose letters one way, over the whole page or inside an area. ⟶ Sopla las letras sueltas hacia un lado, en toda la página o dentro de un área.
+Magnet ⟶ Imán
+Pulls (or pushes) loose letters toward a point you can drag on the page. ⟶ Atrae (o empuja) las letras sueltas hacia un punto que puedes arrastrar en la página.
+Cursor repel ⟶ Repeler el cursor
+Loose letters get out of the way of the pointer. ⟶ Las letras sueltas se apartan del puntero.
+Ties & knots ⟶ Lazos y nudos
+Knot ⟶ Nudo
+Two lines tied together; the reader pulls them apart to undo the knot. ⟶ Dos líneas atadas; quien lee tira de ellas para deshacer el nudo.
+Cable ⟶ Cable
+A cable joining two lines, to loosen until it lets go. ⟶ Un cable que une dos líneas, para aflojar hasta que se suelte.
+Bow ⟶ Lazo
+A bow tying two lines; pull an end to undo it. ⟶ Un lazo que ata dos líneas; tira de un extremo para deshacerlo.
+Tangle ⟶ Enredo
+Loose strands knotted together; slip or fidget the knot to free them. ⟶ Hebras sueltas anudadas; desliza o trastea el nudo para liberarlas.
+Lines buried under the page: rub a pore open, then pull them out slowly. ⟶ Líneas enterradas bajo la página: frota un poro para abrirlo y sácalas despacio.
+A line with a tapeworm of text inside; pluck its hairs to let it out. ⟶ Una línea con una tenia de texto dentro; arráncale los pelos para que salga.
+A mast whose telephone line is the poem; rip it off and a phone rings. ⟶ Un poste cuya línea de teléfono es el poema; arráncala y suena un teléfono.
+Two faces share one strand of text: pluck it to bring them closer, then pull the cord. ⟶ Dos caras comparten un hilo de texto: pellízcalo para acercarlas y luego tira del cordón.
+Draw lines on the page by hand, in the game scenes' ink style. ⟶ Dibuja líneas a mano en la página, con la tinta de las escenas de juego.
+Floor hole ⟶ Agujero en el suelo
+A dark hole in the floor: loose letters that fall over it drop through and are gone. ⟶ Un agujero oscuro en el suelo: las letras sueltas que caen encima se cuelan y desaparecen.
+The page sways a little against the cursor, for depth. ⟶ La página se mece un poco contra el cursor, para dar profundidad.
+Add to the scene… type to filter ⟶ Añadir a la escena… escribe para filtrar
+Add to this paragraph… type to filter ⟶ Añadir a este párrafo… escribe para filtrar
+Peeling ⟶ Despegue
+Another place this paragraph starts peeling from, going left. ⟶ Otro sitio desde el que este párrafo empieza a despegarse, hacia la izquierda.
+Another place this paragraph starts peeling from, going right. ⟶ Otro sitio desde el que este párrafo empieza a despegarse, hacia la derecha.
+The strip stops at a letter until you pull hard enough to rip past it. ⟶ La tira se detiene en una letra hasta que tiras lo bastante fuerte para pasarla.
+Every letter is loose from the start; popping one makes the ones above fall. ⟶ Todas las letras están sueltas desde el principio; al sacar una, caen las de encima.
+Big gaps in the peeled strip slowly close up. ⟶ Los huecos grandes de la tira despegada se cierran poco a poco.
+Once the paragraph is peeled, its letters fade away. ⟶ Cuando el párrafo está despegado, sus letras se desvanecen.
+Movement ⟶ Movimiento
+Loose letters circle around a centre (drag its handle on the page). ⟶ Las letras sueltas giran alrededor de un centro (arrastra su asa en la página).
+Loose letters float up, swaying a little. ⟶ Las letras sueltas flotan hacia arriba, meciéndose un poco.
+Loose letters slide sideways but are pulled back to their line. ⟶ Las letras sueltas se deslizan de lado pero vuelven a su línea.
+The text comes out of a plughole like a strand of hair. ⟶ El texto sale de un desagüe como un pelo.
+Shape & pictures ⟶ Forma e imágenes
+A picture or a peelable line drawing under the paragraph. ⟶ Una imagen o un dibujo de líneas despegable bajo el párrafo.
+The letters fill a circle, heart, star… instead of lines. ⟶ Las letras llenan un círculo, un corazón, una estrella… en vez de líneas.
+The text follows a curve you draw, or a ring. ⟶ El texto sigue una curva que dibujas, o un anillo.
+The paragraph becomes a chat message, bubble and ticks included. ⟶ El párrafo se vuelve un mensaje de chat, con globo y marcas incluidos.
+Story ⟶ Historia
+When something happens here (a word peeled, the paragraph done…), do something: sound, colour, reveal… ⟶ Cuando pasa algo aquí (una palabra despegada, el párrafo terminado…), hacer algo: sonido, color, mostrar…
+A button shows up after a while (to go on, or to choose). ⟶ Aparece un botón al cabo de un rato (para seguir o para elegir).
+The paragraph is invisible until an event reveals it. ⟶ El párrafo es invisible hasta que un evento lo muestra.
+An arrow points at where to start pulling. ⟶ Una flecha señala dónde empezar a tirar.
+Line effects ⟶ Efectos de línea
+Add line effects ⟶ Añadir efectos de línea
+Add one strand ⟶ Añadir un hilo
+Add floor hole ⟶ Añadir agujero en el suelo
+Add parallax ⟶ Añadir parallax
+The paragraph's line drawing (illustration or chat bubble) trembles as its lines come loose and opens around the tear while you pull. ⟶ El dibujo de líneas del párrafo (ilustración o globo de chat) tiembla cuando se sueltan sus líneas y se abre alrededor del desgarro mientras tiras.
+The paragraph's line drawing (illustration or chat bubble) trembles each time a bit of a line comes loose, and opens around the tear while you pull. ⟶ El dibujo de líneas del párrafo (ilustración o globo de chat) tiembla cada vez que se suelta un trozo de línea, y se abre alrededor del desgarro mientras tiras.
+Two faces sharing one strand of spaghetti that is a line of poetry. Pluck it like a guitar string to bring them closer; then a cord falls, and pulling it turns the lights out. ⟶ Dos caras que comparten un espagueti que es un verso. Pellízcalo como una cuerda de guitarra para acercarlas; luego cae un cordón, y al tirar de él se apaga la luz.
+Across ⟶ Posición
+Amount ⟶ Cantidad
+Remove the floor hole from this scene ⟶ Quitar el agujero del suelo de esta escena
+How wide the hole is (× the drawing width). ⟶ Lo ancho que es el agujero (× el ancho del dibujo).
+Where it sits across the page (0 = left, 1 = right). ⟶ Dónde está a lo ancho de la página (0 = izquierda, 1 = derecha).
+Its colour. ⟶ Su color.
+The page sways a little against the cursor, for depth (mouse only). ⟶ La página se mece un poco contra el cursor, para dar profundidad (solo con ratón).
+Remove the parallax from this scene ⟶ Quitar el parallax de esta escena
+How far the page sways against the cursor (px). ⟶ Cuánto se mece la página contra el cursor (px).
+Apply gradient preset: Warm pulse ⟶ Aplicar el degradado guardado: Warm pulse
+Apply gradient preset: Leaf shadow ⟶ Aplicar el degradado guardado: Leaf shadow
+Apply gradient preset: Bruise ⟶ Aplicar el degradado guardado: Bruise
+Apply gradient preset: Paper ash ⟶ Aplicar el degradado guardado: Paper ash
+heart ⟶ corazón
+laugh ⟶ risa
+wow ⟶ asombro
+sad ⟶ tristeza
+smile ⟶ sonrisa
+star ⟶ estrella
+nothing ⟶ nada
+play a sound ⟶ un sonido
+lights out (page goes black) ⟶ apagar la luz (la página se queda a oscuras)
+lights back on ⟶ encender la luz
+static snow ⟶ nieve estática
+shake the page ⟶ sacudir la página
+go to the next scene ⟶ ir a la escena siguiente
+reveal a paragraph ⟶ mostrar un párrafo
+hide a paragraph ⟶ ocultar un párrafo
+page colour ⟶ color de la página
+set a flag ⟶ activar una marca
+twang, snap, ring… or sounds/file.mp3 ⟶ twang, snap, ring… o sounds/archivo.mp3
+seconds (1) ⟶ segundos (1)
+strength (1) ⟶ fuerza (1)
+scene key (empty: next in its group) ⟶ clave de la escena (vacío: la siguiente de su grupo)
+paragraph id ⟶ id del párrafo
+flag name ⟶ nombre de la marca
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();
@@ -1576,6 +1901,11 @@ function uxT(s) {
   const key = norm(s);
   const hit = UX_ES.get(key);
   if (hit !== undefined) return hit;
+  // a sentence with a count in it ("… (20 here).") is listed once with # for the number
+  if (/\d/.test(key)) {
+    const nums = key.match(/\d+/g), es = UX_ES.get(key.replace(/\d+/g, '#'));
+    if (es !== undefined) { let i = 0; return es.replace(/#/g, () => nums[i++] ?? '#'); }
+  }
   // a trailing ↻ / … / : is kept around a known phrase
   const m = /^(.*?)([\s↻…:]+)$/.exec(key);
   if (m && UX_ES.has(m[1])) return UX_ES.get(m[1]) + m[2];
@@ -1666,7 +1996,14 @@ function uxApplyLanguage() {
 }
 state.uxOnSetting?.((key) => { if (key === 'lang') uxApplyLanguage(); });
 if (isEs()) uxApplyLanguage();
-state.ux = Object.assign(state.ux || {}, { t: uxT, applyLanguage: uxApplyLanguage, esDictionary: UX_ES });
+// the English of an element's text while the editor shows it in Spanish (code that goes by labels reads this)
+function uxEnText(el) {
+  let s = '';
+  const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) { const en = isEs() ? uxOrigText.get(n) : undefined; s += en !== undefined && n.data !== en ? en : n.data; }
+  return s;
+}
+state.ux = Object.assign(state.ux || {}, { t: uxT, applyLanguage: uxApplyLanguage, esDictionary: UX_ES, enText: uxEnText });
 
 } catch (err) {
   console.error('editor-i18n failed:', err);

@@ -77,7 +77,7 @@ export function renderTapewormEditor(root, cfg, api) {
       <div class="editor-row">
         <label data-help="One tapeworm after another, sharing the hairs: the plucks are split evenly between them; when one is all out it falls and the next starts inside. Pick whose text to edit (the page shows it).">Tapeworm</label>
         <div class="lineart-draw-tools tw-stages">
-          ${Array.from({ length: nStages }, (_, k) => `<button type="button" data-tw-stage="${k}" class="${k === ui.stage ? 'active' : ''}" aria-pressed="${k === ui.stage}">${k + 1}</button>`).join('')}
+          ${Array.from({ length: nStages }, (_, k) => `<button type="button" data-tw-stage="${k}" class="${k === ui.stage ? 'active' : ''}" aria-pressed="${k === ui.stage}" data-help="Edit this tapeworm's text (the page shows it)">${k + 1}</button>`).join('')}
           <button type="button" data-tw="stageAdd" data-help="Add a tapeworm that starts once this last one has fallen">+ Next</button>
           ${ui.stage > 0 ? `<button type="button" data-tw="stageDel" class="danger-icon-button" data-help="Remove this tapeworm">×</button>` : ''}
         </div>

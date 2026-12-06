@@ -1365,7 +1365,8 @@ function uxAddIcon(it) {
 }
 function uxRenderAddMenu(filter = '') {
   const q = filter.trim().toLowerCase();
-  const shown = uxAddItems.filter(it => !q || `${it.label} ${it.desc} ${it.group}`.toLowerCase().includes(q));
+  const tr = (v) => (state.uxT ? state.uxT(v) : v) || '';
+  const shown = uxAddItems.filter(it => !q || `${it.label} ${it.desc} ${it.group} ${tr(it.label)} ${tr(it.desc)} ${tr(it.group)}`.toLowerCase().includes(q));
   uxAddActive = Math.min(uxAddActive, Math.max(0, shown.length - 1));
   let html = '', lastGroup = '';
   shown.forEach((it, k) => {

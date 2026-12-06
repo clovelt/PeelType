@@ -2605,6 +2605,11 @@ function syncPeelStrokeOrigins(forceSnap = false) {
     const layout = positions[stroke.blockIdx]?.attachment;
     if (!layout) continue;
     const offsetY = getBlockRenderOffsetY(stroke.blockIdx);
+    // nothing it depends on has moved since last time: its origins would come out the same (the frame
+    // token changes every frame, so this per-stroke check is what actually skips; animated strokes always run)
+    const syncKey = `${layout.x}|${layout.y}|${layout.width}|${layout.height}|${offsetY}|${isEditor}`;
+    if (!forceSnap && !stroke.svgAnim && stroke.initialized && stroke._syncKey === syncKey) continue;
+    stroke._syncKey = syncKey;
     // Compute CSS animation transform matrix for this stroke (null = no animation)
     const animMatrix = stroke.svgAnim ? computeAnimTransformMatrix(stroke.svgAnim, now) : null;
     for (const n of stroke.nodes) {

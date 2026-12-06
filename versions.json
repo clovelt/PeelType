@@ -193,6 +193,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "4863c74f54727f790165881086352a7b9d81473f",
+     "date": "2026-12-06",
+     "note": "Plays the same; scenes imported from Mario's draw engine hold together by their joints (his Apple stands on its table)."
+    },
+    {
      "sha": "e9181ef37f028663d85cafa71631a7be7a998d34",
      "date": "2026-12-06",
      "note": "Plays the same; lines you draw on the pot, plate or faucet in the prefab editor show in the kitchen and move with them."

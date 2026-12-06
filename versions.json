@@ -183,6 +183,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "8432f4e4c35ce75e17f04f5a3d364aa555f2063e",
+     "date": "2026-12-06",
+     "note": "Plays the same; its texts are edited on each object (select it in the editor), in Spanish and English."
+    },
+    {
      "sha": "ce0731f2bf83370eac4c50195e16a5689f38e8a0",
      "date": "2026-12-05",
      "note": "Looks and plays the same; ready for placing things on the drawing in the editor (the water's boil settings and every material now belong to the pieces)."

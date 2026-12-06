@@ -262,28 +262,64 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const OWN = new Set(['hob/pot', 'hob/water', 'hob/burner', 'faucet/tap', 'stove/knob', 'plate/dish', 'packet/film', 'packet/strip', 'packet/spaghetti']);
   const strokesOf = e => { const a = e.components.drawing && doc.assets?.[e.components.drawing.asset]; return a?.kind === 'drawing' && Array.isArray(a.content?.strokes) ? a.content.strokes : []; };
   const matScale = m => ({ sx: m[1] === 0 ? Math.abs(m[0]) : Math.hypot(m[0], m[1]), sy: m[2] === 0 ? Math.abs(m[3]) : Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) });
-  function buildShell(e, points, closed) {
+  // anchors: points (the body's own frame) that joints hold; each is a particle of the body that collides with nothing
+  function buildShell(e, points, closed, anchors = [], owner = null) {
     const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
-    if (closed) pts.push(pts[0]);
-    for (let i = 0; i < pts.length - 1; i++) { const A = pts[i], B = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2))); for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) }); }
-    if (!closed) nodes.push(pts[pts.length - 1]);
+    const fixed = e.components.rigidShell?.fixed === true;
+    // its physics: its own points, long sides split every two letters (an edge searches its bounding box for
+    // particles, so long edges cost a lot); past 40 nodes (Mario's drawings have up to hundreds of points) the
+    // outline is resampled evenly to 40 instead. The drawing keeps every point and rides the body.
+    const path = closed ? [...pts, pts[0]] : pts.slice();
+    for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2))); for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) }); }
+    if (!closed) nodes.push(path[path.length - 1]);
+    if (nodes.length > 40) {
+      nodes.length = 0;
+      const cum = [0]; for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+      const total = cum[cum.length - 1], count = 40, steps = closed ? count : count - 1;
+      for (let j = 0, seg = 0; j < count; j++) {
+        const d = total * j / steps; while (seg < path.length - 2 && cum[seg + 1] < d) seg++;
+        const A = path[seg], B = path[seg + 1], f = (d - cum[seg]) / Math.max(1e-9, cum[seg + 1] - cum[seg]);
+        nodes.push({ x: lerp(A.x, B.x, clamp(f)), y: lerp(A.y, B.y, clamp(f)) });
+      }
+    }
     if (nodes.length < 2) return null;
-    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass: (M.mass ?? 8) / nodes.length, friction: M.friction ?? 0.4, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
-    for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
-    if (closed) world.link(ps[ps.length - 1], ps[0], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
-    o.ps = ps; o.g = world.group(ps, { k: 1 });
+    const mass = fixed ? 0 : (M.mass ?? 8) / (nodes.length + anchors.length); // fixed: it never moves (mass 0 = static)
+    // (parts held together by joints share one owner: they don't collide with each other, as in Mario's scenes)
+    const own = owner || o;
+    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass, friction: M.friction ?? 0.4, cat: 0, mask: STATIC | HARD | SHELL, owner: own, hold: 0.95 }));
+    for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: own } });
+    if (closed) world.link(ps[ps.length - 1], ps[0], { k: 1, edge: { cat: HARD, r: wallR, owner: own } });
+    o.anchors = anchors.map(a => { const q = Pm(e.m, a.x, a.y); return world.add(q.x, q.y, { r: 0.5, mass, cat: 0, mask: 0, owner: own, hold: 0.95 }); });
+    o.ps = ps; o.g = world.group([...ps, ...o.anchors], { k: 1 });
+    o.outline = pts.map(q => world.toLocal(o.g, q.x, q.y));
     return o;
   }
+  // Joints (imported from Mario's scenes): a pinJoint holds two bodies together at a point (or one body to the
+  // world: a static point); a bend whose min equals its max holds their angle too, with its softness. Bends
+  // with a range turn freely for now.
+  const jointK = soft => clamp(1 - (Number.isFinite(soft) ? soft : 0), 0.02, 1);
   function buildExtras(entities) {
-    extras = { bodies: [], inks: [], dials: [] };
+    extras = { bodies: [], inks: [], dials: [], joints: 0 };
+    const pathIn = (e, id) => (e.scenePath ? e.scenePath + '/' + id : id);
+    const anchorsOf = new Map(), joints = [], bends = [];
     for (const e of entities) {
       if (OWN.has(e.path)) continue;
+      if (e.components.pinJoint) { const j = e.components.pinJoint, parts = (j.parts || []).map(pt => ({ ...pt, path: pt.body ? pathIn(e, pt.body) : null })); joints.push({ e, j, parts }); for (const pt of parts) if (pt.path) { if (!anchorsOf.has(pt.path)) anchorsOf.set(pt.path, []); pt.ai = anchorsOf.get(pt.path).push(pt.at || { x: 0, y: 0 }) - 1; } }
+      if (e.components.bend) bends.push({ e, b: e.components.bend });
+    }
+    // bodies joined (directly or through others) form one jointed set
+    const up = new Map(), find = x => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; };
+    for (const { parts } of joints) { const ps = parts.filter(pt => pt.path).map(pt => pt.path); for (const q of ps) if (!up.has(q)) up.set(q, q); for (let i = 1; i < ps.length; i++) up.set(find(ps[i]), find(ps[0])); }
+    const setOwner = new Map(), ownerFor = path => { if (!up.has(path)) return null; const r0 = find(path); if (!setOwner.has(r0)) setOwner.set(r0, { kind: 'jointed' }); return setOwner.get(r0); };
+    const byPath = new Map();
+    for (const e of entities) {
+      if (OWN.has(e.path) || e.components.pinJoint || e.components.bend) continue;
       const c = e.components, strokes = strokesOf(e);
       if (c.rigidShell) {
         const st = strokes[c.rigidShell.stroke ?? 0];
         if (st?.ellipse) { const b = buildPlate(e); b.e = e; b.used = c.rigidShell.stroke ?? 0; extras.bodies.push(b); continue; }
         const pts = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? c.rigidShell.points : st?.points;
-        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed); if (b) { b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
+        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed, anchorsOf.get(e.path) || [], ownerFor(e.path)); if (b) { byPath.set(e.path, b); b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
       }
       if (strokes.length) extras.inks.push({ m: e.m, strokes });
       if (c.control?.kind === 'dial') {
@@ -293,11 +329,33 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         extras.dials.push({ x: at.x, y: at.y, R, ring: fillTo(t0, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))) });
       }
     }
+    if (joints.length) wireJoints(joints, bends, byPath, pathIn);
+  }
+  function wireJoints(joints, bends, byPath, pathIn) {
+    const pinOf = new Map();
+    for (const { e, j, parts } of joints) {
+      const ends = parts.map(pt => (pt.path ? byPath.get(pt.path)?.anchors[pt.ai] : null));
+      const k = jointK(j.softness);
+      if (ends[0] && ends[1]) { world.link(ends[0], ends[1], { k, rest: 0, tag: 'joint' }); pinOf.set(e.path, { a: byPath.get(parts[0].path), b: byPath.get(parts[1].path), p: ends[0] }); extras.joints++; }
+      else {
+        const i = ends[0] ? 0 : ends[1] ? 1 : -1; if (i < 0) continue;
+        const w = parts[1 - i], q = Pm(e.m, w.at?.x ?? 0, w.at?.y ?? 0), fixedPt = world.add(q.x, q.y, { r: 0.5, mass: 0, cat: 0, mask: 0 });
+        world.link(fixedPt, ends[i], { k, rest: 0, tag: 'joint' }); extras.joints++;
+      }
+    }
+    // a bend that holds one angle: the far end of b kept at its distance from the nearest point of a
+    for (const { e, b } of bends) {
+      if (!(b.limit && Math.abs((b.max ?? 0) - (b.min ?? 0)) < 0.5)) continue;
+      const jt = pinOf.get(pathIn(e, b.joint)); if (!jt) continue;
+      const far = jt.b.ps.reduce((m, q) => (Math.hypot(q.x - jt.p.x, q.y - jt.p.y) > Math.hypot(m.x - jt.p.x, m.y - jt.p.y) ? q : m), jt.b.ps[0]);
+      const near = nearestNode(jt.a.ps, far.x, far.y, Infinity);
+      if (near && far) world.link(near, far, { k: jointK(b.softness), tag: 'bend' });
+    }
   }
   function drawExtras() {
     for (const b of extras.bodies) {
       if (b.kind === 'plate') { const c = dishCentre(b); g.beginPath(); g.ellipse(c.x, c.y, b.RX, b.RY, b.g.ang, 0, Math.PI * 2); g.stroke(); }
-      else poly(b.ps, b.closed);
+      else poly(b.outline.map(q => world.toWorld(b.g, q.x, q.y)), b.closed);
     }
     for (const d of extras.inks) for (const st of d.strokes) {
       if (st.ellipse) { const [cx, cy, rx, ry] = st.ellipse, c = Pm(d.m, cx, cy), q = matScale(d.m); g.beginPath(); g.ellipse(c.x, c.y, Math.abs(rx * q.sx * k), Math.abs(ry * q.sy * k), q.ang, 0, Math.PI * 2); g.stroke(); }
@@ -1029,7 +1087,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         rms: Math.sqrt(ke / Math.max(1, world.particles.length)), vmax, inverted,
         seams: packet.seams.filter(l => !l.broken).length + '/' + packet.seams.length,
         broken: packet.seams.map((l, i) => (l.broken ? i : -1)).filter(i => i >= 0), tearDamage: +(packet.damage || 0).toFixed(2), tearPull: Math.round((packet.pull || 0) / packet.rowTear * 100), seamRows: (() => { const m = new Map(); for (const l of packet.seams) if (!l.broken) m.set(l.row, (m.get(l.row) || 0) + Math.max(0, l.force)); return [...m].map(([r, f]) => r + ':' + Math.round(f / packet.rowTear * 100)).join(' '); })(),
-        faucet: xy(faucet.hub), knob: { ...xy(knob), R: knob.R }, plate: xy(plateCentre()), plateAng: plate.g.ang, extras: { bodies: extras.bodies.map(b => ({ kind: b.kind, at: xy(b.kind === 'plate' ? dishCentre(b) : b.ps[0]), n: b.ps.length })), inks: extras.inks.length, dials: extras.dials.length },
+        faucet: xy(faucet.hub), knob: { ...xy(knob), R: knob.R }, plate: xy(plateCentre()), plateAng: plate.g.ang, extras: { bodies: extras.bodies.map(b => ({ kind: b.kind, at: xy(b.kind === 'plate' ? dishCentre(b) : b.ps[0]), n: b.ps.length, ang: +b.g.ang.toFixed(3) })), inks: extras.inks.length, dials: extras.dials.length, joints: extras.joints },
         pot: { x: Math.round(top.x), top: Math.round(top.y), bottom: Math.round(bot.y), ang: pot.g.ang, cx: pot.g.cx, cy: pot.g.cy, rim: xy(pot.ps[pot.corner[1]]) },
         surfaceY: Math.round(sw.y), ptr: ptr && ptr.kind,
         surface: water.xs.filter((_, i) => i % 4 === 0).map(x => Math.round(toW(x, water.surfaceY(x)).y)),

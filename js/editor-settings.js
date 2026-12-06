@@ -616,7 +616,7 @@ function uxPlaceSearch() {
   else if (row.parentElement === uxHeader) { editorTabs.before(row); row.classList.remove('ux-search-bar'); }
 }
 // tabs, sections and buttons get their icons
-const UX_TAB_ICONS = { content: 'type', design: 'palette', behavior: 'zap', scene: 'layers' };
+const UX_TAB_ICONS = { scene: 'layers', objects: 'shapes', content: 'type', behavior: 'zap' };
 for (const b of editorTabs.querySelectorAll('button[data-tab]')) b.insertAdjacentHTML('afterbegin', uxIcon(UX_TAB_ICONS[b.dataset.tab] || 'dot', 'ux-tab-ico'));
 const UX_TAB_HELP = {
   content: 'Content: the selected paragraph’s words, its note, and how it peels.',
@@ -963,10 +963,10 @@ const UX_SHORTCUTS = [
   { id: 'toolSelect', keys: 'v', group: 'Tools', label: 'Select tool', run: () => state.uxSetTool?.('select') },
   { id: 'toolPlay', keys: 'p', group: 'Tools', label: 'Play tool (use the scene as a reader)', run: () => state.uxSetTool?.('play') },
   // editor
-  { id: 'tabContent', keys: '1', group: 'Editor', label: 'Content tab', run: tab('content') },
-  { id: 'tabDesign', keys: '2', group: 'Editor', label: 'Design tab', run: tab('design') },
-  { id: 'tabBehavior', keys: '3', group: 'Editor', label: 'Behavior tab', run: tab('behavior') },
-  { id: 'tabScene', keys: '4', group: 'Editor', label: 'Scene tab', run: tab('scene') },
+  { id: 'tabScene', keys: '1', group: 'Editor', label: 'Scene tab', run: tab('scene') },
+  { id: 'tabObjects', keys: '2', group: 'Editor', label: 'Objects tab', run: tab('objects') },
+  { id: 'tabContent', keys: '3', group: 'Editor', label: 'Text tab', run: tab('content') },
+  { id: 'tabBehavior', keys: '4', group: 'Editor', label: 'Behavior tab', run: tab('behavior') },
   { id: 'search', keys: '/', group: 'Editor', label: 'Find a setting', builtin: true },
   { id: 'foldAll', keys: 'alt+[', group: 'Editor', label: 'Fold every section', run: () => uxFoldAll(false) },
   { id: 'unfoldAll', keys: 'alt+]', group: 'Editor', label: 'Unfold every section', run: () => uxFoldAll(true) },

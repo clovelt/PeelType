@@ -1453,6 +1453,12 @@ Use the scene as a reader would, with the editor still open: no handles or gizmo
 Drag to move the toolbar. Let go near an edge of the window to dock it there. ⟶ Arrastra para mover la barra. Suéltala cerca de un borde de la ventana para pegarla ahí.
 Step back to the previous saved state. ⟶ Volver al estado guardado anterior.
 Step forward to the next saved state. ⟶ Avanzar al siguiente estado guardado.
+Objects tab ⟶ Pestaña Objetos
+Text tab ⟶ Pestaña Texto
+Scene: the page and its lettering, how paragraphs come in, the camera, and scene-wide mechanics. Where a new scene starts. ⟶ Escena: la página y sus letras, cómo entran los párrafos, la cámara y las mecánicas de toda la escena. Por aquí empieza una escena nueva.
+Objects: what stands in a game scene, where it sits on each screen, and what each one says and is made of. ⟶ Objetos: lo que hay en una escena de juego, dónde está en cada pantalla, qué dice cada uno y de qué está hecho.
+Text: the selected paragraph — its words, how it peels, its font, colour, illustration and modifiers. ⟶ Texto: el párrafo seleccionado — sus palabras, cómo se despega, su fuente, color, ilustración y modificadores.
+What stands in the scene and where it sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Lo que hay en la escena y dónde está en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.
 Select tool ⟶ Herramienta Seleccionar
 Play tool (use the scene as a reader) ⟶ Herramienta Probar (usar la escena como un lector)
 Where each object of the scene sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed. ⟶ Dónde está cada objeto de la escena en cada pantalla. Con la herramienta Seleccionar, arrastra un objeto en la página: la esquina cambia su tamaño, el punto de arriba lo gira y el clic derecho deshace lo que colocaste.

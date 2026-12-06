@@ -193,6 +193,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "b80ac027e14ab1d297e0ab7078e62133c44e236a",
+     "date": "2026-12-06",
+     "note": "Plays the same; imported Mario scenes keep their hinges within their range."
+    },
+    {
      "sha": "4863c74f54727f790165881086352a7b9d81473f",
      "date": "2026-12-06",
      "note": "Plays the same; scenes imported from Mario's draw engine hold together by their joints (his Apple stands on its table)."

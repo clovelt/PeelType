@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "b274c7b36b21217b0c99a176e264ac1b66098d37",
+     "date": "2026-12-06",
+     "note": "Smoother while dragging a strip: about a fifth less work per frame."
+    },
+    {
      "sha": "3d24ba37c3de3ef77145ac352103d8fded3ec80d",
      "date": "2026-12-06",
      "note": "Same chat, opens faster: its text is read in a fraction of the time."

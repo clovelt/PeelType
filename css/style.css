@@ -3575,3 +3575,47 @@ body.editor-open.ux-tool-erase .block-gizmo, body.editor-open.ux-tool-erase .tra
 .ux-lib-foot { font-size: 12px; color: var(--ux-ink-2, rgba(74, 74, 74, 0.7)); padding: 0 2px; }
 .ux-world-svg .ux-lib-ghost polyline { stroke: var(--ux-accent, #1f6f52); stroke-dasharray: 4 3; stroke-width: 1.2; }
 body.editor-open.ux-tool-place .ux-world-layer.placing { cursor: crosshair; }
+.ux-lib-tile:disabled { opacity: 0.4; cursor: default; }
+.ux-lib-tile:disabled:hover { background: transparent; }
+/* The prefab editor: the object alone on a sheet over the page */
+body.ux-pfe-open #editorPanel, body.ux-pfe-open #editorUtilityPanel, body.ux-pfe-open #uxToolbar, body.ux-pfe-open .ux-lib { visibility: hidden !important; }
+.ux-pfe { position: fixed; inset: 12px; z-index: 2500; display: grid; grid-template-rows: auto minmax(0, 1fr); box-sizing: border-box;
+  background: var(--page-bg, #f5f0e8); color: var(--ux-ink, #4a4a4a); border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.2)); box-shadow: 0 16px 48px rgba(40, 40, 40, 0.22);
+  border-radius: max(0px, calc(var(--ux-radius, 6px) * 1.2)); font: var(--ux-fs, 13px) var(--ux-font, inherit); overflow: hidden; }
+.ux-pfe[hidden], body:not(.editor-open) .ux-pfe, body.ui-hidden .ux-pfe { display: none !important; }
+.ux-pfe button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 9px; border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.2)); background: var(--ux-bg-solid, #f5f0e8); color: inherit; font: inherit; cursor: pointer; border-radius: max(0px, calc(var(--ux-radius, 6px) * 0.6)); }
+.ux-pfe button:hover:not(:disabled) { background: var(--ux-hover, rgba(74, 74, 74, 0.08)); }
+.ux-pfe button:disabled { opacity: 0.4; cursor: default; }
+.ux-pfe button svg { width: 15px; height: 15px; flex: none; }
+.ux-pfe-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); background: var(--ux-bg-solid, #f5f0e8); }
+.ux-pfe-back svg { transform: rotate(180deg); }
+.ux-pfe-name { font: inherit; font-weight: 600; min-width: 0; width: 18em; padding: 4px 7px; }
+.ux-pfe-users { color: var(--ux-ink-2, rgba(74, 74, 74, 0.65)); font-size: 12px; }
+.ux-pfe-sp { flex: 1; }
+.ux-pfe-body { display: grid; grid-template-columns: auto minmax(0, 1fr) 300px; min-height: 0; }
+.ux-pfe-tools { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-right: 1px solid var(--ux-line, rgba(74, 74, 74, 0.12)); }
+.ux-pfe .ux-pfe-tools button { width: 32px; height: 32px; padding: 0; justify-content: center; }
+.ux-pfe .ux-pfe-tools button[aria-pressed="true"] { background: var(--ux-accent, #1f6f52); border-color: var(--ux-accent, #1f6f52); color: #fff; }
+.ux-pfe-svg { width: 100%; height: 100%; min-height: 0; touch-action: none; }
+.ux-pfe-svg.tool-draw { cursor: crosshair; }
+.ux-pfe-svg.tool-erase { cursor: pointer; }
+.ux-pfe-svg polyline { fill: none; stroke: var(--ux-ink, #4a4a4a); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ux-pfe-svg .ux-pfe-other polyline { stroke-dasharray: 4 4; stroke-width: 1; opacity: 0.6; }
+.ux-pfe-svg .ux-pfe-part:not(.sel) { opacity: 0.45; }
+.ux-pfe-svg .ux-pfe-part.sel polyline { stroke: var(--ux-ink, #4a4a4a); }
+.ux-pfe-svg .ux-pfe-stroke.gone { opacity: 0.12; }
+.ux-pfe-side { display: grid; align-content: start; gap: 8px; padding: 10px; overflow: auto; border-left: 1px solid var(--ux-line, rgba(74, 74, 74, 0.12)); background: var(--ux-bg-solid, #f5f0e8); }
+.ux-pfe-h { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ux-accent, #1f6f52); margin-top: 4px; }
+.ux-pfe-parts { display: grid; gap: 3px; }
+.ux-pfe .ux-pfe-row { width: 100%; justify-content: flex-start; text-align: left; }
+.ux-pfe .ux-pfe-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux-pfe .ux-pfe-row[aria-pressed="true"] { border-color: var(--ux-accent, #1f6f52); box-shadow: inset 0 0 0 1px var(--ux-accent, #1f6f52); }
+.ux-pfe .ux-pfe-add { border-style: dashed; }
+.ux-pfe-field { display: flex; align-items: center; gap: 8px; }
+.ux-pfe-field label { min-width: 70px; }
+.ux-pfe-field .ux-pfe-mat { flex: 1; justify-content: space-between; }
+.ux-pfe-slot { display: grid; gap: 3px; }
+.ux-pfe-slot-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.ux-pfe .ux-pfe-expose { width: 28px; padding: 0; justify-content: center; }
+.ux-pfe .ux-pfe-expose[aria-pressed="true"] { color: var(--ux-accent, #1f6f52); border-color: var(--ux-accent, #1f6f52); }
+.ux-pfe-slot textarea { box-sizing: border-box; width: 100%; resize: vertical; line-height: 1.35; padding: 4px 7px; font: inherit; }

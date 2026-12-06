@@ -3530,3 +3530,11 @@ body.editor-open.ux-tool-play .ux-handle-layer, body.editor-open.ux-tool-play .u
 /* "When…" rows in the canvas games' panels: an action per moment (js/moment-actions.js) */
 .moment-pick { display: grid; gap: 4px; min-width: 0; }
 .moment-pick select, .moment-pick input { width: 100%; min-width: 0; }
+
+/* Objects → the inspector of the selected object (its exposed texts) */
+#uxWorldRoot .ux-insp { margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); display: grid; gap: 6px; }
+#uxWorldRoot .ux-insp-head { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ux-accent, #1f6f52); }
+#uxWorldRoot .ux-insp-field { display: grid; gap: 3px; }
+#uxWorldRoot .ux-insp-field label { display: flex; align-items: center; gap: 6px; }
+#uxWorldRoot .ux-insp-field textarea { box-sizing: border-box; width: 100%; min-height: 26px; resize: vertical; line-height: 1.35; padding: 4px 7px; }
+#uxWorldRoot .ux-insp-none { font-style: italic; color: var(--ux-ink-2, rgba(74, 74, 74, 0.6)); }

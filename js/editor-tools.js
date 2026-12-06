@@ -1707,16 +1707,115 @@ function uxWorldSetHidden(id, hidden) {
   if (hidden && uxW.sel === id) uxW.sel = null;
   uxWorldWrite(m, id, { hidden }, `${hidden ? 'Hide' : 'Show'} ${it.name} (${UX_SCREENS.find(s => s[0] === m.L)?.[1] || m.L})`, { layoutOnly: true });
 }
+// ── The inspector: what the selected object exposes (docs/prefabs-schema.md §7) ──
+// Texts for now: each exposed text slot in Spanish and English. An edit is an override on the
+// instance (the prefab itself is untouched); right-click a field to go back to the object's own text.
+const uxSceneLang = () => (typeof storedLocale !== 'undefined' && storedLocale === 'en' ? 'en' : 'es');
+const uxIsBi = (v) => v && typeof v === 'object' && !Array.isArray(v) && ('es' in v || 'en' in v);
+const uxAsLines = (v) => (Array.isArray(v) ? v.join('\n') : String(v ?? ''));
+const uxSame = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function uxInspectorFields(m, id) {
+  const it = m.items.find(x => x.id === id);
+  if (!it) return null;
+  const sc = m.st.doc.scenes?.[it.inst.scene];
+  const fields = [];
+  for (const x of sc?.exposed || []) {
+    if (x.component !== 'text' || !/^slots\./.test(x.prop || '') || String(x.path).includes('/')) continue;
+    const slot = x.prop.slice(6);
+    const base = sc.entities?.[x.path]?.components?.text?.slots || {};
+    const over = it.inst.overrides?.[x.path]?.text?.slots;
+    const value = over && slot in over ? over[slot] : base[slot];
+    fields.push({ x, slot, path: x.path, base, value, prefab: base[slot], edited: Boolean(over && slot in over && !uxSame(over[slot], base[slot])),
+      list: Array.isArray(value) || Array.isArray(value?.es) || Array.isArray(value?.en) });
+  }
+  return { it, sc, fields };
+}
+function uxInspectorSig(m) {
+  const f = uxW.sel && uxInspectorFields(m, uxW.sel);
+  return f ? [uxW.sel, f.fields.map(x => [x.slot, x.value, x.edited])] : null;
+}
+function uxInspectorHTML(m) {
+  const f = uxW.sel && uxInspectorFields(m, uxW.sel);
+  if (!f) return '';
+  const lang = uxWLang();
+  const rows = f.fields.map((fd, k) => {
+    const label = uxWD.pickText(fd.x.label, lang), help = uxWD.pickText(fd.x.help, lang);
+    const langs = uxIsBi(fd.value) ? ['es', 'en'] : [uxSceneLang()];
+    return `<div class="ux-insp-field${fd.edited ? ' edited' : ''}" data-k="${k}">
+      <label data-help="${esc(help)}">${esc(label)}${fd.edited ? `<span class="ux-world-edited" data-help="${esc(T('Changed on this object. Right-click to go back to its own text.'))}"></span>` : ''}</label>
+      ${langs.map(l => `<textarea rows="1" spellcheck="false" data-k="${k}" data-lang="${l}" data-help="${esc(help)}${fd.list ? ` ${esc(T('One per line.'))}` : ''}" placeholder="${esc(l === 'es' ? 'Español' : 'English')}">${esc(uxAsLines(uxIsBi(fd.value) ? fd.value[l] : fd.value))}</textarea>`).join('')}
+    </div>`;
+  }).join('');
+  return `<div class="ux-insp" data-id="${esc(f.it.id)}">
+    <div class="ux-insp-head" data-help="${esc(T('What this object lets you change. Changes stay on this object; the object itself is untouched.'))}">${esc(f.it.name)}</div>
+    ${rows || `<em class="ux-insp-none">${esc(T('Nothing to change on this object yet.'))}</em>`}
+  </div>`;
+}
+function uxFitInspector() {
+  for (const ta of uxWorldRoot.querySelectorAll('.ux-insp textarea')) { ta.style.height = 'auto'; ta.style.height = `${Math.max(26, Math.min(160, ta.scrollHeight + 2))}px`; }
+}
+// write the whole slots object of that entity (components merge shallowly when the world resolves)
+function uxInspectorWrite(fd, it, nextValue, name) {
+  const m = uxWorldModel();
+  if (!m) return;
+  const cfg = cfgNow(), gc = cfg[m.g.key];
+  if (!gc) return;
+  const root = m.st.doc.root;
+  gc.world = gc.world && typeof gc.world === 'object' ? gc.world : {};
+  const inst = uxObjPath(gc.world, ['scenes', root, 'entities', it.id, 'components', 'instance']);
+  const cur = it.inst.overrides?.[fd.path]?.text?.slots || {};
+  const slots = { ...structuredClone(fd.base), ...structuredClone(cur), [fd.slot]: nextValue };
+  const text = uxObjPath(inst, ['overrides', fd.path, 'text']);
+  if (Object.keys(slots).every(k => uxSame(slots[k], fd.base[k]))) {
+    delete inst.overrides[fd.path].text;
+    if (!Object.keys(inst.overrides[fd.path]).length) delete inst.overrides[fd.path];
+    if (!Object.keys(inst.overrides).length) delete inst.overrides;
+  } else text.slots = slots;
+  uxWorldCommit(m.g, cfg, name);
+}
+let uxInspTimer = 0;
+uxWorldRoot?.addEventListener('focusout', () => setTimeout(() => { if (uxW.renderLater) uxRenderWorldPanel(); }, 0));
+uxWorldRoot?.addEventListener('input', (e) => {
+  const ta = e.target.closest?.('.ux-insp textarea');
+  if (!ta) return;
+  ta.style.height = 'auto'; ta.style.height = `${Math.max(26, Math.min(160, ta.scrollHeight + 2))}px`;
+  clearTimeout(uxInspTimer);
+  uxInspTimer = setTimeout(() => {
+    const m = uxWorldModel(), f = m && uxInspectorFields(m, uxW.sel), fd = f?.fields[Number(ta.dataset.k)];
+    if (!fd) return;
+    const parse = (v) => (fd.list ? v.split('\n').filter(s => s.trim()) : v);
+    const field = ta.closest('.ux-insp-field');
+    let next;
+    if (uxIsBi(fd.value)) { next = {}; for (const t of field.querySelectorAll('textarea')) next[t.dataset.lang] = parse(t.value); }
+    else next = { [uxSceneLang()]: parse(ta.value) }; // one language known: the other falls back to it
+    uxInspectorWrite(fd, f.it, next, `${T('Text')}: ${uxWD.pickText(fd.x.label, uxWLang())} (${f.it.name})`);
+  }, 600);
+});
+uxWorldRoot?.addEventListener('contextmenu', (e) => {
+  const field = e.target.closest?.('.ux-insp-field');
+  if (!field) return;
+  e.preventDefault(); e.stopPropagation();
+  const m = uxWorldModel(), f = m && uxInspectorFields(m, uxW.sel), fd = f?.fields[Number(field.dataset.k)];
+  if (!fd) return;
+  uxOpenCtx(e.clientX, e.clientY, [
+    { head: uxWD.pickText(fd.x.label, uxWLang()), raw: true },
+    { label: 'Back to the object’s own text', icon: 'undo', disabled: !fd.edited, help: 'Forget the change made on this object.', run: () => uxInspectorWrite(fd, f.it, structuredClone(fd.prefab), `${T('Reset')}: ${uxWD.pickText(fd.x.label, uxWLang())} (${f.it.name})`) }
+  ]);
+}, true);
+
 // the panel block: which screen, handles on/off, and the objects
 function uxRenderWorldPanel() {
   if (!uxWorldRoot) return;
+  // never rebuild under the caret: wait until the field is left
+  if (document.activeElement?.matches?.('#uxWorldRoot .ux-insp textarea')) { uxW.renderLater = true; return; }
+  uxW.renderLater = false;
   const m = uxWD && uxWorldModel();
   const sec = document.getElementById('uxObjectsSection');
   if (sec) sec.hidden = !m;
   uxSyncTabs();
   if (!m) { uxWorldRoot.innerHTML = ''; uxW.sig = ''; return; }
   const forced = state.worldEditLayout || '';
-  const sig = JSON.stringify([forced, m.L, state.worldPlacing, uxW.sel, uxWLang(), m.items.map(it => [it.id, it.name, it.place.hidden, uxWorldHasEdit(it.id, m.L).here])]);
+  const sig = JSON.stringify([uxInspectorSig(m), forced, m.L, state.worldPlacing, uxW.sel, uxWLang(), m.items.map(it => [it.id, it.name, it.place.hidden, uxWorldHasEdit(it.id, m.L).here])]);
   if (sig === uxW.sig && uxWorldRoot.firstChild) return;
   uxW.sig = sig;
   const screenName = (L) => T(UX_SCREENS.find(s => s[0] === L)?.[1] || L);
@@ -1735,7 +1834,8 @@ function uxRenderWorldPanel() {
         <button type="button" class="ux-world-pick" data-help="${esc(T('Select it on the page (switches to the Select tool). Right-click to undo what you placed.'))}">${esc(it.name)}${edit ? `<span class="ux-world-edited" data-help="${esc(T('Placed by hand on this screen.'))}"></span>` : ''}</button>
         <button type="button" class="ux-world-eye ux-icon-only" aria-pressed="${!it.place.hidden}" aria-label="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}" data-help="${esc(T(it.place.hidden ? 'Show on this screen' : 'Hide on this screen'))}">${X.icon ? X.icon(it.place.hidden ? 'eyeOff' : 'eye', 'ux-btn-ico') : ''}</button>
       </div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${uxInspectorHTML(m)}`;
+  uxFitInspector();
 }
 uxWorldRoot?.addEventListener('change', (e) => {
   if (e.target.id !== 'uxWorldScreen') return;
@@ -1759,8 +1859,7 @@ uxWorldRoot?.addEventListener('contextmenu', (e) => {
 });
 // while the handles are on, follow the game (it may remount or the window may change size): a cheap check per frame
 function uxWorldSetPlacing(on) {
-  state.worldPlacing = Boolean(on);
-  if (!on) uxW.sel = null;
+  state.worldPlacing = Boolean(on); // the selection stays: the inspector keeps showing it in Play
   uxRenderWorldPanel();
   uxDrawWorld();
   cancelAnimationFrame(uxW.raf);

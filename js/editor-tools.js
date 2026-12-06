@@ -2313,11 +2313,10 @@ async function uxLibImport(file) {
   const name = String(doc.name || file.name.replace(/\.[^.]+$/, '') || 'Imported');
   if (scenes[doc.root]) scenes[doc.root].name = { es: name, en: name }; // his root scene has no name of its own
   const notes = [...(res.notes || [])];
-  // pins and fixed angles at the top of the scene hold in the game; a bend with a range of motion,
-  // or one inside a prefab placed several times (the Bird's hinges), still turns freely for now
-  const bendsIn = (sc) => Object.values(sc?.entities || {}).map(e => e?.components?.bend).filter(Boolean);
-  const loose = Object.entries(scenes).some(([sid, sc]) => bendsIn(sc).some(b => sid !== doc.root || Number(b.min) !== Number(b.max)));
-  if (loose) notes.push('jointed parts with a range of motion fall freely for now');
+  // joints and bends hold in the game; collisions are approximate: parts with no collision pass
+  // through the others, and a collision set's members don't collide with each other (a guess at his meaning)
+  const ents = Object.values(scenes).flatMap(sc => Object.values(sc?.entities || {}));
+  if (ents.some(e => e?.components?.rigidShell?.solid === 'none' || e?.components?.collisionGroup)) notes.push('parts without collision, or in collision sets, are approximate');
   let bodies = 0;
   try { bodies = (uxWD.resolveWorld(doc).entities || []).filter(e => e.components?.rigidShell).length; } catch {}
   if (bodies > 40) notes.push(`heavy: ${bodies} moving parts, it can slow the page down`);

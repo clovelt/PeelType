@@ -1885,7 +1885,7 @@ strength (1) ⟶ fuerza (1)
 scene key (empty: next in its group) ⟶ clave de la escena (vacío: la siguiente de su grupo)
 paragraph id ⟶ id del párrafo
 flag name ⟶ nombre de la marca
-jointed parts with a range of motion fall freely for now ⟶ las piezas articuladas con un margen de giro caen sueltas por ahora
+parts without collision, or in collision sets, are approximate ⟶ las piezas sin colisión, o en grupos de colisión, son aproximadas
 heavy: # moving parts, it can slow the page down ⟶ pesado: # piezas móviles, puede ralentizar la página
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();

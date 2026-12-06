@@ -1480,7 +1480,11 @@ state.uxOpenExport = () => {
 const UX_WORLD_GAMES = [{ key: 'pasta', game: () => state.pastaGame, remount: () => state.remountPasta?.(), layer: '.pasta-layer' }];
 const UX_SCREENS = [['wide', 'Wide'], ['tall', 'Phone'], ['low', 'Phone on its side']];
 let uxWD = null; // js/world-doc.js, the same module instance the game uses (the import map adds the version)
-const uxWDLoad = () => uxWD ? Promise.resolve(uxWD) : import(new URL('js/world-doc.js', document.baseURI).href).then(m => (uxWD = m));
+let uxMatLib = null; // js/materials.js: each field's range and help
+const uxWDLoad = () => uxWD ? Promise.resolve(uxWD) : Promise.all([
+  import(new URL('js/world-doc.js', document.baseURI).href),
+  import(new URL('js/materials.js', document.baseURI).href).catch(() => null)
+]).then(([m, mat]) => { uxMatLib = mat; return (uxWD = m); });
 const uxW = { sel: null, drag: null, sig: '', raf: 0 };
 state.worldEditLayout = null; // the screen being placed (null: whatever this screen is)
 state.worldPlacing = false;   // handles on, the game doesn't take the mouse
@@ -1732,7 +1736,57 @@ function uxInspectorFields(m, id) {
 }
 function uxInspectorSig(m) {
   const f = uxW.sel && uxInspectorFields(m, uxW.sel);
-  return f ? [uxW.sel, f.fields.map(x => [x.slot, x.value, x.edited])] : null;
+  return f ? [uxW.sel, f.fields.map(x => [x.slot, x.value, x.edited]), uxInspectorMats(m, f.it).map(g => [g.path, g.cells.map(c => [c.value, c.edited])])] : null;
+}
+// The materials the object's parts are made of: one group per part with a material, one number per
+// field the material has. An edit goes to the instance (overrides[part].material.overrides), so it
+// changes this object only; Spaghetti → Materials still sets every object's material at once.
+const UX_MAT_FIELD_LABEL = { grab: 'Grab', hand: 'Hand', mass: 'Mass', weight: 'Weight', stiffness: 'Stiffness', cooked: 'Cooked', bend: 'Bend', tear: 'Tear', toughness: 'Toughness', friction: 'Friction', buoyancy: 'Buoyancy', flow: 'Flow', slosh: 'Slosh', viscosity: 'Viscosity', drag: 'Drag', evaporate: 'Evaporate', clump: 'Clump', snap: 'Snap' };
+function uxInspectorMats(m, it) {
+  const sc = m.st.doc.scenes?.[it.inst.scene], assets = m.st.doc.assets || {}, out = [];
+  for (const [path, ent] of Object.entries(sc?.entities || {})) {
+    const comp = ent?.components?.material, asset = comp && assets[comp.asset];
+    if (!asset || asset.kind !== 'material') continue;
+    const own = comp.overrides && typeof comp.overrides === 'object' ? comp.overrides : {};
+    const over = it.inst.overrides?.[path]?.material?.overrides || {};
+    const order = Object.keys(uxMatLib?.MATERIALS?.[comp.asset] || asset.values || {});
+    const fields = [...new Set([...order, ...Object.keys(asset.values || {}), ...Object.keys(own)])];
+    const cells = fields.map((f) => {
+      const prefab = f in own ? own[f] : asset.values?.[f];
+      const value = f in over ? over[f] : prefab;
+      const [lo, hi, step, help] = uxMatLib?.MATERIAL_FIELDS?.[f] || [-Infinity, Infinity, 'any', ''];
+      return { f, value, prefab, lo, hi, step, help, edited: f in over && !uxSame(over[f], prefab) };
+    }).filter(c => Number.isFinite(Number(c.value)));
+    if (cells.length) out.push({ path, asset: comp.asset, name: asset.name, own, over, cells });
+  }
+  return out;
+}
+function uxInspectorMatsHTML(m, it) {
+  const lang = uxWLang();
+  return uxInspectorMats(m, it).map((g, gi) => `<div class="ux-insp-mat" data-g="${gi}">
+      <div class="ux-insp-sub" data-help="${esc(T('How this part behaves when you handle it, on this object only. Right-click a number to go back to the material.'))}">${esc(T('Material'))} · ${esc(uxWD.pickText(g.name, lang) || g.asset)}</div>
+      <div class="ux-insp-mat-row">${g.cells.map((c, ci) => `<label class="ux-insp-num${c.edited ? ' edited' : ''}" data-g="${gi}" data-c="${ci}" data-help="${esc(T(c.help))}">${esc(T(UX_MAT_FIELD_LABEL[c.f] || c.f))}<input type="number" data-g="${gi}" data-c="${ci}" min="${c.lo}" max="${c.hi}" step="${c.step}" value="${esc(c.value)}" data-help="${esc(T(c.help))}"></label>`).join('')}</div>
+    </div>`).join('');
+}
+// write one field of a part's material on the instance (a value equal to the material's is forgotten)
+function uxInspectorWriteMat(g, it, field, value, name) {
+  const m = uxWorldModel();
+  if (!m) return;
+  const cfg = cfgNow(), gc = cfg[m.g.key];
+  if (!gc) return;
+  gc.world = gc.world && typeof gc.world === 'object' ? gc.world : {};
+  const inst = uxObjPath(gc.world, ['scenes', m.st.doc.root, 'entities', it.id, 'components', 'instance']);
+  const prefabOf = (f) => (f in g.own ? g.own[f] : m.st.doc.assets?.[g.asset]?.values?.[f]);
+  const next = { ...structuredClone(g.over) };
+  if (value === null || uxSame(value, prefabOf(field))) delete next[field]; else next[field] = value;
+  for (const f of Object.keys(next)) if (uxSame(next[f], prefabOf(f))) delete next[f];
+  const ov = uxObjPath(inst, ['overrides', g.path]);
+  if (!Object.keys(next).length) {
+    delete ov.material;
+    if (!Object.keys(ov).length) delete inst.overrides[g.path];
+    if (!Object.keys(inst.overrides).length) delete inst.overrides;
+  } else ov.material = { overrides: { ...structuredClone(g.own), ...next } }; // components merge shallowly: keep the part's own overrides
+  uxWorldCommit(m.g, cfg, name);
 }
 function uxInspectorHTML(m) {
   const f = uxW.sel && uxInspectorFields(m, uxW.sel);
@@ -1748,7 +1802,8 @@ function uxInspectorHTML(m) {
   }).join('');
   return `<div class="ux-insp" data-id="${esc(f.it.id)}">
     <div class="ux-insp-head" data-help="${esc(T('What this object lets you change. Changes stay on this object; the object itself is untouched.'))}">${esc(f.it.name)}</div>
-    ${rows || `<em class="ux-insp-none">${esc(T('Nothing to change on this object yet.'))}</em>`}
+    ${rows}${uxInspectorMatsHTML(m, f.it)}
+    ${rows || uxInspectorMats(m, f.it).length ? '' : `<em class="ux-insp-none">${esc(T('Nothing to change on this object yet.'))}</em>`}
   </div>`;
 }
 function uxFitInspector() {
@@ -1774,7 +1829,7 @@ function uxInspectorWrite(fd, it, nextValue, name) {
   uxWorldCommit(m.g, cfg, name);
 }
 let uxInspTimer = 0;
-uxWorldRoot?.addEventListener('focusout', () => setTimeout(() => { if (uxW.renderLater) uxRenderWorldPanel(); }, 0));
+uxWorldRoot?.addEventListener('focusout', (e) => setTimeout(() => { if (uxW.renderLater || e.target.closest?.('.ux-insp')) uxRenderWorldPanel(); }, 0)); // the field's own change shows once it is left (the redraw skips itself when nothing changed)
 uxWorldRoot?.addEventListener('input', (e) => {
   const ta = e.target.closest?.('.ux-insp textarea');
   if (!ta) return;
@@ -1791,6 +1846,45 @@ uxWorldRoot?.addEventListener('input', (e) => {
     uxInspectorWrite(fd, f.it, next, `${T('Text')}: ${uxWD.pickText(fd.x.label, uxWLang())} (${f.it.name})`);
   }, 600);
 });
+let uxMatTimer = 0;
+uxWorldRoot?.addEventListener('input', (e) => {
+  const inp = e.target.closest?.('.ux-insp-mat input');
+  if (!inp) return;
+  clearTimeout(uxMatTimer);
+  uxMatTimer = setTimeout(() => {
+    const m = uxWorldModel(), it = m?.items.find(x => x.id === uxW.sel);
+    const g = it && uxInspectorMats(m, it)[Number(inp.dataset.g)], c = g?.cells[Number(inp.dataset.c)];
+    if (!c) return;
+    const raw = String(inp.value).trim().replace(',', '.');
+    if (raw === '') return; // an empty field while typing: wait for a number
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const v = Math.max(c.lo, Math.min(c.hi, n));
+    if (uxSame(v, c.value)) return;
+    uxInspectorWriteMat(g, it, c.f, v, `${T(UX_MAT_FIELD_LABEL[c.f] || c.f)}: ${uxWD.pickText(g.name, uxWLang()) || g.asset} (${it.name})`);
+  }, 400);
+});
+uxWorldRoot?.addEventListener('contextmenu', (e) => {
+  const cell = e.target.closest?.('.ux-insp-num'), sub = !cell && e.target.closest?.('.ux-insp-mat');
+  if (!cell && !sub) return;
+  e.preventDefault(); e.stopPropagation();
+  const m = uxWorldModel(), it = m?.items.find(x => x.id === uxW.sel);
+  const g = it && uxInspectorMats(m, it)[Number((cell || sub).dataset.g)];
+  if (!g) return;
+  const gname = uxWD.pickText(g.name, uxWLang()) || g.asset;
+  if (cell) {
+    const c = g.cells[Number(cell.dataset.c)];
+    uxOpenCtx(e.clientX, e.clientY, [
+      { head: `${T(UX_MAT_FIELD_LABEL[c.f] || c.f)} · ${gname}`, raw: true },
+      { label: 'Back to the material’s value', icon: 'undo', disabled: !c.edited, help: 'Forget the change made on this object.', run: () => uxInspectorWriteMat(g, it, c.f, null, `${T('Reset')}: ${T(UX_MAT_FIELD_LABEL[c.f] || c.f)} (${it.name})`) }
+    ]);
+  } else {
+    uxOpenCtx(e.clientX, e.clientY, [
+      { head: `${T('Material')} · ${gname}`, raw: true },
+      { label: 'Back to the material', icon: 'undo', disabled: !g.cells.some(c => c.edited), help: 'Forget every change made to this part’s material on this object.', run: () => { const g2 = { ...g, over: {} }; uxInspectorWriteMat(g2, it, g.cells[0].f, null, `${T('Reset')}: ${T('Material')} · ${gname} (${it.name})`); } }
+    ]);
+  }
+}, true);
 uxWorldRoot?.addEventListener('contextmenu', (e) => {
   const field = e.target.closest?.('.ux-insp-field');
   if (!field) return;
@@ -1807,7 +1901,7 @@ uxWorldRoot?.addEventListener('contextmenu', (e) => {
 function uxRenderWorldPanel() {
   if (!uxWorldRoot) return;
   // never rebuild under the caret: wait until the field is left
-  if (document.activeElement?.matches?.('#uxWorldRoot .ux-insp textarea')) { uxW.renderLater = true; return; }
+  if (document.activeElement?.matches?.('#uxWorldRoot .ux-insp textarea, #uxWorldRoot .ux-insp input')) { uxW.renderLater = true; return; }
   uxW.renderLater = false;
   const m = uxWD && uxWorldModel();
   const sec = document.getElementById('uxObjectsSection');
@@ -2086,6 +2180,33 @@ uxLetterInk?.addEventListener('input', () => {
   uxInkTimer = setTimeout(() => { if (v !== pieceConfig?.style?.color) uxCommitLettering('Lettering ink', (s) => { s.color = v; }); }, 250);
 });
 uxSyncLettering();
+
+// ── Number fields ────────────────────────────────────────────────────────────
+// The fields drawn after boot (the game panels, the ink drawing, the inspector) become the same
+// drag-to-change text fields as the rest (editor.js initEditorNumberInputs), and every number field
+// takes a comma as the decimal point: "1,2" is stored as 1.2, never as NaN or a string.
+function uxNumberize(root) {
+  const list = root?.matches?.('input[type="number"]') ? [root] : [...(root?.querySelectorAll?.('input[type="number"]') || [])];
+  for (const input of list) {
+    input.dataset.numberInput = 'true';
+    input.dataset.lastNumericValue = input.value || '';
+    const step = input.getAttribute('step') || '';
+    input.setAttribute('inputmode', step.includes('.') || step === 'any' ? 'decimal' : 'numeric');
+    input.type = 'text';
+  }
+}
+for (const root of [editorPanel, editorUtilityPanel].filter(Boolean)) {
+  uxNumberize(root);
+  new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) uxNumberize(n); })
+    .observe(root, { childList: true, subtree: true });
+}
+document.addEventListener('input', (e) => { // capture: before any panel reads the value
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || el.dataset.numberInput !== 'true' || !el.value.includes(',')) return;
+  const at = el.selectionStart;
+  el.value = el.value.replace(/,/g, '.');
+  try { el.setSelectionRange(at, at); } catch {}
+}, true);
 
 // ── Keep everything current ──────────────────────────────────────────────────
 let uxLastSel = -1;

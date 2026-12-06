@@ -73,14 +73,21 @@ export const PASTA_TEXT = {
 
 // ── Config ────────────────────────────────────────────────────────────────────
 export function normalizePastaConfig(raw = {}, lang = 'es') {
-  const D = PASTA_TEXT[lang === 'en' ? 'en' : 'es'];
-  const str = (key, keepEnd = false) => { const v = pick(raw, key, lang); if (!hasText(v)) return D[key]; const s = String(v).replace(/\s+/g, ' '); return keepEnd ? s.replace(/^\s+/, '') : s.trim(); };
-  const list = key => {
-    let v = pick(raw, key, lang);
+  const strL = (key, l, keepEnd = false) => { const D = PASTA_TEXT[l]; const v = pick(raw, key, l); if (!hasText(v)) return D[key]; const s = String(v).replace(/\s+/g, ' '); return keepEnd ? s.replace(/^\s+/, '') : s.trim(); };
+  const listL = (key, l) => {
+    const D = PASTA_TEXT[l];
+    let v = pick(raw, key, l);
     if (typeof v === 'string') v = v.split('\n');
     if (!Array.isArray(v)) return D[key].slice();
     v = v.map(s => String(s ?? '').replace(/\s+/g, ' ').replace(/^\s+/, '')).filter(s => s.trim());
     return v.length ? v : D[key].slice();
+  };
+  const L1 = lang === 'en' ? 'en' : 'es', str = (key, keepEnd) => strL(key, L1, keepEnd), list = key => listL(key, L1);
+  // every text in both languages, for the prefab document (the scene picks its language when it resolves)
+  const both = (f, key, keepEnd) => ({ es: f(key, 'es', keepEnd), en: f(key, 'en', keepEnd) });
+  const texts = {
+    waterText: both(strL, 'waterText', true), surfaceText: both(strL, 'surfaceText'), bubbleText: both(strL, 'bubbleText'),
+    knobTexts: both(listL, 'knobTexts'), stripText: both(strL, 'stripText'), raw: both(listL, 'raw'), cooked: both(listL, 'cooked')
   };
   const mat = normalizeMaterials(raw.materials);
   return {
@@ -123,6 +130,7 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
     spillSpeed: clamp(num(raw.spillSpeed, 1), 0.2, 5),
     sound: raw.sound === undefined ? true : Boolean(raw.sound),
     materials: mat,
+    texts,
     // the editor's placement edits: a partial prefab document merged over pastaWorldDoc(cfg)
     world: raw.world && typeof raw.world === 'object' && !Array.isArray(raw.world) ? raw.world : null
   };

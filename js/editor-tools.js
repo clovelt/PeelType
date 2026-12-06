@@ -2103,7 +2103,8 @@ function uxLibRender() {
   uxLibPop.innerHTML = `<div class="ux-lib-top"><span data-help="${esc(T('Objects you can put in this scene: the game’s own and the ones you saved.'))}">${esc(T('Library'))}</span><button type="button" class="ux-lib-x" aria-label="${esc(T('Close'))}" data-help="${esc(T('Close the library (Esc).'))}">${I('x')}</button></div>
     ${shelf('In this game', 'The objects this game is made of. A new one starts as the game has it.', entries.filter(e => e.shelf === 'game'), 'This game has no objects to place.')}
     ${shelf('Mine', 'Objects you saved: right-click an object on the page and choose Save as prefab. Right-click one here to rename or delete it.', entries.filter(e => e.shelf === 'mine'), 'Nothing saved yet. Right-click an object on the page → Save as prefab.')}
-    <div class="ux-lib-foot">${esc(uxLib.note || T(uxLib.armed ? 'Click the page to place it. Esc to stop.' : 'Pick an object.'))}</div>`;
+    <button type="button" class="ux-lib-import" data-act="import" data-help="${esc(T('A scene.json from Mario von Rickenbach’s draw engine, or one of his PNGs with the scene inside. It joins your objects; its colours, sounds and scripts stay out. You can also drop the file here.'))}">${I('upload')}<span>${esc(T('Import a Mario scene…'))}</span></button>
+    <div class="ux-lib-foot">${esc(uxLib.note || T(uxLib.armed ? 'Click the page to place it. Esc to stop.' : 'Pick an object.'))}${uxLib.notes?.length ? `<ul class="ux-lib-notes" data-help="${esc(T('What the import left out or changed (in English, from the importer).'))}">${uxLib.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>`;
   uxLibPop.hidden = false;
   const r = uxToolbar.getBoundingClientRect(), w = uxLibPop.offsetWidth || 260;
   const left = uxToolbar.dataset.dock === 'right' ? r.left - w - 8 : r.right + 8;
@@ -2112,15 +2113,16 @@ function uxLibRender() {
 }
 function uxLibOpen(on) {
   uxLib.open = Boolean(on);
-  if (!on) { uxLib.armed = null; uxLib.note = ''; uxLib.fresh = null; uxLibGhost(null); }
+  if (!on) { uxLib.armed = null; uxLib.note = ''; uxLib.notes = []; uxLib.fresh = null; uxLibGhost(null); }
   uxLibRender();
 }
 uxLibPop.addEventListener('click', (e) => {
   if (e.target.closest('.ux-lib-x')) { uxSetTool('select'); return; }
+  if (e.target.closest('[data-act=import]')) { uxImpInput.click(); return; }
   const t = e.target.closest('.ux-lib-tile');
   if (!t || t.disabled) return;
   uxLib.armed = uxLib.armed === t.dataset.key ? null : t.dataset.key;
-  uxLib.note = ''; uxLib.fresh = null;
+  uxLib.note = ''; uxLib.notes = []; uxLib.fresh = null;
   uxLibRender();
 });
 uxLibPop.addEventListener('contextmenu', (e) => {
@@ -2258,6 +2260,71 @@ document.addEventListener('pointermove', (e) => {
 }, { passive: true });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.uxTool === 'place') { if (uxLib.armed) { uxLib.armed = null; uxLibGhost(null); uxLibRender(); } else uxSetTool('select'); } });
 window.addEventListener('resize', () => { if (uxLib.open) uxLibRender(); });
+
+// ── Import a scene from Mario von Rickenbach's draw engine (js/mario-import.js, schema §9) ──
+// His scene.json, or one of his PNGs with the scene inside (the vmDc chunk), dropped on the library
+// or picked with "Import a Mario scene…", becomes one of your prefabs: his root scene is the object,
+// his prefabs come along inside it. Colours, sounds and scripts are left out (the importer lists what).
+const UX_IMPORT_HEIGHT = 400; // sketch units his viewport is made tall (a kitchen is ~1000)
+const uxImpInput = document.createElement('input');
+uxImpInput.type = 'file';
+uxImpInput.accept = '.json,.png,application/json,image/png';
+uxImpInput.hidden = true;
+document.body.appendChild(uxImpInput);
+uxImpInput.addEventListener('change', () => { const f = uxImpInput.files?.[0]; uxImpInput.value = ''; if (f) uxLibImport(f); });
+async function uxMarioJson(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) { // a PNG: find his chunk
+    let i = 8;
+    while (i + 8 <= buf.length) {
+      const len = ((buf[i] << 24) | (buf[i + 1] << 16) | (buf[i + 2] << 8) | buf[i + 3]) >>> 0;
+      const type = String.fromCharCode(buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7]);
+      if (type === 'vmDc') {
+        const stream = new Blob([buf.slice(i + 8, i + 8 + len)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return JSON.parse(await new Response(stream).text());
+      }
+      if (type === 'IEND') break;
+      i += 12 + len;
+    }
+    throw new Error('no-scene');
+  }
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+async function uxLibImport(file) {
+  let src, res;
+  uxLib.notes = []; uxLib.fresh = null;
+  try { src = await uxMarioJson(file); } catch (e) { uxLib.note = T(e?.message === 'no-scene' ? 'That image has no scene inside.' : 'That file is not a scene from Mario’s draw engine.'); uxLibRender(); return; }
+  try {
+    const mod = await import(new URL('js/mario-import.js', document.baseURI).href);
+    res = mod.importMarioDoc(src, { height: UX_IMPORT_HEIGHT });
+  } catch (e) { console.warn('mario import:', e); }
+  const doc = res?.doc;
+  if (!doc || (uxWD.validateWorld(doc) || []).length) { uxLib.note = T('That file is not a scene from Mario’s draw engine.'); uxLib.notes = res?.notes || []; uxLibRender(); return; }
+  // his asset ids get a prefix of their own, so they never meet a game's (a "shape" in two files)
+  const key = `m${Date.now().toString(36)}`, pre = `${key}-`, rename = (v) => {
+    if (!v || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map(rename);
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[k] = k === 'asset' && typeof x === 'string' && doc.assets?.[x] ? pre + x : rename(x);
+    return o;
+  };
+  const scenes = rename(doc.scenes), assets = Object.fromEntries(Object.entries(doc.assets || {}).map(([k, a]) => [pre + k, a]));
+  const v = uxLibMine();
+  const name = String(doc.name || file.name.replace(/\.[^.]+$/, '') || 'Imported');
+  if (scenes[doc.root]) scenes[doc.root].name = { es: name, en: name }; // his root scene has no name of its own
+  const notes = [...(res.notes || [])];
+  if (JSON.stringify(scenes).match(/"(pinJoint|bend)":/)) notes.push('joints and bends are kept but the game does not hold them yet: jointed parts fall freely for now');
+  v.items[key] = { name, rev: 1, game: null, scene: doc.root, scenes, assets, imported: { from: 'mario', file: file.name, notes }, saved: new Date().toISOString() };
+  const ok = uxLibSaveMine(v);
+  uxLib.note = ok ? `${T('Imported')}: ${name}` : T('Your library is full: delete something from it first.');
+  uxLib.notes = ok ? notes : [];
+  uxLib.fresh = ok ? `mine:${key}` : null;
+  if (ok) uxLib.armed = `mine:${key}`; // ready to place
+  uxLibRender();
+}
+uxLibPop.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); uxLibPop.classList.add('drop'); } });
+uxLibPop.addEventListener('dragleave', () => uxLibPop.classList.remove('drop'));
+uxLibPop.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; uxLibPop.classList.remove('drop'); if (!f) return; e.preventDefault(); uxLibImport(f); });
 
 // ── The prefab editor (docs/editor-ux-proposal.md: "Objetos: de la biblioteca al prefab") ──
 // Double-click an object (or right-click → Edit prefab): it opens alone on a sheet over the page.

@@ -1520,6 +1520,12 @@ The texts this part writes. The eye shows a text on the object, so it can be cha
 This part is made of nothing in particular. ⟶ Esta parte no está hecha de nada en particular.
 Remove this part ⟶ Quitar esta parte
 Take this part out of the prefab (and whatever shows it on the object). ⟶ Saca esta parte del prefab (y lo que la muestra en el objeto).
+Import a Mario scene… ⟶ Importar una escena de Mario…
+A scene.json from Mario von Rickenbach’s draw engine, or one of his PNGs with the scene inside. It joins your objects; its colours, sounds and scripts stay out. You can also drop the file here. ⟶ Un scene.json del motor de dibujo de Mario von Rickenbach, o uno de sus PNG con la escena dentro. Se suma a tus objetos; sus colores, sonidos y scripts se quedan fuera. También puedes soltar el archivo aquí.
+Imported ⟶ Importado
+That image has no scene inside. ⟶ Esa imagen no lleva ninguna escena dentro.
+That file is not a scene from Mario’s draw engine. ⟶ Ese archivo no es una escena del motor de dibujo de Mario.
+What the import left out or changed (in English, from the importer). ⟶ Lo que la importación dejó fuera o cambió (en inglés, del importador).
 Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
 One per line. ⟶ Uno por línea.
 Reset ⟶ Restablecer

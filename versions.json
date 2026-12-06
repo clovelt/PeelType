@@ -253,6 +253,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "ce1671ac9fae8b41b50dd64c41eec7c43f636352",
+     "date": "2026-12-06",
+     "note": "They swallow a bit of the strand on each pluck; the lips part while they swallow."
+    },
+    {
      "sha": "044a4d0bf6df8902c0ce1a2db50a06075590372d",
      "date": "2026-12-05",
      "note": "First version from the sketch: pluck the strand 6 times to bring the faces close; a cord falls; pulling it turns everything black. Placeholder texts."

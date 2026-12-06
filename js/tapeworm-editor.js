@@ -100,6 +100,11 @@ export function renderTapewormEditor(root, cfg, api) {
         ${row('Add plucked', 'Plucked words join the tapeworm at the crack (so it ends up a remix of everything you plucked). Off: plucking only lets more of its own text out.', `<input data-k="addPlucked" type="checkbox" ${cfg.addPlucked !== false ? 'checked' : ''}>`)}
         ${row('Pointy crack', 'The line comes to a sharp point where the tapeworm comes out (the highest point in the middle, or the control point at the anchor).', `<input data-k="pointy" type="checkbox" ${cfg.pointy !== false ? 'checked' : ''}>`)}
         ${row('Wave', 'A slight cartoon wave along the line, in px (0 = smooth).', numIn('wave', cfg.wave ?? 3, 0, 14, 0.5))}
+        ${row('Gape', 'How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never.', numIn('gape', cfg.gape ?? 0.55, 0, 3, 0.05))}
+        ${row('Gape width', 'How far along the line the crack opens (line samples).', numIn('gapeWidth', cfg.gapeWidth ?? 9, 1, 200, 1))}
+        ${row('Tremble', 'How strongly it trembles when hit (0 = never).', numIn('tremble', cfg.tremble ?? 1, 0, 6, 0.1))}
+        ${row('Tremble speed', 'Shivers per second.', numIn('trembleSpeed', cfg.trembleSpeed ?? 3, 0.2, 20, 0.1))}
+        ${row('Tremble time', 'Seconds until a tremble calms down.', numIn('trembleTime', cfg.trembleTime ?? 1.9, 0.1, 20, 0.1))}
         ${row('Line width', 'How thick the butt line is, in px.', numIn('lineWidth', cfg.lineWidth ?? 1.8, 0.5, 12, 0.1))}
         ${row('Sound', 'Plucks, knocks and the collapse.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
         ${row('Whip fail', 'Pull the tapeworm hard and let go: it whips the butt and a scream plays.', `<input data-k="whipFail" type="checkbox" ${cfg.whipFail ? 'checked' : ''}>`)}

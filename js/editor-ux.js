@@ -1332,6 +1332,7 @@ const UX_SCENE_ADD_DESC = {
   'telephone mast': 'A mast whose telephone line is the poem; rip it off and a phone rings.',
   spaghetti: 'A kitchen in text: fill the pot, boil it, rip the packet, cook the spaghetti, plate them.',
   'one strand': 'Two faces share one strand of text: pluck it to bring them closer, then pull the cord.',
+  'ink drawing': 'Draw lines on the page by hand, in the game scenes\' ink style.',
   event: 'When something happens (a word peeled, a paragraph done…), do something.'
 };
 function uxSceneAddItems(select) {

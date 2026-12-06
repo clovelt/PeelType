@@ -737,6 +737,25 @@ state.onTapewormEdit = change => {
 };
 state.onTapewormEditSelect = idx => { tapewormUi.hairIdx = idx; renderTapewormPanel(); };
 
+// ── Ink drawing editor ───────────────────────────────────────────────────────
+// Scene-level (pieceConfig.ink). Panel in ink-editor.js; lines are drawn on the page (Draw / Erase).
+const inkEditorRoot = document.getElementById('inkEditorRoot');
+let currentInk = null, inkLoaded = false;
+const inkUi = { tool: state.inkTool || 'off' };
+function setInkTool(tool) { inkUi.tool = tool; state.inkTool = tool; state.inkDrawing?.setTool(tool); }
+function renderInkPanel() {
+  if (!inkEditorRoot) return;
+  renderInkEditor(inkEditorRoot, currentInk, {
+    ui: inkUi,
+    onEnable: () => { currentInk = defaultInkConfig(); applyLiveEditorState(); state.remountInk?.(); setInkTool('draw'); renderInkPanel(); },
+    onDisable: () => { setInkTool('off'); currentInk = null; applyLiveEditorState(); state.remountInk?.(); renderInkPanel(); },
+    onChange: () => { applyLiveEditorState(); state.inkDrawing?.update(currentInk); },
+    onTool: tool => { setInkTool(tool); renderInkPanel(); }
+  });
+}
+state.onInkEdit = c => { if (!currentInk) return; currentInk.strokes = structuredClone(c.strokes); applyLiveEditorState(); renderInkPanel(); }; // a line drawn or erased on the page
+state.onInkToolOff = () => { inkUi.tool = 'off'; renderInkPanel(); };
+
 // ── One strand editor ────────────────────────────────────────────────────────
 // Scene-level (pieceConfig.strand). Panel in strand-editor.js; changes go live (the layer remounts).
 const strandEditorRoot = document.getElementById('strandEditorRoot');
@@ -953,7 +972,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'ink drawing') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2177,6 +2196,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (ingrownLoaded) delete config.ingrown;
   if (currentMast) config.mast = structuredClone(currentMast);
   else if (mastLoaded) delete config.mast;
+  if (currentInk) config.ink = structuredClone(currentInk);
+  else if (inkLoaded) delete config.ink;
   if (currentStrand) config.strand = structuredClone(currentStrand);
   else if (strandLoaded) delete config.strand;
   if (currentPasta) config.pasta = structuredClone(currentPasta);
@@ -3786,6 +3807,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentMast = config.mast ? structuredClone(config.mast) : null;
   mastLoaded = true;
   renderMastPanel();
+  currentInk = config.ink ? structuredClone(config.ink) : null;
+  inkLoaded = true;
+  renderInkPanel();
   currentStrand = config.strand ? structuredClone(config.strand) : null;
   strandLoaded = true;
   renderStrandPanel();

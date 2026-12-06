@@ -96,7 +96,9 @@ const [
   { renderPastaEditor, defaultPastaConfig },
   { createPageParallax },
   { createStrandGame },
-  { renderStrandEditor, defaultStrandConfig }
+  { renderStrandEditor, defaultStrandConfig },
+  { createInkDrawing },
+  { renderInkEditor, defaultInkConfig }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -134,7 +136,9 @@ const [
   import(`./pasta-editor.js?v=${_v}`),
   import(`./page-parallax.js?v=${_v}`),
   import(`./strand.js?v=${_v}`),
-  import(`./strand-editor.js?v=${_v}`)
+  import(`./strand-editor.js?v=${_v}`),
+  import(`./ink-drawing.js?v=${_v}`),
+  import(`./ink-editor.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 
@@ -2275,6 +2279,28 @@ function mountStrand() {
   return strandGame;
 }
 state.remountStrand = mountStrand;
+// Ink drawing (js/ink-drawing.js): lines drawn by hand in the editor, in the game line style.
+let inkDrawing = null;
+function mountInk() {
+  inkDrawing?.destroy(); inkDrawing = null; state.inkDrawing = null;
+  container.querySelectorAll('.ink-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.ink;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer ink-layer';
+  layer.style.pointerEvents = 'none';
+  container.appendChild(layer);
+  inkDrawing = createInkDrawing(layer, cfg, {
+    ink: pieceConfig.style?.color || '#4a4a4a',
+    tool: state.inkTool || 'off',
+    isEditor: () => document.body.classList.contains('editor-open'),
+    onChange: c => state.onInkEdit?.(c),
+    onToolOff: () => { state.inkTool = 'off'; state.onInkToolOff?.(); }
+  });
+  state.inkDrawing = inkDrawing;
+  return inkDrawing;
+}
+state.remountInk = mountInk;
 // Page parallax (pieceConfig.parallax, px; js/page-parallax.js): a text scene sways a little with the cursor.
 let pageParallax = null;
 function mountPageParallax() {
@@ -2373,6 +2399,7 @@ mountMast();
 mountPasta();
 mountPageParallax();
 mountStrand();
+mountInk();
 const looseParts = [];
 const loosePartDrags = new Map();
 const peelStrokes = [];
@@ -5563,6 +5590,7 @@ async function performSoftReload() {
   textBlocks.forEach((block, blockIdx) => {
     if (block.attachment?.type !== 'lineart' || !block.attachment.loose?.src) return;
     const loose = block.attachment.loose; const el = document.createElement('img');
+  mountInk();
     el.className = 'lineart-loose'; el.src = loose.src; el.draggable = false;
     const w = Math.max(10, Number(loose.width || 44)), h = Math.max(10, Number(loose.height || 92));
     el.style.width = `${w}px`; el.style.height = `${h}px`; el.style.opacity = '0';

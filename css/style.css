@@ -3526,6 +3526,11 @@ body.mobile-runtime .ux-toolbar, body.ux-recording-clean .ux-toolbar, html.embed
 body.editor-open.ux-tool-play .block-gizmo, body.editor-open.ux-tool-play .transform-handle, body.editor-open.ux-tool-play .editor-overlay,
 body.editor-open.ux-tool-play .add-paragraph-gizmo, body.editor-open.ux-tool-play .overflow-gizmo, body.editor-open.ux-tool-play .ux-page-layer,
 body.editor-open.ux-tool-play .ux-handle-layer, body.editor-open.ux-tool-play .ux-world-layer, body.editor-open.ux-tool-play .ux-guide { display: none !important; }
+/* Draw / Erase: the pen goes to the ink drawing, so nothing else on the page takes the pointer */
+body.editor-open.ux-tool-draw .block-gizmo,
+body.editor-open.ux-tool-draw .transform-handle,
+body.editor-open.ux-tool-draw .editor-overlay, body.editor-open.ux-tool-draw .add-paragraph-gizmo, body.editor-open.ux-tool-draw .overflow-gizmo, body.editor-open.ux-tool-draw .ux-page-layer, body.editor-open.ux-tool-draw .ux-handle-layer, body.editor-open.ux-tool-draw .ux-world-layer, body.editor-open.ux-tool-draw .ux-guide,
+body.editor-open.ux-tool-erase .block-gizmo, body.editor-open.ux-tool-erase .transform-handle, body.editor-open.ux-tool-erase .editor-overlay, body.editor-open.ux-tool-erase .add-paragraph-gizmo, body.editor-open.ux-tool-erase .overflow-gizmo, body.editor-open.ux-tool-erase .ux-page-layer, body.editor-open.ux-tool-erase .ux-handle-layer, body.editor-open.ux-tool-erase .ux-world-layer, body.editor-open.ux-tool-erase .ux-guide { display: none !important; }
 
 /* "When…" rows in the canvas games' panels: an action per moment (js/moment-actions.js) */
 .moment-pick { display: grid; gap: 4px; min-width: 0; }

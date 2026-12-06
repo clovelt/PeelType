@@ -295,7 +295,8 @@ function frozenMemo(i) {
 }
 const centerA = { x: 0, y: 0 }, centerB = { x: 0, y: 0 };
 let linkList = new Int32Array(1024);
-const SETTLE_FRAMES = 30; // frames a letter must stay put before it leaves its transform (see placeLetterEl)
+const SETTLE_FRAMES = 30;
+const JITTER_PX = 0.03, JITTER_RAD = 0.0005; // smaller moves are not written (under a quarter of a device pixel at 3×) // frames a letter must stay put before it leaves its transform (see placeLetterEl)
 
 export function simulate() {
   if (state.simulationPaused) return;
@@ -729,14 +730,24 @@ export function render(now) {
     const renderedY = state.getRenderedY(i);
     const renderY = renderedY + visualOffset.y;
     const renderAngle = (letter.angle || 0) + (visualOffset.angle || 0);
-    if (state.lastRenderedX[i] !== renderX || state.lastRenderedY[i] !== renderY || state.lastRenderedAngle[i] !== renderAngle) {
+    // written only when it moved visibly since the last write: resting letters jitter by hundredths of a
+    // pixel, and dragging a strip in Chat wrote ~97% of its transforms for moves under 0.05 px (each one
+    // a style recalc). Compared with what was last written, so slow drift still gets there.
+    // "Still" (for leaving the transform) still means exactly unchanged: a jittering letter in a pile stays
+    // on its transform instead of flipping between the two placements.
+    const lx = state.lastRenderedX[i], ly = state.lastRenderedY[i], la = state.lastRenderedAngle[i];
+    const changed = renderX !== el.ptCX || renderY !== el.ptCY || renderAngle !== el.ptCA;
+    el.ptCX = renderX; el.ptCY = renderY; el.ptCA = renderAngle;
+    if (!(Math.abs(renderX - lx) < JITTER_PX && Math.abs(renderY - ly) < JITTER_PX && Math.abs(renderAngle - la) < JITTER_RAD)) {
       state.lastRenderedX[i] = renderX;
       state.lastRenderedY[i] = renderY;
       state.lastRenderedAngle[i] = renderAngle;
       state.placeLetterEl(el, renderX, renderY, renderAngle, false); // moving: transform
       el.ptStill = 0;
-    } else if (!el.ptSettled && !renderAngle && (el.ptStill = (el.ptStill || 0) + 1) >= SETTLE_FRAMES) {
-      state.placeLetterEl(el, renderX, renderY, 0, true); // still for a moment: back to left/top
+    } else if (changed) {
+      el.ptStill = 0; // moved, but too little to show: not written, not still either
+    } else if (!el.ptSettled && !la && (el.ptStill = (el.ptStill || 0) + 1) >= SETTLE_FRAMES) {
+      state.placeLetterEl(el, lx, ly, 0, true); // still for a moment: back to left/top, exactly where it is drawn
     }
     // Track reading position for censor reveal while block offset is still animating in.
     // Always use ox/oy (not physics position) so reveal text stays at reading position

@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "3d24ba37c3de3ef77145ac352103d8fded3ec80d",
+     "date": "2026-12-06",
+     "note": "Same chat, opens faster: its text is read in a fraction of the time."
+    },
+    {
      "sha": "59093d6fd2fb997cc33a8e54e30af936e1c08102",
      "date": "2026-12-04",
      "note": "Looks the same, lighter to run: resting letters cost far less per frame, smoother while dragging."

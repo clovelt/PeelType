@@ -253,6 +253,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "964954326191c3407c22fb3debcab39bf5d29b97",
+     "date": "2026-12-06",
+     "note": "Same on screen; the lights out is now an action you can change in the editor (When… Cord pulled)."
+    },
+    {
      "sha": "ce1671ac9fae8b41b50dd64c41eec7c43f636352",
      "date": "2026-12-06",
      "note": "They swallow a bit of the strand on each pluck; the lips part while they swallow."

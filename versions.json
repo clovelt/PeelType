@@ -188,6 +188,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "e9181ef37f028663d85cafa71631a7be7a998d34",
+     "date": "2026-12-06",
+     "note": "Plays the same; lines you draw on the pot, plate or faucet in the prefab editor show in the kitchen and move with them."
+    },
+    {
      "sha": "5e5e1b4bf04793d33b8c1c053d1075c8a380a5e5",
      "date": "2026-12-06",
      "note": "Plays the same; objects placed from the editor's library now appear in the kitchen (a second plate works as a plate, your own drawn objects are solid)."

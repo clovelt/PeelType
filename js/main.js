@@ -98,7 +98,9 @@ const [
   { createStrandGame },
   { renderStrandEditor, defaultStrandConfig },
   { createInkDrawing },
-  { renderInkEditor, defaultInkConfig }
+  { renderInkEditor, defaultInkConfig },
+  { createPageHole },
+  { renderFloorHoleEditor, renderParallaxEditor }
 ] = await Promise.all([
   import(`./locales/es.js?v=${_v}`),
   import(`./locales/en.js?v=${_v}`),
@@ -138,7 +140,9 @@ const [
   import(`./strand.js?v=${_v}`),
   import(`./strand-editor.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
-  import(`./ink-editor.js?v=${_v}`)
+  import(`./ink-editor.js?v=${_v}`),
+  import(`./page-hole.js?v=${_v}`),
+  import(`./page-depth-editor.js?v=${_v}`)
 ]);
 console.log("Tirita: Local offline modules imported successfully.");
 
@@ -2306,7 +2310,12 @@ let pageParallax = null;
 function mountPageParallax() {
   pageParallax?.destroy();
   pageParallax = createPageParallax(container, pieceConfig?.parallax);
+  // and a hole in the floor (pieceConfig.floorHole, js/page-hole.js): physics.js lets letters fall through it
+  state.pageHole?.destroy();
+  state.pageHole = pieceConfig?.floorHole ? createPageHole(pieceConfig.floorHole) : null;
 }
+state.remountPageDepth = mountPageParallax;
+state.deleteLetter = idx => deleteLetter(idx);
 
 function createAttachmentElement(attachment) {
   const el = document.createElement('div');

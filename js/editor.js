@@ -737,6 +737,25 @@ state.onTapewormEdit = change => {
 };
 state.onTapewormEditSelect = idx => { tapewormUi.hairIdx = idx; renderTapewormPanel(); };
 
+// ── Floor hole and parallax (any scene) ──────────────────────────────────────
+// pieceConfig.floorHole (js/page-hole.js) and pieceConfig.parallax (js/page-parallax.js); panels in
+// page-depth-editor.js. Changes go live (the page's depth is remounted).
+let currentFloorHole = null, currentParallax = 0, depthLoaded = false;
+function commitDepth() { applyLiveEditorState(); state.remountPageDepth?.(); }
+function renderDepthPanels() {
+  const h = document.getElementById('floorHoleEditorRoot'), p = document.getElementById('parallaxEditorRoot');
+  if (h) renderFloorHoleEditor(h, currentFloorHole, {
+    onEnable: () => { currentFloorHole = { width: 0.2, x: 0.5 }; commitDepth(); renderDepthPanels(); },
+    onDisable: () => { currentFloorHole = null; commitDepth(); renderDepthPanels(); },
+    onChange: () => commitDepth()
+  });
+  if (p) renderParallaxEditor(p, currentParallax || null, {
+    onEnable: () => { currentParallax = 10; commitDepth(); renderDepthPanels(); },
+    onDisable: () => { currentParallax = 0; commitDepth(); renderDepthPanels(); },
+    onChange: v => { currentParallax = Number(v) || 0; commitDepth(); }
+  });
+}
+
 // ── Ink drawing editor ───────────────────────────────────────────────────────
 // Scene-level (pieceConfig.ink). Panel in ink-editor.js; lines are drawn on the page (Draw / Erase).
 const inkEditorRoot = document.getElementById('inkEditorRoot');
@@ -972,7 +991,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'ink drawing') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2196,6 +2215,9 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (ingrownLoaded) delete config.ingrown;
   if (currentMast) config.mast = structuredClone(currentMast);
   else if (mastLoaded) delete config.mast;
+  if (currentFloorHole) config.floorHole = structuredClone(currentFloorHole);
+  else if (depthLoaded) delete config.floorHole;
+  if (depthLoaded) { if (currentParallax) config.parallax = currentParallax; else delete config.parallax; }
   if (currentInk) config.ink = structuredClone(currentInk);
   else if (inkLoaded) delete config.ink;
   if (currentStrand) config.strand = structuredClone(currentStrand);
@@ -3807,6 +3829,10 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentMast = config.mast ? structuredClone(config.mast) : null;
   mastLoaded = true;
   renderMastPanel();
+  currentFloorHole = config.floorHole ? structuredClone(config.floorHole) : null;
+  currentParallax = Number(config.parallax) || 0;
+  depthLoaded = true;
+  renderDepthPanels();
   currentInk = config.ink ? structuredClone(config.ink) : null;
   inkLoaded = true;
   renderInkPanel();

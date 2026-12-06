@@ -552,8 +552,10 @@ export function simulate() {
     if (l.x < minX) { l.x = minX; l.px = l.x + (l.x - l.px) * bounce; }
     if (l.x + l.w > maxX) { l.x = maxX - l.w; l.px = l.x + (l.x - l.px) * bounce; }
     if (l.y + offsetY < minY) { l.y = minY - offsetY; l.py = l.y + (l.y - l.py) * bounce; }
-    const floor = state.getPileFloor(l.x + state.frameViewport.containerLeft, l.w);
     const lineHeight = getLetterLineHeight(l);
+    // over a hole in the floor (pieceConfig.floorHole, js/page-hole.js): it falls through and is gone
+    if (state.pageHole?.contains(l.x + state.frameViewport.containerLeft, l.w)) { if (l.y + offsetY > maxY + lineHeight * 3) state.deleteLetter?.(i); return; }
+    const floor = state.getPileFloor(l.x + state.frameViewport.containerLeft, l.w);
     if (l.y + offsetY + lineHeight > maxY - floor) { l.y = maxY - floor - lineHeight - offsetY; l.py = l.y + (l.y - l.py) * bounce; }
   });
   state.deleteDynamicOverflow();

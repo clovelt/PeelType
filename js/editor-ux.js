@@ -235,7 +235,7 @@ function uxAnyDragFor(pointerId) {
 }
 container.addEventListener('pointerdown', (e) => {
   // runs after the engine's own pointerdown (registered earlier): a started drag wins
-  if (!uxEditorOpen() || e.button !== 0 || isCanvasAuthoringToolActive()) return;
+  if (!uxEditorOpen() || e.button !== 0 || isCanvasAuthoringToolActive() || state.uxTool === 'play') return;
   if (e.target.closest?.('button, a, input, textarea, select, .ux-handle, .ux-inline-editor')) return;
   if (uxAnyDragFor(e.pointerId)) return;
   uxPicks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
@@ -304,7 +304,7 @@ function uxOpenInlineEditor(blockIdx) {
   box.setSelectionRange(box.value.length, box.value.length);
 }
 container.addEventListener('dblclick', (e) => {
-  if (!uxEditorOpen() || isCanvasAuthoringToolActive() || !uxOpt('dblEdit')) return;
+  if (!uxEditorOpen() || isCanvasAuthoringToolActive() || !uxOpt('dblEdit') || state.uxTool === 'play') return;
   if (e.target.closest?.('button, a, input, textarea, select, .ux-handle')) return;
   const p = uxPointInContainer(e);
   const idx = uxBlockAtPoint(p.x, p.y);

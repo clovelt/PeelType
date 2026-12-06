@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=393';
+    var PEELTYPE_MAIN = './js/main.js?v=394';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -579,12 +579,12 @@
         <div class="editor-section-body">
           <div class="editor-row">
             <div id="colorModeButtons" class="mode-selector color-mode-selector">
-              <button type="button" data-mode="solid">Solid</button>
-              <button type="button" data-mode="linear">Linear</button>
-              <button type="button" data-mode="radial">Radial</button>
-              <button type="button" data-mode="sequential">Letters</button>
-              <button type="button" data-mode="random">Random</button>
-              <button type="button" data-mode="variation">Stutter</button>
+              <button type="button" data-mode="solid" data-help="One colour for every letter of the paragraph.">Solid</button>
+              <button type="button" data-mode="linear" data-help="A gradient across the paragraph, from one side to the other.">Linear</button>
+              <button type="button" data-mode="radial" data-help="A gradient from the centre of the paragraph outwards.">Radial</button>
+              <button type="button" data-mode="sequential" data-help="The palette’s colours one after another, letter by letter.">Letters</button>
+              <button type="button" data-mode="random" data-help="Each letter takes a random colour from the palette.">Random</button>
+              <button type="button" data-mode="variation" data-help="One colour, each letter shifted a little at random.">Stutter</button>
             </div>
           </div>
 
@@ -620,11 +620,11 @@
 
           <div class="color-section">
             <div class="color-pair">
-              <label for="blockColor">Text</label>
+              <label for="blockColor" data-help="The colour of the paragraph’s letters.">Text</label>
               <input id="blockColor" type="color" data-help="Primary color for the text">
             </div>
             <div class="palette-container">
-              <label class="palette-label">Palette</label>
+              <label class="palette-label" data-help="The colours that Letters and Random pick from. Click one to change it.">Palette</label>
               <div class="palette-row">
                 <div id="editorPalette" class="color-palette"></div>
                 <button id="paletteEditBtn" type="button" data-help="Edit saved color palette swatches">✎</button>

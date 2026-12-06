@@ -1006,13 +1006,15 @@ function renderTangledLinesList() {
 
 let activeEditorTab = localStorage.getItem('tirita.editorTab') || 'content';
 if (!['content', 'design', 'behavior', 'scene'].includes(activeEditorTab)) activeEditorTab = 'content';
+// a label's English, also while the editor shows it in Spanish (editor-i18n.js sets state.ux.enText)
+const enTextOf = (el) => (el ? (state.ux?.enText ? state.ux.enText(el) : el.textContent) : '') || '';
 function assignEditorTabs() {
   document.querySelectorAll('[data-editor-tab]').forEach(el => el.removeAttribute('data-editor-tab'));
   document.querySelector('#contentMetaRow')?.setAttribute('data-editor-tab', 'content');
   blockSelect.closest('.editor-row')?.setAttribute('data-editor-tab', 'content');
   blockText.closest('.editor-row')?.setAttribute('data-editor-tab', 'content');
   [...editorPanel.querySelectorAll('.editor-section')].forEach(section => {
-    const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
+    const title = enTextOf(section.querySelector('summary')).trim().toLowerCase();
     if (title === 'peel') section.dataset.editorTab = 'content';
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'line effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
@@ -1041,11 +1043,11 @@ function refreshSpecialAdd() {
   specialAddButtons = [];
   const groupsByTab = new Map();
   for (const section of editorPanel.querySelectorAll('.editor-section[data-special]')) {
-    const title = section.querySelector('summary')?.textContent?.trim() || '';
+    const title = enTextOf(section.querySelector('summary')).trim();
     const sources = [...section.querySelectorAll(SPECIAL_ADD_SOURCES)];
     const buttons = [];
     for (const row of sources) {
-      const adds = [...row.querySelectorAll('button')].filter(b => /^add\b/i.test(b.textContent.trim()));
+      const adds = [...row.querySelectorAll('button')].filter(b => /^add\b/i.test(enTextOf(b).trim()));
       if (adds.length && adds.length === row.querySelectorAll('button').length) row.classList.add('special-add-source');
       buttons.push(...adds);
     }
@@ -1061,7 +1063,7 @@ function refreshSpecialAdd() {
     const keep = select.value;
     select.innerHTML = '<option value="">Choose…</option>' + (groupsByTab.get(tab) || []).map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
       specialAddButtons.push(b);
-      const label = b.textContent.trim().replace(/^add\s+/i, '');
+      const label = enTextOf(b).trim().replace(/^add\s+/i, '');
       return `<option value="${specialAddButtons.length - 1}">${label.charAt(0).toUpperCase() + label.slice(1)}</option>`;
     }).join('')}</optgroup>`).join('');
     if (keep && select.querySelector(`option[value="${keep}"]`)) select.value = keep;

@@ -221,11 +221,11 @@ const UX_TIP_DEMOS = {
 };
 let uxTipTimer = null, uxTipEl = null;
 function uxHideTip() { clearTimeout(uxTipTimer); uxTip.hidden = true; uxTipEl = null; }
-function uxShowTip(el) {
-  const text = el.getAttribute('data-help') || '';
+function uxShowTip(el, src = el) {
+  const text = src.getAttribute('data-help') || '';
   if (!text) return;
-  const keys = el.dataset.keys || '';
-  const demo = uxS.tipDemos && el.dataset.helpDemo ? (UX_TIP_DEMOS[el.dataset.helpDemo]?.() || '') : '';
+  const keys = src.dataset.keys || '';
+  const demo = uxS.tipDemos && src.dataset.helpDemo ? (UX_TIP_DEMOS[src.dataset.helpDemo]?.() || '') : '';
   uxTip.innerHTML = `${demo}<span>${esc(T(text))}</span>${keys ? `<kbd>${esc(keys)}</kbd>` : ''}`;
   uxTip.classList.toggle('wide', text.length > 44 || !!demo);
   uxTip.hidden = false;
@@ -233,13 +233,22 @@ function uxShowTip(el) {
   uxTip.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`;
   uxTip.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(6, r.top - h - 6)}px`;
 }
+// a field with no help of its own shows its row label's sentence (hover the slider, read the label)
+function uxHelpOfField(t) {
+  const c = t?.closest?.('input, select, textarea, button');
+  const P = c?.closest('#editorPanel, #editorUtilityPanel, .ux-modal');
+  if (!P) return null;
+  if (c.id) { const l = P.querySelector(`label[for="${CSS.escape(c.id)}"][data-help]`); if (l) return l; }
+  return c.closest('.editor-row, .property-field')?.querySelector(':scope > label[data-help], :scope > span[data-help]') || null;
+}
 document.addEventListener('mouseover', (e) => {
-  const el = e.target.closest?.('[data-help]');
+  let el = e.target.closest?.('[data-help]'), src = el;
+  if (!el) { src = uxHelpOfField(e.target); el = src && e.target.closest('input, select, textarea, button'); }
   if (el === uxTipEl) return;
   uxHideTip();
   if (!el || uxS.tips === 'off') return;
   uxTipEl = el;
-  uxTipTimer = setTimeout(() => { if (uxTipEl === el && el.isConnected) uxShowTip(el); }, uxS.tips === 'instant' ? 60 : 450);
+  uxTipTimer = setTimeout(() => { if (uxTipEl === el && el.isConnected) uxShowTip(el, src); }, uxS.tips === 'instant' ? 60 : 450);
 });
 document.addEventListener('pointerdown', uxHideTip, true);
 document.addEventListener('keydown', uxHideTip, true);

@@ -1463,6 +1463,33 @@ How this part behaves when you handle it, on this object only. Right-click a num
 Back to the material’s value ⟶ Volver al valor del material
 Back to the material ⟶ Volver al material
 Forget every change made to this part’s material on this object. ⟶ Olvida todos los cambios hechos al material de esta parte en este objeto.
+Place ⟶ Colocar
+Place tool (the object library, in games) ⟶ Herramienta Colocar (la biblioteca de objetos, en juegos)
+Open the library of objects; pick one and click the page to put it there. In games. ⟶ Abre la biblioteca de objetos; elige uno y haz clic en la página para ponerlo ahí. En juegos.
+Pick it, then click the page where it should stand. ⟶ Elígelo y haz clic en la página donde debe quedar.
+Objects you can put in this scene: the game’s own and the ones you saved. ⟶ Objetos que puedes poner en esta escena: los del juego y los que guardaste.
+Library ⟶ Biblioteca
+Close ⟶ Cerrar
+Close the library (Esc). ⟶ Cierra la biblioteca (Esc).
+In this game ⟶ En este juego
+The objects this game is made of. A new one starts as the game has it. ⟶ Los objetos de los que está hecho este juego. Uno nuevo empieza tal como lo tiene el juego.
+This game has no objects to place. ⟶ Este juego no tiene objetos que colocar.
+Mine ⟶ Míos
+Objects you saved: right-click an object on the page and choose Save as prefab. Right-click one here to rename or delete it. ⟶ Objetos que guardaste: clic derecho en un objeto de la página → Guardar como prefab. Clic derecho en uno de aquí para renombrarlo o borrarlo.
+Nothing saved yet. Right-click an object on the page → Save as prefab. ⟶ Aún no has guardado nada. Clic derecho en un objeto de la página → Guardar como prefab.
+Click the page to place it. Esc to stop. ⟶ Haz clic en la página para colocarlo. Esc para dejarlo.
+Pick an object. ⟶ Elige un objeto.
+Rename ⟶ Renombrar
+Give it another name in your library. ⟶ Ponle otro nombre en tu biblioteca.
+Delete from my library ⟶ Borrar de mi biblioteca
+Objects already placed in scenes stay as they are. ⟶ Los que ya están colocados en escenas se quedan como están.
+Its name in your library. Enter to keep it, Esc to cancel. ⟶ Su nombre en tu biblioteca. Intro para guardarlo, Esc para cancelar.
+Saved in your library ⟶ Guardado en tu biblioteca
+Your library is full: delete something from it first. ⟶ Tu biblioteca está llena: borra algo de ella primero.
+Save as prefab ⟶ Guardar como prefab
+Keep this object, as it is here (its texts and materials), in your library to place it again. ⟶ Guarda este objeto tal como está aquí (sus textos y materiales) en tu biblioteca para colocarlo otra vez.
+Remove from the scene ⟶ Quitar de la escena
+Take away this object you placed. ⟶ Quita este objeto que colocaste.
 Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
 One per line. ⟶ Uno por línea.
 Reset ⟶ Restablecer

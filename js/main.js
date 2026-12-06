@@ -2214,6 +2214,10 @@ function mountMast() {
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: pieceConfig.style?.color || '#4a4a4a',
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    runAction: (action, p) => {
+      const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
+      runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
+    },
     armAudio: () => armAudio()
   });
   state.mastGame = mastGame;
@@ -2261,6 +2265,10 @@ function mountStrand() {
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: pieceConfig.style?.color || '#4a4a4a',
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    runAction: (action, p) => {
+      const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
+      runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
+    },
     armAudio: () => armAudio()
   });
   state.strandGame = strandGame;

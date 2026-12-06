@@ -1735,6 +1735,10 @@ function getDefaultActionForType(type) {
   if (type === 'skipBlock') return { type, blockId: '' };
   if (type === 'setFlag') return { type, name: '' };
   if (type === 'setForceField') return { type, fieldId: '', enabled: true };
+  if (type === 'lightsOut' || type === 'lightsOn') return { type };
+  if (type === 'staticSnow') return { type, seconds: 1 };
+  if (type === 'shake') return { type, strength: 1 };
+  if (type === 'nextScene') return { type, scene: '' };
   return { type: 'particles', preset: 'spark', count: 12, duration: 900, color: blockColor.value || '#4a4a4a' };
 }
 
@@ -1942,6 +1946,11 @@ function renderEventTriggers() {
           <option value="skipBlock">skip block</option>
           <option value="setFlag">set flag</option>
           <option value="setForceField">set force field</option>
+          <option value="lightsOut">lights out</option>
+          <option value="lightsOn">lights on</option>
+          <option value="staticSnow">static snow</option>
+          <option value="shake">shake the page</option>
+          <option value="nextScene">next scene</option>
         </select>
         <button type="button" class="event-remove danger-icon-button" data-help="Delete this event trigger">×</button>
       </div>
@@ -1997,7 +2006,7 @@ function renderEventTriggers() {
       row.querySelector('.event-target-row').style.display = eventName === 'beforeLetterUnlock' ? 'grid' : 'none';
       row.querySelector('.event-hold-row').style.display = eventName === 'beforeLetterUnlock' ? 'grid' : 'none';
       row.querySelector('.event-preset-row').style.display = actionType === 'particles' ? 'grid' : 'none';
-      row.querySelector('.event-name-row').style.display = ['sound', 'ambient', 'physicsObject'].includes(actionType) ? 'grid' : 'none';
+      row.querySelector('.event-name-row').style.display = ['sound', 'ambient', 'physicsObject', 'nextScene'].includes(actionType) ? 'grid' : 'none';
       row.querySelector('.event-color-row').style.display = ['particles', 'bgColor', 'textColor'].includes(actionType) ? 'grid' : 'none';
       row.querySelector('.event-count-row').style.display = actionType === 'particles' ? 'grid' : 'none';
       row.querySelector('.event-duration-row').style.display = ['particles', 'bgColor'].includes(actionType) ? 'grid' : 'none';
@@ -2015,7 +2024,8 @@ function renderEventTriggers() {
       if (type === 'particles') Object.assign(nextAction, { preset: q('.event-preset').value, color: q('.event-color').value, count: Number(q('.event-count').value) || 12, duration: Number(q('.event-duration').value) || 0 });
       if (type === 'bgColor') Object.assign(nextAction, { color: q('.event-color').value, duration: Number(q('.event-duration').value) || 1400 });
       if (type === 'textColor') nextAction.color = q('.event-color').value;
-      if (type === 'sound') nextAction.name = q('.event-name').value || 'spark';
+      if (type === 'sound') nextAction.name = q('.event-name').value || 'spark'; // presets, or the game sounds: twang, snap, click, ring, static, whip, grunt, scream, a file path
+      if (type === 'nextScene') nextAction.scene = q('.event-name').value || ''; // empty: the next scene in its group
       if (type === 'ambient') Object.assign(nextAction, { name: q('.event-name').value || 'sigilo', mode: q('.event-mode').value, gain: Number(q('.event-gain').value) || 0.035 });
       if (type === 'physicsObject') Object.assign(nextAction, { label: q('.event-name').value || 'prop', radius: Number(q('.event-radius').value) || 42 });
       if (type === 'revealBlock' || type === 'hideBlock' || type === 'skipBlock') nextAction.blockId = q('.event-block-id').value || '';
@@ -4196,6 +4206,12 @@ function scenesByGroup() {
     .map(g => ({ ...g, scenes: Object.entries(scenePresets).filter(([, s]) => (s.group || '') === g.id).sort((a, b) => (a[1].order ?? 1e9) - (b[1].order ?? 1e9)) }))
     .filter(g => g.scenes.length);
 }
+// the scene after the current one in its group (for the nextScene action); null at the end
+state.nextSceneKey = () => {
+  const cur = localStorage.getItem('tirita.scene') || 'default';
+  for (const g of scenesByGroup()) { const i = g.scenes.findIndex(([k]) => k === cur); if (i >= 0) return g.scenes[i + 1]?.[0] || null; }
+  return null;
+};
 function initSceneSelector() {
   sceneSelect.innerHTML = '';
   for (const group of scenesByGroup()) {

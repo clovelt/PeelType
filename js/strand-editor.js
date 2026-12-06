@@ -3,6 +3,7 @@
 //
 //   renderStrandEditor(root, cfg | null, { onEnable(), onDisable(), onChange(cfg), onRestart() })
 // the editor turns number inputs into text inputs (for drag-to-change), marked data-number-input
+import { momentsHtml, bindMoments } from './moment-actions.js';
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cls}"><label data-help="${esc(help)}">${label}</label>${input}</div>`;
@@ -49,8 +50,10 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Bold', 'Bold letters.', `<input data-k="bold" type="checkbox" ${cfg.bold !== false ? 'checked' : ''}>`)}
       ${row('Sound', 'The twang and the light switch.', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
     </div>`;
+  root.querySelector('.tw-editor')?.insertAdjacentHTML('beforeend', momentsHtml(cfg, [{ key: 'pluck', label: 'Strand plucked', help: 'Each time the strand is plucked.' }, { key: 'close', label: 'They are close', help: 'When the faces are close and the cord falls.' }, { key: 'cordPull', label: 'Cord pulled', help: 'When the cord is pulled. With nothing set, the page goes black.' }]));
   let timer = 0;
   const changed = (wait = 0) => { clearTimeout(timer); const go = () => api.onChange(cfg); if (wait) timer = setTimeout(go, wait); else go(); };
+  bindMoments(root, cfg, () => changed());
   root.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', e => {
     const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
     if ((k === 'textEn' || k === 'cordTextEn') && !String(v).trim()) delete cfg[k];

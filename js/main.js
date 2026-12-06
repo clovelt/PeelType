@@ -3246,14 +3246,14 @@ function simulateLooseParts() {
   }
 }
 
+state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx]);
 function simulatePeelStrokes() {
+  tickLineFx(peelStrokes, peelStrokeDrags, textBlocks); // line effects (js/lineart-fx.js); paced by the clock
   const minX = -frameViewport.containerLeft;
   const minY = -frameViewport.containerTop;
   const maxX = frameViewport.width  - frameViewport.containerLeft;
   const maxY = frameViewport.height - frameViewport.containerTop;
-state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx]);
 
-  tickLineFx(peelStrokes, peelStrokeDrags, textBlocks); // line effects (js/lineart-fx.js); paced by the clock
   syncPeelStrokeOrigins(false);
   const isEditor = document.body.classList.contains('editor-open');
   const draggedNodesByStroke = new Map();
@@ -3347,12 +3347,12 @@ state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx
           if (Math.hypot(lf.x - nextL.ox, lf.y - nextL.oy) > stroke.unlockThresh) {
             nextL.locked = false;
             playPeelSound();
+            kickLineFx(peelStrokes, stroke, lastFreeStart + 1, textBlocks[stroke.blockIdx]);
           }
         }
       }
       // End-side: scan from back
       let lastFreeEnd = -1;
-            kickLineFx(peelStrokes, stroke, lastFreeStart + 1, textBlocks[stroke.blockIdx]);
       for (let i = N - 1; i >= 0; i--) { if (!stroke.nodes[i].locked) lastFreeEnd = i; else break; }
       if (lastFreeEnd >= 0 && lastFreeEnd > 0) {
         const nextL = stroke.nodes[lastFreeEnd - 1];
@@ -3361,12 +3361,12 @@ state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx
           if (Math.hypot(lf.x - nextL.ox, lf.y - nextL.oy) > stroke.unlockThresh) {
             nextL.locked = false;
             playPeelSound();
+            kickLineFx(peelStrokes, stroke, lastFreeEnd - 1, textBlocks[stroke.blockIdx]);
           }
         }
       }
       if (stroke.nodes.every(n => !n.locked)) { stroke.fullyPeeled = true; playPeelPointCompleteSound(); }
     }
-            kickLineFx(peelStrokes, stroke, lastFreeEnd - 1, textBlocks[stroke.blockIdx]);
   }
 }
 

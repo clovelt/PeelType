@@ -13,6 +13,7 @@
 // Config: pieceConfig.strand (schema: normalizeStrandConfig).
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
+import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf } from './letter-string.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -88,22 +89,9 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const boxH = () => Math.min(VH, W * 0.8), boxW = () => boxH() / 0.8, boxTop = () => Math.max(0, (VH - boxH()) * 0.25);
   const toPx = ([x, y]) => ({ x: W / 2 + (x / SK_W - 0.5) * boxW(), y: boxTop() + (y / SK_H) * boxH() });
 
-  function measure(text, px) {
-    g.font = font(px);
-    let s = 0;
-    const out = graphemes(text).map(ch => { const w = g.measureText(ch).width; s += w; return { ch, w }; });
-    return { glyphs: out, L: s };
-  }
-  const node = (x, y) => ({ x, y, px: x, py: y });
-  function chainOf(text, A, B) { // letters laid from A to B, link rest = their advances
-    const m = measure(text, F), rest = [];
-    for (let i = 0; i < m.glyphs.length - 1; i++) rest.push((m.glyphs[i].w + m.glyphs[i + 1].w) / 2 * K);
-    const L = rest.reduce((a, b) => a + b, 0), nodes = [];
-    let d = 0;
-    for (let i = 0; i < m.glyphs.length; i++) { const t = L ? d / L : 0; nodes.push(node(lerp(A.x, B.x, t), lerp(A.y, B.y, t))); if (i < rest.length) d += rest[i]; }
-    const arc = [0]; for (let i = 0; i < rest.length; i++) arc.push(arc[i] + rest[i]);
-    return { glyphs: m.glyphs, nodes, rest, L, arc };
-  }
+  const measure = (text, px) => measureGlyphs(g, text, font(px));
+  // letters laid from A to B, link rest = their advances (a string of letters, js/letter-string.js)
+  function chainOf(text, A, B) { const m = measure(text, F); return makeString(m.glyphs, restsFor(m.glyphs, K), A, B); }
 
   // the faces move toward each other: each by `offset` px (left one right, right one left)
   const mouthL = () => { const p = toPx(MOUTH_L); return { x: p.x + offset, y: p.y }; };
@@ -136,35 +124,18 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Physics ──
-  function link(a, b, rest) {
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001, k = (d - rest) / d;
-    const pa = a.pin || a.held, pb = b.pin || b.held;
-    if (pa && pb) return;
-    if (pa) { b.x -= dx * k; b.y -= dy * k; } else if (pb) { a.x += dx * k; a.y += dy * k; }
-    else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; b.x -= dx * k * 0.5; b.y -= dy * k * 0.5; }
-  }
   function stepChain(c, gmul, iters, damp, heavyEnd = 0) {
-    const gr = 0.15 * cfg.gravity * U * gmul, n = c.nodes.length;
-    c.nodes.forEach((p, i) => {
-      if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; return; }
-      if (p.held) { p.px = p.x; p.py = p.y; p.x = p.held.x; p.y = p.held.y; return; }
-      let vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp; const sp = Math.hypot(vx, vy);
-      if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
-      p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gr * (heavyEnd && i === n - 1 ? heavyEnd : 1);
-    });
-    for (let it = 0; it < iters; it++) for (let i = 0; i < c.rest.length; i++) link(c.nodes[i], c.nodes[i + 1], c.rest[i]);
+    stepString(c, { gravity: 0.15 * cfg.gravity * U * gmul, damp, iters, heavyEnd });
     for (const p of c.nodes) { if (p.pin || p.held) continue; if (p.y > H - F * 0.4) { p.y = p.py = H - F * 0.4; } }
   }
   // how far the held point is from the straight line between the mouths (in letters)
   function aside() {
     if (!strand || !ptr || ptr.chain !== strand || !ptr.node.held) return 0;
-    const a = mouthL(), b = mouthR(), h = ptr.node.held, dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-    return Math.abs((h.x - a.x) * dy - (h.y - a.y) * dx) / l / F;
+    return asideOf(mouthL(), mouthR(), ptr.node.held, F);
   }
   function cordPull() {
     if (!cord || !ptr || ptr.chain !== cord || !ptr.node.held) return 0;
-    const j = cord.nodes.indexOf(ptr.node); let arc = 0; for (let i = 0; i < j; i++) arc += cord.rest[i];
-    const h = ptr.node.held; return (Math.hypot(h.x - cord.top.x, h.y - cord.top.y) - arc) / F;
+    return stretchBeyond(cord.top, ptr.node.held, arcBetween(cord, 0, cord.nodes.indexOf(ptr.node)), F);
   }
   function pluck() {
     step = Math.min(cfg.plucks, step + 1);
@@ -279,16 +250,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // ── Draw ──
   function strokePath(P) { if (P.length < 2) return; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p.x + PX(p.y), p.y + PY(p.y)) : g.moveTo(p.x + PX(p.y), p.y + PY(p.y)))); g.stroke(); }
   function drawLetters(c) {
-    const ns = c.nodes, n = ns.length;
-    g.font = font(F); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK_S;
-    for (let i = 0; i < n; i++) {
-      const gl = c.glyphs[i]; if (!gl || gl.ch === ' ') continue;
-      if (c === strand && ns[i].inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35) continue; // swallowed
-      const p = ns[i], a0 = ns[Math.max(0, i - 1)], a1 = ns[Math.min(n - 1, i + 1)];
-      const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x), co = Math.cos(ang), si = Math.sin(ang);
-      g.setTransform(DPR * co, DPR * si, -DPR * si, DPR * co, DPR * (p.x + PX(p.y)), DPR * (p.y + PY(p.y))); g.fillText(gl.ch, 0, 0);
-    }
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawString(g, c, { font: font(F), color: INK_S, dpr: DPR, shift: p => ({ x: PX(p.y), y: PY(p.y) }),
+      skip: (i, p) => c === strand && p.inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35 }); // swallowed letters stay hidden
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -313,9 +276,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // ── Input ──
   const local = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - PX(y), y: y - PY(y) }; };
   function nearest(x, y) {
-    let best = null, bd = Math.max(F * 1.1, 16);
-    const scan = c => c && c.nodes.forEach(p => { if (p.pin) return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { chain: c, node: p }; } });
-    scan(strand); scan(cord);
+    const hit = nearestNode([strand, cord], x, y, Math.max(F * 1.1, 16));
+    let best = hit ? { chain: hit.string, node: hit.node } : null;
     if (cord?.knob && Math.hypot(cord.knob.x - x, cord.knob.y - y) < Math.max(cord.knob.r * 2.2, 22)) best = { chain: cord, node: cord.nodes[cord.nodes.length - 1] };
     return best;
   }

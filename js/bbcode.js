@@ -62,13 +62,28 @@ export function cloneInlineStyle(style = {}) {
   };
 }
 
+// the grapheme that starts at i, as segmenting the rest of the text would give it: a small window is
+// segmented (growing it when the grapheme fills it), since a grapheme's end depends only on itself and
+// the whole character after it. Segmenting the whole rest for every character made long texts quadratic.
+function graphemeAt(text, i) {
+  for (let w = 16; ; w *= 4) {
+    let end = Math.min(text.length, i + w);
+    const c = text.charCodeAt(end - 1);
+    if (end < text.length && c >= 0xd800 && c <= 0xdbff) end++; // never end the window inside a character
+    const seg = segmenter.segment(text.slice(i, end))[Symbol.iterator]().next().value?.segment;
+    if (!seg) return text[i];
+    if (seg.length < end - i || end === text.length) return seg;
+  }
+}
+const TAG = /\[(\/)?([a-z]+)(?:=([^\]]+))?\]/iy; // sticky: matched at lastIndex only
+
 export function parseBBCode(rawText = '') {
   const output = [];
   const stack = [cloneInlineStyle()];
   let i = 0;
   while (i < rawText.length) {
-    const rest = rawText.slice(i);
-    const tagMatch = rest.match(/^\[(\/)?([a-z]+)(?:=([^\]]+))?\]/i);
+    let tagMatch = null;
+    if (rawText.charCodeAt(i) === 91) { TAG.lastIndex = i; tagMatch = TAG.exec(rawText); } // '['
     if (tagMatch) {
       const closing = Boolean(tagMatch[1]);
       const tag = tagMatch[2].toLowerCase();
@@ -104,7 +119,7 @@ export function parseBBCode(rawText = '') {
         continue;
       }
     }
-    const grapheme = [...segmenter.segment(rawText.slice(i))][0]?.segment || rawText[i];
+    const grapheme = graphemeAt(rawText, i) || rawText[i];
     output.push({ ch: grapheme, inlineStyle: cloneInlineStyle(stack[stack.length - 1]) });
     i += grapheme.length;
   }

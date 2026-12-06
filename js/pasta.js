@@ -308,13 +308,16 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (e.components.bend) bends.push({ e, b: e.components.bend });
       if (Array.isArray(e.components.collisionGroup?.members)) sets.push(e.components.collisionGroup.members.map(id => pathIn(e, id)));
     }
-    // bodies joined (directly or through others), and the members of a collision set (Mario's "Set"), share one
-    // collision owner: they don't collide with each other
+    // Which parts don't collide (Mario's model): the members of a collision set (his "Set": objects that pass
+    // through each other), and two parts pinned directly together (our outlines are thick, so pinned parts
+    // overlap at their pin). With letter-world's owner.ignore each body keeps its own owner and those pairs
+    // ignore each other; an older letter-world falls back to one shared owner per joined chain.
+    const exact = world.ignoreOwners === true;
     const up = new Map(), find = x => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; };
     const unite = ps => { for (const q of ps) if (!up.has(q)) up.set(q, q); for (let i = 1; i < ps.length; i++) up.set(find(ps[i]), find(ps[0])); };
     for (const { parts } of joints) unite(parts.filter(pt => pt.path).map(pt => pt.path));
     for (const members of sets) unite(members);
-    const setOwner = new Map(), ownerFor = path => { if (!up.has(path)) return null; const r0 = find(path); if (!setOwner.has(r0)) setOwner.set(r0, { kind: 'jointed' }); return setOwner.get(r0); };
+    const setOwner = new Map(), ownerFor = path => { if (exact || !up.has(path)) return null; const r0 = find(path); if (!setOwner.has(r0)) setOwner.set(r0, { kind: 'jointed' }); return setOwner.get(r0); };
     const byPath = new Map();
     for (const e of entities) {
       if (OWN.has(e.path) || e.components.pinJoint || e.components.bend || e.components.collisionGroup) continue;
@@ -332,6 +335,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         const n = Math.floor(2 * Math.PI * R / (adv * 1.02)), gl = graphemes(t0);
         extras.dials.push({ x: at.x, y: at.y, R, ring: fillTo(t0, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))) });
       }
+    }
+    if (exact) {
+      const ignore = (a, b) => { if (!a || !b || a === b) return; (a.ignore ||= new Set()).add(b); };
+      for (const members of sets) { const bs = members.map(p => byPath.get(p)).filter(Boolean); for (const a of bs) for (const b of bs) ignore(a, b); }
+      for (const { parts } of joints) if (parts[0]?.path && parts[1]?.path) ignore(byPath.get(parts[0].path), byPath.get(parts[1].path));
     }
     if (joints.length) wireJoints(joints, bends, byPath, pathIn);
   }

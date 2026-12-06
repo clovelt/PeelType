@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=370';
+    var PEELTYPE_MAIN = './js/main.js?v=371';
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -937,6 +937,10 @@
         <label for="specialAdd" data-help="Extras for this paragraph, in one menu (events and effects…). Pick one to add it; its section shows up below. Scene-wide mechanics (force fields, ties, the tapeworm…) are in the Scene tab.">Add to this paragraph</label>
         <select id="specialAdd" class="special-add-select"><option value="">Choose…</option></select>
       </div>
+      <details class="editor-section" open data-special>
+        <summary data-help="The paragraph's line drawing (illustration or chat bubble) trembles as its lines come loose and opens around the tear while you pull.">Line effects</summary>
+        <div class="editor-section-body"><div id="lineFxEditorRoot"></div></div>
+      </details>
       <details class="editor-section" open data-special>
         <summary data-help="Trigger visual, audio, color, and physics effects from paragraph events.">Events & effects</summary>
         <div class="editor-section-body">

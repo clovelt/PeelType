@@ -775,6 +775,18 @@ function renderInkPanel() {
 state.onInkEdit = c => { if (!currentInk) return; currentInk.strokes = structuredClone(c.strokes); applyLiveEditorState(); renderInkPanel(); }; // a line drawn or erased on the page
 state.onInkToolOff = () => { inkUi.tool = 'off'; renderInkPanel(); };
 
+// ── Line effects (block.lineFx, js/lineart-fx.js): the paragraph's line drawing trembles / gapes ──
+const lineFxEditorRoot = document.getElementById('lineFxEditorRoot');
+let currentLineFx = null;
+function renderLineFxPanel() {
+  if (!lineFxEditorRoot) return;
+  renderLineFxEditor(lineFxEditorRoot, currentLineFx, {
+    onEnable: () => { currentLineFx = defaultLineFxConfig(); applyLiveEditorState(); renderLineFxPanel(); },
+    onDisable: () => { currentLineFx = null; applyLiveEditorState(); renderLineFxPanel(); },
+    onChange: () => applyLiveEditorState()
+  });
+}
+
 // ── One strand editor ────────────────────────────────────────────────────────
 // Scene-level (pieceConfig.strand). Panel in strand-editor.js; changes go live (the layer remounts).
 const strandEditorRoot = document.getElementById('strandEditorRoot');
@@ -1003,7 +1015,7 @@ function assignEditorTabs() {
     const title = section.querySelector('summary')?.textContent?.trim().toLowerCase() || '';
     if (title === 'peel') section.dataset.editorTab = 'content';
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
-    if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
+    if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'line effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
     if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
   });
@@ -2296,6 +2308,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
     else delete block.breakPoints;
     if (currentTriggers.length) block.triggers = currentTriggers.map(trigger => structuredClone(trigger));
     else delete block.triggers;
+    if (currentLineFx) block.lineFx = structuredClone(currentLineFx);
+    else delete block.lineFx;
     if (blockHiddenToggle.checked) block.hidden = true;
     else delete block.hidden;
     const _gn = Math.max(0, Number(groupNextInput?.value) || 0);
@@ -3620,6 +3634,7 @@ function applyLiveEditorState() {
   }
   activeBehaviors = structuredClone(nextConfig.behaviors); state.activeBehaviors = activeBehaviors;
   if (activeBlock && textBlocks[selectedBlockIdx]) {
+    textBlocks[selectedBlockIdx].lineFx = activeBlock.lineFx || null; // line effects apply live (drawn only)
     const nextTransform = normalizeBlockTransform(activeBlock.transform);
     const previousBlock = textBlocks[selectedBlockIdx];
     const previousSyncedValues = Object.fromEntries(
@@ -3803,6 +3818,8 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   renderBreakPoints();
   currentTriggers = (selectedBlock.triggers || []).map(trigger => structuredClone(trigger));
   renderEventTriggers();
+  currentLineFx = selectedBlock.lineFx ? structuredClone(selectedBlock.lineFx) : null;
+  renderLineFxPanel();
   fontSearch.value = blockStyle.fontFamily || 'Georgia';
   setActiveColorMode(blockStyle.colorMode === 'gradient' ? 'linear' : (blockStyle.colorMode || 'solid'));
   blockColor.value = blockStyle.color || config.style?.color || '#4a4a4a';

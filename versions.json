@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "154e7ebde9565275e888df4c4e6057b8bdf0b58e",
+     "date": "2026-12-07",
+     "note": "Same to play and to look at; dragging the messages' letters around is lighter on the page."
+    },
+    {
      "sha": "b274c7b36b21217b0c99a176e264ac1b66098d37",
      "date": "2026-12-06",
      "note": "Smoother while dragging a strip: about a fifth less work per frame."
@@ -302,6 +307,11 @@
   "gameStrand": {
    "label": "One strand",
    "versions": [
+    {
+     "sha": "e274ccf22266312e450e80b803baa6f217b73a86",
+     "date": "2026-12-07",
+     "note": "Same to play and to look at; pulling the strand no longer slows the page down."
+    },
     {
      "sha": "1406584777bfe248d0c8d6c9639fce3fcfb622a6",
      "date": "2026-12-06",

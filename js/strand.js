@@ -15,6 +15,7 @@ import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
 import { inkLine as inkLineFx, strokeInk } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf } from './letter-string.js';
+import { createGlyphAtlas } from './glyph-atlas.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -96,6 +97,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const g = cv.getContext('2d');
 
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
+  const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText re-rasterised every turned letter every frame: 7.9 ms a frame pulling the strand, CPU 4x slower)
   let strand = null, cord = null, ptr = null, dark = false, step = 0, offset = 0, offsetTarget = 0, gap0 = 0, gapClose = 0, cordT = -1;
   let ended = false, sw = 0, swTarget = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
   const faceTremble = [createTremble(), createTremble()];
@@ -258,7 +260,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // ── Draw ──
   const strokePath = P => strokeInk(g, P, p => ({ x: SX(p), y: SY(p) }));
   function drawLetters(c) {
-    drawString(g, c, { font: font(F), color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }),
+    const f = font(F);
+    drawString(g, c, { font: f, color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }), glyph: (gl, sn) => atlas.draw(g, gl.ch, f, INK_S, DPR, Math.abs(sn) > 0.02),
       skip: (i, p) => c === strand && p.inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35 }); // swallowed letters stay hidden
   }
   function draw() {

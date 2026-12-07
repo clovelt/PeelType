@@ -1134,6 +1134,7 @@ function applyLetterStyle(el, letter, style) {
 // the nearest device pixel, like any page text (under a transform, 2x/3x screens drew it up to half a
 // device pixel off the grid; side by side they look the same).
 function placeLetterEl(el, x, y, angle, settle) {
+  if (el.ptCanvas) state.letterCanvas.release(el); // drawn on the moving letters' canvas until now (js/letter-canvas.js)
   if (settle && !angle) {
     if (el.ptSettled !== true) { el.style.transform = ''; el.ptSettled = true; }
     const bx = Math.floor(x);
@@ -3530,6 +3531,10 @@ function checkCompletionSounds(idx) {
 function isElementVisibleOnScreen(el) {
   if (!el || el.classList.contains('deleted')) return false;
   if (Number(el.style.opacity || 1) <= 0.01) return false;
+  if (el.ptCanvas) { // drawn on the moving letters' canvas: its span is hidden where it last was
+    const i = el.ptIdx, x = lastRenderedX[i] + frameViewport.containerLeft, y = lastRenderedY[i] + frameViewport.containerTop;
+    return x + (letters[i]?.w || 0) > 0 && y + 40 > 0 && x < window.innerWidth && y < window.innerHeight;
+  }
   const rect = el.getBoundingClientRect();
   return rect.right > 0 && rect.bottom > 0 && rect.left < window.innerWidth && rect.top < window.innerHeight;
 }
@@ -5122,6 +5127,24 @@ function wireLetterPointerDown(el) {
   });
 }
 
+// Letters drawn on the moving letters' canvas have hidden spans that stay where they were: they are picked
+// here, by where they are drawn, before any span or the page gets the press (on the document, so a letter
+// out in the margins of a wide screen, outside #container, is caught too; like a span's own listener,
+// everything on window and document still sees the press).
+function pickCanvasLetter(e) {
+  if (!state.letterCanvas?.size) return;
+  const idx = state.letterCanvas.letterAt(e.clientX, e.clientY);
+  if (idx >= 0 && isPickableLetterIdx(idx) && startLetterDrag(e, idx)) e.stopPropagation();
+}
+document.addEventListener('pointerdown', pickCanvasLetter, true);
+document.addEventListener('mousedown', pickCanvasLetter, true);
+// the grab cursor over them (a span shows it with CSS)
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons) return;
+  const over = Boolean(state.letterCanvas?.size) && state.letterCanvas.letterAt(e.clientX, e.clientY) >= 0;
+  if (over !== container.ptGrab) { container.ptGrab = over; document.documentElement.classList.toggle('over-canvas-letter', over); }
+});
+
 function moveActiveLetterDrag(e, pointerId) {
   const d = drags.get(pointerId);
   if (!d) return false;
@@ -5460,6 +5483,7 @@ async function performSoftReload() {
   state.clearFinales?.(); // lights back on (js/finale-fx.js)
   if (_peelSaveTimer) { clearTimeout(_peelSaveTimer); _peelSaveTimer = null; }
   container.replaceChildren(); // Wipes letters, buttons, etc.
+  state.letterCanvas?.reset();
   blockInDom.clear();
   drags.clear();
   looseParts.forEach(p => p.el?.remove());

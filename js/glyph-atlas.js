@@ -16,9 +16,9 @@ export function createGlyphAtlas(opts = {}) {
   const sheets = [];      // { cv, g, x, y, rowH }
   const cache = new Map(); // key → { cv, sx, sy, sw, sh, ox, oy }, null = nothing to draw, false = use fillText
   const ready = new Set(); // font strings known to be loaded
-  let measure = null;
+  let measure = null, epoch = 0, sheetIds = 0;
 
-  function clear() { sheets.length = 0; cache.clear(); ready.clear(); }
+  function clear() { sheets.length = 0; cache.clear(); ready.clear(); epoch++; }
   // a web font that finishes loading after a letter was cached would leave the fallback face in the sheet
   if (typeof document !== 'undefined' && document.fonts?.addEventListener) document.fonts.addEventListener('loadingdone', clear);
 
@@ -32,7 +32,8 @@ export function createGlyphAtlas(opts = {}) {
   function newSheet() {
     if (sheets.length >= MAX_SHEETS) clear(); // a long session of resizes: start over
     const cv = document.createElement('canvas'); cv.width = SHEET; cv.height = SHEET;
-    const s = { cv, g: cv.getContext('2d'), x: 0, y: 0, rowH: 0 };
+    // ver: letters drawn into it so far; rows[k] = [top, bottom] of letter k (a GPU copy uploads only the new rows)
+    const s = { cv, g: cv.getContext('2d'), x: 0, y: 0, rowH: 0, id: ++sheetIds, ver: 0, rows: [] };
     if (textRendering) s.g.textRendering = textRendering;
     sheets.push(s); return s;
   }
@@ -61,7 +62,8 @@ export function createGlyphAtlas(opts = {}) {
     g.setTransform(scale, 0, 0, scale, x + ox, y + oy);
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
     g.fillText(ch, 0, 0);
-    return { cv: s.cv, sx: x, sy: y, sw, sh, ox, oy, k: 1 / scale };
+    s.rows.push(y, y + sh); s.ver++;
+    return { cv: s.cv, s, sx: x, sy: y, sw, sh, ox, oy, k: 1 / scale };
   }
 
   // g: the target context (its transform already places and turns the letter); scale: device px per unit;
@@ -72,16 +74,23 @@ export function createGlyphAtlas(opts = {}) {
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(ch, 0, 0);
     if (textRendering) g.textRendering = tr;
   }
-  function draw(g, ch, font, color, scale, turned = false) {
-    if (!fontReady(font)) { fallback(g, ch, font, color); return; }
+  // the sheet cell of a letter: { cv, s (its sheet), sx, sy, sw, sh, ox, oy, k }, null = nothing to draw (a space),
+  // false = not in a sheet (too big, or its font has not loaded yet: draw it with fillText)
+  function lookup(ch, font, color, scale, turned = false) {
+    if (!fontReady(font)) return false;
     const key = font + '|' + color + '|' + scale + (turned ? '|t|' : '|u|') + ch;
     let e = cache.get(key);
     if (e === undefined) { e = make(ch, font, color, scale, turned); cache.set(key, e); }
+    return e;
+  }
+  function draw(g, ch, font, color, scale, turned = false) {
+    const e = lookup(ch, font, color, scale, turned);
     if (e === null) return;
     if (e === false) { fallback(g, ch, font, color); return; }
     const k = e.k;
     g.drawImage(e.cv, e.sx, e.sy, e.sw, e.sh, -e.ox * k, -e.oy * k, e.sw * k, e.sh * k);
   }
 
-  return { draw, clear };
+  // sheets and epoch (bumped when everything is dropped) let a GPU copy of the sheets stay in step
+  return { draw, clear, lookup, get sheets() { return sheets; }, get epoch() { return epoch; } };
 }

@@ -54,7 +54,8 @@ body.camera-pull-active #container {
   font-kerning: none;
   text-rendering: geometricPrecision;
   /* macOS: the weight letters always had under their transform. Placed with left/top (at rest) they were drawn
-     with font smoothing, 14% (2x screens) to 26% (1x) heavier, and thickened as they settled. */
+     with font smoothing, 14% (2x screens) to 26% (1x) heavier, and thickened as they settled. The moving letters'
+     canvas draws this same weight (js/letter-canvas.js). */
   -webkit-font-smoothing: antialiased;
   font-size: 20px;
   line-height: 1;
@@ -3627,3 +3628,7 @@ body.ux-pfe-open #editorPanel, body.ux-pfe-open #editorUtilityPanel, body.ux-pfe
 .ux-lib-import svg { width: 14px; height: 14px; }
 .ux-lib.drop { outline: 2px dashed var(--ux-accent, #1f6f52); outline-offset: -4px; }
 .ux-lib-notes { margin: 4px 0 0; padding-left: 16px; font-size: 11px; line-height: 1.35; }
+
+/* moving letters of the paragraph scenes are drawn here (js/letter-canvas.js); one canvas per stacking level */
+.letter-canvas { position: absolute; left: 0; top: 0; pointer-events: none; display: none; }
+html.over-canvas-letter, html.over-canvas-letter body, html.over-canvas-letter #container { cursor: grab; }

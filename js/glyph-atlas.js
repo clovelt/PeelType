@@ -9,7 +9,10 @@
 // keep using fillText). A font that has not loaded yet is drawn with fillText and cached once ready.
 const SHEET = 1024, PAD = 2, MAX_SHEETS = 6;
 
-export function createGlyphAtlas() {
+// opts.textRendering: the sheet's canvas textRendering ('geometricPrecision' draws the lighter, unsmoothed weight
+// of macOS page text with -webkit-font-smoothing: antialiased, which the paragraph letters use)
+export function createGlyphAtlas(opts = {}) {
+  const textRendering = opts.textRendering || '';
   const sheets = [];      // { cv, g, x, y, rowH }
   const cache = new Map(); // key → { cv, sx, sy, sw, sh, ox, oy }, null = nothing to draw, false = use fillText
   const ready = new Set(); // font strings known to be loaded
@@ -30,6 +33,7 @@ export function createGlyphAtlas() {
     if (sheets.length >= MAX_SHEETS) clear(); // a long session of resizes: start over
     const cv = document.createElement('canvas'); cv.width = SHEET; cv.height = SHEET;
     const s = { cv, g: cv.getContext('2d'), x: 0, y: 0, rowH: 0 };
+    if (textRendering) s.g.textRendering = textRendering;
     sheets.push(s); return s;
   }
   function place(w, h) {
@@ -62,13 +66,19 @@ export function createGlyphAtlas() {
 
   // g: the target context (its transform already places and turns the letter); scale: device px per unit;
   // turned: the transform rotates the letter (not upright)
+  function fallback(g, ch, font, color) {
+    const tr = g.textRendering;
+    if (textRendering) g.textRendering = textRendering;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(ch, 0, 0);
+    if (textRendering) g.textRendering = tr;
+  }
   function draw(g, ch, font, color, scale, turned = false) {
-    if (!fontReady(font)) { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(ch, 0, 0); return; }
+    if (!fontReady(font)) { fallback(g, ch, font, color); return; }
     const key = font + '|' + color + '|' + scale + (turned ? '|t|' : '|u|') + ch;
     let e = cache.get(key);
     if (e === undefined) { e = make(ch, font, color, scale, turned); cache.set(key, e); }
     if (e === null) return;
-    if (e === false) { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(ch, 0, 0); return; }
+    if (e === false) { fallback(g, ch, font, color); return; }
     const k = e.k;
     g.drawImage(e.cv, e.sx, e.sy, e.sw, e.sh, -e.ox * k, -e.oy * k, e.sw * k, e.sh * k);
   }

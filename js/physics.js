@@ -5,6 +5,7 @@ import { applyTieConstraints, simulateTieRopes } from './ties.js';
 import { simulateTangledLines, applyTangledConstraints } from './tangled-lines.js';
 import { getForceFieldAcceleration } from './force-fields.js';
 import { renderEffects, simulateEffects } from './effects.js';
+import { createLetterCanvas } from './letter-canvas.js';
 
 function getBlockConfig(blockIdx) { return state.pieceConfig?.blocks?.[blockIdx] || state.activeBlocks?.[blockIdx] || {}; }
 
@@ -295,6 +296,7 @@ function frozenMemo(i) {
 }
 const centerA = { x: 0, y: 0 }, centerB = { x: 0, y: 0 };
 let linkList = new Int32Array(1024);
+const letterCanvas = state.letterCanvas = createLetterCanvas(state);
 const SETTLE_FRAMES = 30;
 const JITTER_PX = 0.03, JITTER_RAD = 0.0005; // smaller moves are not written (under a quarter of a device pixel at 3×) // frames a letter must stay put before it leaves its transform (see placeLetterEl)
 
@@ -719,6 +721,7 @@ export function render(now) {
   const simMs = performance.now() - simStart;
 
   const renderStart = performance.now();
+  letterCanvas.beginFrame();
   state.forEachFrameLetter((i, letter) => {
     if (letter.deleted) return;
     // the class is written only when it changes (a write per letter per frame showed up in profiles);
@@ -742,12 +745,17 @@ export function render(now) {
       state.lastRenderedX[i] = renderX;
       state.lastRenderedY[i] = renderY;
       state.lastRenderedAngle[i] = renderAngle;
-      state.placeLetterEl(el, renderX, renderY, renderAngle, false); // moving: transform
+      // moving: drawn on the moving letters' canvas (js/letter-canvas.js), or, if it can't be, its span's transform
+      if (!letterCanvas.take(el, i)) state.placeLetterEl(el, renderX, renderY, renderAngle, false);
       el.ptStill = 0;
-    } else if (changed) {
-      el.ptStill = 0; // moved, but too little to show: not written, not still either
-    } else if (!el.ptSettled && !la && (el.ptStill = (el.ptStill || 0) + 1) >= SETTLE_FRAMES) {
-      state.placeLetterEl(el, lx, ly, 0, true); // still for a moment: back to left/top, exactly where it is drawn
+    } else {
+      if (el.ptCanvas) letterCanvas.keep(el);
+      if (changed) {
+        el.ptStill = 0; // moved, but too little to show: not written, not still either
+      } else if ((el.ptCanvas || (!el.ptSettled && !la)) && (el.ptStill = (el.ptStill || 0) + 1) >= SETTLE_FRAMES) {
+        // still for a moment: back to page text exactly where it is drawn (left/top; a turned letter keeps a transform)
+        state.placeLetterEl(el, lx, ly, la, !la);
+      }
     }
     // Track reading position for censor reveal while block offset is still animating in.
     // Always use ox/oy (not physics position) so reveal text stays at reading position
@@ -759,6 +767,7 @@ export function render(now) {
     }
   });
 
+  letterCanvas.draw();
   state.updateBehaviorVisibility();
   state.positionAttachments();
   state.syncPeelStrokeOrigins(false);

@@ -53,6 +53,9 @@ body.camera-pull-active #container {
   font-family: 'EB Garamond', serif;
   font-kerning: none;
   text-rendering: geometricPrecision;
+  /* macOS: the weight letters always had under their transform. Placed with left/top (at rest) they were drawn
+     with font smoothing, 14% (2x screens) to 26% (1x) heavier, and thickened as they settled. */
+  -webkit-font-smoothing: antialiased;
   font-size: 20px;
   line-height: 1;
   color: var(--letter-color, #4a4a4a);

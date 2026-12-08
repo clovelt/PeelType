@@ -62,6 +62,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "d53b7aefd1c9cf3896c4fdfe99da583763f597fc",
+     "date": "2026-12-08",
+     "note": "Same to play; resizing the window no longer brings back lines and words you already pulled out."
+    },
+    {
      "sha": "18e55645ef4c10ff339f5b140437baa4c3508b68",
      "date": "2026-12-04",
      "note": "Same look, lighter to run: letters are copied from a sheet drawn once instead of redrawn every frame."

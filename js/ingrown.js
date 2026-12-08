@@ -228,7 +228,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   let level = 0, hairs = [], strands = [], scratches = [], pain = 0, stun = 0, shake = 0, clearT = -1, acc = 0, tickNo = 0;
   let ptr = null, alive = true, visible = true, raf = 0, last = performance.now(), sleepTicks = 0, finished = false;
   let editTool = 'off', editSel = -1, editDrag = null, previewPatch = -1;
-  let poresTile = null;
+  let poresTile = null, touched = false; // touched: something was pulled, plucked or scratched since the set was laid out
   const rounds = new Map(); // lv → { x0, y0, x1, y1 } in world px
   const cam = { x: 0, y: 0 }; let pan = null;
   const parts = [];
@@ -709,6 +709,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     const t = local(e);
     if (editTool !== 'off') { editDown(e, t); return; }
+    touched = true;
     ptr = { id: e.pointerId, sx: t.x - cam.x, sy: t.y - cam.y, x: t.x, y: t.y, px: t.x, py: t.y, mode: null, sc: 0, hair: null, strand: null };
     if (stun > 0) return;
     const grab = inNear(t.x, t.y) ? null : grabbable(t.x, t.y);
@@ -998,7 +999,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
 
   // ── Rounds flow ──
   function restart(lv = 0) {
-    level = lv; strands = []; scratches = []; pain = 0; stun = 0; clearT = -1; ptr = null; finished = false; parts.length = 0; acc = 0;
+    level = lv; strands = []; scratches = []; pain = 0; stun = 0; clearT = -1; ptr = null; finished = false; parts.length = 0; acc = 0; touched = false;
     hairs = []; rounds.clear();
     if (!ensureBuilt(level)) { level = 0; ensureBuilt(0); }
     if (panning) ensureBuilt(level + 1); // the next set is already there, out of view
@@ -1022,6 +1023,33 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     level++; hairs = keep.concat(np);
   }
 
+  // A new window size once the game is under way: everything already there (lines half out, plucked
+  // words, fallen strands, scratches, the camera) is carried over to the new size instead of laying out
+  // a fresh set, so nothing pulled out grows back. Positions follow the page (ax, ay); letters, and the
+  // lengths along the text, follow the letter size (kF); marks follow S (kS).
+  function rescaleWorld(ax, ay, kF, kS) {
+    letGo(); editDrag = null;
+    const seenG = new Set(), seenN = new Set();
+    const glyphs = arr => { for (const gl of arr || []) if (!seenG.has(gl)) { seenG.add(gl); gl.w *= kF; gl.sc *= kF; } };
+    const node = p => { if (!p || seenN.has(p)) return; seenN.add(p); p.x *= ax; p.y *= ay; p.px *= ax; p.py *= ay; };
+    const path = pts => resample(pts.map(q => ({ x: q.x * ax, y: q.y * ay })), 3);
+    for (const h of hairs) {
+      glyphs(h.glyphs); h.nodes.forEach(node);
+      h.L *= kF; h.ext *= kF; h.sA *= kF; h.gripS *= kF; h.rad *= kF; if (h.joinAt > 0) h.joinAt *= kF;
+      h.snags = h.snags.map(v => v * kF);
+      h.x *= ax; h.y *= ay; h.grip = null;
+      if (h.surface) { h.pts[0].x *= ax; h.pts[0].y *= ay; h.hole = h.pts[0]; h.bb = { x0: h.x - 60, x1: h.x + 60, y0: h.y - 30, y1: h.y + 30 }; }
+      else { h.pts = path(h.pts); if (h.ptsA) h.ptsA = path(h.ptsA); setHole(h); }
+    }
+    for (const st of strands) { glyphs(st.glyphs); st.nodes.forEach(node); st.px *= kF; if (st.joinAt > 0) st.joinAt *= kF; st.grip = null; st.still = 0; }
+    for (const sc of scratches) { sc.x1 *= ax; sc.x2 *= ax; sc.y1 *= ay; sc.y2 *= ay; sc.w *= kS; }
+    for (const p of parts) { p.x *= ax; p.y *= ay; p.vx *= ax; p.vy *= ay; p.r *= kS; }
+    for (const r of rounds.values()) { r.x0 *= ax; r.x1 *= ax; r.y0 *= ay; r.y1 *= ay; }
+    cam.x *= ax; cam.y *= ay;
+    if (pan) { pan.fx *= ax; pan.tx *= ax; pan.fy *= ay; pan.ty *= ay; }
+    updateWalls();
+  }
+
   // ── Loop ──
   function resize() {
     const want = cfg.height > 0 ? cfg.height : Math.max(420, window.innerHeight);
@@ -1029,13 +1057,15 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
     if (nw === W && nh === H && poresTile) return true;
+    const oW = W, oH = H, oF = F, oS = S, carry = touched && poresTile && previewPatch < 0 && editTool === 'off';
     W = nw; H = nh; DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     S = clamp(Math.min(W, H) / 500, 0.8, 1.4);
     F = cfg.fontSize * clamp(Math.min(W, H) / 700, 0.72, 1.15);
     y0 = Math.max(64, H * 0.09); yMax = H * 0.7;
     poresTile = makePoresTile();
-    restart(previewPatch >= 0 ? previewPatch : level);
+    if (carry) rescaleWorld(W / oW, H / oH, F / oF, S / oS);
+    else restart(previewPatch >= 0 ? previewPatch : level);
     return true;
   }
   const inView = bb => bb.x1 > cam.x && bb.x0 < cam.x + W && bb.y1 > cam.y && bb.y0 < cam.y + H;

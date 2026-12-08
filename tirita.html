@@ -10,6 +10,20 @@
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
     var PEELTYPE_MAIN = './js/main.js?v=406';
+    // ?noLoader: no loading screen, just the empty page until the scene is ready (the cover stays,
+    // or the half-built interface would show). Decided here, before anything paints: the script
+    // next to the loading screen waits for the stylesheet. Kept for the tab, because switching
+    // scenes drops the query string. ?noLoader=0 brings the loading screen back.
+    (function () {
+      var q = /[?&]noLoader(=([^&]*))?(&|$)/.exec(location.search);
+      var on = q ? !/^(0|false|off|no)$/i.test(q[2] || '') : null;
+      try {
+        if (on === true) sessionStorage.setItem('tirita.noLoader', '1');
+        else if (on === false) sessionStorage.removeItem('tirita.noLoader');
+        else on = sessionStorage.getItem('tirita.noLoader') === '1';
+      } catch (e) {}
+      if (on) document.documentElement.classList.add('no-loader');
+    })();
     (function () {
       // main.js imports modules as './x.js?v=N', but the modules import each other as
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
@@ -76,6 +90,8 @@
     }
     @keyframes boot-breathe { 50% { opacity: 0.45; } }
     #bootOverlay[data-state="error"] .boot-status { animation: none; }
+    .no-loader .boot-word { display: none; }
+    .no-loader #bootOverlay:not([data-state="error"]) .boot-status { visibility: hidden; }
     #bootOverlay[data-state="error"] { cursor: pointer; }
   </style>
 </head>
@@ -93,6 +109,9 @@
       setTimeout(function () {
         if (boot.isConnected && !boot.dataset.state) { boot.classList.add('boot-hide'); setTimeout(function () { boot.remove(); }, 600); }
       }, 25000);
+      var word = boot.querySelector('.boot-word');
+      if (document.documentElement.classList.contains('no-loader')) { if (word) word.remove(); return; }
+      if (!word || !word.children.length) return;
 
       // Peel spinner, same mechanic as the app: a finger grabs the rightmost letter and pulls it
       // down. Letters are a verlet chain with gravity; stuck letters let go one by one
@@ -100,7 +119,6 @@
       // the finger, letters rotated along the chain (atan2(next − prev)).
       // The pull is simulated once at a fixed step and recorded, then played forwards (peel)
       // and backwards (stick back) in a loop, so it's smooth and identical every cycle.
-      var word = boot.querySelector('.boot-word');
       var spans = Array.prototype.slice.call(word.children);
       var layout = null, frames = null, SIM_DT = 1 / 60;
 

@@ -87,6 +87,7 @@ const [
   { buildFeedScene },
   { createIngrownGame },
   { normalizeChat, chatTheme, chatTimeMarkup, chatAttachment, measureChatWidths, buildChatStrokes },
+  { normalizeScript, scriptAttachment, buildScriptStrokes, generateSentence, SCRIPT_FONTS },
   { renderIngrownEditor, defaultIngrownConfig },
   { createTapewormGame },
   { renderTapewormEditor, defaultTapewormConfig },
@@ -130,6 +131,7 @@ const [
   import(`./feed-generator.js?v=${_v}`),
   import(`./ingrown.js?v=${_v}`),
   import(`./chat.js?v=${_v}`),
+  import(`./glyph-script.js?v=${_v}`),
   import(`./ingrown-editor.js?v=${_v}`),
   import(`./tapeworm.js?v=${_v}`),
   import(`./tapeworm-editor.js?v=${_v}`),
@@ -814,10 +816,13 @@ await waitForTextFonts();
 // Text a block shows: its English version when the page is in English (textEn),
 // plus, for chat messages, the time as small peelable letters.
 function blockSourceText(bc) {
+  if (bc.script) return ''; // drawn as lines, not letters (js/glyph-script.js); see scriptSourceText
   const text = storedLocale === 'en' && bc.textEn ? bc.textEn : bc.text;
   const chat = normalizeChat(bc.chat);
   return chat ? text + chatTimeMarkup(chat, chatTheme(pieceConfig.chat, bc.style?.color || pieceConfig.style?.color), state.baseFontPx || 20) : text;
 }
+// what an unknown-script block says, in the page's language
+function scriptSourceText(bc) { return bc.script ? String((storedLocale === 'en' && bc.textEn ? bc.textEn : bc.text) || '') : ''; }
 function blockGraphemeWidths(bc, parsed, blockIdx) {
   return bc.chat ? measureChatWidths(parsed.graphemes, parsed.inlineStyles, measureCtx, getBlockFont(blockIdx)) : parsed.graphemes.map(g => measureCtx.measureText(g).width);
 }
@@ -843,7 +848,8 @@ const textBlocks = activeBlocks.map((blockConfig, blockIdx) => {
     graphemes,
     inlineStyles: parsedText.inlineStyles,
     wordRanges: buildWordRanges(parsedText.plainText, graphemes),
-    attachment: blockConfig.chat ? chatAttachment(blockConfig.chat) : (blockConfig.attachment || null),
+    attachment: blockConfig.script ? scriptAttachment() : blockConfig.chat ? chatAttachment(blockConfig.chat) : (blockConfig.attachment || null),
+    script: normalizeScript(blockConfig.script), scriptText: scriptSourceText(blockConfig),
     chat: normalizeChat(blockConfig.chat),
     peel: blockConfig.peel || {},
     hint: blockConfig.hint || {},
@@ -1661,12 +1667,30 @@ async function extractStrokesFromSvg(src) {
   }
 }
 
+const scriptInk = blockIdx => textBlocks[blockIdx]?.style?.color || pieceConfig.style?.color || '#4a4a4a';
+// After a resize an unknown script wraps and scales anew: the same lines in new places. Give each
+// line's nodes their new homes; what is already peeled stays peeled.
+function rehomeScriptStrokes() {
+  textBlocks.forEach((block, blockIdx) => {
+    const geom = block.script && positions[blockIdx]?.attachment?.script;
+    if (!geom) return;
+    const mine = peelStrokes.filter(s => s.blockIdx === blockIdx), defs = buildScriptStrokes(geom, scriptInk(blockIdx), mine.map(s => s.nodes.length));
+    if (mine.length !== defs.length) return;
+    mine.forEach((stroke, i) => {
+      defs[i].pathPoints.forEach(([tx, ty], k) => { stroke.nodes[k].tx = tx; stroke.nodes[k].ty = ty; });
+      stroke.constraintDist *= defs[i].lineWidth / stroke.strokeLW; stroke.strokeLW = defs[i].lineWidth; // both follow the scale
+      stroke._syncKey = null;
+    });
+  });
+}
+
 async function initializePeelStrokesForBlock(block, blockIdx) {
   if (block.attachment?.type !== 'lineart') return;
   const att = block.attachment;
   const extractedDefs = att.src ? await extractStrokesFromSvg(att.src) : [];
   const chatGeom = att.chat ? positions[blockIdx]?.attachment?.chat : null;
-  const manualDefs = chatGeom ? buildChatStrokes(chatGeom, chatTheme(pieceConfig.chat, textBlocks[blockIdx]?.style?.color || pieceConfig.style?.color)) : (att.strokes || []).filter(stroke => stroke?.source === 'manual' || !att.src);
+  const scriptGeom = att.script ? positions[blockIdx]?.attachment?.script : null;
+  const manualDefs = scriptGeom ? buildScriptStrokes(scriptGeom, scriptInk(blockIdx)) : chatGeom ? buildChatStrokes(chatGeom, chatTheme(pieceConfig.chat, textBlocks[blockIdx]?.style?.color || pieceConfig.style?.color)) : (att.strokes || []).filter(stroke => stroke?.source === 'manual' || !att.src);
   const strokeDefs = extractedDefs.length ? extractedDefs.concat(manualDefs) : manualDefs;
   if (!strokeDefs.length) return;
 
@@ -1677,7 +1701,7 @@ async function initializePeelStrokesForBlock(block, blockIdx) {
   const precision = Math.max(0.5, Math.min(2.5, Number(att.linePrecision ?? 1) || 1));
   const initialPeeled = Math.max(1, Math.min(30, Number(att.initialPeeled ?? 2) || 2));
   for (const ls of strokeDefs.slice(0, quantity)) {
-    const nodeCount    = Math.max(4, Math.min(160, Math.round(Number(ls.nodeCount ?? 22) * precision)));
+    const nodeCount    = ls.exactNodes ? ls.nodeCount : Math.max(4, Math.min(160, Math.round(Number(ls.nodeCount ?? 22) * precision)));
     const starterCount = Math.max(1, Math.min(Math.floor(nodeCount / 2), Number(ls.starterCount ?? initialPeeled)));
     const endStarter   = Math.max(0, Math.min(Math.floor(nodeCount / 2), Number(ls.endStarterCount ?? 0)));
     const attachResistance = Number(block.attachment?.strokeResistance ?? 20);
@@ -1685,13 +1709,14 @@ async function initializePeelStrokesForBlock(block, blockIdx) {
     const pts = ls.pathPoints || [[Number(ls.startFrac?.[0] ?? 0.85), Number(ls.startFrac?.[1] ?? 0.05)],
                                   [Number(ls.endFrac?.[0]   ?? 0.85), Number(ls.endFrac?.[1]   ?? 0.95)]];
     const nodes = strokeNodesFromPath(pts, nodeCount, starterCount, endStarter);
+    if (ls.exactNodes) nodes.forEach((n, i) => { [n.tx, n.ty] = pts[i]; }); // already one point per node
     peelStrokes.push({
       blockIdx, nodes,
       strokeColor: ls.color || '#4a4a4a',
       strokeLW: Number(ls.lineWidth ?? 2) * Math.max(0.4, Math.min(5, Number(att.lineWidth ?? 1) || 1)),
       texture: att.roughPreset || 'solid',
       unlockThresh,
-      constraintDist: 0, initialized: false, fullyPeeled: false, started: false,
+      constraintDist: 0, initialized: false, fullyPeeled: false, started: false, taut: Boolean(ls.exactNodes),
       svgAnim: ls.svgAnim || null,
       svgW: ls.svgW || null,
       svgH: ls.svgH || null,
@@ -3254,6 +3279,48 @@ function simulateLooseParts() {
   }
 }
 
+// Long dense lines (unknown scripts, hundreds of nodes): the general solver below stretches them like
+// rubber and frees one node per step. Here the loose part can't get longer than it is, and the line
+// comes off only as far as a hand pulls it past its length; hanging by its own weight never peels it.
+function peelTautStroke(stroke, dragged) {
+  const nodes = stroke.nodes, N = nodes.length, cd = stroke.constraintDist;
+  const held = i => nodes[i].locked || dragged?.has(i);
+  let a = 0, b = N - 1; // first and last node still stuck to the page
+  while (a < N && !nodes[a].locked) a++;
+  while (b >= 0 && !nodes[b].locked) b--;
+  const relax = i => {
+    const p = nodes[i], q = nodes[i + 1], hp = held(i), hq = held(i + 1);
+    if (hp && hq) return;
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.001, f = (d - cd) / d * (hp || hq ? 1 : 0.5);
+    if (!hp) { p.x += dx * f; p.y += dy * f; }
+    if (!hq) { q.x -= dx * f; q.y -= dy * f; }
+  };
+  const tether = (i, x, y, max) => { // node i no farther than its length of line from (x, y)
+    const n = nodes[i], dx = n.x - x, dy = n.y - y, d = Math.hypot(dx, dy);
+    if (d > max) { n.x = x + dx / d * max; n.y = y + dy / d * max; }
+  };
+  for (let it = 0; it < (mobileRuntime ? 4 : 8); it++) {
+    if (it % 2) for (let i = N - 2; i >= 0; i--) relax(i); else for (let i = 0; i < N - 1; i++) relax(i);
+    for (const h of dragged || []) for (let i = 0; i < N; i++) if (!held(i)) tether(i, nodes[h].x, nodes[h].y, Math.abs(i - h) * cd * 1.03);
+    if (a < N) {
+      for (let i = 0; i < a; i++) if (!held(i)) tether(i, nodes[a].ox, nodes[a].oy, (a - i) * cd * 1.03);
+      for (let i = b + 1; i < N; i++) if (!held(i)) tether(i, nodes[b].ox, nodes[b].oy, (i - b) * cd * 1.03);
+    }
+  }
+  if (stroke.fullyPeeled) return;
+  const tick = Math.max(1, Math.round(14 / cd)); // a peel sound per letter's worth of line
+  for (const h of dragged || []) {
+    if (nodes[h].locked || a >= N) continue;
+    const dir = h < a ? 1 : -1;
+    for (let k = 0, at = dir > 0 ? a : b; k < 6 && nodes[at]?.locked; k++, at += dir) {
+      if (Math.hypot(nodes[h].x - nodes[at].ox, nodes[h].y - nodes[at].oy) - Math.abs(at - h) * cd < stroke.unlockThresh) break;
+      nodes[at].locked = false;
+      if (at % tick === 0) { playPeelSound(); kickLineFx(peelStrokes, stroke, at, textBlocks[stroke.blockIdx]); }
+    }
+  }
+  if (nodes.every(n => !n.locked)) { stroke.fullyPeeled = true; playPeelPointCompleteSound(); }
+}
+
 state.lineFxOffsets = stroke => lineFxOffsets(stroke, textBlocks[stroke.blockIdx]);
 function simulatePeelStrokes() {
   tickLineFx(peelStrokes, peelStrokeDrags, textBlocks); // line effects (js/lineart-fx.js); paced by the clock
@@ -3323,6 +3390,8 @@ function simulatePeelStrokes() {
       const floorY = maxY - floor - Math.max(1, (stroke.strokeLW || 1) * 0.5);
       if (n.y > floorY) { n.y = floorY; n.py = n.y + vy * 0.22; }
     }
+
+    if (stroke.taut) { peelTautStroke(stroke, draggedIdx); continue; }
 
     // Distance constraints
     const cd = stroke.constraintDist;
@@ -3417,6 +3486,7 @@ window.addEventListener('resize', () => {
   ties = computeTies(); state.ties = ties;
   tangledLines = computeTangledLines(); state.tangledLines = tangledLines;
   computeAllReflowPositions(); computeAnchorPeelNeighbors();
+  rehomeScriptStrokes();
   positionHint();
   positionAttachments();
 });
@@ -3770,6 +3840,8 @@ function getBlockBounds(blockIdx) {
   const blockLetters = letters
     .slice(range.start, range.end + 1)
     .filter(letter => !letter.deleted);
+  const box = textBlocks[blockIdx]?.script && positions[blockIdx]?.attachment; // no letters: the writing's box
+  if (box) return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, width: box.width, height: box.height };
   if (!blockLetters.length) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   const attachmentLayout = positions[blockIdx]?.attachment || null;
   const left = Math.min(...blockLetters.map(letter => letter.ox), attachmentLayout?.x ?? Infinity);
@@ -4012,6 +4084,10 @@ state.currentGradientPresets = currentGradientPresets;
 state.currentGradientStops = currentGradientStops;
 // Runtime visibility/frame helpers used by the engine and editor.
 function isBlockComplete(blockIdx) {
+  if (textBlocks[blockIdx]?.script) { // no letters: done when every line is off the page
+    const mine = (state.peelStrokes || []).filter(s => s.blockIdx === blockIdx);
+    return mine.length > 0 && mine.every(s => s.fullyPeeled);
+  }
   const range = blockRanges[blockIdx];
   if (!range) return true;
   const hasSelectivePeel = textBlocks[blockIdx]?.inlineStyles?.some(s => s?.explicitPeel);
@@ -4107,8 +4183,7 @@ function getVisibleBlockWindow() {
     for (let i = blockRanges.length - 1; i >= start; i--) {
       const range = blockRanges[i];
       if (!range) continue;
-      const firstLetter = letters[range.start];
-      if ((firstLetter?.oy ?? 0) > vBottom) end = i;
+      if ((blockFirstY(i, range) ?? 0) > vBottom) end = i;
       else break;
     }
     return { start, end };
@@ -4160,6 +4235,12 @@ function attachmentBottomY(blockIdx) {
   return att ? att.y + att.height : -Infinity;
 }
 
+// top of a block for the phone's visibility checks; unknown scripts have no letters, only their box
+// (letters[range.start] would be the next paragraph's)
+function blockFirstY(blockIdx, range) {
+  return textBlocks[blockIdx]?.script ? positions[blockIdx]?.attachment?.y : letters[range.start]?.oy;
+}
+
 function blockIntersectsViewport(blockIdx) {
   const viewportTop = -frameViewport.containerTop;
   const viewportBottom = viewportTop + frameViewport.height;
@@ -4167,7 +4248,7 @@ function blockIntersectsViewport(blockIdx) {
     const range = blockRanges[blockIdx];
     if (!range) return false;
     const offsetY = getBlockRenderOffsetY(blockIdx);
-    const top = (letters[range.start]?.oy ?? Infinity) + offsetY;
+    const top = (blockFirstY(blockIdx, range) ?? Infinity) + offsetY;
     const bottom = Math.max((letters[range.end]?.oy ?? -Infinity) + LINE_HEIGHT, attachmentBottomY(blockIdx)) + offsetY;
     return bottom >= viewportTop && top <= viewportBottom;
   }
@@ -5478,7 +5559,8 @@ async function performSoftReload() {
   pieceConfig = nextConfig; state.pieceConfig = pieceConfig;
   activeBlocks = nextConfig.blocks || []; state.activeBlocks = activeBlocks;
   persistPieceConfig(nextConfig);
-  
+  editorJson.value = JSON.stringify(nextConfig, null, 2); // the panel refreshes from this: stale, it put the last change back
+
   // 1. Teardown existing scene components
   state.clearFinales?.(); // lights back on (js/finale-fx.js)
   if (_peelSaveTimer) { clearTimeout(_peelSaveTimer); _peelSaveTimer = null; }
@@ -5526,7 +5608,7 @@ async function performSoftReload() {
       id: bc.id, text: bc.text, plainText: parsed.plainText, style: getBlockStyle(idx), font: getBlockFont(idx),
       transform: { x: Number(bc.transform?.x ?? 0), y: Number(bc.transform?.y ?? 0), scale: Number(bc.transform?.scale ?? 1), width: Number(bc.transform?.width ?? getMaxWidth()), height: Number(bc.transform?.height ?? 0) },
       graphemes: parsed.graphemes, inlineStyles: parsed.inlineStyles, wordRanges: buildWordRanges(parsed.plainText, parsed.graphemes),
-      attachment: bc.chat ? chatAttachment(bc.chat) : (bc.attachment || null), chat: normalizeChat(bc.chat), peel: bc.peel || {}, hint: bc.hint || {}, triggers: bc.triggers || [],
+      attachment: bc.script ? scriptAttachment() : bc.chat ? chatAttachment(bc.chat) : (bc.attachment || null), script: normalizeScript(bc.script), scriptText: scriptSourceText(bc), chat: normalizeChat(bc.chat), peel: bc.peel || {}, hint: bc.hint || {}, triggers: bc.triggers || [],
       linkButton: bc.linkButton || null, timedButton: bc.timedButton || null, clipShape: bc.clipShape || null, drawPath: bc.drawPath || null,
       ringPath: bc.ringPath || null,
       groupNext: Number(bc.groupNext) || 0,

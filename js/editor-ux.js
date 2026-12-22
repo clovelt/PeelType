@@ -321,7 +321,7 @@ const UX_SECTION_USE = {
   dynamics: { collapse: true, used: () => uxChecked(dragHintInput) || uxChecked(eraseCompletedInput) || uxChecked(blockHiddenToggle) || uxChecked(timedBtnEnabled) || Number(groupNextInput?.value) > 0 },
   color: { collapse: false, used: () => activeColorMode && activeColorMode !== 'solid' },
   illustration: { collapse: true, used: () => Boolean(attachTypeSelect?.value) },
-  modifiers: { collapse: true, used: () => uxChecked(shapeToggle) || uxChecked(textPathEnabled) || uxChecked(document.getElementById('chatEnabled')) },
+  modifiers: { collapse: true, used: () => uxChecked(shapeToggle) || uxChecked(textPathEnabled) || uxChecked(document.getElementById('chatEnabled')) || uxChecked(document.getElementById('scriptEnabled')) },
   peel: { collapse: false, used: () => currentPeelPoints.length > 0 || currentBreakPoints.length > 0 || uxChecked(motionOrbitInput) || uxChecked(motionBuoyancyInput) || uxChecked(motionLineLockInput) || uxChecked(drainEnabledInput) },
   page: { collapse: false, used: () => uxChecked(fadeRevealInput) || uxChecked(stepParagraphsInput) || uxChecked(cablePullInput) }
 };
@@ -568,7 +568,7 @@ function uxHash(str) {
 // ── 7. Named undo steps ──────────────────────────────────────────────────────
 // Undo keeps whole configs; each step is named by what changed between two of them
 // ("¶3 peel mode: zigzag → spiral"). The Steps list (Tools panel) goes back to any of them.
-const UX_WORDS = { blocks: '¶', peel: 'peel', mode: 'mode', letterMotion: 'letter motion', transform: 'layout', style: 'style', behaviors: '', stepParagraphs: 'step paragraphs', fadeReveal: 'fade reveal', cablePull: 'camera', backgroundColor: 'page colour', initialUnlockCount: 'loose at start', fromBeginning: 'peel from the beginning', peelPoints: 'peel points', breakPoints: 'seams', forceFields: 'force fields', attachment: 'illustration', clipShape: 'shape', drawPath: 'text path', ringPath: 'ring path', triggers: 'events', tapeworm: 'tapeworm', mast: 'mast', ingrown: 'ingrown lines', ties: 'ties', tangledLines: 'tangles', optimization: 'options', layout: 'layout', blockGap: 'paragraph gap', colorMode: 'colour mode', color: 'colour', fontFamily: 'font', hint: 'drag hint', timedButton: 'timed button', chat: 'chat bubble', drain: 'drain', hidden: 'starts hidden' };
+const UX_WORDS = { blocks: '¶', peel: 'peel', mode: 'mode', letterMotion: 'letter motion', transform: 'layout', style: 'style', behaviors: '', stepParagraphs: 'step paragraphs', fadeReveal: 'fade reveal', cablePull: 'camera', backgroundColor: 'page colour', initialUnlockCount: 'loose at start', fromBeginning: 'peel from the beginning', peelPoints: 'peel points', breakPoints: 'seams', forceFields: 'force fields', attachment: 'illustration', clipShape: 'shape', drawPath: 'text path', ringPath: 'ring path', triggers: 'events', tapeworm: 'tapeworm', mast: 'mast', ingrown: 'ingrown lines', ties: 'ties', tangledLines: 'tangles', optimization: 'options', layout: 'layout', blockGap: 'paragraph gap', colorMode: 'colour mode', color: 'colour', fontFamily: 'font', hint: 'drag hint', timedButton: 'timed button', chat: 'chat bubble', script: 'unknown script', drain: 'drain', hidden: 'starts hidden' };
 function uxHumanKey(key) {
   if (key in UX_WORDS) return UX_WORDS[key];
   return String(key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
@@ -1309,6 +1309,7 @@ const UX_PARAGRAPH_ADDS = [
   { group: 'Shape & pictures', label: 'Text inside a shape', desc: 'The letters fill a circle, heart, star… instead of lines.', ...uxCheck('shapeToggle') },
   { group: 'Shape & pictures', label: 'Text on a path', desc: 'The text follows a curve you draw, or a ring.', ...uxCheck('textPathEnabled') },
   { group: 'Shape & pictures', label: 'Chat bubble', desc: 'The paragraph becomes a chat message, bubble and ticks included.', ...uxCheck('chatEnabled') },
+  { group: 'Shape & pictures', label: 'Unknown script', desc: 'The paragraph is written in an invented alphabet, each word one peelable line.', ...uxCheck('scriptEnabled') },
   { group: 'Story', label: 'Event', desc: 'When something happens here (a word peeled, the paragraph done…), do something: sound, colour, reveal…', ...uxClick('eventTriggerAdd', () => currentTriggers.length > 0) },
   { group: 'Story', label: 'Timed button', desc: 'A button shows up after a while (to go on, or to choose).', ...uxCheck('timedBtnEnabled') },
   { group: 'Story', label: 'Starts hidden', desc: 'The paragraph is invisible until an event reveals it.', ...uxCheck('blockHiddenToggle') },
@@ -1354,7 +1355,7 @@ function uxSceneAddItems(select) {
 const UX_ADD_ICONS = {
   'peel point (peels left)': 'arrowLeft', 'peel point (peels right)': 'arrowRight', seam: 'scissors', 'all loose at once (grid)': 'grid',
   'shrink gaps': 'shrink', 'letters fade when done': 'ghost', orbit: 'orbit', buoyancy: 'balloon', 'stay on its line': 'lineLock',
-  'drain from a hole': 'drain', illustration: 'image', 'text inside a shape': 'heart', 'text on a path': 'curve', 'chat bubble': 'chat',
+  'drain from a hole': 'drain', illustration: 'image', 'text inside a shape': 'heart', 'text on a path': 'curve', 'chat bubble': 'chat', 'unknown script': 'curve',
   event: 'zap', 'timed button': 'clock', 'starts hidden': 'eyeOff', 'drag hint': 'hand',
   wind: 'wind', magnet: 'magnet', 'cursor repel': 'pointer', knot: 'link', cable: 'cable', bow: 'bow', tangle: 'shuffle',
   'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot'

@@ -1,4 +1,5 @@
 const state = globalThis.__tiritaState || (globalThis.__tiritaState = {});
+import { layoutScript, scriptScale } from './glyph-script.js';
 import { normalizeGradient } from './color.js';
 import { loadGoogleFont, quoteFontFamily } from './font.js';
 import { pointsOnPath, hachureLines } from './vendor/geometry.js';
@@ -382,7 +383,25 @@ export function layoutPositions(maxWidth) {
   return layouts;
 }
 
+// Unknown scripts (js/glyph-script.js): the block has no letters, its text is drawn as lines in
+// the block's attachment box. geom carries them to main.js, which makes the peelable strokes.
+function layoutScriptBlock(block, maxWidth, startY, blockIdx) {
+  const scale = Math.max(0.1, Number(block.transform.scale || 1)), offsetX = Number(block.transform.x || 0);
+  // the width scales with the writing, so a sentence wraps the same on every desktop screen; it may be
+  // wider than the page column (then centred on it), never than the screen
+  const room = Math.max(maxWidth, document.documentElement.clientWidth - state.MARGIN * 2);
+  const width = Math.max(80, Math.min(room, (block.transform.width || maxWidth) * scriptScale() * scale));
+  const x = block.script.align === 'left' ? Math.min(0, (maxWidth - width) / 2) : (maxWidth - width) / 2;
+  const geom = layoutScript(block.scriptText, block.script, { maxW: width, scale: scriptScale() * scale, key: block.id || String(blockIdx) });
+  return {
+    positions: [], lineIndices: [[]], textHeight: geom.height,
+    attachment: { x: state.MARGIN + x + offsetX, y: startY + Number(block.transform.y || 0), width: geom.width, height: geom.height, label: '', script: geom },
+    height: Math.max(geom.height, Number(block.transform.height || 0))
+  };
+}
+
 export function layoutBlockAtWidth(block, maxWidth, startY, blockIdx = null) {
+  if (block.script) return layoutScriptBlock(block, maxWidth, startY, blockIdx);
   if (block.drawPath?.enabled && block.drawPath.anchors?.length >= 2) {
     return layoutBlockOnDrawPath(block, maxWidth, startY, blockIdx);
   }

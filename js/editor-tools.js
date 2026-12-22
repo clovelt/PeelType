@@ -285,7 +285,7 @@ const UX_SECTION_KEYS = {
   'Dynamics': ['hint', 'eraseCompleted', 'hidden', 'groupNext', 'groupOpacity', 'groupGhostLayers', 'groupPeelReveal', 'timedButton'],
   'Color': ['style'],
   'Illustration': ['attachment'],
-  'Modifiers': ['clipShape', 'drawPath', 'ringPath', 'chat'],
+  'Modifiers': ['clipShape', 'drawPath', 'ringPath', 'chat', 'script'],
   'Events & effects': ['triggers'],
   'Properties & Actions': ['transform.scale', 'transform.width', 'transform.height']
 };
@@ -491,6 +491,7 @@ function uxFeatureIcons(b) {
   const f = [];
   if (b.attachment) f.push(['image', 'Illustration']);
   if (b.chat?.enabled || (b.chat && b.chat.enabled !== false && Object.keys(b.chat).length)) f.push(['chat', 'Chat bubble']);
+  if (b.script) f.push(['curve', 'Unknown script']);
   if (b.triggers?.length) f.push(['zap', `${b.triggers.length} ${T(b.triggers.length === 1 ? 'event' : 'events')}`]);
   if (b.hidden) f.push(['eyeOff', 'Hidden at the start']);
   if (b.timedButton?.enabled) f.push(['clock', 'Timed button']);

@@ -2272,7 +2272,7 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
 
   if (block) {
     const prevBlock = textBlocks[selectedBlockIdx]; // Get previous block for comparison
-    block.text = blockText.value;
+    block[shownTextKey(block)] = blockText.value;
     block.transform ||= { x: 0, y: 0, scale: 1, width: 660, height: 0 };
     block.transform.x = Number(blockXInput.value) || 0;
     block.transform.y = Number(blockYInput.value) || 0;
@@ -2409,6 +2409,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
     block.style.gradient = collectGradientFromControls();
     const chatCfg = chatFromControls();
     if (chatCfg) block.chat = chatCfg; else delete block.chat;
+    const scriptCfg = scriptFromControls();
+    if (scriptCfg) block.script = scriptCfg; else delete block.script;
     const attType = attachTypeSelect.value;
     if (!attType) {
       delete block.attachment;
@@ -2472,6 +2474,49 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   }
   return config;
 }
+
+// ── Unknown script (js/glyph-script.js) ───────────────────────────────────────
+const scriptEnabled = document.getElementById('scriptEnabled');
+const scriptFont = document.getElementById('scriptFont');
+const scriptSeed = document.getElementById('scriptSeed');
+const scriptSize = document.getElementById('scriptSize');
+const scriptLine = document.getElementById('scriptLine');
+const scriptWobble = document.getElementById('scriptWobble');
+const scriptAlign = document.getElementById('scriptAlign');
+scriptFont.innerHTML = '<option value="random">Random</option>' + SCRIPT_FONTS.map(f => `<option value="${f.id}">${f.label}</option>`).join('');
+// An unknown-script paragraph with an English version: the Text field edits the one on the page
+function shownTextKey(block) { return block?.script && storedLocale === 'en' && block.textEn != null ? 'textEn' : 'text'; }
+function scriptFromControls() {
+  if (!scriptEnabled.checked) return null;
+  return normalizeScript({ font: scriptFont.value, seed: scriptSeed.value, size: scriptSize.value, lineWidth: scriptLine.value, wobble: scriptWobble.value, align: scriptAlign.value });
+}
+function scriptToControls(raw) {
+  const s = normalizeScript(raw), v = s || normalizeScript({});
+  scriptEnabled.checked = Boolean(s);
+  scriptFont.value = v.font; scriptSeed.value = v.seed; scriptSize.value = v.size;
+  scriptLine.value = v.lineWidth; scriptWobble.value = v.wobble; scriptAlign.value = v.align;
+  [scriptFont, scriptSeed, scriptSize, scriptLine, scriptWobble, scriptAlign].forEach(el => { el.disabled = !s; });
+  scriptEnabled.closest('.letter-motion-item')?.classList.toggle('active', Boolean(s));
+}
+[scriptEnabled, scriptFont, scriptSeed, scriptSize, scriptLine, scriptWobble, scriptAlign].forEach(el => el.addEventListener('change', () => {
+  scriptToControls(scriptFromControls());
+  applyLiveEditorState(); // keeps an undo step
+  triggerAutoReload();
+}));
+document.getElementById('scriptNewSentence').addEventListener('click', () => {
+  const nextConfig = buildConfigFromVisualControls(), block = getEditableBlocks(nextConfig)[selectedBlockIdx];
+  if (!block) return;
+  Object.assign(block, generateSentence());
+  saveConfigAndReload(nextConfig);
+});
+document.getElementById('scriptNewAlphabet').addEventListener('click', () => {
+  const others = SCRIPT_FONTS.filter(f => f.id !== scriptFont.value);
+  scriptFont.value = others[Math.floor(Math.random() * others.length)].id;
+  scriptSeed.value = 1 + Math.floor(Math.random() * 99999);
+  scriptToControls(scriptFromControls());
+  applyLiveEditorState(); // keeps an undo step
+  triggerAutoReload();
+});
 
 // ── Chat bubble (js/chat.js) ──────────────────────────────────────────────────
 const chatEnabled = document.getElementById('chatEnabled');
@@ -2829,7 +2874,7 @@ function blockIntersectsViewport(blockIdx) {
     const range = blockRanges[blockIdx];
     if (!range) return false;
     const offsetY = getBlockRenderOffsetY(blockIdx);
-    const top = (letters[range.start]?.oy ?? Infinity) + offsetY;
+    const top = (blockFirstY(blockIdx, range) ?? Infinity) + offsetY;
     const bottom = Math.max((letters[range.end]?.oy ?? -Infinity) + LINE_HEIGHT, attachmentBottomY(blockIdx)) + offsetY;
     return bottom >= viewportTop && top <= viewportBottom;
   }
@@ -3764,7 +3809,7 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
     ...(selectedBlock.style || {})
   };
   const gradient = normalizeGradient(blockStyle.gradient);
-  blockText.value = selectedBlock.text || '';
+  blockText.value = selectedBlock[shownTextKey(selectedBlock)] || '';
   updatePeelHandlesRowVisibility();
   syncTransformControls(selectedTransform);
   peelFromBeginningInput.checked = getBlockPeelFromConfig(config, selectedBlockIdx);
@@ -3910,6 +3955,7 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   updateShapeFieldVisibility();
 
   chatToControls(selectedBlock.chat);
+  scriptToControls(selectedBlock.script);
   const att = selectedBlock.attachment || {};
   if (att.type) saveLastAttachmentSettings(att);
   attachTypeSelect.value   = att.type  || '';

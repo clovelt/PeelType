@@ -2539,6 +2539,37 @@ export function buildExampleScenes(defaultPieceConfig) {
     c.blocks = [];
     scenes.gameStrand = { label: 'One strand', group: 'game', order: 5, config: c };
   }
+  {
+    // Unknown script (js/glyph-script.js): sentences written in invented alphabets, each word one
+    // peelable line. For now the whole pool on one page, an alphabet per sentence; `text` is what it says.
+    const c = structuredClone(defaultPieceConfig);
+    c.id = 'game-script';
+    c.presetRev = 1; // bump when changing this preset: replaces stored copies (kept in History)
+    c.style = gameStyle(c.style);
+    c.layout = { ...c.layout, topMargin: 70, blockGap: 26, bottomMargin: 160 };
+    c.behaviors = { fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 }, stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false } };
+    c.parallax = 10;
+    c.blocks = [
+      ['scrawl', 'mi abuela esconde tres huevos', 'my grandmother hides three eggs'],
+      ['loops', 'la luna roba tu nombre', 'the moon steals your name'],
+      ['runes', 'el perro guarda una llave', 'the dog keeps a key'],
+      ['hanging', 'nadie recuerda los domingos', 'nobody remembers the sundays'],
+      ['meander', 'una paloma vende el queso', 'a pigeon sells the cheese'],
+      ['tremor', 'el dentista pierde mis zapatos', 'the dentist loses my shoes'],
+      ['coils', 'un fantasma quiere la sopa', 'a ghost wants the soup'],
+      ['beads', 'la vecina dibuja un secreto', 'the neighbor draws a secret'],
+      ['flags', 'mi sombra rompe el paraguas', 'my shadow breaks the umbrella'],
+      ['arches', 'el cartero se come una carta', 'the mailman eats a letter'],
+      ['shards', 'la luna esconde el paraguas', 'the moon hides the umbrella'],
+      ['knots', 'el perro recuerda tu nombre', 'the dog remembers your name']
+    ].map(([font, text, textEn]) => ({
+      id: `script-${font}`, text, textEn,
+      style: { color: '#000000', colorMode: 'solid', fontFamily: GAME_FONT },
+      transform: { x: 0, y: 0, scale: 1, width: 1040, height: 0 },
+      script: { font, seed: 0, size: 22, lineWidth: 2.2, wobble: 0.04, align: 'center' }
+    }));
+    scenes.gameScript = { label: 'Unknown script', group: 'game', order: 6, config: c };
+  }
   scenes.tapewormSlugThick.group = 'game'; scenes.tapewormSlugThick.order = 3;
   // Spaghetti (js/pasta.js): a kitchen from the user's sketch, where everything you handle is text.
   // Faucet, pot, knob, packet with an easy-rip strip, plate; any order. Game look.

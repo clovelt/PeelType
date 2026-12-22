@@ -1314,6 +1314,22 @@ Move paragraph up ⟶ Subir párrafo
 Paragraph list ⟶ Lista de párrafos
 No explanation for this one yet. ⟶ Esto todavía no tiene explicación.
 Chat message ⟶ Mensaje de chat
+Unknown script ⟶ Escritura desconocida
+unknown script ⟶ escritura desconocida
+Write this paragraph in an invented alphabet: each word becomes one peelable line. Its meaning stays in the Text field, where you can change it. ⟶ Escribe este párrafo en un alfabeto inventado: cada palabra es una sola línea despegable. Lo que significa sigue en el campo Texto, donde puedes cambiarlo.
+The paragraph is written in an invented alphabet, each word one peelable line. ⟶ El párrafo se escribe en un alfabeto inventado, cada palabra una línea despegable.
+Alphabet ⟶ Alfabeto
+Which invented alphabet the sentence is written in. Random picks a new one from the pool each time the page loads. ⟶ En qué alfabeto inventado se escribe la frase. Al azar elige uno nuevo de la lista cada vez que se carga la página.
+0 is the alphabet as it comes; any other number deals its signs to different letters and changes its proportions. ⟶ 0 es el alfabeto tal cual; cualquier otro número reparte sus signos entre otras letras y cambia sus proporciones.
+Height of a small sign, in px when the drawing is 900px tall. ⟶ Altura de un signo pequeño, en px cuando el dibujo mide 900px de alto.
+Line thickness, in px when the drawing is 900px tall. ⟶ Grosor de la línea, en px cuando el dibujo mide 900px de alto.
+Wobble ⟶ Temblor
+How unsteady the hand is: 0 draws a letter exactly the same every time. ⟶ Cuánto tiembla la mano: 0 dibuja cada letra exactamente igual todas las veces.
+Where the lines of writing sit inside the paragraph's width. ⟶ Dónde se colocan los renglones dentro del ancho del párrafo.
+New sentence ⟶ Otra frase
+Write another sentence in the Text field, made up from a small list of words, in Spanish and English. ⟶ Escribe otra frase en el campo Texto, inventada con una lista corta de palabras, en español e inglés.
+New alphabet ⟶ Otro alfabeto
+Pick another alphabet from the pool, with a new variation. ⟶ Elige otro alfabeto de la lista, con una variación nueva.
 Note for yourself (readers never see it) ⟶ Nota para ti (los lectores nunca la ven)
 More text tools ⟶ Más herramientas de texto
 Fewer text tools ⟶ Menos herramientas de texto

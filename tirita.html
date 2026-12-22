@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=408';
+    var PEELTYPE_MAIN = './js/main.js?v=413';
     // ?noLoader: no loading screen, just the empty page until the scene is ready (the cover stays,
     // or the half-built interface would show). Decided here, before anything paints: the script
     // next to the loading screen waits for the stylesheet. Kept for the tab, because switching
@@ -29,7 +29,7 @@
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry', 'vendor/perfect-freehand'];
+        'ingrown', 'layout', 'glyph-script', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry', 'vendor/perfect-freehand'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');
@@ -902,6 +902,42 @@
                   <div class="editor-row inline">
                     <label data-help="Counterclockwise."><input id="ringPathReverse" type="checkbox"> Reverse</label>
                   </div>
+                </div>
+              </div>
+            </div>
+            <!-- Unknown script card (js/glyph-script.js) -->
+            <div class="letter-motion-item script-card">
+              <label class="editor-checkbox-field" data-help="Write this paragraph in an invented alphabet: each word becomes one peelable line. Its meaning stays in the Text field, where you can change it."><input id="scriptEnabled" type="checkbox"> Unknown script</label>
+              <div class="letter-motion-fields">
+                <div class="editor-grid-2">
+                  <div class="editor-row inline">
+                    <label for="scriptFont" data-help="Which invented alphabet the sentence is written in. Random picks a new one from the pool each time the page loads.">Alphabet</label>
+                    <select id="scriptFont"></select>
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptSeed" data-help="0 is the alphabet as it comes; any other number deals its signs to different letters and changes its proportions.">Variation</label>
+                    <input id="scriptSeed" type="number" min="0" max="999999" step="1" value="0">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptSize" data-help="Height of a small sign, in px when the drawing is 900px tall.">Size</label>
+                    <input id="scriptSize" type="number" min="8" max="120" step="1" value="22">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptLine" data-help="Line thickness, in px when the drawing is 900px tall.">Line</label>
+                    <input id="scriptLine" type="number" min="0.5" max="10" step="0.1" value="2.2">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptWobble" data-help="How unsteady the hand is: 0 draws a letter exactly the same every time.">Wobble</label>
+                    <input id="scriptWobble" type="number" min="0" max="0.3" step="0.01" value="0.04">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptAlign" data-help="Where the lines of writing sit inside the paragraph's width.">Align</label>
+                    <select id="scriptAlign"><option value="center">center</option><option value="left">left</option></select>
+                  </div>
+                </div>
+                <div class="editor-actions">
+                  <button id="scriptNewSentence" type="button" data-help="Write another sentence in the Text field, made up from a small list of words, in Spanish and English.">New sentence</button>
+                  <button id="scriptNewAlphabet" type="button" data-help="Pick another alphabet from the pool, with a new variation.">New alphabet</button>
                 </div>
               </div>
             </div>

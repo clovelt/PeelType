@@ -33,14 +33,16 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   : Array.from(text));
 
 // The drawing, traced from the sketch (1070 × 930): x / 1070 and y / 930 of the drawing's box.
+// Each face is one line, forehead to neck, split at the corner of the mouth (where the lips meet):
+// the face line ends there (the upper lip), the chin line starts there (the lower lip). No ears.
 const SK_W = 1070, SK_H = 930;
-const FACE_L = [[158, 212], [185, 228], [200, 250], [206, 290], [200, 325], [185, 360], [170, 380], [140, 392], [125, 402], [140, 412], [150, 420], [185, 428], [196, 440], [192, 452], [165, 460], [145, 466], [138, 478], [148, 488], [160, 492]];
-const CHIN_L = [[160, 503], [152, 508], [162, 513], [158, 519], [146, 523], [138, 530], [140, 542], [135, 560], [130, 575], [102, 578], [97, 590], [92, 620], [82, 660], [85, 690], [100, 715], [112, 740], [126, 762], [140, 800], [145, 830], [146, 858]];
-const FACE_R = [[948, 165], [915, 190], [882, 215], [870, 235], [866, 268], [870, 290], [882, 305], [895, 320], [905, 340], [902, 358], [870, 370], [852, 380], [846, 400], [855, 410], [895, 412], [898, 422], [880, 440], [888, 447], [890, 451]];
-const CHIN_R = [[892, 460], [902, 462], [910, 472], [912, 485], [905, 495], [898, 505], [895, 520], [905, 540], [915, 550], [940, 548], [960, 550], [975, 565], [985, 600], [988, 640], [980, 660], [965, 675], [955, 700], [952, 730], [953, 800], [955, 875]];
-const EAR_L = { c: [68, 433], rx: 30, ry: 28, mark: [[86, 446], [90, 452]] };
-const EAR_R = { c: [978, 398], rx: 26, ry: 22, mark: [[968, 386], [968, 397]] };
-const MOUTH_L = [162, 497], MOUTH_R = [890, 455];
+const FACE_L = [[101, 181], [131, 247], [154, 284], [187, 324], [226, 375], [272, 408], [286, 423], [287, 434], [284, 443], [245, 469], [237, 480], [231, 494], [231, 513], [238, 528], [245, 534], [266, 541], [272, 550], [271, 559], [258, 572], [254, 574], [246, 574]];
+const CHIN_L = [[246, 574], [273, 581], [269, 582], [274, 585], [275, 601], [273, 608], [270, 612], [255, 619], [252, 630], [256, 643], [280, 668], [285, 679], [290, 703], [290, 718], [283, 751], [271, 767], [253, 776], [231, 780], [194, 779], [173, 783], [157, 793], [146, 811]];
+const FACE_R = [[973, 191], [946, 252], [918, 300], [881, 345], [856, 381], [808, 416], [796, 431], [796, 440], [799, 448], [828, 469], [841, 486], [846, 499], [848, 511], [842, 532], [834, 540], [812, 549], [807, 557], [808, 563], [818, 574], [817, 577], [828, 576]];
+const CHIN_R = [[828, 576], [817, 577], [811, 585], [805, 601], [808, 615], [824, 625], [827, 637], [824, 647], [803, 669], [794, 688], [790, 709], [790, 731], [796, 755], [807, 773], [824, 782], [847, 787], [879, 786], [904, 793], [916, 802], [924, 819]];
+const EAR_L = null, EAR_R = null; // { c: [x, y], rx, ry, mark: [[x, y], …] } draws an ear (the Shape tool can keep one)
+const FACE_STEP = 7; // corners closer together than the game line's 12, so the lips keep their curls
+const MOUTH_L = [252, 576], MOUTH_R = [822, 576];
 // the drawing as editable data (cfg.shape overrides any part; the Shape tool drags its points)
 export const DEFAULT_STRAND_SHAPE = { faceL: FACE_L, chinL: CHIN_L, faceR: FACE_R, chinR: CHIN_R, earL: EAR_L, earR: EAR_R, mouthL: MOUTH_L, mouthR: MOUTH_R };
 const ptsOk = v => Array.isArray(v) && v.length >= 2 && v.every(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite));
@@ -49,7 +51,7 @@ function normalizeShape(raw = {}) {
   const d = structuredClone(DEFAULT_STRAND_SHAPE), r = raw && typeof raw === 'object' ? raw : {};
   for (const k of ['faceL', 'chinL', 'faceR', 'chinR']) if (ptsOk(r[k])) d[k] = r[k].map(p => [+p[0], +p[1]]);
   for (const k of ['mouthL', 'mouthR']) if (ptOk(r[k])) d[k] = [+r[k][0], +r[k][1]];
-  for (const k of ['earL', 'earR']) if (r[k] && ptOk(r[k].c)) d[k] = { ...d[k], c: [+r[k].c[0], +r[k].c[1]], mark: ptsOk(r[k].mark) ? r[k].mark : d[k].mark.map((m, i) => [m[0] + r[k].c[0] - d[k].c[0], m[1] + r[k].c[1] - d[k].c[1]]) };
+  for (const k of ['earL', 'earR']) if (r[k] && ptOk(r[k].c) && d[k]) d[k] = { ...d[k], c: [+r[k].c[0], +r[k].c[1]], mark: ptsOk(r[k].mark) ? r[k].mark : d[k].mark.map((m, i) => [m[0] + r[k].c[0] - d[k].c[0], m[1] + r[k].c[1] - d[k].c[1]]) };
   return d;
 }
 const CORD_X = 505; // where the pull-cord hangs (sketch x)
@@ -66,7 +68,8 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     wave: clamp(num(raw.wave, 2.5), 0, 14),               // how uneven the ink lines are
     plucks: clamp(Math.round(num(raw.plucks, 6)), 1, 40), // plucks until the faces are close
     pluckAt: clamp(num(raw.pluckAt, 1), 0.2, 8),          // how far (letters) to pull the strand aside for a pluck
-    closeGap: clamp(num(raw.closeGap, 96), 20, 600),      // mouth to mouth when they're close (px at a 900-px drawing; ~an inch)
+    closeGap: clamp(num(raw.closeGap, 96), 20, 600),
+    startSag: clamp(num(raw.startSag, 40), 0, 400),       // how low the middle of the strand hangs at the start (px at a 900-px drawing); the rest of it starts in their mouths      // mouth to mouth when they're close (px at a 900-px drawing; ~an inch)
     pullAt: clamp(num(raw.pullAt, 1.4), 0.3, 10),         // how hard (letters of stretch) to pull the cord
     swallow: clamp(num(raw.swallow, 0.3), 0, 0.9),        // how much of the strand they have swallowed by the end (both together)
     // line effects (js/line-fx.js): lips parting while they swallow; a tremble on each pluck (off by default)
@@ -99,7 +102,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText re-rasterised every turned letter every frame: 7.9 ms a frame pulling the strand, CPU 4x slower)
   let strand = null, cord = null, ptr = null, dark = false, step = 0, offset = 0, offsetTarget = 0, gap0 = 0, gapClose = 0, cordT = -1;
-  let ended = false, sw = 0, swTarget = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
+  let ended = false, sw = 0, swTarget = 0, sw0 = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
   const faceTremble = [createTremble(), createTremble()];
   let inkCache = null; // the faces' ink lines, recomputed only when the faces move
   const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
@@ -116,7 +119,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const mouthR = () => { const p = toPx(SH.mouthR); return { x: p.x - offset, y: p.y }; };
 
   function build() {
-    dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = swTarget = 0; gapeK = 0;
+    dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = swTarget = sw0 = 0; gapeK = 0;
     faceTremble.forEach(t => { t.set(0, 0); t.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     const a = toPx(SH.mouthL), b = toPx(SH.mouthR), d = Math.hypot(b.x - a.x, b.y - a.y);
     if (!cfg.text) { strand = null; offset = offsetTarget = 0; return; }
@@ -128,7 +131,21 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     gapClose = Math.min(gap0, cfg.closeGap * U);
     strand = chainOf(cfg.text, mouthL(), mouthR());
     strand.nodes[0].pin = mouthL(); strand.nodes[strand.nodes.length - 1].pin = mouthR();
+    // a strand longer than it needs to hang startSag low starts with the rest in their mouths (half each)
+    const s = cfg.startSag * U, need = gap0 + 8 * s * s / (3 * Math.max(1, gap0));
+    const most = strand.L / 2 - F * 3;
+    sw = swTarget = sw0 = Math.max(0, Math.min((strand.L - need) / 2, most));
+    if (sw0) swallowPins();
     for (let k = 0; k < 240; k++) stepChain(strand, 0.4, 40, 0.97);
+    // the letters stretch a little under their weight: check how low it really hangs and take in the difference
+    for (let round = 0; round < 3 && sw0 > 0 && sw0 < most; round++) {
+      const a0 = mouthL(), b0 = mouthR(); let low = 0;
+      for (const p of strand.nodes) if (!p.inside) { const t = clamp((p.x - a0.x) / ((b0.x - a0.x) || 1)); low = Math.max(low, p.y - lerp(a0.y, b0.y, t)); }
+      if (low <= s + 1) break;
+      sw = swTarget = sw0 = Math.min(most, sw0 + 4 * (low * low - s * s) / (3 * Math.max(1, gap0)));
+      swallowPins();
+      for (let k = 0; k < 160; k++) stepChain(strand, 0.4, 40, 0.97);
+    }
   }
   function dropCord() {
     if (!cfg.cordText || cord) return;
@@ -168,9 +185,17 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     step = Math.min(cfg.plucks, step + 1);
     const gap = lerp(gap0, gapClose, step / cfg.plucks), d = (() => { const a = toPx(SH.mouthL), b = toPx(SH.mouthR); return Math.hypot(b.x - a.x, b.y - a.y); })();
     offsetTarget = Math.max(0, (d - gap) / 2);
-    swTarget = cfg.swallow * (strand ? strand.L : 0) / 2 * step / cfg.plucks; // each takes a bit more of it
+    swTarget = Math.min(sw0 + cfg.swallow * (strand ? strand.L : 0) / 2 * step / cfg.plucks, strand ? strand.L / 2 - F * 3 : 0); // each takes a bit more of it
     if (cfg.tremble > 0) { faceTremble[0].kick(SH.faceL.length - 1, 1); faceTremble[1].kick(SH.faceR.length - 1, 1); }
     twang(lerp(196, 131, step / cfg.plucks)); // lower as the strand slackens
+  }
+  function swallowPins() {
+    const mL = mouthL(), mR = mouthR(), a = strand.arc, L = strand.L;
+    strand.nodes.forEach((p, i) => { // inside a mouth: pinned on a line into the head, out of sight
+      if (a[i] <= sw) { p.pin = { x: mL.x - (sw - a[i]), y: mL.y }; p.inside = true; }
+      else if (L - a[i] <= sw) { p.pin = { x: mR.x + (sw - (L - a[i])), y: mR.y }; p.inside = true; }
+      else if (p.inside) { p.pin = null; p.inside = false; }
+    });
   }
   function tick() {
     if (dark) return;
@@ -184,12 +209,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     if (Math.abs(gapeK - gk) > 0.0005 || faceTremble[0].level > 0 || faceTremble[1].level > 0) inkCache = null;
     faceTremble.forEach(t => t.tick());
     if (strand) {
-      const mL = mouthL(), mR = mouthR(), a = strand.arc, L = strand.L;
-      strand.nodes.forEach((p, i) => { // inside a mouth: pinned on a line into the head, out of sight
-        if (a[i] <= sw) { p.pin = { x: mL.x - (sw - a[i]), y: mL.y }; p.inside = true; }
-        else if (L - a[i] <= sw) { p.pin = { x: mR.x + (sw - (L - a[i])), y: mR.y }; p.inside = true; }
-        else if (p.inside) { p.pin = null; p.inside = false; }
-      });
+      swallowPins();
       stepChain(strand, 0.4, 40, 0.985); // a string rings a little longer than loose letters
     }
     if (step >= cfg.plucks && !cord && Math.abs(offsetTarget - offset) < 1) dropCord();
@@ -234,8 +254,10 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     });
     const mL = mouthL(), mR = mouthR();
     inkCache = [
-      inkLine(lips(sh(SH.faceL, offset), mL, -1, faceTremble[0]), 11), inkLine(lips(sh(SH.chinL, offset), mL, 1, faceTremble[0]), 23), inkLine(ellipsePts(SH.earL.c, SH.earL.rx, SH.earL.ry, offset), 37, 6), sh(SH.earL.mark, offset),
-      inkLine(lips(sh(SH.faceR, -offset), mR, -1, faceTremble[1]), 41), inkLine(lips(sh(SH.chinR, -offset), mR, 1, faceTremble[1]), 53), inkLine(ellipsePts(SH.earR.c, SH.earR.rx, SH.earR.ry, -offset), 67, 6), sh(SH.earR.mark, -offset)
+      inkLine(lips(sh(SH.faceL, offset), mL, -1, faceTremble[0]), 11, FACE_STEP), inkLine(lips(sh(SH.chinL, offset), mL, 1, faceTremble[0]), 23, FACE_STEP),
+      ...(SH.earL ? [inkLine(ellipsePts(SH.earL.c, SH.earL.rx, SH.earL.ry, offset), 37, 6), sh(SH.earL.mark, offset)] : []),
+      inkLine(lips(sh(SH.faceR, -offset), mR, -1, faceTremble[1]), 41, FACE_STEP), inkLine(lips(sh(SH.chinR, -offset), mR, 1, faceTremble[1]), 53, FACE_STEP),
+      ...(SH.earR ? [inkLine(ellipsePts(SH.earR.c, SH.earR.rx, SH.earR.ry, -offset), 67, 6), sh(SH.earR.mark, -offset)] : [])
     ];
     return inkCache;
   }
@@ -292,7 +314,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const out = [];
     for (const k of ['faceL', 'chinL', 'faceR', 'chinR']) SH[k].forEach((q, i) => { const p = toPx(q); out.push({ k, i, x: p.x + sideOf(k), y: p.y }); });
     for (const k of ['mouthL', 'mouthR']) { const p = toPx(SH[k]); out.push({ k, x: p.x + sideOf(k), y: p.y, big: true }); }
-    for (const k of ['earL', 'earR']) { const p = toPx(SH[k].c); out.push({ k, x: p.x + sideOf(k), y: p.y, big: true }); }
+    for (const k of ['earL', 'earR']) if (SH[k]) { const p = toPx(SH[k].c); out.push({ k, x: p.x + sideOf(k), y: p.y, big: true }); }
     return out;
   }
   const toSketch = (x, y, k) => [+(((x - sideOf(k)) - W / 2) / boxW() * SK_W + SK_W / 2).toFixed(1), +((y - boxTop()) / boxH() * SK_H).toFixed(1)];

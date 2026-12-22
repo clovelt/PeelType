@@ -43,6 +43,7 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Pluck at', 'How far (letters) to pull the strand aside before letting go counts as a pluck.', numIn('pluckAt', cfg.pluckAt ?? 1, 0.2, 8, 0.1))}
       ${row('Close at', 'Mouth to mouth when they are close, px when the drawing is 900 px tall (96 ≈ an inch).', numIn('closeGap', cfg.closeGap ?? 96, 20, 600, 1))}
       ${row('Pull at', 'How hard (letters of stretch) to pull the cord to turn the lights out.', numIn('pullAt', cfg.pullAt ?? 1.4, 0.3, 10, 0.1))}
+      ${row('Start sag', 'How low the middle of the strand hangs at the start, px when the drawing is 900 px tall. A strand longer than that starts with the rest in their mouths.', numIn('startSag', cfg.startSag ?? 40, 0, 400, 1))}
       ${row('Swallow', 'How much of the strand they have swallowed by the end, both together (0–0.9).', numIn('swallow', cfg.swallow ?? 0.3, 0, 0.9, 0.05))}
       ${row('Gape', 'How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never.', numIn('gape', cfg.gape ?? 0.6, 0, 3, 0.05))}
       ${row('Gape width', 'How far along the lips the opening reaches (px when the drawing is 900 px tall).', numIn('gapeWidth', cfg.gapeWidth ?? 26, 1, 200, 1))}

@@ -318,6 +318,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "2f8e5595e7173a527512116d936132c868d91406",
+     "date": "2026-12-23",
+     "note": "Redrawn from the new sketch: two single-line profiles, closer, no ears; the strand starts tighter, its ends already in their mouths."
+    },
+    {
      "sha": "e274ccf22266312e450e80b803baa6f217b73a86",
      "date": "2026-12-07",
      "note": "Same to play and to look at; pulling the strand no longer slows the page down."

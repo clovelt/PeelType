@@ -54,6 +54,7 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Line width', 'Thickness of the lines of the faces, px when the drawing is 900 px tall.', numIn('lineWidth', cfg.lineWidth ?? 2.2, 0.5, 12, 0.1))}
       ${row('Wave', 'How uneven the ink lines are (0 = smooth).', numIn('wave', cfg.wave ?? 2.5, 0, 14, 0.5))}
       ${row('Parallax', 'The page sways a little against the cursor (px; 0 = still).', numIn('parallax', cfg.parallax ?? 10, 0, 60, 1))}
+      ${row('Head tilt', 'How far each face tilts towards the cursor, or the finger (degrees; 0 = still).', numIn('tilt', cfg.tilt ?? 6, 0, 20, 0.5))}
       ${row('Dance', 'The two faces drift against each other with the cursor\'s height: up, the left one sinks and the right one rises (px when the drawing is 900 px tall; 0 = still). Mouse only.', numIn('dance', cfg.dance ?? 0, 0, 60, 1))}
       ${row('Gravity', 'How heavy the letters are.', numIn('gravity', cfg.gravity ?? 1, 0, 3, 0.05))}
       ${row('Bold', 'Bold letters.', `<input data-k="bold" type="checkbox" ${cfg.bold !== false ? 'checked' : ''}>`)}

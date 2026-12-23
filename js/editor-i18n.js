@@ -1387,6 +1387,8 @@ Letter size, px when the drawing is 900px tall (it scales with the screen). ⟶ 
 Line width ⟶ Grosor de línea
 Parallax ⟶ Parallax
 Dance ⟶ Baile
+Head tilt ⟶ Giro de las cabezas
+How far each face tilts towards the cursor, or the finger (degrees; 0 = still). ⟶ Cuánto se inclina cada cara hacia el cursor, o el dedo (grados; 0 = quietas).
 Texts ⟶ Textos
 Every text in the kitchen, in Spanish and in English. ⟶ Todos los textos de la cocina, en español y en inglés.
 Materials ⟶ Materiales

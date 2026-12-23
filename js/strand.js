@@ -81,6 +81,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     trembleTime: clamp(num(raw.trembleTime, 1.2), 0.1, 20),
     gravity: clamp(num(raw.gravity, 1), 0, 3),
     parallax: clamp(num(raw.parallax, 10), 0, 60),
+    tilt: clamp(num(raw.tilt, 6), 0, 20),                 // degrees: how far each face tilts (around its mouth) towards the cursor
     dance: clamp(num(raw.dance, 0), 0, 60),               // px at a 900-px drawing: the faces drift against each other with the cursor's height (up: left face down, right face up)
     on: raw.on && typeof raw.on === 'object' ? raw.on : {}, // moment → actions (see emit below), like the events of text scenes
     shape: normalizeShape(raw.shape),
@@ -161,6 +162,24 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     sfx.burst(300, 0.25, 0.12, 0, 0.7); // the rustle of it dropping
   }
 
+  // ── The heads turn a little around their mouths (which stay put, so the strand does too) ──
+  // each face tilts towards the cursor (or the finger, while it's down), over a very slow small sway
+  const rot = [0, 0]; let clock = 0, look = null;
+  function turnHeads() {
+    clock += 1 / TICK;
+    const [l, r] = heads(), near = clamp((r.edge - l.edge - 2 * offset) / (220 * U)); // nose to nose they turn less
+    const A = cfg.tilt * Math.PI / 180 * lerp(0.45, 1, near), still = editTool !== 'off';
+    [mouthL(), mouthR()].forEach((m, i) => {
+      const dir = i ? -1 : 1; let to = 0.2 * Math.sin(clock * 0.9 - i * 0.7);
+      if (look) to += 0.8 * dir * Math.sin(Math.atan2(look.y - m.y, Math.max((look.x - m.x) * dir, boxW() * 0.15))); // up, down, or straight at it
+      rot[i] += ((still ? 0 : A * to) - rot[i]) * 0.03;
+    });
+  }
+  const onLook = e => { const b = cv.getBoundingClientRect(); look = { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  const onLookEnd = e => { if (e.pointerType !== 'mouse') look = null; };
+  if (cfg.tilt) { window.addEventListener('pointermove', onLook, { passive: true }); window.addEventListener('pointerup', onLookEnd); window.addEventListener('pointercancel', onLookEnd); }
+  const turn = (x, y, m, a) => { const c = Math.cos(a), s = Math.sin(a), dx = x - m.x, dy = y - m.y; return { x: m.x + dx * c - dy * s, y: m.y + dx * s + dy * c }; };
+
   // ── Physics ──
   // The heads are solid: letters rest on the lips, noses and chins instead of passing through them.
   // Each head is its drawn line closed off behind it, kept where it is with no offset.
@@ -179,24 +198,24 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const R = F * 0.45 + cfg.lineWidth * U / 2;
     for (const h of heads()) {
       const dx = h.back < 0 ? offset : -offset, m = h.back < 0 ? mouthL() : mouthR();
-      const X = x - dx; // in the head's own place
+      const a0 = rot[h.back < 0 ? 0 : 1], at = turn(x, y, m, -a0), X = at.x - dx, Y = at.y; // in the head's own place
       if (h.back < 0 ? X > h.edge + R : X < h.edge - R) continue;
-      if (y < h.y0 - R || y > h.y1 + R) continue;
-      const r = Math.min(R, Math.hypot(x - m.x, y - m.y) * 0.45); // the corner of the mouth is narrower than a letter
+      if (Y < h.y0 - R || Y > h.y1 + R) continue;
+      const r = Math.min(R, Math.hypot(x - m.x, Y - m.y) * 0.45); // the corner of the mouth is narrower than a letter
       let bd = Infinity, bx = 0, by = 0, inside = false;
       for (let i = 1; i < h.line.length; i++) {
-        const a = h.line[i - 1], b = h.line[i], ex = b.x - a.x, ey = b.y - a.y, t = clamp(((X - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1));
-        const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(X - qx, y - qy);
+        const a = h.line[i - 1], b = h.line[i], ex = b.x - a.x, ey = b.y - a.y, t = clamp(((X - a.x) * ex + (Y - a.y) * ey) / (ex * ex + ey * ey || 1));
+        const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(X - qx, Y - qy);
         if (d < bd) { bd = d; bx = qx; by = qy; }
       }
       for (let i = 0, j = h.poly.length - 1; i < h.poly.length; j = i++) {
         const a = h.poly[i], b = h.poly[j];
-        if ((a.y > y) !== (b.y > y) && X < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+        if ((a.y > Y) !== (b.y > Y) && X < (b.x - a.x) * (Y - a.y) / (b.y - a.y) + a.x) inside = !inside;
       }
       if (!inside && bd >= r) continue;
-      let nx = X - bx, ny = y - by; const l = Math.hypot(nx, ny);
+      let nx = X - bx, ny = Y - by; const l = Math.hypot(nx, ny);
       if (l < 1e-3) { nx = -h.back; ny = 0; } else { nx /= l; ny /= l; if (inside) { nx = -nx; ny = -ny; } }
-      x = bx + nx * r + dx; y = by + ny * r;
+      ({ x, y } = turn(bx + nx * r + dx, by + ny * r, m, a0));
     }
     return { x, y };
   }
@@ -256,6 +275,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const before = offset;
     offset += (offsetTarget - offset) * 0.025; if (Math.abs(offsetTarget - offset) < 0.05) offset = offsetTarget;
     if (offset !== before) inkCache = null;
+    if (cfg.tilt) turnHeads();
     // eating: the ends of the strand slide into the mouths as fast as they come closer; the lips part meanwhile
     if (strand) sw = eaten();
     const swallowing = Math.abs(offsetTarget - offset) > 0.5, gk = gapeK;
@@ -313,6 +333,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       inkLine(lips(sh(SH.faceR, -offset), mR, -1, faceTremble[1]), 41, FACE_STEP), inkLine(lips(sh(SH.chinR, -offset), mR, 1, faceTremble[1]), 53, FACE_STEP),
       ...(SH.earR ? [inkLine(ellipsePts(SH.earR.c, SH.earR.rx, SH.earR.ry, -offset), 67, 6), sh(SH.earR.mark, -offset)] : [])
     ];
+    inkCache.forEach((P, i) => { P.right = i >= inkCache.length / 2; }); // the left head's lines come first
     return inkCache;
   }
 
@@ -354,7 +375,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const still = editTool !== 'off'; parX += ((still ? 0 : parTX) - parX) * 0.06; parY += ((still ? 0 : parTY) - parY) * 0.06; danY += ((still ? 0 : danT) - danY) * 0.05; if (Math.abs(danY) < 0.01) danY = 0; // the Shape tool holds the drawing still
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.strokeStyle = INK_S; g.fillStyle = INK_S; g.lineWidth = cfg.lineWidth * U; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const P of faceInk()) strokePath(P);
+    const pivot = [mouthL(), mouthR()];
+    for (const P of faceInk()) { const i = P.right ? 1 : 0; strokePath(rot[i] ? P.map(p => turn(p.x, p.y, pivot[i], rot[i])) : P); }
     if (editTool === 'shape') drawHandles();
     if (strand) drawLetters(strand);
     if (cord) {
@@ -489,7 +511,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); frame(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); window.removeEventListener('pointermove', onLook); window.removeEventListener('pointerup', onLookEnd); window.removeEventListener('pointercancel', onLookEnd); sfx.close(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
   setEditTool(hooks.editTool);
@@ -499,7 +521,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     restart: () => { built = false; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
-      W, H, F, U, step, plucks: cfg.plucks, dark, dance: danY, offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,
+      W, H, F, U, step, plucks: cfg.plucks, dark, dance: danY, rot: rot.map(a => a * 180 / Math.PI), offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,
       gap: (() => { const a = mouthL(), b = mouthR(); return Math.hypot(b.x - a.x, b.y - a.y); })(),
       cord: cord ? { n: cord.nodes.length, top: cord.top, end: cord.nodes[cord.nodes.length - 1], knob: cord.knob } : null,
       strand: strand ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],

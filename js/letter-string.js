@@ -51,7 +51,8 @@ export function link(a, b, rest) {
 
 // one tick: move (pins hold, held follows the hand), then the links; gravity px/tick², heavyEnd =
 // extra weight on the last letter (a knob)
-export function stepString(s, { gravity = 0.15, damp = 0.97, iters = 8, heavyEnd = 0 } = {}) {
+// collide(s): called every 8 iterations and at the end, to push letters out of solid things
+export function stepString(s, { gravity = 0.15, damp = 0.97, iters = 8, heavyEnd = 0, collide = null } = {}) {
   const n = s.nodes.length;
   s.nodes.forEach((p, i) => {
     if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; return; }
@@ -60,7 +61,10 @@ export function stepString(s, { gravity = 0.15, damp = 0.97, iters = 8, heavyEnd
     if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
     p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gravity * (heavyEnd && i === n - 1 ? heavyEnd : 1);
   });
-  for (let it = 0; it < iters; it++) for (let i = 0; i < s.rest.length; i++) link(s.nodes[i], s.nodes[i + 1], s.rest[i]);
+  for (let it = 0; it < iters; it++) {
+    for (let i = 0; i < s.rest.length; i++) link(s.nodes[i], s.nodes[i + 1], s.rest[i]);
+    if (collide && (it % 8 === 7 || it === iters - 1)) collide(s);
+  }
 }
 
 // letters keep their volume: two that are not neighbours can't come closer than `md`

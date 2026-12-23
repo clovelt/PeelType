@@ -13,7 +13,7 @@
 // Config: pieceConfig.strand (schema: normalizeStrandConfig).
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
-import { inkLine as inkLineFx, strokeInk } from './ink-line.js';
+import { inkLine as inkLineFx, strokeInk, catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf } from './letter-string.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
 
@@ -68,10 +68,11 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     wave: clamp(num(raw.wave, 2.5), 0, 14),               // how uneven the ink lines are
     plucks: clamp(Math.round(num(raw.plucks, 6)), 1, 40), // plucks until the faces are close
     pluckAt: clamp(num(raw.pluckAt, 1), 0.2, 8),          // how far (letters) to pull the strand aside for a pluck
-    closeGap: clamp(num(raw.closeGap, 96), 20, 600),
-    startSag: clamp(num(raw.startSag, 40), 0, 400),       // how low the middle of the strand hangs at the start (px at a 900-px drawing); the rest of it starts in their mouths      // mouth to mouth when they're close (px at a 900-px drawing; ~an inch)
+    closeGap: clamp(num(raw.closeGap, 96), 20, 600),      // mouth to mouth when they're close (px at a 900-px drawing; ~an inch)
+    // they eat whatever hangs loose, so the strand stays tight: how low its middle hangs (px at a 900-px drawing)
+    startSag: clamp(num(raw.startSag, 20), 0, 400),       // at the start
+    endSag: clamp(num(raw.endSag, 2), 0, 400),            // when they're close
     pullAt: clamp(num(raw.pullAt, 1.4), 0.3, 10),         // how hard (letters of stretch) to pull the cord
-    swallow: clamp(num(raw.swallow, 0.3), 0, 0.9),        // how much of the strand they have swallowed by the end (both together)
     // line effects (js/line-fx.js): lips parting while they swallow; a tremble on each pluck (off by default)
     gape: clamp(num(raw.gape, 0.6), 0, 3),                // how far the lips part (× letter size)
     gapeWidth: clamp(num(raw.gapeWidth, 26), 2, 200),     // how far along the lips it reaches (px at a 900-px drawing)
@@ -102,7 +103,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText re-rasterised every turned letter every frame: 7.9 ms a frame pulling the strand, CPU 4x slower)
   let strand = null, cord = null, ptr = null, dark = false, step = 0, offset = 0, offsetTarget = 0, gap0 = 0, gapClose = 0, cordT = -1;
-  let ended = false, sw = 0, swTarget = 0, sw0 = 0, gapeK = 0; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
+  let ended = false, sw = 0, take = 0, gapeK = 0, solids = null; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
   const faceTremble = [createTremble(), createTremble()];
   let inkCache = null; // the faces' ink lines, recomputed only when the faces move
   const font = px => `${cfg.bold ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
@@ -119,7 +120,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const mouthR = () => { const p = toPx(SH.mouthR); return { x: p.x - offset, y: p.y }; };
 
   function build() {
-    dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = swTarget = sw0 = 0; gapeK = 0;
+    dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = take = 0; gapeK = 0; solids = null;
     faceTremble.forEach(t => { t.set(0, 0); t.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     const a = toPx(SH.mouthL), b = toPx(SH.mouthR), d = Math.hypot(b.x - a.x, b.y - a.y);
     if (!cfg.text) { strand = null; offset = offsetTarget = 0; return; }
@@ -131,21 +132,22 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     gapClose = Math.min(gap0, cfg.closeGap * U);
     strand = chainOf(cfg.text, mouthL(), mouthR());
     strand.nodes[0].pin = mouthL(); strand.nodes[strand.nodes.length - 1].pin = mouthR();
-    // a strand longer than it needs to hang startSag low starts with the rest in their mouths (half each)
-    const s = cfg.startSag * U, need = gap0 + 8 * s * s / (3 * Math.max(1, gap0));
-    const most = strand.L / 2 - F * 3;
-    sw = swTarget = sw0 = Math.max(0, Math.min((strand.L - need) / 2, most));
-    if (sw0) swallowPins();
-    for (let k = 0; k < 240; k++) stepChain(strand, 0.4, 40, 0.97);
-    // the letters stretch a little under their weight: check how low it really hangs and take in the difference
-    for (let round = 0; round < 3 && sw0 > 0 && sw0 < most; round++) {
-      const a0 = mouthL(), b0 = mouthR(); let low = 0;
+    const settle = n => { sw = eaten(); swallowPins(); for (let k = 0; k < n; k++) stepChain(strand, 0.4, 40, 0.97); };
+    settle(240);
+    // the letters stretch a little under their weight: see how low it really hangs and take in the difference
+    for (let round = 0; round < 3 && sw > 0; round++) {
+      const a0 = mouthL(), b0 = mouthR(), want = cfg.startSag * U; let low = 0;
       for (const p of strand.nodes) if (!p.inside) { const t = clamp((p.x - a0.x) / ((b0.x - a0.x) || 1)); low = Math.max(low, p.y - lerp(a0.y, b0.y, t)); }
-      if (low <= s + 1) break;
-      sw = swTarget = sw0 = Math.min(most, sw0 + 4 * (low * low - s * s) / (3 * Math.max(1, gap0)));
-      swallowPins();
-      for (let k = 0; k < 160; k++) stepChain(strand, 0.4, 40, 0.97);
+      if (low <= want + 1) break;
+      take += 4 * (low * low - want * want) / (3 * Math.max(1, gap0));
+      settle(160);
     }
+  }
+  // how much of the strand is in each mouth: all it doesn't need to reach across the gap as it is now
+  function eaten() {
+    const a = mouthL(), b = mouthR(), gap = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+    const t = gap0 > gapClose ? clamp((gap0 - gap) / (gap0 - gapClose)) : 1, s = lerp(cfg.startSag, cfg.endSag, t) * U;
+    return clamp((strand.L - gap - 8 * s * s / (3 * gap)) / 2 + take * gap / gap0, 0, Math.max(0, strand.L / 2 - F));
   }
   function dropCord() {
     if (!cfg.cordText || cord) return;
@@ -160,8 +162,58 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
 
   // ── Physics ──
+  // The heads are solid: letters rest on the lips, noses and chins instead of passing through them.
+  // Each head is its drawn line closed off behind it, kept where it is with no offset.
+  function heads() {
+    if (solids) return solids;
+    const head = (face, chin, back) => {
+      const line = catmull(face.map(toPx), 5 * U).concat(catmull(chin.map(toPx), 5 * U));
+      const far = back * 3 * W + W / 2, poly = [...line, { x: far, y: line[line.length - 1].y }, { x: far, y: line[0].y }];
+      const my = toPx(back < 0 ? SH.mouthL : SH.mouthR).y, lips = line.filter(p => Math.abs(p.y - my) < 26 * U).map(p => p.x);
+      return { line, poly, back, my, lip: back < 0 ? Math.max(...lips) : Math.min(...lips), edge: line.reduce((m, p) => back < 0 ? Math.max(m, p.x) : Math.min(m, p.x), back < 0 ? -Infinity : Infinity), y0: Math.min(...line.map(p => p.y)), y1: Math.max(...line.map(p => p.y)) };
+    };
+    return (solids = [head(SH.faceL, SH.chinL, -1), head(SH.faceR, SH.chinR, 1)]);
+  }
+  // where a letter at (x, y) ends up: itself, or the nearest place outside the heads
+  function outside(x, y) {
+    const R = F * 0.45 + cfg.lineWidth * U / 2;
+    for (const h of heads()) {
+      const dx = h.back < 0 ? offset : -offset, m = h.back < 0 ? mouthL() : mouthR();
+      const X = x - dx; // in the head's own place
+      if (h.back < 0 ? X > h.edge + R : X < h.edge - R) continue;
+      if (y < h.y0 - R || y > h.y1 + R) continue;
+      const r = Math.min(R, Math.hypot(x - m.x, y - m.y) * 0.45); // the corner of the mouth is narrower than a letter
+      let bd = Infinity, bx = 0, by = 0, inside = false;
+      for (let i = 1; i < h.line.length; i++) {
+        const a = h.line[i - 1], b = h.line[i], ex = b.x - a.x, ey = b.y - a.y, t = clamp(((X - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1));
+        const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(X - qx, y - qy);
+        if (d < bd) { bd = d; bx = qx; by = qy; }
+      }
+      for (let i = 0, j = h.poly.length - 1; i < h.poly.length; j = i++) {
+        const a = h.poly[i], b = h.poly[j];
+        if ((a.y > y) !== (b.y > y) && X < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      if (!inside && bd >= r) continue;
+      let nx = X - bx, ny = y - by; const l = Math.hypot(nx, ny);
+      if (l < 1e-3) { nx = -h.back; ny = 0; } else { nx /= l; ny /= l; if (inside) { nx = -nx; ny = -ny; } }
+      x = bx + nx * r + dx; y = by + ny * r;
+    }
+    return { x, y };
+  }
+  // between the lips: eaten, out of sight
+  function inMouth(p) {
+    const [l, r] = heads(), m = F * 0.1;
+    return (p.x < l.lip + offset - m && Math.abs(p.y - l.my) < 26 * U) || (p.x > r.lip - offset + m && Math.abs(p.y - r.my) < 26 * U);
+  }
+  function hitFaces(c) {
+    for (const p of c.nodes) {
+      if (p.pin || p.held) continue;
+      const q = outside(p.x, p.y), dx = q.x - p.x, dy = q.y - p.y;
+      if (dx || dy) { p.x = q.x; p.y = q.y; p.px += dx; p.py += dy; } // pushed out, not thrown
+    }
+  }
   function stepChain(c, gmul, iters, damp, heavyEnd = 0) {
-    stepString(c, { gravity: 0.15 * cfg.gravity * U * gmul, damp, iters, heavyEnd });
+    stepString(c, { gravity: 0.15 * cfg.gravity * U * gmul, damp, iters, heavyEnd, collide: hitFaces });
     for (const p of c.nodes) { if (p.pin || p.held) continue; if (p.y > H - F * 0.4) { p.y = p.py = H - F * 0.4; } }
   }
   // how far the held point is from the straight line between the mouths (in letters)
@@ -185,9 +237,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     step = Math.min(cfg.plucks, step + 1);
     const gap = lerp(gap0, gapClose, step / cfg.plucks), d = (() => { const a = toPx(SH.mouthL), b = toPx(SH.mouthR); return Math.hypot(b.x - a.x, b.y - a.y); })();
     offsetTarget = Math.max(0, (d - gap) / 2);
-    swTarget = Math.min(sw0 + cfg.swallow * (strand ? strand.L : 0) / 2 * step / cfg.plucks, strand ? strand.L / 2 - F * 3 : 0); // each takes a bit more of it
     if (cfg.tremble > 0) { faceTremble[0].kick(SH.faceL.length - 1, 1); faceTremble[1].kick(SH.faceR.length - 1, 1); }
-    twang(lerp(196, 131, step / cfg.plucks)); // lower as the strand slackens
+    twang(lerp(196, 294, step / cfg.plucks)); // higher as the strand gets shorter and tighter
   }
   function swallowPins() {
     const mL = mouthL(), mR = mouthR(), a = strand.arc, L = strand.L;
@@ -202,9 +253,9 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const before = offset;
     offset += (offsetTarget - offset) * 0.025; if (Math.abs(offsetTarget - offset) < 0.05) offset = offsetTarget;
     if (offset !== before) inkCache = null;
-    // swallowing: the ends of the strand slide into the mouths, a letter at a time; the lips part meanwhile
-    sw += (swTarget - sw) * 0.025; if (Math.abs(swTarget - sw) < 0.05) sw = swTarget;
-    const swallowing = Math.abs(swTarget - sw) > 0.5, gk = gapeK;
+    // eating: the ends of the strand slide into the mouths as fast as they come closer; the lips part meanwhile
+    if (strand) sw = eaten();
+    const swallowing = Math.abs(offsetTarget - offset) > 0.5, gk = gapeK;
     gapeK += ((swallowing ? 1 : 0) - gapeK) * 0.08; if (gapeK < 0.002) gapeK = 0;
     if (Math.abs(gapeK - gk) > 0.0005 || faceTremble[0].level > 0 || faceTremble[1].level > 0) inkCache = null;
     faceTremble.forEach(t => t.tick());
@@ -269,7 +320,11 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // the dance: the cursor's height tilts the pair, the left face one way and the right face the other;
   // the strand between them follows (0 at the middle)
   let danY = 0, danT = 0;
-  const DY = x => { if (!danY) return 0; const a = mouthL().x, b = mouthR().x; return danY * (1 - 2 * clamp((x - a) / ((b - a) || 1))); };
+  const DY = x => { // each head moves whole; between them it blends, and it fades out as they come together
+    if (!danY) return 0;
+    const [l, r] = heads(), a = l.edge + offset, b = r.edge - offset;
+    return danY * clamp((b - a) / (220 * U)) * (1 - 2 * clamp((x - a) / Math.max(1, b - a)));
+  };
   const SX = p => PX(p.y), SY = p => PY(p.y) + DY(p.x);
   const onParMove = e => {
     if (e.pointerType !== 'mouse') return;
@@ -284,7 +339,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   function drawLetters(c) {
     const f = font(F);
     drawString(g, c, { font: f, color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }), glyph: (gl, sn) => atlas.draw(g, gl.ch, f, INK_S, DPR, Math.abs(sn) > 0.02),
-      skip: (i, p) => c === strand && p.inside && sw - Math.min(c.arc[i], c.L - c.arc[i]) > F * 0.35 }); // swallowed letters stay hidden
+      skip: (i, p) => c === strand && (p.inside || inMouth(p)) }); // eaten letters stay hidden
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -333,7 +388,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     if (h.i !== undefined) SH[h.k][h.i] = q;
     else if (/^ear/.test(h.k)) { const e = SH[h.k], dx = q[0] - e.c[0], dy = q[1] - e.c[1]; e.c = q; e.mark = e.mark.map(m => [+(m[0] + dx).toFixed(1), +(m[1] + dy).toFixed(1)]); }
     else SH[h.k] = q;
-    inkCache = null;
+    inkCache = null; solids = null;
   }
   function editDown(e, t) {
     let best = null, bd = 12;
@@ -360,7 +415,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     e.stopPropagation(); e.preventDefault();
     sfx.init(); try { hooks.armAudio?.(); } catch (_) {}
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    ptr = { id: e.pointerId, chain: hit.chain, node: hit.node, maxAside: 0 }; hit.node.held = { x: t.x, y: t.y };
+    ptr = { id: e.pointerId, chain: hit.chain, node: hit.node, maxAside: 0 }; hit.node.held = outside(t.x, t.y);
   });
   cv.addEventListener('pointermove', e => {
     const t = local(e);
@@ -372,7 +427,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     }
     if (!ptr) { const c = !dark && nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
     if (e.pointerId !== ptr.id) return;
-    ptr.node.held = { x: t.x, y: t.y };
+    ptr.node.held = outside(t.x, t.y);
     ptr.maxAside = Math.max(ptr.maxAside, aside());
   });
   const release = e => {

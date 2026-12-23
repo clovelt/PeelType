@@ -1609,6 +1609,7 @@ Close at ⟶ Cerca a
 Pull at ⟶ Tirón a
 Swallow ⟶ Tragar
 Start sag ⟶ Comba al empezar
+End sag ⟶ Comba al final
 Gape ⟶ Abertura
 Gape width ⟶ Ancho de la abertura
 Tremble ⟶ Temblor
@@ -1633,7 +1634,8 @@ How far (letters) to pull the strand aside before letting go counts as a pluck. 
 Mouth to mouth when they are close, px when the drawing is 900 px tall (96 ≈ an inch). ⟶ De boca a boca cuando están cerca, en px con el dibujo de 900 px de alto (96 ≈ una pulgada).
 How hard (letters of stretch) to pull the cord to turn the lights out. ⟶ Con qué fuerza (letras de estiramiento) hay que tirar del cordón para apagar la luz.
 How much of the strand they have swallowed by the end, both together (0–0.9). ⟶ Cuánto del hilo se han tragado al final, entre los dos (0–0,9).
-How low the middle of the strand hangs at the start, px when the drawing is 900 px tall. A strand longer than that starts with the rest in their mouths. ⟶ Lo que cuelga el centro del hilo al empezar, en px con el dibujo de 900 px de alto. Si el hilo es más largo, el resto empieza dentro de sus bocas.
+How low the middle of the strand hangs at the start, px when the drawing is 900 px tall. They eat the rest. ⟶ Lo que cuelga el centro del hilo al empezar, en px con el dibujo de 900 px de alto. El resto se lo comen.
+How low the middle of the strand hangs when they are close, px when the drawing is 900 px tall (0 = straight). ⟶ Lo que cuelga el centro del hilo cuando están cerca, en px con el dibujo de 900 px de alto (0 = recto).
 How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never. ⟶ Cuánto se separa la línea (× el tamaño de letra), como la grieta al abrirse o los labios al tragar. 0 = nunca.
 How far along the lips the opening reaches (px when the drawing is 900 px tall). ⟶ Hasta dónde llega la abertura a lo largo de los labios (px con el dibujo de 900 px de alto).
 How strongly it trembles when hit (0 = never). ⟶ Cuánto tiembla al golpearlo (0 = nunca).

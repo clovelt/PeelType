@@ -39,6 +39,21 @@ function saveMenu(button, api) {
   menu.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (!b || b.disabled) return; close(); api.onSave?.(b.dataset.save); });
 }
 
+// the line about the file's scripts, filled when the game has read the file (and again when that changes)
+let scriptsRow = null;
+function showScripts() {
+  if (!scriptsRow?.isConnected) return;
+  const state = globalThis.__tiritaState?.objectsGame?.scripts?.() || null;
+  scriptsRow.hidden = !state;
+  if (!state) return;
+  const line = scriptsRow.querySelector('.editor-hint'), button = scriptsRow.querySelector('button');
+  line.textContent = !state.on ? 'This file has scripts. They are not running.' : state.broken ? 'This file has scripts. They could not be run.' : 'This file has scripts. They are running.';
+  button.textContent = state.on ? 'Stop scripts' : 'Run scripts';
+  button.dataset.help = state.on ? 'Restarts the scene without the file’s code, and forgets that you allowed it.' : 'Asks you, then runs the code that comes inside this file and restarts the scene with it.';
+  button.onclick = () => { const game = globalThis.__tiritaState?.objectsGame; if (state.on) game?.stopScripts(); else game?.allowScripts(); };
+}
+globalThis.addEventListener?.('tirita:scripts', showScripts);
+
 export function renderObjectsEditor(root, cfg, api) {
   closeSaveMenu?.();
   if (!cfg) {
@@ -67,6 +82,10 @@ export function renderObjectsEditor(root, cfg, api) {
         </div>
         <div class="editor-hint" data-ob-name>${src ? esc(fileName) : 'Empty page'}</div>
         <div class="editor-hint" data-ob-missing hidden></div>
+        <div data-ob-scripts hidden>
+          <div class="editor-hint"></div>
+          <div class="lineart-draw-tools tw-tools"><button type="button"></button></div>
+        </div>
       </div>
       ${local.length ? row('On this computer', 'Scene files kept beside the page on this computer. They are not part of the published site.', `<select data-ob-local data-help="Scene files kept beside the page on this computer. They are not part of the published site."><option value="">Choose…</option>${local.map(l => `<option value="${esc(l.url)}" ${src?.url === l.url ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`) : ''}
       ${row('Look', 'Original: the file’s own colours, fills and background. Ink: the page’s ink, each shape as one line.', `<select data-k="look" data-help="Original: the file’s own colours, fills and background. Ink: the page’s ink, each shape as one line."><option value="original" ${cfg.look !== 'ink' ? 'selected' : ''}>Original</option><option value="ink" ${cfg.look === 'ink' ? 'selected' : ''}>Ink</option></select>`)}
@@ -80,6 +99,8 @@ export function renderObjectsEditor(root, cfg, api) {
     gone.textContent = 'This file is not in this browser. Open it again: the changes made to it are kept.';
     gone.hidden = false;
   });
+  scriptsRow = root.querySelector('[data-ob-scripts]');
+  showScripts();
   let timer = 0;
   const changed = (wait = 0) => { clearTimeout(timer); const go = () => api.onChange(cfg); if (wait) timer = setTimeout(go, wait); else go(); };
   root.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', e => {

@@ -722,9 +722,14 @@ const customDialogConfirm = document.getElementById('customDialogConfirm');
 const toastNotification = document.getElementById('toastNotification');
 let _dialogResolve = null;
 let _dialogIsPrompt = false;
-function _openDialog({ message, inputDefault, confirmLabel = 'OK', confirmDanger = false, hasCancel = true }) {
+// careful: the other button has the focus and Enter does not confirm (nothing happens by accident)
+let _dialogCareful = false;
+function _openDialog({ message, inputDefault, confirmLabel = 'OK', confirmDanger = false, hasCancel = true, cancelLabel = 'Cancel', careful = false }) {
   return new Promise(resolve => {
+    _dialogResolve?.(null); // a question still up is answered "no" by the next one
     _dialogResolve = resolve;
+    _dialogCareful = careful;
+    customDialogCancel.textContent = cancelLabel;
     _dialogIsPrompt = inputDefault !== undefined;
     customDialogMessage.textContent = message;
     if (_dialogIsPrompt) {
@@ -737,7 +742,7 @@ function _openDialog({ message, inputDefault, confirmLabel = 'OK', confirmDanger
     customDialogConfirm.className = confirmDanger ? 'danger-button' : '';
     customDialogCancel.style.display = hasCancel ? '' : 'none';
     customDialog.style.display = '';
-    requestAnimationFrame(() => (_dialogIsPrompt ? customDialogInput : customDialogConfirm).focus());
+    requestAnimationFrame(() => (_dialogIsPrompt ? customDialogInput : careful ? customDialogCancel : customDialogConfirm).focus());
   });
 }
 function _closeDialog(value) {
@@ -755,7 +760,7 @@ customDialog.addEventListener('click', e => { if (e.target === customDialog) _cl
 document.addEventListener('keydown', e => {
   if (customDialog.style.display === 'none' || _dialogIsPrompt) return;
   if (e.key === 'Escape') { e.preventDefault(); _closeDialog(null); }
-  if (e.key === 'Enter') { e.preventDefault(); customDialogConfirm.click(); }
+  if (e.key === 'Enter' && !_dialogCareful) { e.preventDefault(); customDialogConfirm.click(); }
 });
 function showAlert(message) {
   return _openDialog({ message, hasCancel: false });
@@ -2407,6 +2412,13 @@ state.remountZipper = mountZipper;
 // The object scene (js/objects.js): a page of solid objects with joints, motors and controls; scene files
 // from the draw editor open in it. Its modules load only when a scene has one (they are not in the boot).
 let objectsGame = null, objectsMount = 0;
+const scriptAsks = new Map(); // scene-script questions asked since the page opened or a file was (js/objects.js)
+// their question, in the project's own dialog: in the editor's language while it is open, else in the page's
+function askScripts(message, run, notNow) {
+  const open = document.body.classList.contains('editor-open') && !document.body.classList.contains('ui-hidden');
+  const es = state.uxSettings?.lang === 'es' || (!open && storedLocale !== 'en'), t = s => (es && state.ux?.esDictionary?.get(s)) || s;
+  return _openDialog({ message: [].concat(message).map(t).join(' '), confirmLabel: t(run), cancelLabel: t(notNow), careful: true });
+}
 function mountObjects() {
   objectsGame?.destroy(); objectsGame = null; state.objectsGame = null;
   container.querySelectorAll('.objects-layer').forEach(el => el.remove());
@@ -2428,7 +2440,8 @@ function mountObjects() {
       placing: () => Boolean(state.worldPlacing),   // handles on: nothing moves
       onReady: () => state.uxWorldRefresh?.(),
       isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
-      armAudio: () => armAudio()
+      armAudio: () => armAudio(),
+      ask: askScripts, scriptAsks
     });
     state.objectsGame = objectsGame;
   }).catch(e => console.warn('objects:', e));
@@ -2446,6 +2459,7 @@ async function openDrawFile(file) {
   const preset = scenePresets.objects;
   if (!store.isDrawFile(json) || !preset) return false;
   const key = await store.saveDrawFile(json, file.name);
+  scriptAsks.clear(); // a file opened again is asked about again
   const current = localStorage.getItem('tirita.scene') || 'default';
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
   config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is

@@ -1937,6 +1937,17 @@ Thickness of the lines in the Ink look, px when the drawing is 900 px tall. ⟶ 
 The sounds the scene file carries (hits, loops). ⟶ Los sonidos que trae el archivo de escena (golpes, bucles).
 That file has no scene inside. ⟶ Ese archivo no lleva una escena dentro.
 This file is not in this browser. Open it again: the changes made to it are kept. ⟶ Este archivo no está en este navegador. Ábrelo otra vez: los cambios hechos en él se conservan.
+This file holds scripts: code written by whoever made it. If you run them, that code can do anything this page can do, including reading and changing everything this site keeps in this browser, and sending it elsewhere. Run them only if you trust the file. ⟶ Este archivo lleva scripts: código escrito por quien lo hizo. Si los ejecutas, ese código puede hacer todo lo que puede hacer esta página, incluido leer y cambiar todo lo que este sitio guarda en este navegador, y enviarlo a otra parte. Ejecútalos solo si te fías del archivo.
+Run them ⟶ Ejecutarlos
+Not now ⟶ Ahora no
+Last time these scripts did not finish starting, so they were turned off. ⟶ La última vez estos scripts no terminaron de arrancar, así que se desactivaron.
+This file has scripts. They are running. ⟶ Este archivo tiene scripts. Se están ejecutando.
+This file has scripts. They are not running. ⟶ Este archivo tiene scripts. No se están ejecutando.
+This file has scripts. They could not be run. ⟶ Este archivo tiene scripts. No se han podido ejecutar.
+Run scripts ⟶ Ejecutar scripts
+Stop scripts ⟶ Detener scripts
+Restarts the scene without the file’s code, and forgets that you allowed it. ⟶ Reinicia la escena sin el código del archivo y olvida que lo permitiste.
+Asks you, then runs the code that comes inside this file and restarts the scene with it. ⟶ Te pregunta y, si aceptas, ejecuta el código que viene dentro de este archivo y reinicia la escena con él.
 Save a copy ⟶ Guardar una copia
 Downloads the page’s own scene as a file (copies of scenes placed on it are not included). ⟶ Descarga la escena propia de la página como archivo (las copias de escenas colocadas en ella no van incluidas).
 Scene file (scene.json) ⟶ Archivo de escena (scene.json)

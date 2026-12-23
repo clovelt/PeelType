@@ -14,18 +14,42 @@
 // the content is read from the browser's store when the page builds. Edits to its parts are a patch
 // (js/draw-edits.js): draw.patch = { entities: { id: whole entity }, removed: [ids], settings: { … },
 // assets: { id: whole asset }, removedAssets: [ids] }. A sound added in the editor keeps its bytes in the store.
+// A scene file can carry code (his scene scripts, js/body-scripts.js). It never runs unasked: the person says
+// yes in the project's own dialog, and that yes is kept in this browser under a hash of the code.
 
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld } from './letter-world.js';
 import { pickLayout, stageFit, resolveWorld, mergeWorld, validateWorld } from './world-doc.js';
 import { createBodyHost } from './body-host.js';
-import { loadDraw, drawContent } from './draw-store.js';
+import { loadDraw, drawContent, loadDrawFile, fetchDrawFile } from './draw-store.js';
+import { scriptsOf, scriptsHash, compileScripts } from './body-scripts.js';
 import { applyDrawPatch, trimPatch } from './draw-edits.js';
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const TICK = 60;      // ticks a second: the draw engine's own step
 const SUBSTEPS = 32;  // and its substeps per tick
+
+// the code the person has allowed, by hash. Never part of the settings: a shared scene cannot carry a yes.
+const ALLOWED = 'tirita.allowedScripts';
+function allowedScripts() {
+  try { const list = JSON.parse(localStorage.getItem(ALLOWED) || '[]'); return Array.isArray(list) ? list : []; } catch (_) { return []; }
+}
+function setAllowed(hash, yes) {
+  const list = allowedScripts().filter(h => h !== hash);
+  if (yes) list.push(hash);
+  try { if (list.length) localStorage.setItem(ALLOWED, JSON.stringify(list)); else localStorage.removeItem(ALLOWED); }
+  catch (e) { console.warn('scene scripts: the answer could not be kept', e); }
+}
+// A script that never comes back (an endless loop) freezes the page, and a remembered yes would freeze it again
+// on every load. So a start is marked, and the mark comes off once the scene has got through its first ticks (or
+// the page is left while it still answers). A mark still there at the next load means the last start never got
+// that far: the yes is forgotten and the question is asked again, saying so.
+const STARTING = 'tirita.scriptsStarting', START_TICKS = 120;
+function startMark(hash) { try { if (hash) localStorage.setItem(STARTING, hash); else localStorage.removeItem(STARTING); } catch (_) {} }
+function startedBadly(hash) { try { return localStorage.getItem(STARTING) === hash; } catch (_) { return false; } }
+const ASK_AGAIN = 'Last time these scripts did not finish starting, so they were turned off.';
+const ASK = 'This file holds scripts: code written by whoever made it. If you run them, that code can do anything this page can do, including reading and changing everything this site keeps in this browser, and sending it elsewhere. Run them only if you trust the file.';
 
 export function normalizeObjectsConfig(raw = {}) {
   const src = raw.source && typeof raw.source === 'object' ? raw.source : null;
@@ -103,7 +127,50 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     loading = true;
     try { base = (await loadDraw(cfg.source, { height: 1000 })).doc; }
     catch (e) { loadError = String(e?.message || e); console.warn('objects: could not open', cfg.source, e); }
+    if (!loadError) await openScripts();
     loading = false; W = 0; // build again at the next frame
+  }
+
+  // ── the file's scripts: found, and run only with the person's yes ──
+  let code = null, codeOn = false, codeBroken = false; // code: { scripts, bundle, hash }
+  let starting = 0; // ticks since the scripts were started, while their start is still marked
+  const started = () => { if (starting) { starting = 0; startMark(null); } };
+  window.addEventListener('pagehide', started);
+  const changed = () => { if (alive) window.dispatchEvent(new CustomEvent('tirita:scripts')); };
+  async function openScripts() {
+    try {
+      const file = await (cfg.source.url ? fetchDrawFile(cfg.source.url) : loadDrawFile(cfg.source.store));
+      const found = scriptsOf(file);
+      if (!found || !alive) return;
+      code = { ...found, hash: await scriptsHash(found) };
+    } catch (e) { console.warn('scene scripts:', e); return; }
+    const again = startedBadly(code.hash);
+    if (again) { startMark(null); setAllowed(code.hash, false); }
+    if (allowedScripts().includes(code.hash)) run(true);
+    else {
+      // asked once for this code while the page is open; a game mounted while the question is up waits for it
+      const asks = hooks.scriptAsks;
+      if (asks?.has(code.hash)) asks.get(code.hash).then(yes => { if (yes && alive) run(true); });
+      else ask(again);
+    }
+    changed();
+  }
+  function ask(again = false) {
+    if (!hooks.ask) return;
+    const answer = Promise.resolve(hooks.ask(again ? [ASK_AGAIN, ASK] : ASK, 'Run them', 'Not now')).then(yes => {
+      if (yes === true) setAllowed(code.hash, true);
+      return yes === true;
+    });
+    hooks.scriptAsks?.set(code.hash, answer);
+    answer.then(yes => { if (yes && alive) run(true); });
+  }
+  // the scene starts over, with the scripts or without them
+  function run(on) {
+    codeOn = on; codeBroken = false; acc = 0;
+    started();
+    if (on) { starting = 1; startMark(code.hash); }
+    bodies.scripts(on ? () => compileScripts(code).then(program => { codeBroken = !program; changed(); return program; }) : null);
+    changed();
   }
   // the files the page's scenes name, read from the store before it builds (once each)
   const asked = new Set();
@@ -156,10 +223,12 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   }
 
   function tick() {
+    if (bodies.pending) return; // the scripts of this run are still loading
     const t0 = performance.now();
     bodies.tick(1 / TICK, [...pointers.values()]);
     perf.tick[perf.n % 240] = performance.now() - t0;
     tickNo++;
+    if (starting && ++starting > START_TICKS) started();
   }
   function draw() {
     const t0 = performance.now();
@@ -222,7 +291,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); loop(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close?.(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; started(); window.removeEventListener('pagehide', started); if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close?.(); cv.remove(); }
   open().then(() => { if (alive && !raf && !paused) { last = performance.now(); loop(last); } });
   raf = requestAnimationFrame(loop);
 
@@ -239,10 +308,14 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     // tests: stop the clock, then run exactly n ticks and draw once
     pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
-    step(n = 1) { if (loading || !resize()) return false; for (let i = 0; i < n; i++) tick(); draw(); return true; },
+    step(n = 1) { if (loading || !resize() || bodies.pending) return false; for (let i = 0; i < n; i++) tick(); draw(); return true; },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
     press(x, y, down = true) { if (down === null) pointers.delete(-1); else pointers.set(-1, { id: -1, x, y, down }); },
     bodies: () => bodies,
+    // for the panel: null when the file holds no code; allow asks the question, stop also forgets the yes
+    scripts: () => (code ? { on: codeOn, broken: codeBroken } : null),
+    allowScripts: () => { if (code && !codeOn) ask(); },
+    stopScripts: () => { if (!code) return; setAllowed(code.hash, false); hooks.scriptAsks?.set(code.hash, Promise.resolve(false)); run(false); },
     // for saving a copy as a file (js/draw-export.js): the page's own scene as it is edited, and its canvas.
     // null when there is nothing to save: the empty page with no parts on it, or a file that did not open.
     own: () => {

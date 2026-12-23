@@ -174,10 +174,14 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   const solver = createBodySolver();
   // his physics asks its solver for one step a tick. With a letter world, that step IS the world's tick:
   // particles and bodies share its substeps (js/letter-world.js, bodyTick).
-  const stepper = !world ? solver : {
+  const stepper = {
     sync: s => solver.sync(s), teleport: (id, pos) => solver.teleport(id, pos), reset: () => solver.reset(),
     impacts: () => solver.impacts(), overlaps: () => solver.overlaps(),
-    step: (state, dt, gravity, forces, torques) => world.bodyTick(solver, state, dt, gravity, forces, torques)
+    step: (state, dt, gravity, forces, torques) => {
+      // a script that listens for hits (his `impacts` passes): the solver is asked to report them
+      if (impactsOn.length && Object.values(scene.entities).some(e => impactsOn.some(n => e.components[n] !== undefined))) state.watchImpacts = true;
+      return world ? world.bodyTick(solver, state, dt, gravity, forces, torques) : solver.step(state, dt, gravity, forces, torques);
+    }
   };
   if (world) world.bodyContact = convexContact;
   const physics = createPhysics({ solver: stepper });
@@ -185,6 +189,8 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   let pageM = IDENTITY, stageM = IDENTITY, toPx = IDENTITY, toWorld = IDENTITY, pxPerMetre = 100, viewW = 1, viewH = 1;
   let view = { mode: 'fit', background: [1, 1, 1, 1] }, camId = null, camBox = null; // the page's own frame (a whole scene opened as the page)
   let order = [], orderSig = '', lastResult = { impacts: [], overlaps: [] }, restartAsked = false, mouseAt = { x: 0, y: 0 };
+  // scene scripts: makes the scripts of one run (js/body-scripts.js), asked again at every restart
+  let scriptSource = null, scriptRun = 0, pending = false, impactsOn = [];
   const paths = new Map(); // drawing asset → [{ path: Path2D, color }]
   const sound = makeSound(audio, id => assets[id]);
 
@@ -232,7 +238,17 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     scene = structuredClone(start || { entities: {} });
     physics.reset(); systems.reset(); solver.reset(); orderSig = ''; restartAsked = false;
     frame();
+    loadScripts();
   }
+  // the run waits for its scripts, so their `start` is on its first tick
+  function loadScripts() {
+    const run = ++scriptRun;
+    systems.scripts(null); impactsOn = []; pending = Boolean(scriptSource);
+    scriptSource?.().then(program => { if (run !== scriptRun) return; systems.scripts(program); impactsOn = program?.impactsOn || []; pending = false; },
+      e => { console.warn('scene scripts:', e); if (run === scriptRun) pending = false; });
+  }
+  // () => Promise of a compiled program, or null for none. The scene starts over, with or without.
+  function scripts(source) { scriptSource = source; if (start) restart(); } // before load: load restarts
   // sketch units → CSS px (the stage) and the view's size in CSS px
   function setStage(k, ox, oy, W = viewW, H = viewH) { stageM = [k, 0, 0, k, ox, oy]; viewW = Math.max(1, W); viewH = Math.max(1, H); frame(); }
   // his metres → CSS px and back, through the page's frame as it is now: a frame that follows something
@@ -253,6 +269,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
 
   // ── one tick: his systems in his order, physics among them ──
   function tick(dt = 1 / 60, pointers = []) {
+    if (pending) return lastResult;
     frame(); // pointers are read through the frame as it is before the tick
     sound.sync();
     // with no pointer on the page the mouse is where it last was (the page's top left corner before any)
@@ -391,7 +408,8 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   }
 
   return {
-    load, restart, setStage, tick, draw, pick, items: itemList,
+    load, restart, setStage, tick, draw, pick, items: itemList, scripts,
+    get pending() { return pending; },
     get scene() { return scene; }, get settings() { return settings; }, get pxPerMetre() { return pxPerMetre; },
     // the page's frame: how it meets the screen and what it is painted on (null: no scene is the page itself)
     soundStats: () => sound.stats(),

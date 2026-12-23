@@ -815,6 +815,36 @@ export function createSystems(host) {
     set: (handle, options) => host.audio?.set?.(handle, options),
   };
   const newId = host.newId ?? (() => `e-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${++spawned}`}`);
+  let program = null; // scene scripts (js/body-scripts.js): with them, the tick's order is theirs and his together
+
+  // his passes by name, and the physics, for a tick whose order the scripts changed
+  const physicsStep = (ctx, settings) => { ctx.out = host.physics.step(ctx.scene, settings, ctx.dt, { pointers: ctx.pointers, starting: ctx.starting }); };
+  const PASSES = {
+    forceSource, forceOnPress, inputMappingStart, inputMapping, onPress, instantiator, followStart, draggable, soundPlayer,
+    'followsMouse:update': followsMouse, 'copyPosition:update': copyPosition, 'lerpToTarget:update': lerpToTarget,
+    physics: physicsStep,
+    collisionSound: ctx => collisionSound(ctx, ctx.out?.impacts ?? []),
+    sensor: ctx => sensor(ctx, ctx.out?.overlaps ?? []),
+    sensorStart, restart, follow
+  };
+  // what a script is handed, on this tick
+  const scriptApi = ctx => {
+    const api = {
+      read: (id, name, path) => { const data = comp(ctx.scene, id, name); return data ? readPath(data, path) : undefined; },
+      write: (id, name, path, value) => { const data = comp(ctx.scene, id, name); if (data && program.fits(name, path, value)) writePath(data, path, value); },
+      mouse: () => ({ pos: { x: ctx.mouse?.x ?? 0, y: ctx.mouse?.y ?? 0 }, pressed: !!ctx.pointers[0]?.pressed }),
+      pressedOn: id => isPressed(ctx, id),
+      call: (id, name, action) => { const entity = ctx.scene.entities[id]; if (entity?.components[name] !== undefined) program.action(name, action)?.(ctx, entity); }
+    };
+    return api;
+  };
+  const scriptedTick = (ctx, settings) => {
+    const api = scriptApi(ctx);
+    for (const pass of program.order) {
+      if (pass.when === 'start' && !ctx.starting) continue;
+      if (pass.run) pass.run(ctx, api); else PASSES[pass.name]?.(ctx, settings);
+    }
+  };
 
   return {
     tick(scene, settings, input, dt = TICK) {
@@ -829,26 +859,29 @@ export function createSystems(host) {
         spawns: [], restart: false,
       };
 
-      forceSource(ctx);
-      forceOnPress(ctx);
-      if (starting) inputMappingStart(ctx);
-      inputMapping(ctx);
-      onPress(ctx);
-      instantiator(ctx);
-      followsMouse(ctx);
-      if (starting) followStart(ctx);
-      draggable(ctx);
-      copyPosition(ctx);
-      lerpToTarget(ctx);
-      soundPlayer(ctx);
+      if (program) scriptedTick(ctx, settings);
+      else {
+        forceSource(ctx);
+        forceOnPress(ctx);
+        if (starting) inputMappingStart(ctx);
+        inputMapping(ctx);
+        onPress(ctx);
+        instantiator(ctx);
+        followsMouse(ctx);
+        if (starting) followStart(ctx);
+        draggable(ctx);
+        copyPosition(ctx);
+        lerpToTarget(ctx);
+        soundPlayer(ctx);
 
-      const out = host.physics.step(scene, settings, dt, { pointers, starting });
+        const out = host.physics.step(scene, settings, dt, { pointers, starting });
 
-      collisionSound(ctx, out?.impacts ?? []);
-      sensor(ctx, out?.overlaps ?? []);
-      if (starting) sensorStart(ctx);
-      restart(ctx);
-      follow(ctx);
+        collisionSound(ctx, out?.impacts ?? []);
+        sensor(ctx, out?.overlaps ?? []);
+        if (starting) sensorStart(ctx);
+        restart(ctx);
+        follow(ctx);
+      }
 
       starting = false;
       for (const request of ctx.spawns) {
@@ -857,6 +890,8 @@ export function createSystems(host) {
       }
       if (ctx.restart) host.onRestart?.();
     },
+    // scene scripts for the run that starts now (null: none)
+    scripts(compiled) { program = compiled; },
     reset() {
       for (const handle of playing) host.audio?.stop?.(handle);
       playing.clear();

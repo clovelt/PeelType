@@ -428,6 +428,16 @@
      "note": "First version: pictures made of lines of poetry on a staircase wall; every line you peel off sends a piece of baggage tumbling down the stairs, and it all piles up at the bottom."
     }
    ]
+  },
+  "gameZipper": {
+   "label": "Zipper",
+   "versions": [
+    {
+     "sha": "c205fcb10c2ecf2da87371ae834088ced14e4cdc",
+     "date": "2026-12-23",
+     "note": "First version: two lines of poetry zipped together. Pull the slider up to read them and see the text hidden underneath, then pull the lines off."
+    }
+   ]
   }
  }
 }

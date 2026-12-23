@@ -2435,7 +2435,10 @@ async function openDrawFile(file) {
   const current = localStorage.getItem('tirita.scene') || 'default';
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
   config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is
-  delete config.objects.world; // placements belonged to the page that was open
+  // placements and edits belonged to the page that was open; the same file again keeps them (a scene whose
+  // file is not in this browser, e.g. its JSON opened on another computer, gets its file back this way)
+  const sameFile = current === 'objects' && pieceConfig?.objects?.source?.store === key;
+  if (!sameFile) delete config.objects.world;
   if (current === 'objects' && typeof saveConfigAndReload === 'function') { saveConfigAndReload(config); return true; } // one undo step
   const old = getStoredSceneConfigString('objects'), next = JSON.stringify(config);
   if (old && old !== next) backupToEditorHistory(old);
@@ -2445,6 +2448,8 @@ async function openDrawFile(file) {
   return true;
 }
 state.openDrawFile = openDrawFile;
+// is a scene file named by the settings in this browser's store? (the editor's panel says so when it is not)
+state.drawFileThere = key => import(`./draw-store.js?v=${_v}`).then(s => s.loadDrawFile(key)).then(() => true, () => false);
 window.addEventListener('dragover', e => { if (!e.defaultPrevented && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
 window.addEventListener('drop', e => {
   if (e.defaultPrevented) return; // one of the editor's own drop places took it

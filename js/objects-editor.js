@@ -37,12 +37,20 @@ export function renderObjectsEditor(root, cfg, api) {
           <input type="file" data-ob-file accept=".json,.png,application/json,image/png" hidden>
         </div>
         <div class="editor-hint" data-ob-name>${src ? esc(fileName) : 'Empty page'}</div>
+        <div class="editor-hint" data-ob-missing hidden></div>
       </div>
       ${local.length ? row('On this computer', 'Scene files kept beside the page on this computer. They are not part of the published site.', `<select data-ob-local data-help="Scene files kept beside the page on this computer. They are not part of the published site."><option value="">Choose…</option>${local.map(l => `<option value="${esc(l.url)}" ${src?.url === l.url ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`) : ''}
       ${row('Look', 'Original: the file’s own colours, fills and background. Ink: the page’s ink, each shape as one line.', `<select data-k="look" data-help="Original: the file’s own colours, fills and background. Ink: the page’s ink, each shape as one line."><option value="original" ${cfg.look !== 'ink' ? 'selected' : ''}>Original</option><option value="ink" ${cfg.look === 'ink' ? 'selected' : ''}>Ink</option></select>`)}
       ${row('Line width', 'Thickness of the lines in the Ink look, px when the drawing is 900 px tall.', numIn('lineWidth', cfg.lineWidth ?? 1.2, 0.3, 8, 0.1))}
       ${row('Sound', 'The sounds the scene file carries (hits, loops).', `<input data-k="sound" type="checkbox" ${cfg.sound !== false ? 'checked' : ''}>`)}
     </div>`;
+  // a file the settings name but this browser does not hold (the scene's JSON opened on another computer)
+  const gone = root.querySelector('[data-ob-missing]');
+  if (src?.store && gone && api.fileThere) api.fileThere(src.store).then(there => {
+    if (there || !gone.isConnected) return;
+    gone.textContent = 'This file is not in this browser. Open it again: the changes made to it are kept.';
+    gone.hidden = false;
+  });
   let timer = 0;
   const changed = (wait = 0) => { clearTimeout(timer); const go = () => api.onChange(cfg); if (wait) timer = setTimeout(go, wait); else go(); };
   root.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', e => {

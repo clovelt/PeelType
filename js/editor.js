@@ -838,6 +838,7 @@ function renderObjectsPanel() {
   }
   renderObjectsEditor(objectsEditorRoot, currentObjects, {
     local: state.objectsLocal || [],
+    fileThere: key => (state.drawFileThere ? state.drawFileThere(key) : Promise.resolve(true)),
     onEnable: () => { currentObjects = defaultObjectsConfig(); commitObjects(); renderObjectsPanel(); },
     onDisable: () => { currentObjects = null; commitObjects(); renderObjectsPanel(); },
     onChange: () => { commitObjects(); renderObjectsPanel(); },

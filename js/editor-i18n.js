@@ -1936,6 +1936,7 @@ Original ⟶ Original
 Thickness of the lines in the Ink look, px when the drawing is 900 px tall. ⟶ Grosor de las líneas en el aspecto Tinta, en px cuando el dibujo mide 900 px de alto.
 The sounds the scene file carries (hits, loops). ⟶ Los sonidos que trae el archivo de escena (golpes, bucles).
 That file has no scene inside. ⟶ Ese archivo no lleva una escena dentro.
+This file is not in this browser. Open it again: the changes made to it are kept. ⟶ Este archivo no está en este navegador. Ábrelo otra vez: los cambios hechos en él se conservan.
 Zipper ⟶ Cremallera
 Add zipper ⟶ Añadir cremallera
 Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; then pull the lines off. ⟶ Dos versos cerrados con cremallera, uno sobre otro, para que no se lea ninguno. Sube el cursor y se separan, dejando ver un texto debajo; luego arranca los versos.

@@ -10,7 +10,7 @@ const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cl
 const numIn = (k, v, min, max, step) => `<input data-k="${k}" type="number" min="${min}" max="${max}" step="${step}" value="${esc(v)}">`;
 
 export function defaultStrandConfig() {
-  return { text: 'compartimos el mismo hilo hasta el final', textEn: 'we shared the same thread until the end', cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark' };
+  return { text: 'compartimos el mismo hilo hasta el final', textEn: 'we shared the same thread until the end', cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark', darkText: 'a oscuras te confesé que seguía teniendo hambre', darkTextEn: 'in the dark i confessed i was still hungry' };
 }
 
 export function renderStrandEditor(root, cfg, api) {
@@ -39,6 +39,8 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Strand EN', 'The strand in English (empty: the same text).', `<textarea data-k="textEn" rows="2">${esc(cfg.textEn)}</textarea>`, 'editor-row')}
       ${row('Cord', 'The pull-cord that falls from the sky once the faces are close; its knob hangs at the end.', `<textarea data-k="cordText" rows="2">${esc(cfg.cordText)}</textarea>`, 'editor-row')}
       ${row('Cord EN', 'The cord in English (empty: the same text).', `<textarea data-k="cordTextEn" rows="2">${esc(cfg.cordTextEn)}</textarea>`, 'editor-row')}
+      ${row('In the dark', 'A sentence in white, left on the black page when the lights go out. It peels off. Empty: just black.', `<textarea data-k="darkText" rows="2">${esc(cfg.darkText)}</textarea>`, 'editor-row')}
+      ${row('In the dark EN', 'The sentence in the dark in English (empty: the same text).', `<textarea data-k="darkTextEn" rows="2">${esc(cfg.darkTextEn)}</textarea>`, 'editor-row')}
       ${row('Plucks', 'How many plucks bring the faces close.', numIn('plucks', cfg.plucks ?? 6, 1, 40, 1))}
       ${row('Pluck at', 'How far (letters) to pull the strand aside before letting go counts as a pluck.', numIn('pluckAt', cfg.pluckAt ?? 1, 0.2, 8, 0.1))}
       ${row('Close at', 'Mouth to mouth when they are close, px when the drawing is 900 px tall (96 ≈ an inch).', numIn('closeGap', cfg.closeGap ?? 96, 20, 600, 1))}
@@ -66,7 +68,7 @@ export function renderStrandEditor(root, cfg, api) {
   bindMoments(root, cfg, () => changed());
   root.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', e => {
     const k = el.dataset.k, v = el.type === 'checkbox' ? el.checked : el.value;
-    if ((k === 'textEn' || k === 'cordTextEn') && !String(v).trim()) delete cfg[k];
+    if ((k === 'textEn' || k === 'cordTextEn' || k === 'darkTextEn') && !String(v).trim()) delete cfg[k];
     else if (isNum(el)) { if (v === '') delete cfg[k]; else cfg[k] = Number(v); }
     else cfg[k] = v;
     changed(e.type === 'input' ? 400 : 0);

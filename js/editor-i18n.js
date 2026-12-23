@@ -1387,6 +1387,10 @@ Letter size, px when the drawing is 900px tall (it scales with the screen). ⟶ 
 Line width ⟶ Grosor de línea
 Parallax ⟶ Parallax
 Dance ⟶ Baile
+In the dark ⟶ A oscuras
+In the dark EN ⟶ A oscuras EN
+A sentence in white, left on the black page when the lights go out. It peels off. Empty: just black. ⟶ Una frase en blanco que queda en la página negra al apagarse la luz. Se despega. Vacía: solo negro.
+The sentence in the dark in English (empty: the same text). ⟶ La frase a oscuras en inglés (vacía: el mismo texto).
 Head tilt ⟶ Giro de las cabezas
 How far each face tilts towards the cursor, or the finger (degrees; 0 = still). ⟶ Cuánto se inclina cada cara hacia el cursor, o el dedo (grados; 0 = quietas).
 Texts ⟶ Textos

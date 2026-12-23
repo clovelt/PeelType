@@ -4,7 +4,8 @@
 // The strand is a guitar string: grab it, pull it aside and let go, and it twangs. Every pluck
 // brings the two faces a little closer (the strand sags as they do). When they are about an inch
 // apart, a pull-cord falls from the sky: another line of text with a knob at its end. Pull it and
-// the lights go out: everything turns black.
+// the lights go out: everything turns black, and a sentence in white is left where the strand hung;
+// it peels off the dark letter by letter.
 //
 // Everything is ink on the page, in the thick tapeworm scene's line style: straight strokes
 // between uneven corners, black, the same weight. Letters are Verlet nodes with PeelType's letter
@@ -14,7 +15,7 @@
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
 import { inkLine as inkLineFx, strokeInk, catmull } from './ink-line.js';
-import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf } from './letter-string.js';
+import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf, keepApart } from './letter-string.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
 
 const TAU = Math.PI * 2;
@@ -61,6 +62,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
   return {
     text: String(pick(raw, 'text', lang) ?? '').replace(/\s+/g, ' ').trim(),
     cordText: String(pick(raw, 'cordText', lang) ?? '').replace(/\s+/g, ' ').trim(),
+    darkText: String(pick(raw, 'darkText', lang) ?? '').replace(/\s+/g, ' ').trim(), // in white once the lights are out; peelable
     fontSize: clamp(num(raw.fontSize, 13), 8, 48),
     fontFamily: String(raw.fontFamily ?? ''),
     bold: raw.bold !== false,
@@ -121,6 +123,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const mouthR = () => { const p = toPx(SH.mouthR); return { x: p.x - offset, y: p.y }; };
 
   function build() {
+    endNight();
     dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = take = 0; gapeK = 0; solids = null;
     faceTremble.forEach(t => { t.set(0, 0); t.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     const a = toPx(SH.mouthL), b = toPx(SH.mouthR), d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -271,6 +274,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     });
   }
   function tick() {
+    if (night) { nightTick(); return; }
     if (dark) return;
     const before = offset;
     offset += (offsetTarget - offset) * 0.025; if (Math.abs(offsetTarget - offset) < 0.05) offset = offsetTarget;
@@ -297,8 +301,86 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   function lightsOut() {
     if (ptr) { ptr.node.held = null; ptr = null; }
     sfx.burst(3200, 0.02, 0.5, 0, 3); sfx.beep(140, 70, 0.07, 'square', 0.12, 0.01); // the switch
-    if (emit('cordPull')) { ended = true; return; }
-    dark = true;
+    const acts = [].concat(cfg.on?.cordPull || []).filter(a => a && a.type);
+    if (emit('cordPull')) ended = true; else dark = true;
+    if (cfg.darkText && (dark || acts.some(a => a.type === 'lightsOut'))) startNight();
+  }
+
+  // ── In the dark: a sentence in white where the strand hung, stuck to the page until it's peeled ──
+  // It has its own canvas, over the black page (finale-fx.js, z 25); the scene's canvas still takes the input.
+  const PEEL_AT = 0.5; // letters of pull before the next letter comes off
+  let night = null;    // { cv, g, lines: [string + from, home[]] }
+  function startNight() {
+    const c = document.createElement('canvas');
+    c.className = 'strand-night';
+    Object.assign(c.style, { position: 'fixed', zIndex: '26', pointerEvents: 'none' });
+    document.body.appendChild(c);
+    night = { cv: c, g: c.getContext('2d'), lines: [] }; danY = 0;
+    layNight();
+  }
+  function endNight() { night?.cv.remove(); night = null; }
+  // laid out in as many lines as it needs; after a resize what was peeled stays peeled
+  function layNight(kx = 1, ky = 1) {
+    const was = []; for (const s of night.lines) s.nodes.forEach((p, i) => { if (!p.pin) was[s.from + i] = p; });
+    const all = measure(cfg.darkText, F).glyphs, spans = [];
+    for (let from = 0; from < all.length;) {
+      let w = 0, i = from, space = -1;
+      for (; i < all.length; i++) { w += all[i].w; if (w > W * 0.86 && space > from) break; if (all[i].ch === ' ') space = i; }
+      const more = i < all.length; spans.push([from, more ? space : i]); from = more ? space + 1 : i;
+    }
+    const my = toPx(SH.mouthL).y;
+    night.lines = spans.map(([from, to], k) => {
+      const glyphs = all.slice(from, to), rest = restsFor(glyphs, K), L = rest.reduce((a, b) => a + b, 0), y = my + (k - (spans.length - 1) / 2) * F * 1.9;
+      const s = makeString(glyphs, rest, { x: W / 2 - L / 2, y }, { x: W / 2 + L / 2, y });
+      s.from = from; s.home = s.nodes.map(p => ({ x: p.x, y: p.y }));
+      s.nodes.forEach((p, i) => { const o = was[from + i]; if (o) { p.x = p.px = o.x * kx; p.y = p.py = o.y * ky; } else p.pin = { ...s.home[i] }; });
+      return s;
+    });
+  }
+  function unstick(s, i) {
+    s.nodes[i].pin = null;
+    sfx.burst(2600 + Math.random() * 900, 0.02, 0.1, 0, 2); // a dry tick
+    if (s.nodes.every(p => !p.pin)) sfx.burst(1500, 0.06, 0.13, 0, 1.2); // the last one: it lets go
+  }
+  function peel(s, p, at) {
+    const h = s.nodes.indexOf(p), H0 = s.home[h], pull = PEEL_AT * F;
+    if (p.pin) { // still stuck: it gives a little, then comes off
+      const dx = at.x - ptr.from.x, dy = at.y - ptr.from.y;
+      if (Math.hypot(dx, dy) <= pull) { p.pin = { x: H0.x + dx * 0.4, y: H0.y + dy * 0.4 }; return; }
+      unstick(s, h);
+    }
+    p.held = at;
+    for (const dir of [-1, 1]) { // the next stuck letter each way comes off once the loose ones can't reach the hand
+      let j = h + dir; while (s.nodes[j] && !s.nodes[j].pin) j += dir;
+      if (s.nodes[j] && Math.hypot(at.x - s.home[j].x, at.y - s.home[j].y) - arcBetween(s, h, j) > pull) unstick(s, j);
+    }
+  }
+  function nightTick() {
+    if (ptr) peel(ptr.chain, ptr.node, ptr.at);
+    for (const s of night.lines) {
+      if (s.nodes.every(p => p.pin)) { for (const p of s.nodes) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; } continue; }
+      stepString(s, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: 30 });
+      keepApart(s, F * 0.6);
+      const floor = H - F * 0.7, side = F * 0.5;
+      for (const p of s.nodes) {
+        if (p.pin || p.held) continue;
+        if (p.y > floor) { p.y = p.py = floor; p.px = lerp(p.px, p.x, 0.3); } // the floor grips a little
+        if (p.x < side) p.x = p.px = side; else if (p.x > W - side) p.x = p.px = W - side;
+      }
+    }
+  }
+  function nightNearest(x, y) {
+    let best = null, bd = Math.max(F * 1.1, 16);
+    for (const s of night.lines) s.nodes.forEach((p, i) => { if (s.glyphs[i].ch === ' ') return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { chain: s, node: p }; } });
+    return best;
+  }
+  function drawNight() {
+    const c = night.cv, b = cv.getBoundingClientRect(), box = `${b.left},${b.top},${b.width},${b.height}`;
+    if (night.box !== box) { night.box = box; Object.assign(c.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` }); }
+    if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+    night.g.setTransform(1, 0, 0, 1, 0, 0); night.g.clearRect(0, 0, c.width, c.height);
+    const f = font(F);
+    for (const s of night.lines) drawString(night.g, s, { font: f, color: '#ffffff', dpr: DPR, shift: p => ({ x: PX(p.y), y: PY(p.y) }), glyph: (gl, sn) => atlas.draw(night.g, gl.ch, f, '#ffffff', DPR, Math.abs(sn) > 0.02) });
   }
 
   // the twang: a plucked string (Karplus-Strong), rendered once per pluck
@@ -370,6 +452,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0);
+    if (night) { parX += (parTX - parX) * 0.06; parY += (parTY - parY) * 0.06; drawNight(); if (!dark) return; }
     if (dark) { g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); return; }
     g.clearRect(0, 0, cv.width, cv.height);
     const still = editTool !== 'off'; parX += ((still ? 0 : parTX) - parX) * 0.06; parY += ((still ? 0 : parTY) - parY) * 0.06; danY += ((still ? 0 : danT) - danY) * 0.05; if (Math.abs(danY) < 0.01) danY = 0; // the Shape tool holds the drawing still
@@ -430,6 +513,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // ── Input ──
   const local = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, lx = x - PX(y); return { x: lx, y: y - PY(y) - DY(lx) }; };
   function nearest(x, y) {
+    if (night) return nightNearest(x, y);
     const hit = nearestNode([strand, cord], x, y, Math.max(F * 1.1, 16));
     let best = hit ? { chain: hit.string, node: hit.node } : null;
     if (cord?.knob && Math.hypot(cord.knob.x - x, cord.knob.y - y) < Math.max(cord.knob.r * 2.2, 22)) best = { chain: cord, node: cord.nodes[cord.nodes.length - 1] };
@@ -437,13 +521,13 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   }
   cv.addEventListener('pointerdown', e => {
     if (alive && editTool === 'shape') { editDown(e, local(e)); return; }
-    if (!alive || ptr || dark || ended) return;
+    if (!alive || ptr || ((dark || ended) && !night)) return;
     const t = local(e), hit = nearest(t.x, t.y);
     if (!hit) return;
     e.stopPropagation(); e.preventDefault();
     sfx.init(); try { hooks.armAudio?.(); } catch (_) {}
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    ptr = { id: e.pointerId, chain: hit.chain, node: hit.node, maxAside: 0 }; hit.node.held = outside(t.x, t.y);
+    ptr = { id: e.pointerId, chain: hit.chain, node: hit.node, maxAside: 0, from: t, at: t }; if (!night) hit.node.held = outside(t.x, t.y);
   });
   cv.addEventListener('pointermove', e => {
     const t = local(e);
@@ -453,8 +537,9 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       if (cv.style.cursor !== c) cv.style.cursor = c;
       return;
     }
-    if (!ptr) { const c = !dark && nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
+    if (!ptr) { const c = (night || !dark) && nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
     if (e.pointerId !== ptr.id) return;
+    if (night) { ptr.at = t; return; }
     ptr.node.held = outside(t.x, t.y);
     ptr.maxAside = Math.max(ptr.maxAside, aside());
   });
@@ -467,6 +552,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     }
     if (!ptr || (e && e.pointerId !== ptr.id)) return;
     const plucked = ptr.chain === strand && Math.max(ptr.maxAside, aside()) > cfg.pluckAt;
+    if (night && ptr.node.pin) ptr.node.pin = { ...ptr.chain.home[ptr.chain.nodes.indexOf(ptr.node)] }; // not pulled hard enough: back in its place
     ptr.node.held = null; ptr = null; cv.style.cursor = '';
     if (plucked) pluck();
   };
@@ -481,10 +567,12 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
     if (nw === W && nh === H && built) return true;
+    const kx = nw / W, ky = nh / H;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     U = boxH() / 900;
     F = cfg.fontSize * Math.max(0.6, 1.15 * U);
+    if (night && built) { if (ptr) { ptr.node.held = null; ptr = null; } solids = null; layNight(kx, ky); return true; } // the lights stay out
     build(); built = true;
     return true;
   }
@@ -511,7 +599,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); frame(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); window.removeEventListener('pointermove', onLook); window.removeEventListener('pointerup', onLookEnd); window.removeEventListener('pointercancel', onLookEnd); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; endNight(); if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); window.removeEventListener('pointermove', onLook); window.removeEventListener('pointerup', onLookEnd); window.removeEventListener('pointercancel', onLookEnd); sfx.close(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
   setEditTool(hooks.editTool);
@@ -525,6 +613,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       gap: (() => { const a = mouthL(), b = mouthR(); return Math.hypot(b.x - a.x, b.y - a.y); })(),
       cord: cord ? { n: cord.nodes.length, top: cord.top, end: cord.nodes[cord.nodes.length - 1], knob: cord.knob } : null,
       strand: strand ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
+      night: night ? night.lines.map(s => ({ text: s.glyphs.map(q => q.ch).join(''), left: s.nodes.filter(p => p.pin).length, at: s.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) })) : null,
       pull: cordPull(), aside: aside()
     })
   };

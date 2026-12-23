@@ -1929,6 +1929,10 @@ Right line EN ⟶ Verso derecho EN
 Underneath ⟶ Debajo
 Underneath EN ⟶ Debajo EN
 Opening ⟶ Apertura
+Glide ⟶ Inercia
+Swing ⟶ Balanceo
+How far the slider runs on when you throw it up or down (0 = it stops at once, 1 = it hardly slows). ⟶ Hasta dónde sigue el cursor cuando lo lanzas arriba o abajo (0 = se para al instante, 1 = casi no frena).
+How far the slider can tilt when you pull it sideways or it knocks against an end (degrees; 0 = never). ⟶ Cuánto se inclina el cursor al tirar de él de lado o al chocar con un extremo (grados; 0 = nunca).
 Slider speed ⟶ Velocidad del cursor
 The line that opens to the left. It works best about as long as the right one: the shorter one is spaced out to match. ⟶ El verso que se abre a la izquierda. Funciona mejor si mide más o menos como el derecho: el más corto se espacia para igualarlo.
 The left line in English (empty: the same text). ⟶ El verso izquierdo en inglés (vacío: el mismo texto).

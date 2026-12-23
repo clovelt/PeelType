@@ -43,6 +43,8 @@ export function renderZipperEditor(root, cfg, api) {
       ${row('Underneath EN', 'The hidden text in English (empty: the same text).', area('underEn', 4), 'editor-row')}
       ${row('Opening', 'How far each line opens to its side (degrees).', numIn('angle', cfg.angle ?? 32, 5, 70, 1))}
       ${row('Slider speed', 'How closely the slider follows the hand (1 = at once; lower is stiffer).', numIn('stiff', cfg.stiff ?? 0.3, 0.02, 1, 0.01))}
+      ${row('Glide', 'How far the slider runs on when you throw it up or down (0 = it stops at once, 1 = it hardly slows).', numIn('glide', cfg.glide ?? 0.9, 0, 1, 0.05))}
+      ${row('Swing', 'How far the slider can tilt when you pull it sideways or it knocks against an end (degrees; 0 = never).', numIn('swing', cfg.swing ?? 22, 0, 60, 1))}
       ${row('Peel at', 'How far (letters) you pull before the next letter comes off.', numIn('peelAt', cfg.peelAt ?? 0.5, 0.05, 8, 0.05))}
       ${row('Font size', 'Letter size, px when the drawing is 900 px tall.', numIn('fontSize', cfg.fontSize ?? 15, 6, 48, 1))}
       ${row('Line width', 'Thickness of the slider, px when the drawing is 900 px tall.', numIn('lineWidth', cfg.lineWidth ?? 2.2, 0.5, 12, 0.1))}

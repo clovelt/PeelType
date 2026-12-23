@@ -2464,6 +2464,12 @@ async function openDrawFile(file) {
 state.openDrawFile = openDrawFile;
 // is a scene file named by the settings in this browser's store? (the editor's panel says so when it is not)
 state.drawFileThere = key => import(`./draw-store.js?v=${_v}`).then(s => s.loadDrawFile(key)).then(() => true, () => false);
+// the object scene downloaded as a file: kind 'json' (his scene.json) or 'png' (a picture with it inside)
+state.saveDrawCopy = kind => {
+  const own = objectsGame?.own();
+  if (!own) return Promise.resolve(null);
+  return import(`./draw-export.js?v=${_v}`).then(m => m.saveSceneCopy(own, kind, { paper: schemePaper(), lang: storedLocale === 'en' ? 'en' : 'es' }));
+};
 window.addEventListener('dragover', e => { if (!e.defaultPrevented && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
 window.addEventListener('drop', e => {
   if (e.defaultPrevented) return; // one of the editor's own drop places took it

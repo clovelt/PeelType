@@ -1016,7 +1016,17 @@ const UX_SHORTCUTS = [
   { id: 'dice', keys: 'shift+d', group: 'Paragraphs', label: 'Surprise me (open sections, undoable)', run: () => state.uxSurprise?.() },
   { id: 'note', keys: 'shift+n', group: 'Paragraphs', label: 'Author note for this paragraph', run: () => state.uxEditNote?.() },
   { id: 'selectAll', keys: 'mod+a', group: 'Paragraphs', label: 'Select every paragraph', run: () => state.uxSelectAllParagraphs?.() },
-  { id: 'deselect', keys: 'escape', group: 'Paragraphs', label: 'Clear the selection / close', run: () => state.uxClearMulti?.() }
+  { id: 'deselect', keys: 'escape', group: 'Paragraphs', label: 'Clear the selection / close', run: () => state.uxClearMulti?.() },
+  // the parts of a draw scene, with the Select tool (js/draw-edit.js takes these itself). Listed only:
+  // `info` keeps them out of the dispatcher and out of clashes with the keys above
+  ...[
+    ['mod+a', 'Select every part'], ['tab', 'Next part'], ['shift+tab', 'Previous part'], ['shift+click', 'Add a part to the selection, or take it out'],
+    ['drag', 'Drag on the empty page: select what the box touches (Shift adds)'], ['alt+drag', 'Drag a copy'], ['shift+drag', 'Move straight across or straight down'],
+    ['mod+c', 'Copy parts'], ['mod+x', 'Cut parts'], ['mod+v', 'Paste parts'], ['mod+d', 'Duplicate parts'], ['delete', 'Delete parts'],
+    ['arrows', 'Move 1 px'], ['shift+arrows', 'Move 10 px'], ['alt+arrows', 'Move a tenth of a px'],
+    ['mod+]', 'Bring forward'], ['mod+[', 'Send backward'], ['mod+shift+]', 'Bring to front'], ['mod+shift+[', 'Send to back'],
+    ['shift+drag', 'Turn in 15 degree steps (on the turn handle)'], ['escape', 'Cancel a drag, or clear the selection']
+  ].map(([keys, label], i) => ({ id: `part${i}`, keys, group: 'Objects parts', label, builtin: true, info: true }))
 ];
 const UX_CODE_KEYS = { BracketLeft: '[', BracketRight: ']', Period: '.', Comma: ',', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=', Space: 'space' };
 function uxComboOf(e) {
@@ -1032,10 +1042,10 @@ function uxComboOf(e) {
 function uxKeysOf(s) { return s.builtin ? s.keys : (uxS.keys?.[s.id] ?? s.keys); }
 function uxKeyLabel(combo) {
   if (!combo) return '—';
-  const names = { mod: isMac ? '⌘' : 'Ctrl', alt: isMac ? '⌥' : 'Alt', shift: '⇧', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: '↵', escape: 'Esc', backspace: '⌫', space: 'Space', delete: 'Del' };
+  const names = { mod: isMac ? '⌘' : 'Ctrl', alt: isMac ? '⌥' : 'Alt', shift: '⇧', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: '↵', escape: 'Esc', backspace: '⌫', tab: 'Tab', click: T('click'), drag: uxS.lang === 'es' ? 'arrastrar' : 'drag', /* "drag" alone is the physics' air drag */ arrows: T('arrows'), space: 'Space', delete: 'Del' };
   return combo.split('+').map(p => names[p] || (p.length === 1 ? p.toUpperCase() : p)).join(isMac ? '' : '+');
 }
-function uxShortcutFor(combo) { return combo ? UX_SHORTCUTS.find(s => uxKeysOf(s) === combo) : null; }
+function uxShortcutFor(combo) { return combo ? UX_SHORTCUTS.find(s => !s.info && uxKeysOf(s) === combo) : null; }
 const uxTyping = (t) => (state.isTypingTarget ? state.isTypingTarget(t) : /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || ''));
 function uxOverlayOpen() { return !uxSettingsEl.hidden || !uxPalette.hidden || !uxCs.hidden || document.getElementById('customDialog')?.style.display !== 'none' || !!document.querySelector('.ux-new-dialog:not([hidden]), .ux-modal:not([hidden])') || document.body.classList.contains('ux-pfe-open'); }
 // older handlers (F, E, /) ask this first, so a key the user gave to something else wins
@@ -1080,7 +1090,7 @@ window.addEventListener('keydown', (e) => {
   if (combo === undefined || (combo && !combo.split('+').pop())) return;
   if (!combo && e.key !== 'Backspace' && e.key !== 'Delete') return; // a modifier on its own: keep listening
   const keys = { ...(uxS.keys || {}) };
-  const clash = combo && UX_SHORTCUTS.find(s => s.id !== id && uxKeysOf(s) === combo);
+  const clash = combo && UX_SHORTCUTS.find(s => !s.info && s.id !== id && uxKeysOf(s) === combo);
   if (clash?.builtin) { showToast(`${uxKeyLabel(combo)} ${T('is taken by')} “${T(clash.label)}”`); uxRebindCancel(); uxRenderSettings(); return; }
   if (clash) keys[clash.id] = '';
   keys[id] = combo;

@@ -20,6 +20,7 @@ import { createPhysics } from './body-physics.js';
 import { createSystems } from './body-systems.js';
 import { drawFrame, drawEntityMat, matMul, matApply, matInvert, IDENTITY } from './world-doc.js';
 import { renameDrawEntities } from './draw-upgrade.js';
+import { loadSound } from './draw-store.js';
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -86,9 +87,11 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 const dbToGain = db => (db <= GAIN_FLOOR ? 0 : 10 ** (Math.min(db, 0) / 20));
 const dbToSlider = db => clamp01(1 - db / GAIN_FLOOR), sliderToDb = v => GAIN_FLOOR * (1 - clamp01(v));
 const jitter = (value, fallback, range, lo, hi) => Math.min(hi, Math.max(lo, (Number.isFinite(value) ? value : fallback) + (Math.random() - 0.5) * num(range, 0)));
-function makeSound(audio, assetOf) {
+// A clip's bytes are in the asset (content.data, base64: his files) or in this browser's store (content.store:
+// added in the editor, js/draw-store.js). Bytes that are not here: that play is silent.
+export function makeSound(audio, assetOf) {
   const bags = new Map(), buffers = new Map(), voices = new Map();
-  let handles = 0, played = 0, out = null, outCtx = null;
+  let handles = 0, played = 0, out = null, outCtx = null, started = 0, last = null; // started, last: for tests
   const ctxNow = () => { const c = audio?.ctx?.() || null; if (c && c !== outCtx) { outCtx = c; out = c.createGain(); out.connect(c.destination); } return c; };
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   function pick(key, clips) { // a shuffled bag, refilled when empty, whose first is never the last one played
@@ -115,11 +118,14 @@ function makeSound(audio, assetOf) {
   function buffer(clip, ctx) {
     let b = buffers.get(clip);
     if (b) return b;
-    const data = assetOf(clip)?.content?.data;
+    const { data, store } = assetOf(clip)?.content || {};
     b = { buf: null, ready: null };
-    try { const bin = atob(String(data || '')), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); b.ready = ctx.decodeAudioData(bytes.buffer).then(x => { b.buf = x; return x; }, () => null); }
-    catch (_) { b.ready = Promise.resolve(null); }
+    const decode = bytes => ctx.decodeAudioData(bytes.buffer).then(x => { b.buf = x; return x; }, () => null);
     buffers.set(clip, b);
+    // (decoding takes the array for itself: the store's own copy stays whole)
+    if (!data && store) b.ready = loadSound(store).then(bytes => decode(bytes.slice()), () => { if (buffers.get(clip) === b) buffers.delete(clip); return null; }); // not here: asked again next time
+    else try { const bin = atob(String(data || '')), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); b.ready = decode(bytes); }
+    catch (_) { b.ready = Promise.resolve(null); }
     return b;
   }
   function start(h, v, buf, ctx) {
@@ -128,6 +134,7 @@ function makeSound(audio, assetOf) {
     src.buffer = buf; src.loop = v.loop; src.playbackRate.value = v.rate; src.connect(gain);
     src.onended = () => { if (voices.get(h) === v) voices.delete(h); };
     src.start(); v.src = src; v.node = gain;
+    started++; last = { clip: v.clip, gain: v.gain, rate: v.rate, seconds: buf.duration };
   }
   function stop(h) { const v = voices.get(h); if (!v) return; voices.delete(h); try { v.src?.stop(); } catch (_) {} }
   function room() { // 32 voices: a new one takes the place of the oldest that does not loop
@@ -141,7 +148,7 @@ function makeSound(audio, assetOf) {
     play(ref, o = {}) {
       const ctx = ctxNow(); if (!ctx) return 0;
       const what = resolve(ref); if (!what || !room()) return 0;
-      const h = ++handles, v = { loop: !!o.loop, scale: what, gain: num(o.volume, 1) * what.gain, rate: num(o.rate, 1) * what.rate, order: ++played };
+      const h = ++handles, v = { clip: what.clip, loop: !!o.loop, scale: what, gain: num(o.volume, 1) * what.gain, rate: num(o.rate, 1) * what.rate, order: ++played };
       voices.set(h, v);
       const b = buffer(what.clip, ctx);
       if (b.buf) start(h, v, b.buf, ctx);
@@ -155,6 +162,7 @@ function makeSound(audio, assetOf) {
       if (o.rate !== undefined) { v.rate = num(o.rate, 1) * v.scale.rate; v.src?.playbackRate.setTargetAtTime(v.rate, t, GLIDE); }
     },
     stop, playing: h => voices.has(h),
+    stats: () => ({ started, voices: voices.size, last }),
     sync() { if (out) { const g = audio?.muted?.() ? 0 : 1; if (out.gain.value !== g) out.gain.value = g; } },
     clear() { for (const h of [...voices.keys()]) stop(h); bags.clear(); buffers.clear(); }
   };
@@ -359,6 +367,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     load, restart, setStage, tick, draw, pick, items: itemList,
     get scene() { return scene; }, get settings() { return settings; }, get pxPerMetre() { return pxPerMetre; },
     // the page's frame: how it meets the screen and what it is painted on (null: no scene is the page itself)
+    soundStats: () => sound.stats(),
     get view() { const vp = camId && scene.entities[camId]?.components.viewport; return camId ? { mode: vp?.mode || view.mode, background: vp?.background ?? view.background ?? null } : null; },
     get count() { return Object.keys(scene.entities).length; }, get last() { return lastResult; },
     toPx: (x, y) => matApply(toPx, x, y), toWorld: (x, y) => matApply(toWorld, x, y),

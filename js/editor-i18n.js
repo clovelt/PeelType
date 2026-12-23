@@ -1937,6 +1937,15 @@ Thickness of the lines in the Ink look, px when the drawing is 900 px tall. ⟶ 
 The sounds the scene file carries (hits, loops). ⟶ Los sonidos que trae el archivo de escena (golpes, bucles).
 That file has no scene inside. ⟶ Ese archivo no lleva una escena dentro.
 This file is not in this browser. Open it again: the changes made to it are kept. ⟶ Este archivo no está en este navegador. Ábrelo otra vez: los cambios hechos en él se conservan.
+Save a copy ⟶ Guardar una copia
+Downloads the page’s own scene as a file (copies of scenes placed on it are not included). ⟶ Descarga la escena propia de la página como archivo (las copias de escenas colocadas en ella no van incluidas).
+Scene file (scene.json) ⟶ Archivo de escena (scene.json)
+Downloads the page’s own scene, with your changes, as a scene.json the draw editor reads. ⟶ Descarga la escena propia de la página, con tus cambios, como un scene.json que lee el editor draw.
+Picture with the scene inside (PNG) ⟶ Imagen con la escena dentro (PNG)
+Downloads a picture of the scene as it is now, which can be opened again as the scene itself. ⟶ Descarga una imagen de la escena tal como está ahora, que se puede volver a abrir como la propia escena.
+Nothing to save yet ⟶ Todavía no hay nada que guardar
+The copy could not be saved. ⟶ No se ha podido guardar la copia.
+A sound of this scene is not in this browser. Add it again, then save. ⟶ Un sonido de esta escena no está en este navegador. Añádelo otra vez y vuelve a guardar.
 Zipper ⟶ Cremallera
 Add zipper ⟶ Añadir cremallera
 Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; then pull the lines off. ⟶ Dos versos cerrados con cremallera, uno sobre otro, para que no se lea ninguno. Sube el cursor y se separan, dejando ver un texto debajo; luego arranca los versos.
@@ -2476,6 +2485,68 @@ Delete part ⟶ Borrar pieza
 Delete {n} parts ⟶ Borrar {n} piezas
 Pin to what is under it ⟶ Sujetar a lo que hay debajo
 Joins it at its middle to the body below ⟶ Lo une por el centro al cuerpo de debajo
+Cut ⟶ Cortar
+Cut part ⟶ Cortar pieza
+Cut {n} parts ⟶ Cortar {n} piezas
+Paste part ⟶ Pegar pieza
+Paste {n} parts ⟶ Pegar {n} piezas
+Bring to front ⟶ Traer al frente
+Bring forward ⟶ Traer adelante
+Send backward ⟶ Enviar atrás
+Send to back ⟶ Enviar al fondo
+Keeps a copy of it, ready to paste ⟶ Guarda una copia, lista para pegar
+Takes it off the page and keeps it, ready to paste ⟶ Lo quita de la página y lo guarda, listo para pegar
+Puts what was copied a little to one side ⟶ Pone lo copiado un poco a un lado
+Draws it over everything else ⟶ Lo dibuja encima de todo lo demás
+Draws it one place nearer the front ⟶ Lo dibuja un puesto más al frente
+Draws it one place nearer the back ⟶ Lo dibuja un puesto más al fondo
+Draws it under everything else ⟶ Lo dibuja debajo de todo lo demás
+Objects parts ⟶ Piezas de Objetos
+Select every part ⟶ Seleccionar todas las piezas
+Next part ⟶ Pieza siguiente
+Previous part ⟶ Pieza anterior
+Add a part to the selection, or take it out ⟶ Añadir una pieza a la selección, o quitarla
+Drag on the empty page: select what the box touches (Shift adds) ⟶ Arrastrar en la página vacía: seleccionar lo que toca el recuadro (Mayús añade)
+Drag a copy ⟶ Arrastrar una copia
+Move straight across or straight down ⟶ Mover solo en horizontal o en vertical
+Copy parts ⟶ Copiar piezas
+Cut parts ⟶ Cortar piezas
+Paste parts ⟶ Pegar piezas
+Duplicate parts ⟶ Duplicar piezas
+Delete parts ⟶ Borrar piezas
+Move 1 px ⟶ Mover 1 px
+Move 10 px ⟶ Mover 10 px
+Move a tenth of a px ⟶ Mover una décima de px
+Turn in 15 degree steps (on the turn handle) ⟶ Girar en pasos de 15 grados (con el tirador de girar)
+Cancel a drag, or clear the selection ⟶ Cancelar un arrastre, o quitar la selección
+arrows ⟶ flechas
+Sounds ⟶ Sonidos
+No sounds yet. ⟶ Aún no hay sonidos.
+Add sound… ⟶ Añadir sonido…
+Add sound ⟶ Añadir sonido
+Choose audio files from this computer: they become one sound a part can play. ⟶ Elige archivos de audio de este equipo: forman un sonido que una pieza puede tocar.
+Hear this sound as the scene would play it. ⟶ Oír este sonido como lo tocaría la escena.
+Show or hide the name, the files, the volume and the pitch of this sound. ⟶ Mostrar u ocultar el nombre, los archivos, el volumen y el tono de este sonido.
+Take this sound out of the scene. ⟶ Quitar este sonido de la escena.
+What this sound is called in the list a part chooses from. ⟶ Cómo se llama este sonido en la lista de la que elige una pieza.
+Clips ⟶ Archivos
+The files this sound plays: one of them each time, never the same twice running. ⟶ Los archivos que toca este sonido: uno cada vez, nunca el mismo dos veces seguidas.
+Volume (dB) ⟶ Volumen (dB)
+How loud it plays, in decibels: 0 is the file as it is, -60 is silent ⟶ Lo fuerte que suena, en decibelios: 0 es el archivo tal cual, -60 es silencio
+Volume range ⟶ Variación de volumen
+How much the loudness differs from one play to the next, from 0 to 1 ⟶ Cuánto cambia la fuerza de una vez a otra, de 0 a 1
+Pitch ⟶ Tono
+How high it plays: 1 is the file as it is, 2 is an octave up and twice as fast ⟶ Lo agudo que suena: 1 es el archivo tal cual, 2 es una octava más y el doble de rápido
+Pitch range ⟶ Variación de tono
+How much the pitch differs from one play to the next, in octaves ⟶ Cuánto cambia el tono de una vez a otra, en octavas
+not in this browser: add the file again ⟶ no está en este navegador: vuelve a añadir el archivo
+Rename sound ⟶ Renombrar sonido
+Remove sound ⟶ Quitar sonido
+Remove this sound? ⟶ ¿Quitar este sonido?
+Parts that use it: # ⟶ Piezas que lo usan: #
+They stay, with no sound. ⟶ Se quedan, sin sonido.
+Not a sound file: ⟶ No es un archivo de sonido:
+This browser could not keep the file. ⟶ Este navegador no ha podido guardar el archivo.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();
@@ -2513,7 +2584,7 @@ state.uxT = uxT;
 const UX_ATTRS = ['data-help', 'placeholder', 'title', 'aria-label'];
 const uxOrigText = new WeakMap(); // text node → English
 const uxOrigAttr = new WeakMap(); // element → { attr: English }
-const UX_SKIP = 'script, style, textarea, code, kbd, svg, #container, .ux-event-sentence, .scene-gallery-card, #blockSelect, #sceneSelect, .ux-plist-text, .ux-tl-text, .ux-trash-name, .ux-pal-item .ux-pal-label-raw';
+const UX_SKIP = 'script, style, textarea, code, kbd, svg, #container, .ux-event-sentence, .scene-gallery-card, #blockSelect, #sceneSelect, .ux-plist-text, .dx-user, .ux-tl-text, .ux-trash-name, .ux-pal-item .ux-pal-label-raw';
 function uxSkip(node) {
   const el = node.nodeType === 1 ? node : node.parentElement;
   return !el || Boolean(el.closest(UX_SKIP));

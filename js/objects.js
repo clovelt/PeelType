@@ -12,7 +12,8 @@
 //               the empty page's own look)
 // A scene opened from a file is not copied into the settings: the document names the file (draw.src) and
 // the content is read from the browser's store when the page builds. Edits to its parts are a patch
-// (js/draw-edits.js): draw.patch = { entities: { id: whole entity }, removed: [ids], settings: { … } }.
+// (js/draw-edits.js): draw.patch = { entities: { id: whole entity }, removed: [ids], settings: { … },
+// assets: { id: whole asset }, removedAssets: [ids] }. A sound added in the editor keeps its bytes in the store.
 
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld } from './letter-world.js';
@@ -56,16 +57,18 @@ export function objectsBaseDoc() {
   };
 }
 // a draw scene as it runs: the file's content where the document only names it, then the editor's patch.
-// Also what the editor needs to change it: the file's own entities and settings, before the patch.
-export function drawForRun(draw) {
+// Also what the editor needs to change it: the file's own entities, settings and assets, before the patch.
+// docAssets: the document's assets, which are the file's own for a scene kept inline (a prefab).
+export function drawForRun(draw, docAssets) {
   const content = draw.scenes ? null : drawContent(draw.src);
   if (!draw.scenes && !content) return null;
   const full = content ? { ...draw, root: content.root, scenes: content.scenes, settings: content.settings } : draw;
   const root = full.scenes[full.root] || { entities: {} }, patch = trimPatch(draw.patch);
-  const file = { entities: root.entities || {}, settings: full.settings || {} };
+  const file = { entities: root.entities || {}, settings: full.settings || {}, assets: (content ? content.assets : docAssets) || {} };
   if (!patch) return { draw: full, assets: content?.assets || null, file, patch: null };
-  const run = applyDrawPatch(file.entities, file.settings, patch);
-  return { draw: { ...full, settings: run.settings, scenes: { ...full.scenes, [full.root]: { ...root, entities: run.entities } } }, assets: content?.assets || null, file, patch };
+  const run = applyDrawPatch(file.entities, file.settings, patch, file.assets);
+  const touched = patch.assets || patch.removedAssets;
+  return { draw: { ...full, settings: run.settings, scenes: { ...full.scenes, [full.root]: { ...root, entities: run.entities } } }, assets: touched ? run.assets : content?.assets || null, file, patch };
 }
 
 export function createObjectsGame(host, rawConfig, hooks = {}) {
@@ -120,9 +123,10 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     editable = [];
     for (const e of r.entities) {
       if (!e.draw) continue;
-      const run = drawForRun(e.draw); // a file that could not be read leaves its place empty
+      const run = drawForRun(e.draw, doc.assets); // a file that could not be read leaves its place empty
       if (!run) continue;
       if (run.assets) Object.assign(assets, run.assets);
+      for (const id of run.patch?.removedAssets || []) delete assets[id];
       items.push({ ...e, draw: run.draw });
       editable.push({ sceneId: e.sceneId, path: e.path, run });
     }
@@ -239,12 +243,19 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
     press(x, y, down = true) { if (down === null) pointers.delete(-1); else pointers.set(-1, { id: -1, x, y, down }); },
     bodies: () => bodies,
+    // for saving a copy as a file (js/draw-export.js): the page's own scene as it is edited, and its canvas.
+    // null when there is nothing to save: the empty page with no parts on it, or a file that did not open.
+    own: () => {
+      const e = built && !loadError ? editable.find(x => x.path === '@draw') : null;
+      if (!e || (!cfg.source && !Object.keys(e.run.patch?.entities || {}).length)) return null;
+      return { run: e.run, source: cfg.source, name: doc.name, canvas: cv };
+    },
     // for the editor's part tools (js/draw-edit.js): every draw scene on the page as it starts. Each one's
     // parts are in its own metres (y up); toPx maps them to CSS px of this layer. A change is written as
     // that scene's patch: <config>.world.scenes[sceneId].draw.patch (js/draw-edits.js).
     editScenes: () => (built ? bodies.items().map(it => {
       const e = editable.find(x => x.path === it.path), d = e?.run.draw;
-      return e ? { sceneId: e.sceneId, path: it.path, scenePath: it.scenePath, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets } : null;
+      return e ? { sceneId: e.sceneId, path: it.path, scenePath: it.scenePath, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets, fileAssets: e.run.file.assets } : null;
     }).filter(Boolean) : []),
     debug: () => ({
       W, H, k, layout: layoutName, loading, loadError, built, ticks: tickNo, entities: bodies.count, pxPerMetre: bodies.pxPerMetre,

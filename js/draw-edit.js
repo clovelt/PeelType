@@ -2,6 +2,8 @@
 // reshape, delete, duplicate, and create shapes and joints. It lays one SVG over the game's layer, reads the
 // parts as they START from game().editScenes(), and writes every change as that scene's patch (draw-edits.js).
 // It never touches the running scene: the page builds again from the patch.
+// The keys and drags are the ones of drawing programs: Alt drags a copy, Shift keeps to one axis, a drag on the
+// empty page is a marquee, Ctrl/Cmd+A, C, X, V, D, [ and ], Tab, arrows (Shift: 10 px, Alt: a tenth of a px).
 
 import { patchMany, freshId } from './draw-edits.js';
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
@@ -187,6 +189,20 @@ function ropeRun(C) {
   if (pose.length < 2 || !corners.length) return corners;
   return [corners[0], ...pose.map(seg => add(o, mul(pt(seg.pos), s))), corners[corners.length - 1]];
 }
+
+// what a joint or a force names: the ids of the other parts it hangs on
+const refsOf = C => [...(C.pinJoint?.parts || []).map(p => p.body), ...Object.keys(ENDS).flatMap(n => (C[n] ? ENDS[n].map(k => C[n][k]) : [])), C.forceSource?.target].filter(Boolean);
+// draw order, as the page draws it (js/body-host.js drawOrder)
+const isDrawn = C => Boolean(C.graphic && (C.drawing || C.filled || C.ropeLine));
+const orderOf = C => num(C.graphic?.order, num(C.drawing?.order, 0));
+const ORDER_NAMES = { front: 'Bring to front', forward: 'Bring forward', backward: 'Send backward', back: 'Send to back' };
+
+// copied parts: { sceneId, items, pastes }. Kept for this tab (not the system's clipboard): the tools are made
+// anew with the page, and the editor's Undo loads the whole page again
+const CLIP_KEY = 'tirita.partsClipboard';
+let clipboard = null;
+try { clipboard = JSON.parse(sessionStorage.getItem(CLIP_KEY)); } catch (_) {}
+const keepClipboard = c => { clipboard = c; try { sessionStorage.setItem(CLIP_KEY, JSON.stringify(c)); } catch (_) {} };
 
 /* ---------- the tools ---------- */
 
@@ -545,12 +561,14 @@ export function createDrawEdit({ host, game, api }) {
     }
   }
   const movable = C => C.transform || C.instance || C.line || C.viewport?.rect || (C.forceSource && !C.forceSource.target);
-  // { id: components } after moving the parts by d (metres)
-  function moved(ids, d) {
-    const changes = {}, moving = new Set(ids.filter(id => data.ents[id] && !data.ents[id].components.pinJoint && movable(data.ents[id].components)));
+  // { id: components } after moving the parts by d (metres). src: { id: components } that stand in for the
+  // page's own, or are not on it (parts being pasted)
+  function moved(ids, d, src) {
+    const of = id => comps(id, src);
+    const changes = {}, moving = new Set(ids.filter(id => of(id) && !of(id).pinJoint && movable(of(id))));
     const shift = p => add(p, d);
     for (const id of moving) {
-      const C = structuredClone(data.ents[id].components);
+      const C = structuredClone(of(id));
       if (C.transform) C.transform.pos = rpt(shift(pt(C.transform.pos)));
       else if (C.instance) C.instance.at = rpt(shift(pt(C.instance.at)));
       else if (C.line) C.line.points = C.line.points.map(p => rpt(shift(pt(p))));
@@ -560,9 +578,9 @@ export function createDrawEdit({ host, game, api }) {
     }
     carryPins(changes, moving, shift);
     for (const id of ids) {
-      const C = data.ents[id]?.components;
+      const C = of(id);
       if (!C?.pinJoint) continue;
-      const from = pinPoint(C);
+      const from = pinPoint(C, src);
       // a pin whose bodies are all moving with it has nothing of its own to do
       const bodies = bodiesOfPin(C);
       if (!from || (bodies.length && bodies.every(b => moving.has(b)))) { if (bodies.length) carryPins(changes, moving, shift); continue; }
@@ -570,7 +588,7 @@ export function createDrawEdit({ host, game, api }) {
       for (const { p, i } of pinParts(C)) {
         const part = next.pinJoint.parts[i];
         if (!p.body) { part.at = rpt(to); continue; }
-        const B = data.ents[p.body]?.components;
+        const B = of(p.body);
         if (!B || moving.has(p.body)) continue;
         if (p.along !== undefined && B.rope) part.along = round(alongLine(to, ropeRun(B)).along, 1e-4);
         else part.at = rpt(mul(rot(sub(to, pt(B.transform?.pos)), -num(B.transform?.rotation)), 1 / (scaleOf(B) || 1)));
@@ -685,62 +703,190 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- delete, duplicate ----- */
 
-  function remove(ids) {
+  // what hangs on parts that go stays where it was: a pin's side becomes the world, a force stays in place.
+  // Gives C itself when nothing of it hangs on them, null when the whole of it goes with them
+  function unhooked(C, gone) {
+    // a link without an end is nothing: taken out for good, or a new part given the old name would bring it back
+    if (C.link && [C.link.a, C.link.b].some(end => gone.has(end))) return null;
+    let out = C;
+    if (C.pinJoint && bodiesOfPin(C).some(b => gone.has(b))) {
+      const parts = pinParts(C), left = parts.filter(q => q.p.body && !gone.has(q.p.body));
+      if (!left.length) return null;
+      const hasWorld = parts.some(q => !q.p.body);
+      out = structuredClone(C);
+      out.pinJoint.parts = parts.flatMap(({ p }) => {
+        if (!p.body || !gone.has(p.body)) return [structuredClone(p)];
+        if (hasWorld) return [];
+        const world = { at: rpt(partPoint(p)) };
+        if (p.angle !== undefined) world.angle = rd(wrap(p.angle + num(data.ents[p.body].components.transform?.rotation)));
+        return [world];
+      });
+    }
+    const fs = C.forceSource;
+    if (fs?.target && gone.has(fs.target) && data.ents[fs.target]) {
+      const B = data.ents[fs.target].components.transform;
+      out = structuredClone(C);
+      out.forceSource.at = rpt(add(pt(B?.pos), rot(pt(fs.at), num(B?.rotation))));
+      if (fs.space === 'local' && fs.force) out.forceSource.force = rpt(rot(pt(fs.force), num(B?.rotation)));
+      delete out.forceSource.target;
+    }
+    return out;
+  }
+  // as: the undo step's name for one and for several ({n})
+  function remove(ids, as = ['Delete part', 'Delete {n} parts']) {
     if (!sync()) return;
     const gone = new Set(ids.filter(id => data.ents[id]));
     if (!gone.size) return;
     const changes = {};
     for (const id of gone) changes[id] = null;
-    // what hung on a deleted part stays where it was: a pin's side becomes the world, a force stays in place
     for (const [id, e] of Object.entries(data.ents)) {
-      const C = e.components;
       if (gone.has(id)) continue;
-      if (C.pinJoint && bodiesOfPin(C).some(b => gone.has(b))) {
-        const parts = pinParts(C), left = parts.filter(q => q.p.body && !gone.has(q.p.body));
-        if (!left.length) { changes[id] = null; continue; }
-        const hasWorld = parts.some(q => !q.p.body), next = structuredClone(C);
-        next.pinJoint.parts = parts.flatMap(({ p }) => {
-          if (!p.body || !gone.has(p.body)) return [structuredClone(p)];
-          if (hasWorld) return [];
-          const world = { at: rpt(partPoint(p)) };
-          if (p.angle !== undefined) world.angle = rd(wrap(p.angle + num(data.ents[p.body].components.transform?.rotation)));
-          return [world];
-        });
-        changes[id] = next;
-      }
-      const fs = C.forceSource;
-      if (fs?.target && gone.has(fs.target) && data.ents[fs.target]) {
-        const B = data.ents[fs.target].components.transform, next = structuredClone(C);
-        next.forceSource.at = rpt(add(pt(B?.pos), rot(pt(fs.at), num(B?.rotation))));
-        if (fs.space === 'local' && fs.force) next.forceSource.force = rpt(rot(pt(fs.force), num(B?.rotation)));
-        delete next.forceSource.target;
-        changes[id] = next;
-      }
+      const next = unhooked(e.components, gone);
+      if (next !== e.components) changes[id] = next;
     }
-    const name = gone.size === 1 ? T('Delete part') : T('Delete {n} parts').replace('{n}', gone.size);
-    write(changes, name, []);
+    write(changes, counted(as, gone.size), []);
   }
+  const counted = ([one, many], n) => (n === 1 ? T(one) : T(many).replace('{n}', n));
 
   const wordFor = C => (C.pinJoint ? 'pin' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
   const newId = (C, also) => freshId(data.ents, wordFor(C), also);
+  // copies of parts, `off` metres away, with new names; joints among them hang on the copies.
+  // src: as for moved(). Gives { changes: { newId: components }, ids }
+  function copies(list, off, src) {
+    const of = id => comps(id, src);
+    const names = {}, taken = [];
+    for (const id of list) { names[id] = newId(of(id), taken); taken.push(names[id]); }
+    const shifted = moved(list, off, src), inList = new Set(list);
+    // a pin whose bodies are all copied keeps its place on them; its world side moves along
+    const whole = C => Boolean(C.pinJoint && bodiesOfPin(C).length && bodiesOfPin(C).every(b => inList.has(b)));
+    const set = Object.fromEntries(list.map(id => [id, { id, components: structuredClone((!whole(of(id)) && shifted[id]) || of(id)) }]));
+    const out = renameDrawEntities(set, id => names[id]);
+    for (const id of list) {
+      const C = of(id);
+      if (whole(C)) for (const { p, i } of pinParts(C)) if (!p.body) out[names[id]].components.pinJoint.parts[i].at = rpt(add(pt(p.at), off));
+    }
+    return { changes: Object.fromEntries(Object.values(out).map(e => [e.id, e.components])), ids: taken };
+  }
+  // n screen px right and down, in the scene's metres
+  const offset = (x, y = x) => sub(toWorld({ x, y }), toWorld({ x: 0, y: 0 }));
   function duplicate(ids) {
     if (!sync()) return;
     const list = ids.filter(id => data.ents[id]);
     if (!list.length) return;
-    const names = {}, taken = [];
-    for (const id of list) { names[id] = newId(data.ents[id].components, taken); taken.push(names[id]); }
-    const off = sub(toWorld({ x: 20, y: 20 }), toWorld({ x: 0, y: 0 }));
-    const shifted = moved(list, off);
-    const set = Object.fromEntries(list.map(id => [id, { id, components: structuredClone(shifted[id] || data.ents[id].components) }]));
-    // a duplicated pin whose bodies are duplicated too keeps its place on them; its world side moves along
-    const copies = renameDrawEntities(set, id => names[id]);
-    for (const [id, e] of Object.entries(set)) {
-      const C = e.components;
-      if (!C.pinJoint) continue;
-      const bodies = bodiesOfPin(C);
-      if (bodies.length && bodies.every(b => set[b])) for (const { p, i } of pinParts(C)) if (!p.body) copies[names[id]].components.pinJoint.parts[i].at = rpt(add(pt(data.ents[id].components.pinJoint.parts[i].at), off));
+    const c = copies(list, offset(20));
+    write(c.changes, T('Duplicate'), c.ids);
+  }
+
+  /* ----- copy, cut, paste ----- */
+
+  // keeps the parts as they are now, and how each would be without the parts it names that are not kept
+  function copyParts(ids) {
+    flushNudge();
+    if (!sync()) return false;
+    const list = ids.filter(id => data.ents[id]), kept = new Set(list), items = {};
+    if (!list.length) return false;
+    for (const id of list) {
+      const C = data.ents[id].components;
+      const refs = refsOf(C).filter(r => !kept.has(r) && data.ents[r]);
+      // a link, angle or line guide without one of its ends is nothing
+      const loose = !refs.length ? C : Object.keys(ENDS).some(n => C[n]) ? null : unhooked(C, new Set(refs));
+      items[id] = structuredClone({ full: C, loose, refs });
     }
-    write(Object.fromEntries(Object.values(copies).map(e => [e.id, e.components])), T('Duplicate'), taken);
+    keepClipboard({ sceneId: data.sceneId, items, pastes: 0 });
+    return true;
+  }
+  function cut(ids) {
+    endGesture();
+    if (copyParts(ids)) remove(ids, ['Cut part', 'Cut {n} parts']);
+  }
+  // (a drawing can only be pasted where the page has that drawing: another file may not)
+  const canPaste = () => Boolean(clipboard && data && Object.values(clipboard.items).every(it => !it.full.drawing?.asset || data.assets[it.full.drawing.asset]));
+  function paste() {
+    flushNudge(); endGesture();
+    if (!sync() || !canPaste()) return;
+    const same = clipboard.sceneId === data.sceneId, src = {};
+    // in the scene they came from, joints still hang on the parts that are there
+    for (const [id, it] of Object.entries(clipboard.items)) {
+      const C = !it.refs.length || (same && it.refs.every(r => data.ents[r])) ? it.full : it.loose;
+      if (C) src[id] = C;
+    }
+    const list = Object.keys(src);
+    if (!list.length) return;
+    const n = clipboard.pastes + 1;
+    const c = copies(list, offset(20 * n), src); // each paste lands further off
+    if (write(c.changes, counted(['Paste part', 'Paste {n} parts'], list.length), c.ids)) keepClipboard({ ...clipboard, pastes: n });
+  }
+
+  /* ----- order, selecting all, stepping ----- */
+
+  // { id: components } that puts the chosen parts to the front, one forward, one back or to the back
+  function reordered(ids, how) {
+    const list = Object.entries(data.ents).map(([id, e], i) => ({ id, i, C: e.components })).filter(x => isDrawn(x.C))
+      .map(x => ({ ...x, o: orderOf(x.C) })).sort((a, b) => a.o - b.o || a.i - b.i);
+    const picked = x => ids.includes(x.id);
+    let seq = [...list];
+    if (how === 'front') seq = [...seq.filter(x => !picked(x)), ...seq.filter(picked)];
+    else if (how === 'back') seq = [...seq.filter(picked), ...seq.filter(x => !picked(x))];
+    else if (how === 'forward') { for (let k = seq.length - 2; k >= 0; k--) if (picked(seq[k]) && !picked(seq[k + 1])) [seq[k], seq[k + 1]] = [seq[k + 1], seq[k]]; }
+    else for (let k = 1; k < seq.length; k++) if (picked(seq[k]) && !picked(seq[k - 1])) [seq[k], seq[k - 1]] = [seq[k - 1], seq[k]];
+    const changes = {};
+    if (seq.every((x, k) => x === list[k])) return changes;
+    // new `graphic.order` numbers, as few as will do: equal numbers keep the scene's own order of parts
+    const after = (o, i, p) => !p || o > p.o || (o === p.o && i > p.i);
+    let prev = null;
+    seq.forEach((x, k) => {
+      let o = x.o;
+      if (picked(x)) {
+        const next = seq.slice(k + 1).find(y => !picked(y));
+        const fits = v => v !== null && after(v, x.i, prev) && (!next || after(next.o, next.i, { o: v, i: x.i }));
+        if (!fits(o)) o = (next ? [prev && prev.o, next.o, prev ? (prev.o + next.o) / 2 : next.o - 1] : [prev && prev.o, prev && prev.o + 1]).find(fits) ?? o;
+      }
+      if (!after(o, x.i, prev)) o = prev.o + (x.i > prev.i ? 0 : 1);
+      prev = { o, i: x.i };
+      if (o !== x.o) { const C = structuredClone(x.C); C.graphic.order = o; changes[x.id] = C; }
+    });
+    return changes;
+  }
+  function reorder(ids, how) {
+    flushNudge(); endGesture();
+    if (sync()) write(reordered(ids, how), T(ORDER_NAMES[how]));
+  }
+  // every part but the camera's frame
+  const selectable = () => [...nodes.keys()].filter(id => !data.ents[id]?.components.viewport);
+  function step(by) {
+    const all = Object.keys(data.ents).filter(id => nodes.has(id)), at = all.indexOf(selected[selected.length - 1]);
+    if (all.length) select([all[at < 0 ? 0 : (at + by + all.length) % all.length]]);
+  }
+
+  /* ----- marquee ----- */
+
+  // does a part's outline on screen reach into a box? (the frame only when the box holds all of it)
+  function touches(id, r) {
+    const line = nodes.get(id).line;
+    let b;
+    try { b = line.getBBox(); } catch (_) { return false; }
+    if (b.x > r.x1 || b.x + b.width < r.x0 || b.y > r.y1 || b.y + b.height < r.y0) return false;
+    if (b.x >= r.x0 && b.x + b.width <= r.x1 && b.y >= r.y0 && b.y + b.height <= r.y1) return true;
+    if (data.ents[id].components.viewport) return false;
+    const length = line.getTotalLength();
+    for (let d = 0; d <= length; d += 2) { const p = line.getPointAtLength(d); if (p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) return true; }
+    return false;
+  }
+  // a drag that began on the empty page
+  function marquee(e) {
+    const from = localPx(e), before = [...selected], more = e.shiftKey;
+    const box = q => ({ x0: Math.min(from.x, q.x), y0: Math.min(from.y, q.y), x1: Math.max(from.x, q.x), y1: Math.max(from.y, q.y) });
+    begin(e, {
+      move(q) { const r = box(q); showDraft(pathOf([{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }], true), 'dx-box'); },
+      up(q, ev, went) {
+        showDraft(null);
+        if (!sync()) return;
+        if (!went) { if (!more) select([]); return; }
+        const hit = [...nodes.keys()].filter(id => touches(id, box(q)));
+        select(more ? [...before, ...hit] : hit);
+      },
+      cancel() { showDraft(null); select(before); }
+    });
   }
 
   /* ----- what is under a point ----- */
@@ -841,10 +987,11 @@ export function createDrawEdit({ host, game, api }) {
     finish({ link: { ...drawComponentDefault('link'), a, b, length, min: length, max: length } }, 'link');
   }
 
-  function showDraft(d) {
+  function showDraft(d, cls = 'dx-line') {
     let node = draftLayer.firstChild;
     if (!d) { draftLayer.replaceChildren(); return; }
-    if (!node) { node = el('path', 'dx-line'); draftLayer.appendChild(node); }
+    if (!node) { node = el('path', cls); draftLayer.appendChild(node); }
+    node.setAttribute('class', cls);
     node.setAttribute('d', d);
   }
   function runPreview(to) {
@@ -922,18 +1069,28 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- pointer ----- */
 
-  // follows one pointer until it lifts; `move` and `up` only hear of it once it has gone 3 px
+  // follows one pointer until it lifts; `move` and `up` only hear of it once it has gone 3 px.
+  // Shift or Alt going down or up during the drag is heard as a move where the pointer stands.
   function begin(e, g) {
     const start = localPx(e);
-    let went = false;
+    let went = false, at = start;
     const onMove = ev => {
       if (ev.pointerId !== e.pointerId) return;
       const q = localPx(ev);
       if (!went && dist(q, start) < DRAG_PX) return;
-      went = true;
+      went = true; at = q;
+      root.classList.add('dx-dragging');
       if (data) g.move(q, ev);
     };
+    const onMods = ev => {
+      if (ev.key !== 'Shift' && ev.key !== 'Alt') return;
+      ev.preventDefault();
+      if (went && data) g.move(at, ev);
+    };
     const stop = () => {
+      root.classList.remove('dx-dragging');
+      window.removeEventListener('keydown', onMods, true);
+      window.removeEventListener('keyup', onMods, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onCancel, true);
@@ -949,6 +1106,8 @@ export function createDrawEdit({ host, game, api }) {
     window.addEventListener('pointermove', onMove, true);
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('keydown', onMods, true);
+    window.addEventListener('keyup', onMods, true);
     gesture = { cancel: onCancel };
   }
   function endGesture() { gesture?.cancel(); }
@@ -969,6 +1128,35 @@ export function createDrawEdit({ host, game, api }) {
     });
   }
 
+  // moving the chosen parts: Shift keeps to the horizontal or the vertical, Alt drags copies and leaves them
+  // click: what a press that never moved does
+  function dragParts(e, ids, name, click) {
+    const seen = data, from = localPx(e), start = toWorld(from);
+    let last = null;
+    begin(e, {
+      move(q, ev) {
+        if (data !== seen) return;
+        let v = sub(q, from);
+        if (ev.shiftKey) v = Math.abs(v.x) >= Math.abs(v.y) ? { x: v.x, y: 0 } : { x: 0, y: v.y };
+        last = { by: sub(toWorld(add(from, v)), start), copy: ev.altKey };
+        if (!last.copy) { showDraft(null); preview({}); preview(moved(ids, last.by)); return; }
+        restore(ids);
+        const c = copies(ids, last.by);
+        showDraft(c.ids.map(id => describe(id, c.changes)?.d || '').join(''));
+      },
+      up(q, ev, went) {
+        showDraft(null);
+        if (!went) return click?.();
+        if (!last) return;
+        if (!readScene() || !sync() || data.ents !== seen.ents) return restore(ids);
+        if (!last.copy) { if (!write(moved(ids, last.by), name)) restore(ids); return; }
+        const c = copies(ids, last.by);
+        if (!write(c.changes, T('Duplicate'), c.ids)) restore(ids);
+      },
+      cancel() { showDraft(null); if (data === seen) restore(ids); }
+    });
+  }
+
   // A finger is wider than a dot, and a touch beside one falls on the part under it or on the page: for
   // anything but a mouse, the nearest dot within reach of the touch is the one meant.
   const TOUCH_REACH = 18;
@@ -980,10 +1168,20 @@ export function createDrawEdit({ host, game, api }) {
     return best;
   }
   // (a touch that misses the overlay altogether never reaches onDown: it is caught on its way to the page)
+  // A press on the empty page starts a marquee (with a mouse or a pen: a finger there scrolls). It is left to
+  // go on to the page, where a plain click does what it did. api.empty: false where the page has its own thing.
   function onNear(e) {
-    if (!active || armedKind || e.pointerType === 'mouse' || e.button !== 0 || root.contains(e.target) || !host.contains(e.target) || !sync()) return;
-    const key = nearHandle(e);
-    if (!key) return;
+    if (!active || armedKind || e.button !== 0 || root.contains(e.target) || !host.contains(e.target) || !sync()) return;
+    const key = e.pointerType === 'mouse' ? null : nearHandle(e);
+    if (!key) {
+      if (picking || e.pointerType === 'touch' || (api.empty && !api.empty(e))) return;
+      e.preventDefault(); // no text of the page is taken along
+      flushNudge();
+      endGesture();
+      document.activeElement?.blur?.();
+      marquee(e);
+      return;
+    }
     e.preventDefault(); e.stopPropagation();
     flushNudge();
     endGesture();
@@ -1022,13 +1220,14 @@ export function createDrawEdit({ host, game, api }) {
       const edge = edgeAt(data.ents[id].components, px);
       if (edge) { lastDown = null; return addCorner(id, edge); }
     }
+    // Shift adds at once; it takes a chosen part out only if the press never becomes a drag
+    let out = false;
     if (e.shiftKey) {
-      select(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
-      return;
-    }
-    if (!selected.includes(id)) select([id]);
-    const ids = [...selected], start = toWorld(px);
-    drag(e, ids, q => moved(ids, sub(toWorld(q), start)), ids.length === 1 && data.ents[id].components.pinJoint ? T('Move pin') : T('Move'));
+      if (selected.includes(id)) out = true; else select([...selected, id]);
+    } else if (!selected.includes(id)) select([id]);
+    const ids = [...selected];
+    dragParts(e, ids, ids.length === 1 && data.ents[id].components.pinJoint ? T('Move pin') : T('Move'),
+      out ? () => select(selected.filter(x => x !== id)) : null);
   }
 
   function onHandle(e, key) {
@@ -1078,10 +1277,20 @@ export function createDrawEdit({ host, game, api }) {
     const id = part.dataset.id;
     if (!selected.includes(id)) select([id]);
     const ids = [...selected];
+    const key = combo => api.keyLabel?.(combo) || '';
     const items = [
-      { label: T('Duplicate'), help: T('Makes a copy beside it'), run: () => duplicate(ids) },
-      { label: T('Delete'), help: T('Takes it off the page'), run: () => remove(ids) }
+      { label: T('Duplicate'), help: T('Makes a copy beside it'), keys: key('mod+d'), run: () => duplicate(ids) },
+      { label: T('Copy'), help: T('Keeps a copy of it, ready to paste'), keys: key('mod+c'), run: () => copyParts(ids) },
+      { label: T('Cut'), help: T('Takes it off the page and keeps it, ready to paste'), keys: key('mod+x'), run: () => cut(ids) },
+      { label: T('Paste'), help: T('Puts what was copied a little to one side'), keys: key('mod+v'), disabled: !canPaste(), run: () => paste() },
+      { label: T('Delete'), help: T('Takes it off the page'), keys: key('delete'), run: () => remove(ids) }
     ];
+    if (ids.some(i => data.ents[i] && isDrawn(data.ents[i].components))) {
+      items.push('-', ...[
+        ['front', 'Draws it over everything else', 'mod+shift+]'], ['forward', 'Draws it one place nearer the front', 'mod+]'],
+        ['backward', 'Draws it one place nearer the back', 'mod+['], ['back', 'Draws it under everything else', 'mod+shift+[']
+      ].map(([how, help, combo]) => ({ label: T(ORDER_NAMES[how]), help: T(help), keys: key(combo), disabled: !Object.keys(reordered(ids, how)).length, run: () => reorder(ids, how) })));
+    }
     const under = pinnable(id);
     if (ids.length === 1 && under) {
       items.push('-', {
@@ -1103,6 +1312,10 @@ export function createDrawEdit({ host, game, api }) {
   /* ----- keys ----- */
 
   const typing = t => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  // a dialog of the editor is open over the page: the keys are its own
+  const covered = () => Boolean(document.querySelector('.ux-modal:not([hidden]), .ux-new-dialog:not([hidden]), .ux-settings-wrap:not([hidden]), .ux-palette-wrap:not([hidden])'));
+  // Tab steps through parts only from the page or the parts list; elsewhere it moves the focus as ever
+  const tabFree = t => !t || t === document.body || t === document.documentElement || t === window || root.contains(t) || Boolean(t.closest?.('.dx-parts'));
   const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
   function flushNudge() {
@@ -1112,44 +1325,57 @@ export function createDrawEdit({ host, game, api }) {
     clearTimeout(n.timer);
     if (active && !dead && data === n.seen && readScene()) { if (!write(n.changes, T('Nudge'))) restore(n.ids); }
   }
-  // is this key one of ours right now? (the editor asks before it runs a shortcut of its own on the same key)
-  function takesKey(e) {
-    if (!active || typing(e.target)) return false;
-    const mod = e.ctrlKey || e.metaKey;
-    if (e.key === 'Escape') return Boolean(gesture || armedKind || picking || selected.length);
-    if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) return true;
-    if (armedKind || !selected.length) return false;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) return true;
-    if (mod && e.key.toLowerCase() === 'd') return true;
-    return Boolean(ARROWS[e.key]) && !mod && !e.altKey;
-  }
-  function onKey(e) {
-    if (!active || typing(e.target)) return;
-    const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    const mod = e.ctrlKey || e.metaKey;
+  // what this key does here, or null when it is not ours right now
+  function command(e) {
+    if (!active || typing(e.target) || e.isComposing || covered()) return null;
+    const mod = e.ctrlKey || e.metaKey, k = String(e.key).toLowerCase();
     if (e.key === 'Escape') {
-      if (gesture) { eat(); endGesture(); if (armedKind) disarm(); return; }
-      if (armedKind) { eat(); return disarm(); }
-      if (picking) { eat(); return endPick(null); }
-      if (selected.length) { eat(); return select([]); }
-      return;
+      if (gesture) return () => { endGesture(); if (armedKind) disarm(); };
+      if (armedKind) return () => disarm();
+      if (picking) return () => endPick(null);
+      return selected.length ? () => select([]) : null;
     }
-    if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) { eat(); return finishRun(); }
-    if (armedKind || !selected.length) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) { eat(); flushNudge(); endGesture(); return remove([...selected]); }
-    if (mod && e.key.toLowerCase() === 'd') { eat(); flushNudge(); endGesture(); return duplicate([...selected]); }
+    if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) return () => finishRun();
+    if (armedKind || !data) return null;
+    const plain = mod && !e.altKey && !e.shiftKey; // Ctrl/Cmd alone
+    if (plain && k === 'a') return selectable().length ? () => { flushNudge(); endGesture(); select(selectable()); } : null;
+    if (plain && k === 'v') return canPaste() ? () => paste() : null;
+    if (!selected.length) return null;
+    const chosen = () => [...selected];
+    if (plain && (k === 'c' || k === 'x')) {
+      if (String(window.getSelection?.() || '')) return null; // text chosen somewhere: that is what is meant
+      return k === 'c' ? () => copyParts(chosen()) : () => cut(chosen());
+    }
+    if (mod && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      const how = e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward');
+      return selected.some(id => data.ents[id] && isDrawn(data.ents[id].components)) ? () => reorder(chosen(), how) : null;
+    }
+    if (e.key === 'Tab' && !mod && !e.altKey) return tabFree(e.target) ? () => { flushNudge(); endGesture(); step(e.shiftKey ? -1 : 1); } : null;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) return () => { flushNudge(); endGesture(); remove(chosen()); };
+    if (mod && k === 'd') return () => { flushNudge(); endGesture(); duplicate(chosen()); };
     const arrow = ARROWS[e.key];
-    if (!arrow || mod || e.altKey || !sync()) return;
-    eat();
+    return arrow && !mod ? () => nudgeBy(arrow, e.altKey ? 0.1 : e.shiftKey ? 10 : 1) : null;
+  }
+  // arrows: screen px, gathered into one undo step
+  function nudgeBy(arrow, size) {
+    if (!sync()) return;
     if (nudge && (nudge.seen !== data || nudge.ids.join() !== selected.join())) flushNudge();
     if (!nudge) nudge = { seen: data, ids: [...selected], dx: 0, dy: 0, changes: {} };
-    const step = e.shiftKey ? 10 : 1;
-    nudge.dx += arrow[0] * step;
-    nudge.dy += arrow[1] * step;
-    nudge.changes = moved(nudge.ids, sub(toWorld({ x: nudge.dx, y: nudge.dy }), toWorld({ x: 0, y: 0 })));
+    nudge.dx += arrow[0] * size;
+    nudge.dy += arrow[1] * size;
+    nudge.changes = moved(nudge.ids, offset(nudge.dx, nudge.dy));
     preview(nudge.changes);
     clearTimeout(nudge.timer);
     nudge.timer = setTimeout(flushNudge, NUDGE_MS);
+  }
+  // is this key one of ours right now? (the editor asks before it runs a shortcut of its own on the same key)
+  const takesKey = e => Boolean(command(e));
+  function onKey(e) {
+    if (e.defaultPrevented) return; // something of the editor's took it (Escape closing a menu)
+    const run = command(e);
+    if (!run) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    run();
   }
 
   /* ----- life ----- */

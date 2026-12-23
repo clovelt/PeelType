@@ -2904,16 +2904,18 @@ function uxDxRender() {
   const states = {};
   for (const id of Object.keys(sc.entities)) { const st = M.edits.patchState(sc.patch, id, sc.fileEntities); if (st) states[id] = st; }
   const sel = uxDx.sel?.sceneId === sc.sceneId ? uxDx.sel.ids.filter(id => sc.entities[id]) : [];
-  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states }, {
-    T, menu: uxOpenCtx,
+  const assets = M.edits.applyAssets(sc.fileAssets, sc.patch); // this scene's own, with what the editor changed
+  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets }, {
+    T, menu: uxOpenCtx, icon: I, refresh: uxDxRender, confirm: (message, label) => showConfirm(message, label, true),
+    onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
     onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
     onArm: (kind) => { if (state.uxTool !== 'select') uxSetTool('select'); uxDx.armed = kind || null; uxDxSync(); uxDx.edit?.arm(uxDx.armed); uxDxRender(); },
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
-  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets: sc.assets, state: states[id] || '' } : null, {
-    T,
+  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets, state: states[id] || '' } : null, {
+    T, refresh: uxDxRender,
     onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, components, now.fileEntities)),
     onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
     onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
@@ -2933,12 +2935,14 @@ function uxDxSync() {
   if (host && !uxDx.edit) { // made with the game (the panel's Delete goes through them); on the page only with Select
     uxDx.host = host;
     uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => uxDxGame()?.inst || null, api: {
-      T, menu: uxOpenCtx, write: uxDxWrite,
+      T, menu: uxOpenCtx, write: uxDxWrite, keyLabel: (combo) => X.keyLabel?.(combo) || '',
+      // where a marquee may start: not on a placed object or its handles (those are dragged)
+      empty: (e) => !e.target.closest?.('[data-h]') && !uxWorldHit(e),
       onSelect: (sel) => uxDxSelect(sel, true),
       onArm: (kind) => { uxDx.armed = kind || null; uxDxRender(); }
     } });
     // a click that reaches the object handles under the tools picked no part
-    host.addEventListener('pointerdown', (e) => { if (uxDx.sel && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);
+    host.addEventListener('pointerdown', (e) => { if (uxDx.sel && !e.shiftKey && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);
     if (uxDx.scope) uxDx.edit.setScope(uxDx.scope, uxDx.path || null);
     if (uxDx.sel) uxDx.edit.select(uxDx.sel.ids, { quiet: true });
   }

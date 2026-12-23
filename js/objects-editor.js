@@ -3,6 +3,7 @@
 //
 //   renderObjectsEditor(root, cfg | null, { onEnable(), onDisable(), onChange(cfg), onRestart(), onOpen(file), local? })
 //   local: [{ name, url }] scene files kept beside the page on this computer (listed only when there are any)
+//   canSave(), onSave('json' | 'png'): "Save a copy"; icon(name): the editor's line icons
 const isNum = el => el.type === 'number' || el.dataset?.numberInput === 'true';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cls}"><label data-help="${esc(help)}">${label}</label>${input}</div>`;
@@ -12,7 +13,34 @@ export function defaultObjectsConfig() {
   return { rev: 1, look: 'ink', lineWidth: 1.2, sound: true, source: null };
 }
 
+// "Save a copy": the project's own menu (the look of the tools' right-click menus) under the button
+let closeSaveMenu = null;
+function saveMenu(button, api) {
+  if (closeSaveMenu) { closeSaveMenu(); return; }
+  const can = Boolean(api.canSave?.()), icon = api.icon || (() => '');
+  const entry = (kind, ico, label, help) => `<button type="button" role="menuitem" data-save="${kind}" data-help="${esc(help)}"${can ? '' : ' disabled'}>${icon(ico)}<span>${label}</span></button>`;
+  const menu = document.createElement('div');
+  menu.className = 'ux-ctx';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML = (can ? '' : '<div class="ux-ctx-head">Nothing to save yet</div>')
+    + entry('json', 'download', 'Scene file (scene.json)', 'Downloads the page’s own scene, with your changes, as a scene.json the draw editor reads.')
+    + entry('png', 'image', 'Picture with the scene inside (PNG)', 'Downloads a picture of the scene as it is now, which can be opened again as the scene itself.');
+  document.body.appendChild(menu);
+  const at = button.getBoundingClientRect(), r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(6, Math.min(at.left, innerWidth - r.width - 6))}px`;
+  menu.style.top = `${at.bottom + 4 + r.height > innerHeight - 6 ? Math.max(6, at.top - 4 - r.height) : at.bottom + 4}px`;
+  const outside = e => { if (!menu.contains(e.target) && !button.contains(e.target)) close(); };
+  const escape = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); button.focus(); } };
+  const close = () => { closeSaveMenu = null; menu.remove(); document.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', escape, true); window.removeEventListener('blur', close); };
+  closeSaveMenu = close;
+  document.addEventListener('pointerdown', outside, true);
+  window.addEventListener('keydown', escape, true);
+  window.addEventListener('blur', close);
+  menu.addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (!b || b.disabled) return; close(); api.onSave?.(b.dataset.save); });
+}
+
 export function renderObjectsEditor(root, cfg, api) {
+  closeSaveMenu?.();
   if (!cfg) {
     root.innerHTML = `<div class="editor-actions"><button type="button" data-ob="enable" data-help="A page for solid objects with joints, motors and controls. Empty until you open a scene file or place objects on it.">Add object scene</button></div>`;
     root.querySelector('[data-ob=enable]').addEventListener('click', () => api.onEnable());
@@ -33,6 +61,7 @@ export function renderObjectsEditor(root, cfg, api) {
         <label data-help="The scene file this page plays: a scene.json from the draw editor, or one of its pictures (a PNG with the scene inside). You can also drop the file anywhere on the page.">Scene file</label>
         <div class="lineart-draw-tools tw-tools">
           <button type="button" data-ob="open" data-help="Choose a scene file from this computer: a scene.json from the draw editor, or one of its pictures (a PNG with the scene inside).">Open a file</button>
+          <button type="button" data-ob="save" aria-haspopup="menu" data-help="Downloads the page’s own scene as a file (copies of scenes placed on it are not included).">Save a copy</button>
           ${src ? `<button type="button" data-ob="close" data-help="Close the file and go back to an empty page">Close</button>` : ''}
           <input type="file" data-ob-file accept=".json,.png,application/json,image/png" hidden>
         </div>
@@ -66,6 +95,7 @@ export function renderObjectsEditor(root, cfg, api) {
     if (b.dataset.ob === 'restart') api.onRestart?.();
     if (b.dataset.ob === 'disable') api.onDisable?.();
     if (b.dataset.ob === 'open') file?.click();
+    if (b.dataset.ob === 'save') saveMenu(b, api);
     if (b.dataset.ob === 'close') { cfg.source = null; delete cfg.world; changed(); }
   }));
 }

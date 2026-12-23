@@ -4,6 +4,8 @@
 // field being typed in keeps its caret.
 import { DRAW_COMPONENTS, DRAW_GROUPS, DRAW_UNITS, entityWord, propLabel } from './draw-components.js';
 import { drawComponentDefault } from './draw-upgrade.js';
+import { makeSound } from './body-host.js';
+import { saveSound, loadSound, soundBytes } from './draw-store.js';
 
 const TYPING_WAIT = 300;
 const openMore = new Set(); // component names whose "More" is open
@@ -118,6 +120,49 @@ function refOptions(st, field, chosen) {
   return `<option value="">—</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(partName(e.missing ? null : e, e.id, T))}</option>`).join('')}`;
 }
 
+// ---- the scene's sounds: audio events (a few clips, a volume and a pitch) and the clips' bytes ----
+// st.model.assets is the scene's assets as they run. A clip added in the editor names its bytes in this
+// browser's store (content.store); a scene file's own carry them (content.data).
+const eventsOf = (assets) => {
+  const seen = new Map();
+  return Object.entries(assets || {}).filter(([, a]) => a?.kind === 'audioEvent').map(([id, a]) => {
+    const name = String(a.content?.name || '') || shortId(id), n = (seen.get(name) || 0) + 1;
+    seen.set(name, n);
+    return { id, name: n > 1 ? `${name} (${n})` : name, content: a.content || {} };
+  });
+};
+const clipsOf = (assets, id) => { const a = assets?.[id]; return a?.kind === 'sound' ? [id] : a?.content?.clips || []; };
+const storeOf = (assets, clip) => { const c = assets?.[clip]?.content; return c && !c.data && typeof c.store === 'string' ? c.store : ''; };
+// bytes the store was asked for and does not hold; `again` renders once the answer is in
+const absent = new Set(), asked = new Set();
+function isAbsent(assets, clip, again) {
+  const key = storeOf(assets, clip);
+  if (!key || soundBytes(key)) return false;
+  if (!asked.has(key)) {
+    asked.add(key);
+    loadSound(key).then(() => { asked.delete(key); again?.(); }, () => { absent.add(key); again?.(); });
+  }
+  return absent.has(key);
+}
+const eventAbsent = (assets, id, again) => clipsOf(assets, id).map((clip) => isAbsent(assets, clip, again)).includes(true);
+const NOT_HERE = 'not in this browser: add the file again';
+function eventOptions(st, value) {
+  const { T } = st.api, list = eventsOf(st.model.assets);
+  const gone = value && !list.some((e) => e.id === value) ? `<option value="${esc(value)}">${esc(`${shortId(value)} · ${T(st.model.assets?.[value] ? 'sound' : 'missing')}`)}</option>` : '';
+  return `<option value="">${esc(T('none'))}</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}${gone}`;
+}
+// hearing a sound from the panel: the scene's own player, on an audio context of the editor's
+let hearCtx = null, hearAssets = {}, heard = 0;
+const hearPlayer = makeSound({ ctx: () => hearCtx }, (id) => hearAssets[id]);
+export const hearStats = () => hearPlayer.stats(); // for tests
+function hear(assets, id) {
+  hearCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  hearCtx.resume?.();
+  hearAssets = assets;
+  hearPlayer.stop(heard);
+  heard = hearPlayer.play(id);
+}
+
 // ---- the inspector's markup ----
 const UI_STEP = (p) => p.step ?? (p.kind === 'point' || Math.abs(p.def ?? 0) < 100 ? 0.01 : 1);
 
@@ -136,7 +181,11 @@ function controls(st, field) {
   const value = getAt(st.comps, field.path);
   switch (p.kind) {
     case 'number': return numberInput(st, field, 'value', help, aria);
-    case 'string': return control(st, field, 'value', (a) => `<input type="text" spellcheck="false" autocomplete="off" ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">`);
+    case 'string': if (p.asset === 'audioEvent') {
+      const select = control(st, field, 'value', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${eventOptions(st, value)}</select>`);
+      return `<div class="dx-sound">${select}${control(st, field, 'gone', (a) => `<small class="dx-gone" ${a} hidden>${esc(T(NOT_HERE))}</small>`)}</div>`;
+    }
+    return control(st, field, 'value', (a) => `<input type="text" spellcheck="false" autocomplete="off" ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">`);
     case 'boolean': {
       const box = (part, label) => control(st, field, part, (a) => `<input type="checkbox" ${a} aria-label="${esc(label)}" data-help="${esc(help)}">`);
       if (!p.optional) return box('value', aria);
@@ -257,7 +306,9 @@ function sync(st) {
       const n = Array.isArray(value) ? value.length : isBag(value) ? Object.keys(value).length : 0;
       const word = p.kind === 'points' ? (n === 1 ? '1 corner' : '# corners') : (n === 1 ? '1 value' : '# values');
       el.textContent = value === undefined && p.kind !== 'points' ? '—' : T(word).replace('#', n);
-    } else if (f.part === 'set') el.checked = typeof value === 'boolean';
+    } else if (f.part === 'gone') el.hidden = !eventAbsent(st.model.assets, value, () => st.api.refresh?.());
+    else if (p?.asset === 'audioEvent') { refresh(el, eventOptions(st, value)); el.value = typeof value === 'string' ? value : ''; }
+    else if (f.part === 'set') el.checked = typeof value === 'boolean';
     else if (f.part === 'component' || f.part === 'addref') { if (f.part === 'addref') refresh(el, refOptions(st, f, value || [])); el.value = ''; }
     else if (!p || typing || ['pick', 'add', 'remove', 'unref', 'drop', 'more'].includes(f.part)) continue;
     else if (p.kind === 'entityRef') { refresh(el, refOptions(st, f, value)); el.value = typeof value === 'string' ? value : ''; }
@@ -504,6 +555,134 @@ const KINDS = [
 ];
 const GRAVITY = { key: 'gravity', label: 'Gravity', help: 'How hard things fall, in m/s² — Earth is 9.81 and zero is off', def: 9.81, min: 0, max: 30, step: 0.01 };
 
+// the fields of an audio event: his names, shown as what they do
+const SOUND_PROPS = [
+  { key: 'volume', label: 'Volume (dB)', help: 'How loud it plays, in decibels: 0 is the file as it is, -60 is silent', def: 0, min: -60, max: 0, step: 0.1 },
+  { key: 'volumeRange', label: 'Volume range', help: 'How much the loudness differs from one play to the next, from 0 to 1', def: 0, min: 0, max: 1, step: 0.01 },
+  { key: 'rate', label: 'Pitch', help: 'How high it plays: 1 is the file as it is, 2 is an octave up and twice as fast', def: 1, min: 0.125, max: 8, step: 0.01 },
+  { key: 'rateRange', label: 'Pitch range', help: 'How much the pitch differs from one play to the next, in octaves', def: 0, min: 0, max: 6, step: 0.01 }
+];
+const openSounds = new Set();
+const SOUND_FIELDS = Object.entries(DRAW_COMPONENTS).flatMap(([n, c]) => c.props.filter((p) => p.asset === 'audioEvent').map((p) => [n, p.path]));
+const eventName = (assets, id) => String(assets?.[id]?.content?.name || '') || shortId(id);
+
+function soundsHtml(st) {
+  const { T } = st.api, assets = st.model.assets, again = () => st.api.refresh?.();
+  const rows = eventsOf(assets).map((ev) => {
+    const open = openSounds.has(ev.id), gone = eventAbsent(assets, ev.id, again);
+    const button = (act, cls, label, help, inner, extra = '') => `<button type="button" class="${cls}" data-snd="${act}" data-key="snd-${act}-${esc(ev.id)}"${label ? ` aria-label="${esc(T(label))}"` : ''} data-help="${esc(T(help))}"${extra}>${inner}</button>`;
+    const head = `<div class="dx-snd-head">${button('play', 'dx-x', 'Play', 'Hear this sound as the scene would play it.', st.api.icon?.('play') || '▶')}${button('open', 'dx-small dx-snd-name', '', 'Show or hide the name, the files, the volume and the pitch of this sound.', `<span class="dx-user">${esc(ev.name)}</span>`, ` aria-expanded="${open}"`)}${button('remove', 'dx-x', 'Remove', 'Take this sound out of the scene.', '×')}</div>`;
+    let body = '';
+    if (open) {
+      const nameHelp = T('What this sound is called in the list a part chooses from.');
+      const clips = clipsOf(assets, ev.id).map((clip) => `<div class="dx-clip"><span class="dx-id dx-user">${esc(assets[clip]?.content?.name || shortId(clip))}</span>${isAbsent(assets, clip, again) ? `<small class="dx-gone">${esc(T(NOT_HERE))}</small>` : ''}</div>`).join('');
+      const clipsHelp = T('The files this sound plays: one of them each time, never the same twice running.');
+      body = `<div class="dx-indent"><div class="editor-row inline dx-row"><label data-help="${esc(nameHelp)}">${esc(T('Name'))}</label><input type="text" spellcheck="false" autocomplete="off" data-evf="name" data-key="evf-name-${esc(ev.id)}" aria-label="${esc(T('Name'))}" data-help="${esc(nameHelp)}"></div><div class="dx-group"><span class="dx-label" data-help="${esc(clipsHelp)}">${esc(T('Clips'))}</span>${clips}</div>${SOUND_PROPS.map((p) => `<div class="editor-row inline dx-row"><label data-help="${esc(T(p.help))}">${esc(T(p.label))}</label><input type="number" data-evf="${p.key}" data-key="evf-${p.key}-${esc(ev.id)}" min="${p.min}" max="${p.max}" step="${p.step}" aria-label="${esc(T(p.label))}" data-help="${esc(T(p.help))}"></div>`).join('')}</div>`;
+    }
+    return `<div class="dx-snd" data-ev="${esc(ev.id)}">${head}${gone ? `<small class="dx-gone">${esc(T(NOT_HERE))}</small>` : ''}${body}</div>`;
+  }).join('');
+  return `<div class="dx-section">${esc(T('Sounds'))}</div>${rows || `<em class="dx-none">${esc(T('No sounds yet.'))}</em>`}<div class="dx-bar"><button type="button" class="dx-small" data-snd="add" data-key="snd-add" data-help="${esc(T('Choose audio files from this computer: they become one sound a part can play.'))}">${esc(T('Add sound…'))}</button></div>${st.soundNote ? `<small class="dx-gone">${esc(st.soundNote)}</small>` : ''}`;
+}
+function renderSounds(st, section) {
+  if (!st.model.assets) { put(section, ''); return; }
+  put(section, soundsHtml(st));
+  for (const el of section.querySelectorAll('[data-evf]')) {
+    if (el === document.activeElement && el.dataset.filled) continue; // being typed in (a new one is filled)
+    el.dataset.filled = '1';
+    const id = el.closest('[data-ev]').dataset.ev, field = el.dataset.evf, c = st.model.assets[id]?.content || {};
+    el.value = field === 'name' ? String(c.name ?? '') : round(Number(c[field] ?? SOUND_PROPS.find((p) => p.key === field).def));
+  }
+}
+// one field of one audio event, written as one step
+function writeSound(api, id, field, value, label) {
+  api.onPatch(`${api.T(label)} · ${value && field === 'name' ? value : api.name(id)}`, (now, E) => {
+    const event = E.applyAssets(now.fileAssets, now.patch)[id];
+    return event ? E.patchSetAsset(now.patch, id, { ...event, content: { ...event.content, [field]: value } }, now.fileAssets) : now.patch;
+  });
+}
+// the api of this moment, for something that answers later: its scene stays the one it was asked in
+const soundApi = (st) => { const assets = st.model.assets; return { ...st.api, name: (id) => eventName(assets, id) }; };
+function flushSound(st) {
+  const job = st.sound;
+  if (!job) return;
+  clearTimeout(job.timer);
+  st.sound = null;
+  writeSound(job.api, job.id, job.field, job.value, job.label);
+}
+// files from this computer: a sound each and one audio event holding them. Files whose bytes this browser
+// had lost are only put back (the scene already names them).
+async function addSounds(st, files) {
+  const api = soundApi(st), { T } = api, assets = st.model.assets;
+  const lost = new Set();
+  for (const id of Object.keys(assets)) { const key = storeOf(assets, id); if (key) await loadSound(key).catch(() => lost.add(key)); }
+  const got = new Map(), bad = [];
+  let failed = false;
+  const decoder = new OfflineAudioContext(1, 1, 44100);
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try { await decoder.decodeAudioData(bytes.slice().buffer); } catch (_) { bad.push(file.name); continue; }
+    try { const key = await saveSound(bytes, file.name, file.type); got.set(key, { key, name: file.name, type: file.type }); }
+    catch (e) { console.warn('sound not kept:', e); failed = true; }
+  }
+  st.soundNote = [bad.length ? `${T('Not a sound file:')} ${bad.join(', ')}` : '', failed ? T('This browser could not keep the file.') : ''].filter(Boolean).join(' ');
+  const list = [...got.values()];
+  if (!list.length || list.every((g) => lost.has(g.key))) { api.refresh?.(); return; }
+  const base = list[0].name.replace(/\.[^.]+$/, '') || T('sound');
+  api.onPatch(`${T('Add sound')} · ${base}`, (now, E) => {
+    const have = E.applyAssets(now.fileAssets, now.patch);
+    let patch = now.patch;
+    const clips = list.map((g) => {
+      const old = Object.keys(have).find((id) => have[id]?.kind === 'sound' && have[id].content?.store === g.key);
+      if (old) return old;
+      const id = `sound-${g.key}`;
+      patch = E.patchSetAsset(patch, id, { kind: 'sound', content: { name: g.name, type: g.type, store: g.key } }, now.fileAssets);
+      return id;
+    });
+    const names = new Set(Object.values(have).filter((a) => a?.kind === 'audioEvent').map((a) => a.content?.name));
+    let name = base;
+    for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+    const id = `event-${[...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+    return E.patchSetAsset(patch, id, { kind: 'audioEvent', content: { name, clips, volume: 0, rate: 1, volumeRange: 0, rateRange: 0 } }, now.fileAssets);
+  });
+}
+// an audio event goes, with the clips nothing else plays. Parts that used it stay, with no sound.
+async function removeSound(st, id) {
+  const api = soundApi(st), { T } = api;
+  const names = (components, asset) => SOUND_FIELDS.filter(([n, path]) => components?.[n]?.[path] === asset);
+  const used = Object.values(st.model.entities || {}).filter((e) => names(e.components, id).length).length;
+  if (used) {
+    const ask = `${T('Remove this sound?')} “${api.name(id)}” · ${T('Parts that use it: #').replace('#', used)} · ${T('They stay, with no sound.')}`;
+    if (!(await api.confirm?.(ask, T('Remove')))) return;
+  }
+  openSounds.delete(id);
+  api.onPatch(`${T('Remove sound')} · ${api.name(id)}`, (now, E) => {
+    const before = E.applyAssets(now.fileAssets, now.patch);
+    let patch = E.patchRemoveAsset(now.patch, id, now.fileAssets);
+    for (const [eid, e] of Object.entries(now.entities)) {
+      const fields = names(e.components, id);
+      if (!fields.length) continue;
+      const components = structuredClone(e.components);
+      for (const [n, path] of fields) components[n][path] = '';
+      patch = E.patchSet(patch, eid, components, now.fileEntities);
+    }
+    const after = E.applyAssets(now.fileAssets, patch);
+    for (const clip of before[id]?.content?.clips || []) {
+      const still = Object.values(after).some((a) => a?.kind === 'audioEvent' && a.content?.clips?.includes(clip))
+        || Object.values(now.entities).some((e) => names(e.components, clip).length);
+      if (!still && after[clip]?.kind === 'sound') patch = E.patchRemoveAsset(patch, clip, now.fileAssets);
+    }
+    return patch;
+  });
+}
+function pressSound(st, button) {
+  const act = button.dataset.snd, id = button.closest('[data-ev]')?.dataset.ev;
+  flushSound(st);
+  if (act === 'add') st.root.querySelector('[data-sound-files]').click();
+  else if (act === 'play') hear(st.model.assets, id);
+  else if (act === 'open') { if (openSounds.has(id)) openSounds.delete(id); else openSounds.add(id); renderSounds(st, button.closest('[data-sounds]')); }
+  else if (act === 'remove') removeSound(st, id);
+}
+
 // replace a section only when it differs, and keep the focus inside it
 function put(section, html) {
   if (section.dxHtml === html) return;
@@ -522,7 +701,18 @@ function flushSetting(st) {
 function listenParts(st) {
   const { root } = st;
   const gravity = (e) => e.target.matches?.('[data-setting]');
+  const soundNumber = (e) => e.target.matches?.('[data-evf]') && e.target.dataset.evf !== 'name';
   root.addEventListener('input', (e) => {
+    if (soundNumber(e)) {
+      const n = readNumber(e.target.value), field = e.target.dataset.evf, id = e.target.closest('[data-ev]').dataset.ev;
+      const p = SOUND_PROPS.find((x) => x.key === field);
+      if (st.sound && (st.sound.id !== id || st.sound.field !== field)) flushSound(st);
+      if (st.sound) clearTimeout(st.sound.timer);
+      st.sound = null;
+      if (n === null || round(clamp(n, p.min, p.max)) === round(Number(st.model.assets[id]?.content?.[field] ?? p.def))) return;
+      st.sound = { api: soundApi(st), id, field, value: clamp(n, p.min, p.max), label: p.label, timer: setTimeout(() => flushSound(st), TYPING_WAIT) };
+      return;
+    }
     if (!gravity(e)) return;
     const n = readNumber(e.target.value);
     if (st.pending) clearTimeout(st.pending.timer);
@@ -531,10 +721,23 @@ function listenParts(st) {
     st.pending = { api: st.api, value: clamp(n, GRAVITY.min, GRAVITY.max), name: `${st.api.T(GRAVITY.label)} · ${st.api.T('Scene')}`, timer: setTimeout(() => flushSetting(st), TYPING_WAIT) };
   });
   root.addEventListener('change', (e) => {
-    if (gravity(e)) flushSetting(st);
+    if (soundNumber(e)) flushSound(st);
+    else if (e.target.matches?.('[data-evf]')) {
+      const id = e.target.closest('[data-ev]').dataset.ev, name = e.target.value.trim(), api = soundApi(st);
+      if (name && name !== st.model.assets[id]?.content?.name) writeSound(api, id, 'name', name, 'Rename sound');
+    } else if (e.target.matches?.('[data-sound-files]')) {
+      const files = [...e.target.files];
+      e.target.value = '';
+      if (files.length) addSounds(st, files);
+    } else if (gravity(e)) flushSetting(st);
     else if (e.target.matches?.('[data-scope]')) st.api.onScope(e.target.value);
   });
   root.addEventListener('focusout', (e) => {
+    if (e.target.matches?.('[data-evf]')) {
+      // (a field replaced while it has the focus blurs too: nothing to do for it then)
+      if (soundNumber(e)) { flushSound(st); const c = st.model.assets?.[e.target.closest('[data-ev]')?.dataset.ev]?.content; if (c) e.target.value = round(Number(c[e.target.dataset.evf] ?? SOUND_PROPS.find((p) => p.key === e.target.dataset.evf).def)); }
+      return;
+    }
     if (!gravity(e)) return;
     flushSetting(st);
     e.target.value = round(st.model.settings?.gravity ?? GRAVITY.def);
@@ -543,7 +746,8 @@ function listenParts(st) {
     const b = e.target.closest?.('button');
     if (!b || !root.contains(b)) return;
     const { T } = st.api;
-    if (b.dataset.id !== undefined) st.api.onSelect(b.dataset.id, e.shiftKey);
+    if (b.dataset.snd) pressSound(st, b);
+    else if (b.dataset.id !== undefined) st.api.onSelect(b.dataset.id, e.shiftKey);
     else if (b.dataset.do === 'cancel') st.api.onArm(null);
     else if (b.dataset.do === 'menu') {
       const r = b.getBoundingClientRect(), items = [];
@@ -565,11 +769,12 @@ export function renderDrawParts(root, model, api) {
     listenParts(st);
   }
   if (st.pending && model.scope !== st.model?.scope) flushSetting(st);
+  if (model.scope !== st.model?.scope) { flushSound(st); st.soundNote = ''; }
   st.model = model;
   st.api = api;
   const { T } = api;
-  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div></div><div></div><div></div><div></div></div>';
-  const [scope, add, list, scene] = root.querySelector(':scope > .dx-parts').children;
+  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div></div><div></div><div></div><div></div><div data-sounds></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
+  const [scope, add, list, scene, sounds] = root.querySelector(':scope > .dx-parts').children;
 
   const scenes = model.scenes || [];
   const scopeHelp = T('Which scene you are editing: this page’s own, or one placed on it.');
@@ -593,4 +798,5 @@ export function renderDrawParts(root, model, api) {
   put(scene, `<div class="dx-section">${esc(T('Scene'))}</div><div class="editor-row inline dx-row"><label data-help="${esc(help)}">${esc(T(GRAVITY.label))}</label><input type="number" data-setting="gravity" data-key="gravity" min="${GRAVITY.min}" max="${GRAVITY.max}" step="${GRAVITY.step}" aria-label="${esc(T(GRAVITY.label))}" data-help="${esc(help)}"></div>`);
   const input = scene.querySelector('[data-setting]');
   if (input !== document.activeElement) input.value = round(model.settings?.gravity ?? GRAVITY.def);
+  renderSounds(st, sounds);
 }

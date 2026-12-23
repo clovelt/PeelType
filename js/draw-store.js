@@ -2,6 +2,7 @@
 // own settings: a file is hundreds of KB, and the settings are copied on every undo step.
 //   const key = await saveDrawFile(json, name);   const json = await loadDrawFile(key);
 //   const json = await fetchDrawFile(url);         (a file beside the page, e.g. local-scenes/bird/scene.json)
+//   const key = await saveSound(bytes, name, type);   await loadSound(key);   soundBytes(key) (here already, or null)
 // IndexedDB 'tirita-draw', one store 'files': { key, name, saved, json }. Read copies are kept in memory.
 
 import { importDrawDoc, drawStub } from './draw-import.js';
@@ -35,6 +36,28 @@ export async function loadDrawFile(key) {
   if (!row?.json) throw new Error('not in this browser');
   mem.set(key, row.json);
   return row.json;
+}
+// ── sounds added in the editor: the audio file's bytes, kept by content beside the scene files. A sound asset
+// in the patch only names them ({ kind: 'sound', content: { store: key, name, type } }) ──
+const sounds = new Map();
+export async function saveSound(bytes, name = '', type = '') {
+  let hex;
+  try { hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 9).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (_) { let a = 0; for (let i = 0; i < bytes.length; i++) a = (Math.imul(a, 31) + bytes[i]) | 0; hex = (a >>> 0).toString(16) + bytes.length.toString(16); }
+  const key = `s${hex}`, db = await open();
+  await tx(db, 'readwrite', s => s.put({ key, name, type, saved: new Date().toISOString(), bytes }));
+  db.close();
+  sounds.set(key, bytes);
+  return key;
+}
+export const soundBytes = key => sounds.get(key) || null;
+export async function loadSound(key) {
+  if (sounds.has(key)) return sounds.get(key);
+  const db = await open(), row = await tx(db, 'readonly', s => s.get(key));
+  db.close();
+  if (!row?.bytes) throw new Error('not in this browser');
+  sounds.set(key, row.bytes);
+  return row.bytes;
 }
 // a scene file out of bytes: his scene.json, or one of his PNGs with the scene inside (a private chunk
 // 'vmDc': the JSON, deflated)

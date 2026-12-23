@@ -843,6 +843,8 @@ function renderObjectsPanel() {
     onDisable: () => { currentObjects = null; commitObjects(); renderObjectsPanel(); },
     onChange: () => { commitObjects(); renderObjectsPanel(); },
     onRestart: () => state.objectsGame?.restart(),
+    canSave: () => Boolean(state.objectsGame?.own()), icon: name => state.uxIcon?.(name) || '',
+    onSave: kind => state.saveDrawCopy?.(kind).catch(e => { console.warn('save a copy:', e); const m = e?.code === 'sound-missing' ? 'A sound of this scene is not in this browser. Add it again, then save.' : 'The copy could not be saved.'; showToast(state.uxT ? state.uxT(m) : m); }),
     onOpen: file => state.openDrawFile?.(file).then(ok => { if (!ok) showToast(state.uxT ? state.uxT('That file has no scene inside.') : 'That file has no scene inside.'); })
   });
 }

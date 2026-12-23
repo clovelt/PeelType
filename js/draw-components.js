@@ -243,13 +243,13 @@ export const DRAW_COMPONENTS = {
     P({ path: "smooth", kind: "number", min: 0, max: 1, step: 0.05, help: "0 draws the chain's own corners; 1 rounds them into a curve through the joints", def: 1 })
   ] },
   soundPlayer: { title: "Sound player", word: null, group: "sound", requires: [], needsAny: null, props: [
-    P({ path: "asset", kind: "string", label: "sound", help: "The audio event this plays, out of the ones this document has", def: "" }),
+    P({ path: "asset", kind: "string", label: "sound", help: "The audio event this plays, out of the ones this document has", def: "", asset: "audioEvent" }),
     P({ path: "volume", kind: "number", min: 0, max: 1, step: 0.01, unit: "gain", help: "How loud, from silent to the event's own level", def: 0 }),
     P({ path: "rate", kind: "number", min: -3, max: 3, step: 0.05, unit: "octave", help: "How fast it plays, in octaves — the pitch goes with it, and 0 is as recorded", def: 1 }),
     P({ path: "loop", kind: "boolean", help: "Whether the sound starts again when it ends.", def: false })
   ] },
   collisionSound: { title: "Collision sound", word: null, group: "sound", requires: ["collision"], needsAny: ["line","polygon","box","capsule","circle"], help: "Play a sound when this hits something, louder the harder it hits", props: [
-    P({ path: "asset", kind: "string", label: "sound", help: "The audio event a hit plays, out of the ones this document has", def: "" }),
+    P({ path: "asset", kind: "string", label: "sound", help: "The audio event a hit plays, out of the ones this document has", def: "", asset: "audioEvent" }),
     P({ path: "quiet", kind: "number", min: 0, max: 10, step: 0.05, help: "The impact speed a hit starts to be heard at, in metres a second", def: 0.3 }),
     P({ path: "loud", kind: "number", min: 0, max: 20, step: 0.1, help: "The impact speed a hit is at full volume at, in metres a second", def: 4 }),
     P({ path: "volume", kind: "number", min: 0, max: 1, step: 0.01, unit: "gain", help: "How loud the hardest hit is, as a share of the event's own volume", def: 0 }),

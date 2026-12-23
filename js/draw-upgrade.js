@@ -781,6 +781,22 @@ const finish = (doc) => {
   return doc;
 };
 
+// ---- for the editor (js/draw-edits.js): the same care his loader takes, on a scene that was edited ----
+// a component as his editor makes it: every value at its default (undefined: not one of his)
+export const drawComponentDefault = (name) => (DEFAULTS[name] ? DEFAULTS[name]() : undefined);
+export const drawComponentNames = () => Object.keys(DEFAULTS);
+// where each component names other entities ('*': every item of a list)
+export const DRAW_REFS = REFS;
+// entities as a file's would be after loading: values left out are filled in, references to entities that
+// are gone are cleared, and what cannot live without them (a link with one end) is removed. A new object.
+export function tidyDrawEntities(entities) {
+  const types = componentTypes({}), scene = { entities: structuredClone(entities) };
+  for (const [id, e] of Object.entries(scene.entities)) { if (!e || typeof e !== 'object' || !e.components || typeof e.components !== 'object') delete scene.entities[id]; else e.id = id; }
+  fillDefaults(scene, types);
+  dropDeadReferences(scene, types);
+  return scene.entities;
+}
+
 // the optional parts of a file that are carried over, each only if it looks right
 const isText = (v) => typeof v === 'string' && v !== '';
 const isBag = (v) => !!v && typeof v === 'object';

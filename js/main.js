@@ -2401,7 +2401,7 @@ function mountObjects() {
   if (!cfg) return null;
   // a link can name a scene file kept beside the page: ?scene=objects&draw=folder/scene.json
   const drawUrl = new URLSearchParams(window.location.search).get('draw');
-  if (drawUrl && /^(?!\/)[\w./-]+\.(json|png)$/i.test(drawUrl) && !drawUrl.includes('..')) cfg = { ...cfg, source: { url: drawUrl } };
+  if (drawUrl && /^(?!\/)[\w./-]+\.(json|png)$/i.test(drawUrl) && !drawUrl.includes('..')) cfg = { ...cfg, source: { url: drawUrl }, look: 'original' };
   const layer = document.createElement('div');
   layer.className = 'ingrown-layer objects-layer';
   container.appendChild(layer);
@@ -2434,7 +2434,7 @@ async function openDrawFile(file) {
   const key = await store.saveDrawFile(json, file.name);
   const current = localStorage.getItem('tirita.scene') || 'default';
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
-  config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name } };
+  config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is
   delete config.objects.world; // placements belonged to the page that was open
   if (current === 'objects' && typeof saveConfigAndReload === 'function') { saveConfigAndReload(config); return true; } // one undo step
   const old = getStoredSceneConfigString('objects'), next = JSON.stringify(config);

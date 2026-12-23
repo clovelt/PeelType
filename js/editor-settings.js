@@ -1046,6 +1046,7 @@ state.shortcutsTakeKey = (e) => {
 };
 window.addEventListener('keydown', (e) => {
   if (!uxS.shortcuts || e.defaultPrevented || e.isComposing || uxRebinding) return;
+  if (state.uxPageKeys?.(e)) return; // a tool on the page takes this key itself (the parts of a draw scene: Delete, arrows, Ctrl+D with a part chosen)
   const combo = uxComboOf(e);
   const s = uxShortcutFor(combo);
   if (!s || s.builtin || !s.run) return;

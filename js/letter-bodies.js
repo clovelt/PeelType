@@ -456,6 +456,12 @@ export function createBodySolver() {
   const satScratch = new Float64Array(4);
   const anchorOut = new Float64Array(4); // [worldX, worldY, armX, armY]
   let aX = new Float64Array(8), aY = new Float64Array(8), bX = new Float64Array(8), bY = new Float64Array(8); // world points of two hulls
+  // Each hull's points in the world, kept for as long as its body stays where it is (most hulls are tested
+  // against many others between two moves, and most pairs do not touch). The numbers are worked out
+  // exactly as a fresh test would.
+  let worldX = new Float64Array(0), worldY = new Float64Array(0);        // per hull point
+  let poseX = new Float64Array(0), poseY = new Float64Array(0), poseA = new Float64Array(0); // the body pose each hull was worked out for
+  let pairAxis = new Int32Array(0); // per pair: the edge that last kept the two apart (i + 1 on a, −(i + 1) on b, 0 none)
 
   // ---------------------------------------------------------------------------------------------------------
   // Bodies: keep the slots in step with state.points
@@ -596,6 +602,132 @@ export function createBodySolver() {
       oy[i] = bodyY + s * lx + c * ly;
     }
     return n;
+  };
+
+  // Brings one hull's world points up to date with its body (call it when the pose it was worked out
+  // for, poseX/poseY/poseA, is not the body's).
+  const hullWorld = (hull, bodyX, bodyY, bodyAngle) => {
+    poseX[hull] = bodyX;
+    poseY[hull] = bodyY;
+    poseA[hull] = bodyAngle;
+    const c = Math.cos(bodyAngle), s = Math.sin(bodyAngle);
+    for (let i = hullStart[hull], endAt = i + hullSize[hull]; i < endAt; i++) {
+      const lx = localX[i], ly = localY[i];
+      worldX[i] = bodyX + c * lx - s * ly;
+      worldY[i] = bodyY + s * lx + c * ly;
+    }
+  };
+
+  // maxSeparation on two hulls kept by hullWorld (a from sa, na points; b from sb, nb points).
+  const hullSeparation = (sa, na, sb, nb, out, maxSep) => {
+    let best = -Infinity, bestEdge = 0, low = 0;
+    const WX = worldX, WY = worldY;
+    for (let i = 0; i < na; i++) {
+      const p0 = sa + i, p1 = i + 1 === na ? sa : p0 + 1, ex = WX[p1] - WX[p0], ey = WY[p1] - WY[p0], len = Math.sqrt(ex * ex + ey * ey);
+      if (len < 1e-12) continue;
+      const nx = ey / len, ny = -ex / len;
+      let min = WX[sb + low] * nx + WY[sb + low] * ny;
+      for (;;) {
+        const next = low + 1 === nb ? 0 : low + 1, d = WX[sb + next] * nx + WY[sb + next] * ny;
+        if (d >= min) break;
+        min = d;
+        low = next;
+      }
+      for (;;) {
+        const prev = low === 0 ? nb - 1 : low - 1, d = WX[sb + prev] * nx + WY[sb + prev] * ny;
+        if (d >= min) break;
+        min = d;
+        low = prev;
+      }
+      const sep = min - (WX[p0] * nx + WY[p0] * ny);
+      if (sep > best) {
+        best = sep;
+        bestEdge = i;
+        if (best > maxSep) break;
+      }
+    }
+    out[0] = bestEdge;
+    return best;
+  };
+
+  // convexContact for pair p's two hulls (both with 2 points or more, both up to date). The same answer,
+  // number for number. A pair that was apart is first tried on the edge that kept it apart: if every
+  // point of the other hull is still beyond maxSep of that edge, the full test would find that too.
+  const hullContact = (p, ha, hb, out, maxSep) => {
+    const sa = hullStart[ha], na = hullSize[ha], sb = hullStart[hb], nb = hullSize[hb];
+    const WX = worldX, WY = worldY;
+    const axis = pairAxis[p];
+    if (axis !== 0) {
+      const onA = axis > 0, own = onA ? sa : sb, n = onA ? na : nb, i = (onA ? axis : -axis) - 1;
+      const p0 = own + i, p1 = i + 1 === n ? own : p0 + 1, ex = WX[p1] - WX[p0], ey = WY[p1] - WY[p0], len = Math.sqrt(ex * ex + ey * ey);
+      if (len >= 1e-12) {
+        const nx = ey / len, ny = -ex / len, from = onA ? sb : sa, to = from + (onA ? nb : na);
+        let min = WX[from] * nx + WY[from] * ny;
+        for (let k = from + 1; k < to; k++) {
+          const d = WX[k] * nx + WY[k] * ny;
+          if (d < min) min = d;
+        }
+        if (min - (WX[p0] * nx + WY[p0] * ny) > maxSep) return 0;
+      }
+      pairAxis[p] = 0;
+    }
+    const sepA = hullSeparation(sa, na, sb, nb, satScratch, maxSep);
+    if (sepA > maxSep) {
+      pairAxis[p] = satScratch[0] + 1;
+      return 0;
+    }
+    const edgeA = satScratch[0];
+    const sepB = hullSeparation(sb, nb, sa, na, satScratch, maxSep);
+    if (sepB > maxSep) {
+      pairAxis[p] = -(satScratch[0] + 1);
+      return 0;
+    }
+    const edgeB = satScratch[0];
+    // reference polygon (r) owns the best edge, the other one is the incident polygon (s)
+    const flip = sepB > sepA;
+    const rs = flip ? sb : sa, rn = flip ? nb : na, ss = flip ? sa : sb, sn = flip ? na : nb;
+    const r0 = flip ? edgeB : edgeA, r1 = (r0 + 1) % rn;
+    const ex = WX[rs + r1] - WX[rs + r0], ey = WY[rs + r1] - WY[rs + r0], len = Math.sqrt(ex * ex + ey * ey) || 1;
+    const tx = ex / len, ty = ey / len, nx = ty, ny = -tx;
+    // incident edge: the one that faces the reference edge most
+    let inc = 0, least = Infinity;
+    for (let i = 0; i < sn; i++) {
+      const j = (i + 1) % sn, dx = WX[ss + j] - WX[ss + i], dy = WY[ss + j] - WY[ss + i], l = Math.sqrt(dx * dx + dy * dy) || 1;
+      const dot = dy / l * nx + -dx / l * ny;
+      if (dot < least) {
+        least = dot;
+        inc = i;
+      }
+    }
+    // cut the incident edge to the length of the reference edge
+    const i0 = ss + inc, i1 = ss + (inc + 1) % sn, rx0 = WX[rs + r0], ry0 = WY[rs + r0];
+    const u0 = ((WX[i0] - rx0) * tx + (WY[i0] - ry0) * ty) / len;
+    const u1 = ((WX[i1] - rx0) * tx + (WY[i1] - ry0) * ty) / len;
+    const lo = Math.max(0, Math.min(u0, u1)), hi = Math.min(1, Math.max(u0, u1)), span = u1 - u0;
+    out[0] = flip ? -nx : nx;
+    out[1] = flip ? -ny : ny;
+    const two = hi - lo > 1e-9, count = two ? 2 : 1;
+    for (let c = 0; c < count; c++) {
+      const u = two ? (c === 0 ? lo : hi) : Math.min(1, Math.max(0, (lo + hi) / 2));
+      let t = Math.abs(span) > 1e-12 ? (u - u0) / span : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = WX[i0] + t * (WX[i1] - WX[i0]), qy = WY[i0] + t * (WY[i1] - WY[i0]);
+      const depth = (qx - rx0) * nx + (qy - ry0) * ny;
+      const px = qx - depth * nx, py = qy - depth * ny;
+      const k = 2 + c * 4;
+      if (flip) {
+        out[k] = qx;
+        out[k + 1] = qy;
+        out[k + 2] = px;
+        out[k + 3] = py;
+      } else {
+        out[k] = px;
+        out[k + 1] = py;
+        out[k + 2] = qx;
+        out[k + 3] = qy;
+      }
+    }
+    return count;
   };
 
   // Stores a joint anchor relative to the centre of mass; true if it is off centre.
@@ -1194,6 +1326,7 @@ export function createBodySolver() {
             if (pairCount === pairCap) {
               pairCap = pairCap > 0 ? pairCap * 2 : 16;
               pairHullA = growI(pairHullA, pairCap);
+              pairAxis = growI(pairAxis, pairCap);
               pairHullB = growI(pairHullB, pairCap);
               pairReach = growF(pairReach, pairCap);
               pairFriction = growF(pairFriction, pairCap);
@@ -1206,6 +1339,7 @@ export function createBodySolver() {
               pairRadiusB = growF(pairRadiusB, pairCap);
             }
             const p = pairCount;
+            pairAxis[p] = 0;
             pairHullA[p] = i;
             pairHullB[p] = j;
             pairReach[p] = radii;
@@ -1691,7 +1825,7 @@ export function createBodySolver() {
   const solveBodyContacts = () => {
     const X = x, Y = y, PX = px, PY = py, A = angle, PA = pangle, IM = invMass, II = invInertia;
     const soft = anySoft, shapes = anyShapes, discs = discsOnly, watch = watching, threshold = bounceStep;
-    const k0 = softK, k1 = softC;
+    const k0 = softK, k1 = softC, WX = worldX, WY = worldY;
     for (let p = 0; p < pairCount; p++) {
       const a = pairBodyA[p], b = pairBodyB[p];
       if (discs) {
@@ -1746,13 +1880,37 @@ export function createBodySolver() {
         }
         continue;
       }
-      const limit = pairReach[p], radiusA = pairRadiusA[p], radiusB = pairRadiusB[p];
-      const imA = IM[a], imB = IM[b], iiA = II[a], iiB = II[b];
+      const limit = pairReach[p];
       let contacts = 1;
       if (shapes) {
-        const na = worldPoints(0, pairHullA[p], X[a], Y[a], A[a]);
-        const nb = worldPoints(1, pairHullB[p], X[b], Y[b], A[b]);
-        contacts = convexContact(aX, aY, na, bX, bY, nb, manifold, satScratch, limit);
+        const ha = pairHullA[p], hb = pairHullB[p];
+        if (hullSize[ha] >= 2 && hullSize[hb] >= 2) {
+          if (poseX[ha] !== X[a] || poseY[ha] !== Y[a] || poseA[ha] !== A[a]) hullWorld(ha, X[a], Y[a], A[a]);
+          if (poseX[hb] !== X[b] || poseY[hb] !== Y[b] || poseA[hb] !== A[b]) hullWorld(hb, X[b], Y[b], A[b]);
+          // a pair that was apart: still apart if every point of the other hull is beyond the edge that kept it so
+          const axis = pairAxis[p];
+          contacts = -1;
+          if (axis !== 0) {
+            const onA = axis > 0, own = onA ? hullStart[ha] : hullStart[hb], n = onA ? hullSize[ha] : hullSize[hb], i = (onA ? axis : -axis) - 1;
+            const p0 = own + i, p1 = i + 1 === n ? own : p0 + 1, ex = WX[p1] - WX[p0], ey = WY[p1] - WY[p0], len = Math.sqrt(ex * ex + ey * ey);
+            if (len >= 1e-12) {
+              const ux = ey / len, uy = -ex / len, from = onA ? hullStart[hb] : hullStart[ha], to = from + (onA ? hullSize[hb] : hullSize[ha]);
+              let min = WX[from] * ux + WY[from] * uy;
+              for (let k = from + 1; k < to; k++) {
+                const d = WX[k] * ux + WY[k] * uy;
+                if (d < min) min = d;
+              }
+              if (min - (WX[p0] * ux + WY[p0] * uy) > limit) contacts = 0;
+            }
+            if (contacts !== 0) pairAxis[p] = 0;
+          }
+          if (contacts !== 0) contacts = hullContact(p, ha, hb, manifold, limit);
+        } else {
+          const na = worldPoints(0, ha, X[a], Y[a], A[a]);
+          const nb = worldPoints(1, hb, X[b], Y[b], A[b]);
+          contacts = convexContact(aX, aY, na, bX, bY, nb, manifold, satScratch, limit);
+        }
+        if (contacts === 0) continue;
       } else {
         const dx = X[b] - X[a], dy = Y[b] - Y[a], dist = Math.hypot(dx, dy);
         manifold[0] = dist > 1e-9 ? dx / dist : 1;
@@ -1762,6 +1920,8 @@ export function createBodySolver() {
         manifold[4] = X[b];
         manifold[5] = Y[b];
       }
+      const radiusA = pairRadiusA[p], radiusB = pairRadiusB[p];
+      const imA = IM[a], imB = IM[b], iiA = II[a], iiB = II[b];
       const nx = manifold[0], ny = manifold[1];
       // soft contacts share the push between the points that touch
       let share = 1;
@@ -2100,6 +2260,17 @@ export function createBodySolver() {
     readMotors();
     readPistons();
     readHulls();
+    if (worldX.length < localX.length) {
+      const size = localX.length;
+      worldX = new Float64Array(size);
+      worldY = new Float64Array(size);
+    }
+    if (poseX.length < hullCount) {
+      poseX = new Float64Array(hullCount * 2);
+      poseY = new Float64Array(hullCount * 2);
+      poseA = new Float64Array(hullCount * 2);
+    }
+    poseA.fill(NaN, 0, hullCount); // the hulls' own points may be new this tick
     findPairs();
     const softEdge = findEdgeContacts();
     anyShapes = false;

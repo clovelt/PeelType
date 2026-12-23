@@ -1,0 +1,596 @@
+// The inspector of a draw scene: the values of one part (renderDrawInspector) and the list of parts with
+// the "add" menu and the scene's settings (renderDrawParts). The catalogue of components is draw-components.js.
+// Both may be called again and again with new data; what has the same shape is updated in place, so the
+// field being typed in keeps its caret.
+import { DRAW_COMPONENTS, DRAW_GROUPS, DRAW_UNITS, entityWord, propLabel } from './draw-components.js';
+import { drawComponentDefault } from './draw-upgrade.js';
+
+const TYPING_WAIT = 300;
+const openMore = new Set(); // component names whose "More" is open
+const inspectors = new WeakMap(), partLists = new WeakMap();
+
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const isBag = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const getAt = (obj, path) => path.reduce((o, k) => (o === null || typeof o !== 'object' ? undefined : o[k]), obj);
+function setAt(obj, path, value) {
+  let o = obj;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (o[path[i]] === null || typeof o[path[i]] !== 'object') o[path[i]] = typeof path[i + 1] === 'number' ? [] : {};
+    o = o[path[i]];
+  }
+  if (value === undefined) delete o[path.at(-1)]; else o[path.at(-1)] = value;
+}
+// "e-db48ae45-142e-…" → "db48ae"; an instance's "outer/inner" keeps both ends short
+const shortId = (id) => String(id).split('/').map((s) => {
+  const m = /^[a-z]+-([0-9a-f]{8})-[0-9a-f]{4}-/i.exec(s);
+  return m ? m[1].slice(0, 6) : s.length > 14 ? `${s.slice(0, 13)}…` : s;
+}).join('/');
+const round = (n) => (n !== 0 && Math.abs(n) < 1e-4 ? String(Number(n.toPrecision(3))) : String(Number(n.toFixed(4))));
+const readNumber = (str) => {
+  const s = String(str).trim().replace(',', '.');
+  const n = s === '' ? NaN : Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+const clamp = (n, min, max) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+const toHex = (c) => `#${[0, 1, 2].map((i) => Math.round(clamp(Number(c?.[i]) || 0, 0, 1) * 255).toString(16).padStart(2, '0')).join('')}`;
+const fromHex = (hex) => [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) / 255) * 10000) / 10000);
+
+// ---- the catalogue's flat paths ("drives[].min") as a tree ----
+const trees = new Map();
+function treeOf(name) {
+  if (trees.has(name)) return trees.get(name);
+  const root = { kids: new Map() };
+  for (const prop of DRAW_COMPONENTS[name].props) {
+    let node = root;
+    for (const seg of prop.path.match(/\[\]|[^.[\]]+/g)) {
+      if (seg === '[]') node = node.item || (node.item = { kids: new Map() });
+      else {
+        if (!node.kids.has(seg)) node.kids.set(seg, { key: seg, kids: new Map() });
+        node = node.kids.get(seg);
+      }
+    }
+    node.prop = prop;
+  }
+  trees.set(name, root);
+  return root;
+}
+// what a new list item holds: every field that is not optional, at its default
+function freshValue(node) {
+  const p = node.prop;
+  if (node.kids.size) return Object.fromEntries([...node.kids.values()].filter((k) => !k.prop.optional).map((k) => [k.key, freshValue(k)]));
+  if (p.def !== undefined) return structuredClone(p.def);
+  return { number: p.min ?? 0, boolean: false, string: '', point: { x: 0, y: 0 }, color: [1, 1, 1, 1], list: [], entityRefList: [] }[p.kind] ?? '';
+}
+const ITEM_NAMES = { parts: 'Part', anchors: 'Anchor', drives: 'Drive', stops: 'Stop', weights: 'Value' };
+
+// ---- what components need of each other ----
+// a rope is dragged by its segments, without being one body
+const requiresOf = (name, components) => (DRAW_COMPONENTS[name]?.requires || []).filter((r) => !(name === 'draggable' && r === 'dynamicBody' && components.rope));
+const requiredBy = (name, components) => Object.keys(components).filter((k) => k !== name && requiresOf(k, components).includes(name));
+function addComponent(components, name) {
+  if (Object.hasOwn(components, name)) return;
+  const needed = [...requiresOf(name, components), ...(DRAW_COMPONENTS[name].brings || [])];
+  for (const r of needed) addComponent(components, r);
+  components[name] = drawComponentDefault(name) ?? {};
+}
+const orderedNames = (components) => {
+  const known = Object.keys(DRAW_COMPONENTS).filter((n) => Object.hasOwn(components, n)); // catalogue order is group order
+  return [...known, ...Object.keys(components).filter((n) => !Object.hasOwn(DRAW_COMPONENTS, n))];
+};
+
+// his loader drops these until they name what they join
+const UNNAMED = {
+  pinJoint: (d) => !(d.parts || []).some((p) => p?.body),
+  link: (d) => !(d.a && d.b),
+  angle: (d) => !(d.p && d.a && d.b),
+  pointOnLine: (d) => !(d.p && d.a && d.b),
+  group: (d) => (d.members || []).filter(Boolean).length < 2
+};
+
+// ---- naming other parts ----
+const partName = (entity, id, T) => {
+  if (!entity) return `${shortId(id)} · ${T('missing')}`;
+  const set = entity.components?.collisionGroup?.name;
+  return `${T(entityWord(entity.components))} · ${set || shortId(id)}`;
+};
+// which parts a reference prop may name
+function refFilter(field) {
+  const { prop, component, selfId } = field;
+  const needs = component === 'collision' ? ['collisionGroup'] : prop.ref || [];
+  const notSelf = prop.kind === 'entityRefList';
+  return (entity) => {
+    if (!entity?.components || (notSelf && entity.id === selfId)) return false;
+    const has = (n) => Object.hasOwn(entity.components, n);
+    return !needs.length || (prop.refAny ? needs.some(has) : needs.every(has));
+  };
+}
+function refOptions(st, field, chosen) {
+  const { T } = st.api, filter = refFilter(field);
+  const list = Object.entries(st.model.entities || {}).map(([id, e]) => ({ ...e, id })).filter(filter);
+  if (field.prop.kind === 'entityRefList') {
+    const taken = new Set(chosen);
+    return `<option value="">${esc(T('Add…'))}</option>${list.filter((e) => !taken.has(e.id)).map((e) => `<option value="${esc(e.id)}">${esc(partName(e, e.id, T))}</option>`).join('')}`;
+  }
+  const value = typeof chosen === 'string' ? chosen : '';
+  if (value && !list.some((e) => e.id === value)) list.push({ ...(st.model.entities?.[value] || { missing: true }), id: value });
+  return `<option value="">—</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(partName(e.missing ? null : e, e.id, T))}</option>`).join('')}`;
+}
+
+// ---- the inspector's markup ----
+const UI_STEP = (p) => p.step ?? (p.kind === 'point' || Math.abs(p.def ?? 0) < 100 ? 0.01 : 1);
+
+// one control; st.fields remembers what each stands for
+function control(st, field, part, tag) {
+  const i = st.fields.push({ ...field, part }) - 1;
+  return tag(`data-f="${i}" data-key="${esc(JSON.stringify([...field.path, part]))}"`);
+}
+function numberInput(st, field, part, help, aria) {
+  const p = field.prop, plain = p.kind === 'number';
+  // the editor's drag reads min/max from the attributes and takes a missing one as 0
+  return control(st, field, part, (a) => `<input type="number" ${a} min="${plain && p.min !== null ? p.min : '-Infinity'}" max="${plain && p.max !== null ? p.max : 'Infinity'}" step="${UI_STEP(p)}" aria-label="${esc(aria)}" data-help="${esc(help)}"${p.optional ? ' placeholder="—"' : ''}>`);
+}
+function controls(st, field) {
+  const { T } = st.api, p = field.prop, help = T(p.help), aria = T(propLabel(p));
+  const value = getAt(st.comps, field.path);
+  switch (p.kind) {
+    case 'number': return numberInput(st, field, 'value', help, aria);
+    case 'string': return control(st, field, 'value', (a) => `<input type="text" spellcheck="false" autocomplete="off" ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">`);
+    case 'boolean': {
+      const box = (part, label) => control(st, field, part, (a) => `<input type="checkbox" ${a} aria-label="${esc(label)}" data-help="${esc(help)}">`);
+      if (!p.optional) return box('value', aria);
+      return `<label class="dx-set" data-help="${esc(T('Write this value in the file; unticked, it is left out.'))}">${box('set', T('set'))}<span>${esc(T('set'))}</span></label>${box('value', aria)}`;
+    }
+    case 'enum': return control(st, field, 'value', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${p.optional ? '<option value="">—</option>' : ''}${p.options.map((o) => `<option value="${esc(o.value)}">${esc(T(o.label))}</option>`).join('')}</select>`);
+    case 'point': return `<div class="dx-pair">${['x', 'y'].map((axis) => `<label class="dx-axis" data-help="${esc(help)}"><span>${esc(T(axis))}</span>${numberInput(st, field, axis, help, `${aria} ${T(axis)}`)}</label>`).join('')}</div>`;
+    case 'color': {
+      const opacity = T('How solid the colour is, from 0 to 1.');
+      return `<div class="dx-color">${control(st, field, 'hex', (a) => `<input type="color" ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">`)}${control(st, field, 'alpha', (a) => `<input type="number" ${a} min="0" max="1" step="0.01" aria-label="${esc(T('Opacity'))}" data-help="${esc(opacity)}">`)}</div>`;
+    }
+    case 'entityRef': {
+      const select = control(st, field, 'value', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${refOptions(st, field, value)}</select>`);
+      const pick = st.api.onPick ? control(st, field, 'pick', (a) => `<button type="button" class="dx-small" ${a} data-help="${esc(T('Click a part on the page to choose it.'))}">${esc(T('Pick'))}</button>`) : '';
+      return `<div class="dx-ref">${select}${pick}</div>`;
+    }
+    case 'entityRefList': {
+      const ids = Array.isArray(value) ? value : [];
+      const chips = ids.map((id, i) => {
+        if (typeof id !== 'string' || !id) return '';
+        const name = partName(st.model.entities?.[id], id, T);
+        return `<span class="dx-chip"><span>${esc(name)}</span>${control(st, { ...field, index: i }, 'unref', (a) => `<button type="button" ${a} aria-label="${esc(T('Remove'))}" data-help="${esc(T('Take it out of this list.'))}">×</button>`)}</span>`;
+      }).join('');
+      return `<div class="dx-refs">${chips}${control(st, field, 'addref', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${refOptions(st, field, ids)}</select>`)}</div>`;
+    }
+    case 'points': return `<div class="dx-note" data-help="${esc(help)}">${control(st, field, 'count', (a) => `<span ${a}></span>`)}<small>${esc(T('Drag them on the page.'))}</small></div>`;
+    default: return `<div class="dx-note" data-help="${esc(help)}">${control(st, field, 'count', (a) => `<span ${a}></span>`)}<small>${esc(T('Not editable here.'))}</small></div>`;
+  }
+}
+function rowsOf(st, component, node, path) {
+  return [...node.kids.values()].map((kid) => rowOf(st, component, kid, [...path, kid.key])).join('');
+}
+function rowOf(st, component, node, path) {
+  const { T } = st.api, p = node.prop;
+  const adv = p.advanced ? ' dx-adv' : '';
+  const label = `<span class="dx-label" data-help="${esc(T(p.help))}">${esc(T(propLabel(p)))}</span>`;
+  if (node.item && p.kind === 'list') return `<div class="dx-group${adv}">${label}${listOf(st, component, node, path)}</div>`;
+  if (p.kind === 'struct') return `<div class="dx-group${adv}">${label}<div class="dx-indent">${rowsOf(st, component, node, path)}</div></div>`;
+  const field = { component, path, prop: p, selfId: st.model.id };
+  const wide = p.kind === 'entityRefList' || p.kind === 'entityRef' ? ' dx-wide' : ''; // names of parts need the width
+  return `<div class="editor-row inline dx-row${adv}${wide}"><label data-help="${esc(T(p.help))}">${esc(T(propLabel(p)))}</label><div class="dx-ctl">${controls(st, field)}</div></div>`;
+}
+function listOf(st, component, node, path) {
+  const { T } = st.api, list = getAt(st.comps, path);
+  const items = Array.isArray(list) ? list : [];
+  const field = { component, path, prop: node.prop, selfId: st.model.id, node };
+  const itemName = ITEM_NAMES[node.key] || 'Item';
+  const remove = (i) => control(st, { ...field, index: i }, 'remove', (a) => `<button type="button" class="dx-x" ${a} aria-label="${esc(T('Remove'))}" data-help="${esc(T('Remove this item from the list.'))}">×</button>`);
+  const html = items.map((_, i) => {
+    const at = [...path, i];
+    if (!node.item.kids.size) {
+      return `<div class="editor-row inline dx-row"><label data-help="${esc(T(node.item.prop.help))}">${esc(T(itemName))} ${i + 1}</label><div class="dx-ctl dx-ref">${controls(st, { component, path: at, prop: node.item.prop, selfId: st.model.id })}${remove(i)}</div></div>`;
+    }
+    return `<div class="dx-item"><div class="dx-item-head"><span>${esc(T(itemName))} ${i + 1}</span>${remove(i)}</div>${rowsOf(st, component, node.item, at)}</div>`;
+  }).join('');
+  // a pin holds two parts at most
+  const full = component === 'pinJoint' && items.length >= 2;
+  const add = control(st, field, 'add', (a) => `<button type="button" class="dx-small dx-add-item" ${a}${full ? ' aria-disabled="true"' : ''} data-help="${esc(T(full ? 'A pin holds two parts at most.' : 'Add an item to the list.'))}">${esc(T('Add'))}</button>`);
+  return `<div class="dx-list">${html}${add}</div>`;
+}
+function blockOf(st, name) {
+  const { T } = st.api, info = DRAW_COMPONENTS[name];
+  const needers = requiredBy(name, st.comps);
+  const removeHelp = needers.length
+    ? `${T('It cannot be removed while these need it:')} ${needers.map((n) => T(DRAW_COMPONENTS[n].title)).join(', ')}.`
+    : T('Remove this from the part.');
+  const remove = control(st, { component: name, path: [name] }, 'drop', (a) => `<button type="button" class="dx-x" ${a}${needers.length ? ' aria-disabled="true"' : ''} aria-label="${esc(T('Remove'))}" data-help="${esc(removeHelp)}">×</button>`);
+  const title = info ? T(info.title) : name;
+  const help = info?.help ? ` data-help="${esc(T(info.help))}"` : '';
+  let body = '', more = '';
+  if (!info) {
+    body = `<div class="dx-note">${esc(T('This part comes from a script in the file. Not editable here.'))}</div>`;
+  } else {
+    if (info.needsRefs) body += `<div class="dx-note" data-unnamed="${esc(name)}"><small>${esc(T('It only stays once it names the parts it joins.'))}</small></div>`;
+    body += rowsOf(st, name, treeOf(name), [name]);
+    if (info.props.some((p) => p.advanced)) {
+      more = control(st, { component: name, path: [name] }, 'more', (a) => `<button type="button" class="dx-more" ${a} aria-expanded="${openMore.has(name)}" data-help="${esc(T('Show or hide the values that are seldom needed.'))}">${esc(T('More'))}</button>`);
+    }
+  }
+  return `<div class="dx-comp${openMore.has(name) ? ' dx-open' : ''}" data-c="${esc(name)}"><div class="dx-comp-head"><span class="dx-title"${help}>${esc(title)}</span>${remove}</div>${body}${more}</div>`;
+}
+function addSelect(st) {
+  const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
+  const groups = DRAW_GROUPS.map((g) => {
+    const options = Object.entries(DRAW_COMPONENTS).filter(([n, c]) => c.group === g.id && !has(n))
+      .map(([n, c]) => `<option value="${n}"${c.needsAny && !c.needsAny.some(has) ? ' disabled' : ''}>${esc(T(c.title))}</option>`).join('');
+    return options ? `<optgroup label="${esc(T(g.title))}">${options}</optgroup>` : '';
+  }).join('');
+  const help = T('Give this part something new. What it needs comes with it; greyed ones need a shape first.');
+  const select = control(st, { path: [] }, 'component', (a) => `<select ${a} aria-label="${esc(T('Add…'))}" data-help="${esc(help)}"><option value="">${esc(T('Add…'))}</option>${groups}</select>`);
+  return `<div class="editor-row dx-new">${select}</div>`;
+}
+function build(st) {
+  const { T } = st.api, { id } = st.model;
+  st.fields = [];
+  const head = `<div class="dx-head">
+      <span class="dx-word" data-help="${esc(`${T('The part selected. Its name in the file:')} ${id}`)}">${esc(T(entityWord(st.comps)))}</span>
+      <span class="dx-id">${esc(shortId(id))}</span>
+      <span class="dx-mark"></span>
+      <button type="button" class="dx-small dx-delete" data-do="delete" data-help="${esc(T('Delete this part from the scene.'))}">${esc(T('Delete'))}</button>
+    </div>
+    <button type="button" class="dx-small dx-restore" data-do="restore" data-help="${esc(T('Forget every change made to this part and use what the file says.'))}" hidden>${esc(T('Back to the file’s own'))}</button>`;
+  st.root.innerHTML = `<div class="dx-insp">${head}${orderedNames(st.comps).map((n) => blockOf(st, n)).join('')}${addSelect(st)}</div>`;
+}
+// put the model's values into the fields, leaving alone the one being typed in
+function sync(st) {
+  const { T } = st.api, state = st.model.state;
+  const mark = st.root.querySelector('.dx-mark'), restore = st.root.querySelector('.dx-restore');
+  if (mark) mark.textContent = state === 'new' ? T('new') : state === 'edited' ? T('edited') : '';
+  if (restore) restore.hidden = state !== 'edited';
+  for (const note of st.root.querySelectorAll('[data-unnamed]')) note.hidden = !UNNAMED[note.dataset.unnamed]?.(st.comps[note.dataset.unnamed] || {});
+  for (const el of st.root.querySelectorAll('[data-f]')) {
+    const f = st.fields[Number(el.dataset.f)];
+    if (!f) continue;
+    const typing = el === document.activeElement && el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'color';
+    const value = getAt(st.comps, f.path), p = f.prop;
+    if (f.part === 'count') {
+      const n = Array.isArray(value) ? value.length : isBag(value) ? Object.keys(value).length : 0;
+      const word = p.kind === 'points' ? (n === 1 ? '1 corner' : '# corners') : (n === 1 ? '1 value' : '# values');
+      el.textContent = value === undefined && p.kind !== 'points' ? '—' : T(word).replace('#', n);
+    } else if (f.part === 'set') el.checked = typeof value === 'boolean';
+    else if (f.part === 'component' || f.part === 'addref') { if (f.part === 'addref') refresh(el, refOptions(st, f, value || [])); el.value = ''; }
+    else if (!p || typing || ['pick', 'add', 'remove', 'unref', 'drop', 'more'].includes(f.part)) continue;
+    else if (p.kind === 'entityRef') { refresh(el, refOptions(st, f, value)); el.value = typeof value === 'string' ? value : ''; }
+    else if (p.kind === 'boolean') {
+      el.checked = Boolean(value ?? p.def);
+      if (p.optional) el.hidden = typeof value !== 'boolean';
+    } else if (p.kind === 'color') {
+      const c = Array.isArray(value) ? value : p.def || [1, 1, 1, 1];
+      el.value = f.part === 'hex' ? toHex(c) : round(Number(c[3] ?? 1));
+    } else {
+      let v = f.part === 'x' || f.part === 'y' ? value?.[f.part] ?? (p.optional ? undefined : p.def?.[f.part] ?? 0) : value ?? (p.optional ? undefined : p.def);
+      if (p.kind === 'number' || p.kind === 'point') {
+        if (typeof v === 'number' && Number.isFinite(v)) v = round(p.unit ? Number(DRAW_UNITS[p.unit].to(v).toFixed(4)) : v);
+        else v = '';
+      }
+      const next = String(v ?? '');
+      if (el.value !== next) el.value = next;
+    }
+  }
+}
+// new options only when they differ (a list that is open stays as it is)
+function refresh(select, html) {
+  if (select.dxOptions === html) return;
+  select.dxOptions = html;
+  select.innerHTML = html;
+}
+// what decides whether the fields can be kept
+function shapeOf(st) {
+  const lengths = [];
+  const walk = (node, value, path) => {
+    for (const kid of node.kids.values()) {
+      const v = value?.[kid.key], at = `${path}.${kid.key}`;
+      if (kid.prop.kind === 'entityRefList') lengths.push(at, v || []);
+      if (kid.item && kid.prop.kind === 'list') {
+        lengths.push(at, v?.length || 0);
+        (v || []).forEach((item, i) => walk(kid.item, item, `${at}.${i}`));
+      }
+      if (kid.prop.kind === 'struct') walk(kid, v, at);
+    }
+  };
+  const names = orderedNames(st.comps);
+  for (const n of names) if (DRAW_COMPONENTS[n]) walk(treeOf(n), st.comps[n], n);
+  return JSON.stringify([st.model.sceneId, st.model.id, names, lengths, entityWord(st.comps), st.api.T('Add…'), Boolean(st.api.onPick)]);
+}
+
+// ---- the inspector's changes ----
+// Typed values wait a moment; they are kept as a list of paths so a new model does not lose them.
+const applied = (components, ops) => {
+  const next = structuredClone(components);
+  for (const op of ops.values()) setAt(next, op.path, structuredClone(op.value));
+  return next;
+};
+function flush(st) {
+  const job = st.pending;
+  if (!job) return;
+  clearTimeout(job.timer);
+  st.pending = null;
+  const next = applied(st.comps, job.ops);
+  if (same(next, st.comps)) return;
+  st.comps = next;
+  job.api.onChange(structuredClone(next), job.name);
+}
+function write(st, path, value, name, wait) {
+  const job = st.pending || (st.pending = { api: st.api, ops: new Map() });
+  clearTimeout(job.timer);
+  const key = JSON.stringify(path);
+  job.ops.delete(key); // the latest goes last
+  job.ops.set(key, { path, value });
+  job.name = name;
+  if (wait) job.timer = setTimeout(() => flush(st), TYPING_WAIT);
+  else flush(st);
+}
+// a change of the whole part (components or list items added and taken away), done at once
+function change(st, mutate, name) {
+  flush(st);
+  const next = structuredClone(st.comps);
+  mutate(next);
+  if (same(next, st.comps)) return;
+  st.comps = next;
+  st.api.onChange(structuredClone(next), name);
+}
+const undoName = (st, f) => `${cap(st.api.T(propLabel(f.prop)))} · ${st.api.T(DRAW_COMPONENTS[f.component].title)}`;
+
+// an edit of one control → the value to write (nothing to write: no call)
+function edit(st, el, wait) {
+  const f = st.fields[Number(el.dataset.f)];
+  if (!f) return;
+  const p = f.prop;
+  if (f.part === 'component') {
+    const name = el.value;
+    el.value = '';
+    if (name) change(st, (c) => addComponent(c, name), `${st.api.T('Add')} · ${st.api.T(DRAW_COMPONENTS[name].title)}`);
+    return;
+  }
+  if (!p) return;
+  const named = undoName(st, f);
+  const live = st.pending ? applied(st.comps, st.pending.ops) : st.comps;
+  const current = getAt(live, f.path);
+  if (f.part === 'addref') {
+    const id = el.value;
+    el.value = '';
+    if (id) change(st, (c) => setAt(c, f.path, [...(getAt(c, f.path) || []), id]), named);
+    return;
+  }
+  if (f.part === 'set') return write(st, f.path, el.checked ? false : undefined, named);
+  if (p.kind === 'boolean') return write(st, f.path, el.checked, named);
+  if (p.kind === 'enum' || p.kind === 'entityRef') return write(st, f.path, el.value === '' ? undefined : el.value, named);
+  if (p.kind === 'string') return write(st, f.path, p.optional && el.value === '' ? undefined : el.value, named, wait);
+  if (p.kind === 'color') {
+    const color = Array.isArray(current) ? current.slice() : [...(p.def || [1, 1, 1, 1])];
+    if (f.part === 'hex') color.splice(0, 3, ...fromHex(el.value));
+    else { const a = readNumber(el.value); if (a === null) return; color[3] = clamp(a, 0, 1); }
+    return write(st, f.path, color, named, wait);
+  }
+  const axis = f.part === 'x' || f.part === 'y' ? f.part : null;
+  const typed = readNumber(el.value);
+  if (typed === null) {
+    // emptied: an optional value goes away, any other stays as it was
+    if (el.value.trim() !== '' || !p.optional) return;
+    if (axis) {
+      const other = [...el.closest('.dx-pair').querySelectorAll('[data-f]')].find((o) => o !== el);
+      if (other.value.trim() !== '') return;
+    }
+    return write(st, f.path, undefined, named, wait);
+  }
+  const shown = clamp(typed, p.kind === 'number' ? p.min : null, p.kind === 'number' ? p.max : null);
+  const base = getAt(st.comps, f.path);
+  const stored = axis ? base?.[axis] : base;
+  // the same as what is shown: keep every digit the file has
+  if (typeof stored === 'number' && round(p.unit ? Number(DRAW_UNITS[p.unit].to(stored).toFixed(4)) : stored) === round(shown)) {
+    if (st.pending) st.pending.ops.delete(JSON.stringify(axis ? [...f.path, axis] : f.path));
+    return;
+  }
+  const value = p.unit ? DRAW_UNITS[p.unit].from(shown) : shown;
+  if (!axis) return write(st, f.path, value, named, wait);
+  if (isBag(current) && typeof current.x === 'number' && typeof current.y === 'number') return write(st, [...f.path, axis], value, named, wait);
+  write(st, f.path, { x: p.def?.x ?? 0, y: p.def?.y ?? 0, ...(isBag(current) ? current : {}), [axis]: value }, named, wait);
+}
+function press(st, button) {
+  const { T } = st.api;
+  if (button.dataset.do) {
+    if (st.pending) { clearTimeout(st.pending.timer); st.pending = null; }
+    if (button.dataset.do === 'delete') st.api.onRemove(); else st.api.onRestore();
+    return;
+  }
+  const f = st.fields[Number(button.dataset.f)];
+  if (!f || button.getAttribute('aria-disabled') === 'true') return;
+  if (f.part === 'more') {
+    const open = !openMore.has(f.component);
+    if (open) openMore.add(f.component); else openMore.delete(f.component);
+    button.closest('.dx-comp').classList.toggle('dx-open', open);
+    button.setAttribute('aria-expanded', String(open));
+  } else if (f.part === 'drop') {
+    change(st, (c) => { delete c[f.component]; }, `${T('Remove')} · ${DRAW_COMPONENTS[f.component] ? T(DRAW_COMPONENTS[f.component].title) : f.component}`);
+  } else if (f.part === 'unref' || f.part === 'remove') {
+    change(st, (c) => setAt(c, f.path, getAt(c, f.path).filter((_, i) => i !== f.index)), undoName(st, f));
+  } else if (f.part === 'add') {
+    change(st, (c) => {
+      const list = getAt(c, f.path) || [];
+      const item = freshValue(f.node.item);
+      if (f.node.key === 'anchors') {
+        let n = 1;
+        while (list.some((a) => a?.id === `anchor-${n}`)) n++;
+        item.id = `anchor-${n}`;
+      }
+      setAt(c, f.path, [...list, item]);
+    }, undoName(st, f));
+  } else if (f.part === 'pick') {
+    const id = st.model.id, path = f.path;
+    st.api.onPick(refFilter(f), (picked) => { if (picked && st.model?.id === id) write(st, path, picked, undoName(st, f)); });
+  }
+}
+function listen(st) {
+  const { root } = st;
+  const mine = (e) => st.model && e.target.closest?.('.dx-insp');
+  root.addEventListener('input', (e) => { if (mine(e) && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.dataset.f) edit(st, e.target, true); });
+  root.addEventListener('change', (e) => {
+    if (st.building || !mine(e) || !e.target.dataset.f) return;
+    const el = e.target;
+    if (el.tagName === 'SELECT' || el.type === 'checkbox') edit(st, el, false);
+    else flush(st);
+  });
+  root.addEventListener('click', (e) => { const b = mine(e) && e.target.closest('button'); if (b) press(st, b); });
+  // on leaving a field it shows what was really written (clamped, or the old value)
+  root.addEventListener('focusout', (e) => {
+    // (taking the old fields away also blurs them)
+    if (st.building || !mine(e) || e.target.tagName !== 'INPUT') return;
+    flush(st);
+    // going from x to y keeps what was emptied: a point goes away only when both are
+    const pair = e.target.closest('.dx-pair');
+    if (st.model && !(pair && pair.contains(e.relatedTarget))) sync(st);
+  });
+}
+
+export function renderDrawInspector(root, model, api) {
+  let st = inspectors.get(root);
+  if (!st) {
+    st = { root, fields: [], pending: null };
+    inspectors.set(root, st);
+    listen(st);
+  }
+  // typing that has not been sent belongs to the part it was typed on
+  if (st.pending && (model?.id !== st.model?.id || model?.sceneId !== st.model?.sceneId)) {
+    const job = st.pending, next = applied(st.comps, job.ops);
+    clearTimeout(job.timer);
+    st.pending = null;
+    queueMicrotask(() => job.api.onChange(next, job.name));
+  }
+  st.model = model;
+  st.api = api;
+  if (!model) {
+    st.shape = '';
+    root.innerHTML = `<div class="dx-insp"><em class="dx-none">${esc(api.T('Select a part to see what it is made of.'))}</em></div>`;
+    return;
+  }
+  st.comps = structuredClone(model.components || {});
+  const shape = shapeOf(st);
+  if (shape !== st.shape || !root.querySelector('.dx-head')) {
+    const focused = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    st.shape = shape;
+    st.building = true;
+    build(st);
+    st.building = false;
+    sync(st);
+    if (focused) [...root.querySelectorAll('[data-key]')].find((el) => el.dataset.key === focused)?.focus({ preventScroll: true });
+  } else sync(st);
+}
+
+// ---- the list of parts ----
+const KINDS = [
+  ['Shapes', [
+    ['circle', 'Circle', 'A round solid. Click the page to place it.'],
+    ['box', 'Box', 'A rectangle. Click the page to place it.'],
+    ['capsule', 'Capsule', 'A bar with round ends. Click the page to place it.'],
+    ['polygon', 'Polygon', 'A solid with corners of your own. Click the page to place it.'],
+    ['line', 'Line', 'A run of straight segments, such as a floor or a wall. Click the page to place it.'],
+    ['point', 'Point', 'A place with nothing on it yet. Click the page to place it.']
+  ]],
+  ['Joints and ropes', [
+    ['pin', 'Pin joint', 'Holds two parts together at one spot. Click the page where they meet.'],
+    ['link', 'Link', 'Keeps two parts at a distance. Click the parts on the page.'],
+    ['rope', 'Rope', 'A rope that bends and hangs. Click the page to place it.']
+  ]]
+];
+const GRAVITY = { key: 'gravity', label: 'Gravity', help: 'How hard things fall, in m/s² — Earth is 9.81 and zero is off', def: 9.81, min: 0, max: 30, step: 0.01 };
+
+// replace a section only when it differs, and keep the focus inside it
+function put(section, html) {
+  if (section.dxHtml === html) return;
+  const key = section.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  section.dxHtml = html;
+  section.innerHTML = html;
+  if (key) [...section.querySelectorAll('[data-key]')].find((el) => el.dataset.key === key)?.focus({ preventScroll: true });
+}
+function flushSetting(st) {
+  const job = st.pending;
+  if (!job) return;
+  clearTimeout(job.timer);
+  st.pending = null;
+  job.api.onSetting(GRAVITY.key, job.value, job.name);
+}
+function listenParts(st) {
+  const { root } = st;
+  const gravity = (e) => e.target.matches?.('[data-setting]');
+  root.addEventListener('input', (e) => {
+    if (!gravity(e)) return;
+    const n = readNumber(e.target.value);
+    if (st.pending) clearTimeout(st.pending.timer);
+    st.pending = null;
+    if (n === null) return;
+    st.pending = { api: st.api, value: clamp(n, GRAVITY.min, GRAVITY.max), name: `${st.api.T(GRAVITY.label)} · ${st.api.T('Scene')}`, timer: setTimeout(() => flushSetting(st), TYPING_WAIT) };
+  });
+  root.addEventListener('change', (e) => {
+    if (gravity(e)) flushSetting(st);
+    else if (e.target.matches?.('[data-scope]')) st.api.onScope(e.target.value);
+  });
+  root.addEventListener('focusout', (e) => {
+    if (!gravity(e)) return;
+    flushSetting(st);
+    e.target.value = round(st.model.settings?.gravity ?? GRAVITY.def);
+  });
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (!b || !root.contains(b)) return;
+    const { T } = st.api;
+    if (b.dataset.id !== undefined) st.api.onSelect(b.dataset.id, e.shiftKey);
+    else if (b.dataset.do === 'cancel') st.api.onArm(null);
+    else if (b.dataset.do === 'menu') {
+      const r = b.getBoundingClientRect(), items = [];
+      for (const [head, kinds] of KINDS) {
+        if (items.length) items.push('-');
+        items.push({ head: T(head) });
+        for (const [kind, label, help] of kinds) items.push({ label: T(label), help: T(help), run: () => st.api.onArm(kind) });
+      }
+      st.api.menu(r.left, r.bottom + 2, items);
+    }
+  });
+}
+
+export function renderDrawParts(root, model, api) {
+  let st = partLists.get(root);
+  if (!st) {
+    st = { root, pending: null };
+    partLists.set(root, st);
+    listenParts(st);
+  }
+  if (st.pending && model.scope !== st.model?.scope) flushSetting(st);
+  st.model = model;
+  st.api = api;
+  const { T } = api;
+  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div></div><div></div><div></div><div></div></div>';
+  const [scope, add, list, scene] = root.querySelector(':scope > .dx-parts').children;
+
+  const scenes = model.scenes || [];
+  const scopeHelp = T('Which scene you are editing: this page’s own, or one placed on it.');
+  put(scope, scenes.length < 2 ? '' : `<div class="editor-row inline dx-row"><label data-help="${esc(scopeHelp)}">${esc(T('Editing'))}</label><select data-scope data-key="scope" aria-label="${esc(T('Editing'))}" data-help="${esc(scopeHelp)}">${scenes.map((s) => `<option value="${esc(s.sceneId)}"${s.sceneId === model.scope ? ' selected' : ''}>${esc(s.own ? T('This page') : s.name || s.path || shortId(s.sceneId))}</option>`).join('')}</select></div>`);
+
+  const armed = KINDS.flatMap(([, kinds]) => kinds).find(([kind]) => kind === model.armed);
+  put(add, `<div class="dx-bar"><button type="button" class="dx-small" data-do="menu" data-key="menu" data-help="${esc(T('Choose something to place on the page.'))}">${esc(T('Add'))}</button>${armed ? `<span class="dx-armed" data-help="${esc(T(armed[2]))}">${esc(T('Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span><button type="button" class="dx-small" data-do="cancel" data-key="cancel" data-help="${esc(T('Stop placing.'))}">${esc(T('Cancel'))}</button>` : ''}</div>`);
+
+  const selected = new Set(model.selected || []);
+  const rows = Object.entries(model.entities || {}).map(([id, e]) => {
+    const state = model.states?.[id];
+    const set = e.components?.collisionGroup?.name;
+    return `<button type="button" class="dx-part${selected.has(id) ? ' on' : ''}" data-id="${esc(id)}" data-key="${esc(id)}" aria-pressed="${selected.has(id)}" data-help="${esc(T('Select this part. Shift-click to select several.'))}"><span>${esc(T(entityWord(e.components)))}</span><span class="dx-id">${esc(set || shortId(id))}</span><span class="dx-mark">${state === 'new' ? esc(T('new')) : state === 'edited' ? esc(T('edited')) : ''}</span></button>`;
+  }).join('');
+  const top = list.querySelector('.dx-scroll')?.scrollTop || 0;
+  put(list, `<div class="dx-section">${esc(T('All parts'))}</div>${rows ? `<div class="dx-scroll">${rows}</div>` : `<em class="dx-none">${esc(T('No parts yet.'))}</em>`}`);
+  const scroller = list.querySelector('.dx-scroll');
+  if (scroller) scroller.scrollTop = top;
+
+  const help = T(GRAVITY.help);
+  put(scene, `<div class="dx-section">${esc(T('Scene'))}</div><div class="editor-row inline dx-row"><label data-help="${esc(help)}">${esc(T(GRAVITY.label))}</label><input type="number" data-setting="gravity" data-key="gravity" min="${GRAVITY.min}" max="${GRAVITY.max}" step="${GRAVITY.step}" aria-label="${esc(T(GRAVITY.label))}" data-help="${esc(help)}"></div>`);
+  const input = scene.querySelector('[data-setting]');
+  if (input !== document.activeElement) input.value = round(model.settings?.gravity ?? GRAVITY.def);
+}

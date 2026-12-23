@@ -3649,3 +3649,104 @@ html.game-scheme #container :is(.letter, .censor-reveal, .timed-btn, .timed-add-
 @media (min-width: 821px) { body:not(.mobile-runtime) #gameSchemeBtn { left: auto; right: 160px; top: 16px; } } /* beside Restart */
 body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height: 32px; border-radius: 50%; }
 #gameSchemeBtn[hidden], body.ui-hidden #gameSchemeBtn, body.thumb-mode #gameSchemeBtn, html.embedded #gameSchemeBtn { display: none !important; }
+
+/* ── Parts of a draw scene: the panel (js/draw-inspector.js) and the tools on the page (js/draw-edit.js) ── */
+#uxDrawRoot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#uxDrawRoot:not(:empty) { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+/* The draw scene's inspector and parts list (js/draw-inspector.js).
+   `:not(#_)` only raises a rule over the editor's own `#editorPanel button/select` styles. */
+.dx-insp, .dx-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; font: 12px Georgia, serif; }
+.dx-insp [hidden], .dx-parts [hidden] { display: none !important; }
+.dx-parts > div:empty { display: none; }
+.dx-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dx-word, .dx-title, .dx-section { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ux-accent, #1f6f52); }
+.dx-section { color: var(--ux-ink-2, rgba(74, 74, 74, 0.7)); margin-bottom: 4px; }
+.dx-id { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ux-ink-2, rgba(74, 74, 74, 0.62)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-mark { font-style: italic; color: var(--ux-accent, #1f6f52); margin-right: auto; }
+.dx-none { font-style: italic; color: var(--ux-ink-2, rgba(74, 74, 74, 0.6)); }
+
+.dx-comp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding-top: 6px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-comp-head, .dx-item-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dx-insp .editor-row.dx-row, .dx-parts .editor-row.dx-row { grid-template-columns: minmax(0, 1fr) 170px; gap: 8px; }
+.dx-insp .editor-row.dx-wide { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.dx-row > label, .dx-label { display: block; min-width: 0; overflow-wrap: anywhere; }
+.dx-row > label::first-letter, .dx-label::first-letter { text-transform: uppercase; }
+.dx-label { color: rgba(74, 74, 74, 0.84); color: var(--ux-ink, rgba(74, 74, 74, 0.84)); }
+.dx-ctl { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; }
+.dx-ctl > input:not([type="checkbox"]), .dx-ctl > select { flex: 1 1 0; }
+.dx-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; min-width: 0; }
+.dx-axis { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.dx-axis > span { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ux-ink-2, rgba(74, 74, 74, 0.62)); }
+.dx-color { display: grid; grid-template-columns: minmax(0, 1fr) 62px; gap: 6px; width: 100%; }
+.dx-insp:not(#_) .dx-color input[type="color"] { height: 26px; padding: 2px; cursor: pointer; }
+.dx-ref { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.dx-ref > select, .dx-ref > input:not([type="checkbox"]) { flex: 1 1 0; min-width: 0; }
+.dx-set { display: flex; align-items: center; gap: 4px; margin-right: 6px; }
+.dx-refs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; min-width: 0; }
+.dx-refs > select { flex: 1 1 130px; width: auto; }
+.dx-chip { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.22)); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 100%; }
+.dx-note { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; min-width: 0; }
+.dx-note small { font-size: 11px; font-style: italic; color: var(--ux-ink-2, rgba(74, 74, 74, 0.6)); }
+
+.dx-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.dx-indent, .dx-list, .dx-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; justify-items: stretch; }
+.dx-indent, .dx-list { padding-left: 8px; border-left: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-item { padding-bottom: 6px; border-bottom: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-item-head span { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .05em; text-transform: uppercase; color: var(--ux-ink-2, rgba(74, 74, 74, 0.7)); }
+.dx-comp .dx-adv { display: none; }
+.dx-comp.dx-open .dx-adv { display: grid; }
+
+.dx-insp:not(#_) button.dx-small, .dx-parts:not(#_) button.dx-small, .dx-insp:not(#_) button.dx-more { padding: 3px 9px; min-height: 0; justify-self: start; }
+.dx-insp:not(#_) button.dx-restore { justify-self: start; }
+.dx-insp:not(#_) button.dx-more { border-color: transparent; background: transparent; padding-left: 0; color: var(--ux-accent, #1f6f52); font-style: italic; }
+.dx-insp:not(#_) button.dx-more::after { content: " ▾"; font-style: normal; }
+.dx-insp:not(#_) button.dx-more[aria-expanded="true"]::after { content: " ▴"; }
+.dx-insp:not(#_) button.dx-x, .dx-insp:not(#_) .dx-chip button { flex: 0 0 22px; width: 22px; height: 22px; min-height: 0; padding: 0; border-color: transparent; background: transparent; font: 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dx-insp:not(#_) button.dx-x:hover, .dx-insp:not(#_) .dx-chip button:hover { border-color: var(--ux-line, rgba(74, 74, 74, 0.22)); }
+.dx-insp:not(#_) button[aria-disabled="true"], .dx-insp:not(#_) button[aria-disabled="true"]:hover { opacity: .35; cursor: default; border-color: transparent; }
+.dx-insp:not(#_) button.dx-add-item[aria-disabled="true"] { border-color: var(--ux-line, rgba(74, 74, 74, 0.22)); }
+.dx-new { padding-top: 6px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+
+.dx-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dx-armed { flex: 1 1 auto; min-width: 0; color: var(--ux-accent, #1f6f52); }
+.dx-scroll { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 190px; overflow-y: auto; }
+.dx-parts:not(#_) button.dx-part { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; padding: 2px 8px; text-align: left; border-color: transparent; background: transparent; }
+.dx-parts:not(#_) button.dx-part:hover { border-color: var(--ux-line, rgba(74, 74, 74, 0.22)); }
+.dx-parts:not(#_) button.dx-part.on { color: var(--ux-accent, #1f6f52); border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 45%, transparent); background: color-mix(in srgb, var(--ux-accent, #1f6f52) 12%, transparent); }
+.dx-part .dx-mark { margin: 0 0 0 auto; }
+/* On-page edit tools of the Objects scene (js/draw-edit.js): thin single strokes, no fills. */
+.dx-edit { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; color: rgba(74,74,74,.55); user-select: none; -webkit-user-select: none; }
+.dx-edit svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+.dx-edit path { fill: none; stroke: currentColor; stroke-width: 1px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+/* what takes the pointer: only the parts and the handles */
+.dx-edit .dx-hit { stroke: transparent; stroke-width: 10px; touch-action: none; cursor: move; }
+.dx-edit .dx-solid .dx-hit { fill: transparent; pointer-events: all; stroke-width: 6px; }
+.dx-edit .dx-open .dx-hit { pointer-events: stroke; }
+
+/* a part with a picture of its own shows its outline on hover and when selected; the others always */
+.dx-edit .dx-part > .dx-line { opacity: 0; pointer-events: none; }
+.dx-edit .dx-mark > .dx-line,
+.dx-edit .dx-part:hover > .dx-line,
+.dx-edit .dx-sel > .dx-line,
+.dx-edit .dx-picked > .dx-line { opacity: 1; }
+.dx-edit .dx-sel,
+.dx-edit .dx-picked { color: var(--ux-accent, #1f6f52); }
+.dx-edit .dx-sel > .dx-line,
+.dx-edit .dx-picked > .dx-line { stroke-width: 1.5px; }
+.dx-edit .dx-sensor > .dx-line { stroke-dasharray: 4 3; }
+.dx-edit .dx-guide > .dx-line { stroke-dasharray: 2 3; }
+.dx-edit .dx-frame > .dx-line { stroke-dasharray: 7 5; }
+.dx-edit .dx-wall { stroke-width: 2px; pointer-events: none; }
+
+.dx-edit .dx-box { stroke: var(--ux-accent, #1f6f52); stroke-dasharray: 2 3; pointer-events: none; }
+.dx-edit .dx-handle { fill: var(--ux-accent, #1f6f52); stroke: #fff; stroke-width: 1px; pointer-events: all; cursor: pointer; touch-action: none; }
+.dx-edit .dx-h-turn { cursor: grab; }
+.dx-edit .dx-h-size { cursor: nwse-resize; }
+.dx-edit .dx-draft .dx-line { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
+
+/* a create tool takes the whole page */
+.dx-edit.dx-armed { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.dx-edit.dx-armed .dx-hit,
+.dx-edit.dx-armed .dx-handle { pointer-events: none; }
+.dx-edit.dx-picking .dx-hit { cursor: crosshair; }

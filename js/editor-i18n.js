@@ -2024,6 +2024,454 @@ Baggage falls ⟶ Cae equipaje
 Each time a piece of baggage comes in at the top of the stairs. ⟶ Cada vez que una pieza de equipaje entra por lo alto de la escalera.
 Wall bare ⟶ Pared vacía
 When the last line comes off the wall. ⟶ Cuando se despega el último verso de la pared.
+Add… ⟶ Añadir…
+The part selected. Its name in the file: ⟶ La pieza seleccionada. Su nombre en el archivo:
+Delete this part from the scene. ⟶ Elimina esta pieza de la escena.
+Forget every change made to this part and use what the file says. ⟶ Olvida todos los cambios de esta pieza y usa lo que dice el archivo.
+Back to the file’s own ⟶ Volver a lo del archivo
+Remove this from the part. ⟶ Quita esto de la pieza.
+It cannot be removed while these need it: ⟶ No se puede quitar mientras lo necesiten:
+This part comes from a script in the file. Not editable here. ⟶ Esto viene de un guion del archivo. No se puede editar aquí.
+Give this part something new. What it needs comes with it; greyed ones need a shape first. ⟶ Dale a esta pieza algo nuevo. Lo que necesita viene con ello; lo atenuado pide antes una forma.
+Select a part to see what it is made of. ⟶ Selecciona una pieza para ver de qué está hecha.
+new ⟶ nuevo
+edited ⟶ editado
+missing ⟶ falta
+Show or hide the values that are seldom needed. ⟶ Muestra u oculta los valores que casi nunca hacen falta.
+More ⟶ Más
+Click a part on the page to choose it. ⟶ Haz clic en una pieza de la página para elegirla.
+Pick ⟶ Elegir
+Take it out of this list. ⟶ Sácalo de esta lista.
+It only stays once it names the parts it joins. ⟶ Solo se conserva cuando indica qué piezas une.
+Remove this item from the list. ⟶ Quita este elemento de la lista.
+Add an item to the list. ⟶ Añade un elemento a la lista.
+A pin holds two parts at most. ⟶ Un pasador sujeta como mucho dos piezas.
+Item ⟶ Elemento
+Part ⟶ Pieza
+Drive ⟶ Mando
+Stop ⟶ Parada
+Value ⟶ Valor
+set ⟶ fijar
+Write this value in the file; unticked, it is left out. ⟶ Escribe este valor en el archivo; sin marcar, se omite.
+How solid the colour is, from 0 to 1. ⟶ La solidez del color, de 0 a 1.
+Drag them on the page. ⟶ Arrástralas en la página.
+Not editable here. ⟶ No se puede editar aquí.
+# corners ⟶ # esquinas
+1 corner ⟶ 1 esquina
+# values ⟶ # valores
+1 value ⟶ 1 valor
+x ⟶ x
+y ⟶ y
+Which scene you are editing: this page’s own, or one placed on it. ⟶ Qué escena estás editando: la propia de la página o una colocada en ella.
+This page ⟶ Esta página
+Choose something to place on the page. ⟶ Elige algo para colocarlo en la página.
+Click the page to place: ⟶ Haz clic en la página para colocar:
+Stop placing. ⟶ Deja de colocar.
+Select this part. Shift-click to select several. ⟶ Selecciona esta pieza. Con Mayús y clic seleccionas varias.
+All parts ⟶ Todas las piezas
+No parts yet. ⟶ Todavía no hay piezas.
+How hard things fall, in m/s² — Earth is 9.81 and zero is off ⟶ Con qué fuerza caen las cosas, en m/s²: en la Tierra es 9,81 y con cero no hay gravedad
+Joints and ropes ⟶ Articulaciones y cuerdas
+A round solid. Click the page to place it. ⟶ Un sólido redondo. Haz clic en la página para colocarlo.
+A rectangle. Click the page to place it. ⟶ Un rectángulo. Haz clic en la página para colocarlo.
+A bar with round ends. Click the page to place it. ⟶ Una barra con los extremos redondos. Haz clic en la página para colocarla.
+A solid with corners of your own. Click the page to place it. ⟶ Un sólido con las esquinas que quieras. Haz clic en la página para colocarlo.
+A run of straight segments, such as a floor or a wall. Click the page to place it. ⟶ Una serie de tramos rectos, como un suelo o una pared. Haz clic en la página para colocarla.
+A place with nothing on it yet. Click the page to place it. ⟶ Un lugar que aún no tiene nada. Haz clic en la página para colocarlo.
+Holds two parts together at one spot. Click the page where they meet. ⟶ Sujeta dos piezas en un mismo sitio. Haz clic en la página donde se juntan.
+Keeps two parts at a distance. Click the parts on the page. ⟶ Mantiene dos piezas a una distancia. Haz clic en las piezas de la página.
+A rope that bends and hangs. Click the page to place it. ⟶ Una cuerda que se dobla y cuelga. Haz clic en la página para colocarla.
+Shapes ⟶ Formas
+Bodies ⟶ Cuerpos
+Joints ⟶ Articulaciones
+Drives ⟶ Motores
+Input and controls ⟶ Entrada y mandos
+Forces ⟶ Fuerzas
+Sensors ⟶ Sensores
+Structure ⟶ Estructura
+Transforms ⟶ Posición
+Transform ⟶ Colocación
+Box ⟶ Caja
+Capsule ⟶ Cápsula
+Polygon ⟶ Polígono
+Collision ⟶ Colisión
+Collision group ⟶ Grupo de colisión
+Collision set ⟶ Conjunto de colisión
+Boundary ⟶ Límite
+Dynamic body ⟶ Cuerpo móvil
+Rope ⟶ Cuerda
+World friction ⟶ Rozamiento con el suelo
+Pin joint ⟶ Pasador
+Joint ⟶ Articulación
+Link ⟶ Barra
+Point on line ⟶ Punto sobre línea
+Deformable ⟶ Deformable
+Motor ⟶ Motor
+Motor pin ⟶ Pasador con motor
+Link drive ⟶ Motor de barra
+Link friction ⟶ Freno de barra
+Lerp to target ⟶ Acercarse a un objetivo
+Copy position ⟶ Copiar posición
+Follow ⟶ Seguir
+Input mapping ⟶ Asignación de entrada
+On press ⟶ Al pulsar
+Draggable ⟶ Se puede arrastrar
+Follows mouse ⟶ Sigue al ratón
+Avoids pointer ⟶ Esquiva el puntero
+Instantiator ⟶ Generador de copias
+Force source ⟶ Fuente de fuerza
+Force on press ⟶ Fuerza al pulsar
+Sensor ⟶ Sensor
+Graphic ⟶ Gráfico
+Filled ⟶ Relleno
+Rope line ⟶ Trazo de la cuerda
+Sound player ⟶ Reproductor de sonido
+Collision sound ⟶ Sonido al chocar
+Group ⟶ Grupo
+Instance ⟶ Copia
+Viewport ⟶ Encuadre
+Nested demo ⟶ Prueba anidada
+pos ⟶ posición
+Where it is, in metres; y points up. ⟶ Dónde está, en metros; la y apunta hacia arriba.
+rotation ⟶ giro
+How far it is turned, in degrees ⟶ Cuánto está girado, en grados
+scale ⟶ escala
+How big it is — 1 is as drawn ⟶ Su tamaño: con 1 es como se dibujó
+radius ⟶ radio
+The disc's radius, in metres ⟶ El radio del disco, en metros
+offset ⟶ desplazamiento
+Where the disc sits on this object, in its own frame ⟶ Dónde queda el disco en este objeto, en sus propios ejes
+How wide the box is, in metres, across the shape's own +x ⟶ El ancho de la caja, en metros, a lo largo del eje +x de la forma
+How tall the box is, in metres, across the shape's own +y ⟶ El alto de la caja, en metros, a lo largo del eje +y de la forma
+Where the box sits on this object, in its own frame ⟶ Dónde queda la caja en este objeto, en sus propios ejes
+How far the box is turned inside this object, in degrees ⟶ Cuánto está girada la caja dentro del objeto, en grados
+length ⟶ longitud
+The segment's length, in metres; the caps stand a radius beyond each end ⟶ La longitud del tramo, en metros; las puntas sobresalen un radio por cada extremo
+How far the segment is swept, in metres ⟶ El grosor alrededor del tramo, en metros
+Where the capsule sits on this object, in its own frame ⟶ Dónde queda la cápsula en este objeto, en sus propios ejes
+How far the capsule is turned inside this object, in degrees ⟶ Cuánto está girada la cápsula dentro del objeto, en grados
+points ⟶ puntos
+The corners, in order, measured from the position ⟶ Las esquinas, en orden, medidas desde la posición
+starts ⟶ comienzos
+Where each outline after the first starts ⟶ Dónde empieza cada contorno después del primero
+The corners, in order, measured from the position — from the origin with none ⟶ Las esquinas, en orden, medidas desde la posición; desde el origen si no la hay
+closed ⟶ cerrada
+Whether the last point joins the first ⟶ Si el último punto se une con el primero
+How thick the run of segments is, in metres ⟶ El grosor de la serie de tramos, en metros
+friction ⟶ rozamiento
+0 is ice; a slope holds while tan θ ≤ this ⟶ 0 es hielo; en una pendiente se sujeta mientras tan θ ≤ este valor
+bounce ⟶ rebote
+0 lands dead; 1 comes back as fast as it arrived ⟶ Con 0 cae muerto; con 1 vuelve tan rápido como llegó
+softness ⟶ blandura
+0 is rigid; 1 gives everything the shape has — half of it under its own weight, more under load ⟶ Con 0 es rígida; con 1 cede todo lo que puede: la mitad por su propio peso y más con carga
+layers ⟶ capas
+Which layers this shape is on — two shapes touch where their layers overlap ⟶ En qué capas está esta forma: dos formas se tocan cuando comparten capa
+collision group ⟶ grupo de colisión
+The sets this object passes through the rest of — it collides with everything else ⟶ Los conjuntos cuyos demás miembros atraviesa; choca con todo lo demás
+Let things run into this shape — off, it is still drawn, still weighs what it weighs and still swings where it swings ⟶ Deja que las cosas choquen con esta forma; si la quitas, se sigue dibujando, pesa lo mismo y se balancea igual
+name ⟶ nombre
+What this set is called, which is what the row on an object shows ⟶ Cómo se llama este conjunto, que es lo que se ve en la fila de cada objeto
+Things collide with the inside of the frame, so what plays cannot leave it ⟶ Las cosas chocan con el interior del encuadre, así que nada en juego puede salirse
+bottom ⟶ abajo
+Whether the bottom of the frame stops things ⟶ Si el borde de abajo del encuadre detiene las cosas
+top ⟶ arriba
+Whether the top of the frame stops things ⟶ Si el borde de arriba del encuadre detiene las cosas
+Whether the left of the frame stops things ⟶ Si el borde izquierdo del encuadre detiene las cosas
+Whether the right of the frame stops things ⟶ Si el borde derecho del encuadre detiene las cosas
+lock position ⟶ fijar posición
+Hold it where it is — a step takes it nowhere, though it may still turn ⟶ Lo mantiene donde está: no se desplaza, aunque sí puede girar
+lock rotation ⟶ fijar giro
+Stop it turning — a disc then slides instead of rolling ⟶ Impide que gire: un disco resbala en vez de rodar
+auto mass ⟶ masa automática
+Weigh the collider's area rather than using the mass below ⟶ Pesa según el área de la forma en lugar de usar la masa de abajo
+mass ⟶ masa
+How much it weighs, used when the mass is not worked out from the shape. ⟶ Cuánto pesa; se usa cuando la masa no se calcula a partir de la forma.
+drag ⟶ freno del aire
+0 coasts forever; larger stops it sooner ⟶ Con 0 sigue sin parar; cuanto mayor, antes se detiene
+angular drag ⟶ freno del giro
+0 spins forever; larger settles it sooner ⟶ Con 0 gira sin parar; cuanto mayor, antes se calma
+The corners the rope runs through, in order, measured from the position ⟶ Las esquinas por las que pasa la cuerda, en orden, medidas desde la posición
+segment ⟶ tramo
+How long each capsule is cut to, in metres — the run takes a whole number of them ⟶ La longitud de cada tramo, en metros: el recorrido lleva un número entero de ellos
+How thick the rope is, in metres ⟶ El grosor de la cuerda, en metros
+The give in the joint between two segments; 0 is a rope that cannot stretch ⟶ La holgura de la unión entre dos tramos; con 0 la cuerda no se estira
+damping ⟶ amortiguación
+How that give settles: 1 is critical ⟶ Cómo se calma esa holgura: 1 es el valor crítico
+stiff ⟶ rígida
+Whether the rope springs back at all; off is the free end of the bend slider ⟶ Si la cuerda recupera la forma; desactivado es el extremo libre del control de doblez
+bend softness ⟶ blandura al doblar
+How hard it springs back once it is stiff; 0 is a rope that cannot bend at all ⟶ Con qué fuerza recupera la forma cuando es rígida; con 0 la cuerda no se dobla
+bend damping ⟶ amortiguación del doblez
+How that spring settles: 1 is critical ⟶ Cómo se calma ese muelle: 1 es el valor crítico
+bends back to ⟶ vuelve a
+Where a stiff rope wants to be: the run you drew, or straight ⟶ La forma que busca una cuerda rígida: el recorrido que dibujaste o la línea recta
+the shape it was drawn in ⟶ la forma en que se dibujó
+a straight line ⟶ una línea recta
+self collide ⟶ choca consigo misma
+Whether the rope collides with itself, so it can pile and knot ⟶ Si la cuerda choca consigo misma, para que pueda amontonarse y anudarse
+0 coasts forever; larger stops each segment sooner ⟶ Con 0 sigue sin parar; cuanto mayor, antes se detiene cada tramo
+0 spins forever; larger settles each segment's turning sooner ⟶ Con 0 gira sin parar; cuanto mayor, antes se calma el giro de cada tramo
+Play only: rest it on a rough floor, so a shove slides it and it stops rather than coasting ⟶ Solo al jugar: lo apoya en un suelo áspero, así un empujón lo desliza y se para en vez de seguir
+sliding ⟶ deslizamiento
+The force it takes to get this moving, in N ⟶ La fuerza necesaria para moverlo, en N
+turning ⟶ giro sobre el suelo
+The torque it takes to get this turning, in N·m ⟶ El par necesario para hacerlo girar, en N·m
+The parts held together here ⟶ Las piezas que se sujetan aquí
+body ⟶ cuerpo
+A part the joint holds — the world, where it names none ⟶ Una pieza que sujeta la articulación; el mundo si no indica ninguna
+at ⟶ en
+Where the joint is on it, in that part's own frame — in the world's, for the world ⟶ Dónde está la articulación en la pieza, en sus ejes; en los del mundo si es el mundo
+along the rope ⟶ a lo largo de la cuerda
+How far along the rope this member holds it, 0 at one end and 1 at the other ⟶ En qué punto de la cuerda la sujeta: 0 en un extremo y 1 en el otro
+angle ⟶ ángulo
+Which way the joint points out of it, in its own frame — in the world's, for the world — the zero every range about it is measured from ⟶ Hacia dónde apunta la articulación desde la pieza, en sus ejes (en los del mundo si es el mundo): el cero desde el que se miden los márgenes
+Play behaviour: the parts held exactly together → drifting off each other ⟶ Al jugar: las piezas sujetas con exactitud → separándose entre sí
+How the parts settle back together: 0 springs past the pin, 1 arrives without overshooting ⟶ Cómo vuelven a juntarse las piezas: con 0 rebotan más allá del pasador; con 1 llegan sin pasarse
+one way ⟶ en un solo sentido
+Play only: the second part is held to the first and the first feels none of it — a decoration carried by a rig without loading it ⟶ Solo al jugar: la segunda pieza va sujeta a la primera sin que esta lo note, como un adorno que no le pesa
+turn friction ⟶ rozamiento al girar
+Play only: the torque it takes to turn the parts against each other, in N·m ⟶ Solo al jugar: el par necesario para girar una pieza contra otra, en N·m
+slide friction ⟶ rozamiento al separarse
+Play only: the force it takes to pull the parts apart where the joint gives, in N ⟶ Solo al jugar: la fuerza necesaria para separar las piezas donde la articulación cede, en N
+The part at the first end of the link. ⟶ La pieza del primer extremo de la barra.
+The part at the other end of the link. ⟶ La pieza del otro extremo de la barra.
+a ⟶ a
+b ⟶ b
+p ⟶ p
+t ⟶ t
+a at ⟶ punto en a
+Where the first end is attached on its part, in metres. ⟶ Dónde se sujeta el primer extremo en su pieza, en metros.
+b at ⟶ punto en b
+Where the other end is attached on its part, in metres. ⟶ Dónde se sujeta el otro extremo en su pieza, en metros.
+How long the link is, in metres. ⟶ La longitud de la barra, en metros.
+Play behaviour at the ends of the range: rigid rod → loose spring ⟶ Al jugar, en los extremos del margen: varilla rígida → muelle suelto
+How the give in the link settles. ⟶ Cómo se calma la holgura de la barra.
+mode ⟶ modo
+The edit mode of the link: "authored" or "dynamic". ⟶ El modo de edición de la barra: «authored» (fijado) o «dynamic» (dinámico).
+use min ⟶ usar mínimo
+Whether the link has a shortest length. ⟶ Si la barra tiene una longitud mínima.
+min ⟶ mínimo
+The shortest the link may get, in metres. ⟶ Lo más corta que puede quedar la barra, en metros.
+use max ⟶ usar máximo
+Whether the link has a longest length. ⟶ Si la barra tiene una longitud máxima.
+max ⟶ máximo
+The longest the link may get, in metres. ⟶ Lo más larga que puede quedar la barra, en metros.
+The part at the corner of the angle. ⟶ La pieza del vértice del ángulo.
+The part at the end of the first arm. ⟶ La pieza del final del primer lado.
+The part at the end of the other arm. ⟶ La pieza del final del otro lado.
+limit ⟶ limitar
+Whether the angle is held inside a range. ⟶ Si el ángulo se mantiene dentro de un margen.
+The smallest angle allowed, in degrees. ⟶ El ángulo más pequeño permitido, en grados.
+The largest angle allowed, in degrees. ⟶ El ángulo más grande permitido, en grados.
+The edit mode of the angle: "authored" or "dynamic". ⟶ El modo de edición del ángulo: «authored» (fijado) o «dynamic» (dinámico).
+Play behaviour at the limit: hard stop → springy ⟶ Al jugar, en el límite: tope seco → elástico
+How the angle settles at its limit. ⟶ Cómo se calma el ángulo en su límite.
+The point that stays on the line. ⟶ El punto que se queda sobre la línea.
+The part where the line starts. ⟶ La pieza donde empieza la línea.
+The part where the line ends. ⟶ La pieza donde acaba la línea.
+Where on the line the point sits: 0 is the start, 1 is the end. ⟶ En qué punto de la línea está: 0 es el principio y 1 el final.
+Whether there is a lowest place on the line. ⟶ Si hay un punto mínimo en la línea.
+t min ⟶ t mínima
+The lowest place on the line the point may reach. ⟶ Lo más atrás de la línea que puede llegar el punto.
+Whether there is a highest place on the line. ⟶ Si hay un punto máximo en la línea.
+t max ⟶ t máxima
+The highest place on the line the point may reach. ⟶ Lo más adelante de la línea que puede llegar el punto.
+Hold the bend inside the range below ⟶ Mantiene el doblez dentro del margen de abajo
+How far it may bend one way, in degrees ⟶ Cuánto se puede doblar hacia un lado, en grados
+And the other ⟶ Y hacia el otro
+Added to both ends of the range, in degrees — what a driver moves to swing the bend without changing its width ⟶ Se suma a los dos extremos del margen, en grados: es lo que mueve un mando para balancear el doblez sin cambiar su amplitud
+edit mode ⟶ modo de edición
+While editing: dynamic — the range follows the bend · authored — the numbers are yours, and the pose tool holds the bend to them ⟶ Al editar: dinámico, el margen sigue al doblez · fijado, los números son tuyos y la herramienta de postura los respeta
+dynamic ⟶ dinámico
+authored ⟶ fijado
+Play behaviour at the ends of the bend: hard stop → springy ⟶ Al jugar, en los extremos del doblez: tope seco → elástico
+How the bend settles at a limit: 0 bounces off it, 1 stops without overshooting ⟶ Cómo se calma el doblez en un límite: con 0 rebota; con 1 se para sin pasarse
+anchors ⟶ anclajes
+What holds this drawing, and bends it ⟶ Lo que sujeta este dibujo y lo dobla
+id ⟶ identificador
+The name of this anchor. ⟶ El nombre de este anclaje.
+rest ⟶ reposo
+Where this anchor attaches on the picture ⟶ Dónde se sujeta este anclaje en el dibujo
+target ⟶ objetivo
+Where it pulls to, when it is held by nothing ⟶ Hacia dónde tira cuando nada lo sujeta
+point id ⟶ pieza que sujeta
+The entity this anchor is held by — nothing means it stays where it was put ⟶ La pieza que sujeta este anclaje; si no hay ninguna, se queda donde se puso
+Which end of the connection holds it ⟶ Qué extremo de la unión lo sujeta
+speed ⟶ velocidad
+How fast it turns the parts against the reference, in degrees a second — 360 is one turn a second, and a minus sign is the other way ⟶ A qué velocidad gira las piezas respecto a la de referencia, en grados por segundo: 360 es una vuelta por segundo y con el signo menos gira al revés
+Play only: turn the parts this pin holds against the first of them, a turn a second to start with ⟶ Solo al jugar: gira las piezas que sujeta este pasador respecto a la primera, de entrada una vuelta por segundo
+torque ⟶ par
+How hard it may push to get there: strains and stalls → simply at the speed ⟶ Cuánto puede empujar para lograrlo: se esfuerza y se atasca → va sin más a la velocidad
+Play only: drive this connection's ends apart at a rate, a fifth of a metre a second to start with ⟶ Solo al jugar: separa los extremos de esta unión a un ritmo, de entrada un quinto de metro por segundo
+How fast it drives the ends apart, in metres a second — a minus sign pulls them together ⟶ A qué velocidad separa los extremos, en metros por segundo; con el signo menos los junta
+force ⟶ fuerza
+Play only: make this connection hard to lengthen or shorten, whatever is pulling on it ⟶ Solo al jugar: cuesta alargar o acortar esta unión, tire lo que tire de ella
+The force it takes to lengthen or shorten it, in N ⟶ La fuerza necesaria para alargarla o acortarla, en N
+The entity to ease towards ⟶ La pieza a la que se va acercando
+amount ⟶ cantidad
+How much of the gap it closes each frame: 0 never moves, 1 arrives at once ⟶ Qué parte de la distancia recorre en cada fotograma: con 0 no se mueve y con 1 llega de golpe
+from ⟶ desde
+Where to copy from — wire this to another entity's position ⟶ De dónde copiar: conéctalo a la posición de otra pieza
+Added to what was copied, so the two need not sit on top of each other ⟶ Se suma a lo copiado, para que las dos no tengan que quedar una encima de otra
+Play only: the frame springs to a point on a body, so a run follows a character or a car through the world ⟶ Solo al jugar: el encuadre va como con un muelle hacia un punto de un cuerpo, para seguir a un personaje o un coche por el mundo
+The body to follow — drag the frame's cross onto one to pick it, and the point on it ⟶ El cuerpo que se sigue: arrastra la cruz del encuadre sobre uno para elegirlo, y el punto en él
+point on target ⟶ punto en el objetivo
+Where on that body the frame follows, in the body's own frame — so it turns and scales with the body ⟶ Qué punto del cuerpo sigue el encuadre, en los ejes del cuerpo: gira y cambia de tamaño con él
+point in frame ⟶ punto en el encuadre
+Where in the frame that point sits, across the rectangle: 0.5, 0.5 is the middle and 0, 0 the bottom left corner ⟶ Dónde queda ese punto dentro del rectángulo: 0,5 y 0,5 es el centro; 0 y 0, la esquina inferior izquierda
+frequency ⟶ frecuencia
+How fast the frame catches up, in wobbles a second — 0 is the spring off ⟶ Lo rápido que alcanza el encuadre, en oscilaciones por segundo; con 0 no hay muelle
+1 arrives without overshooting, 0 wobbles forever, above 1 is slower ⟶ Con 1 llega sin pasarse, con 0 oscila sin parar y por encima de 1 va más lento
+The values that pressing changes, one per row. ⟶ Los valores que cambian al pulsar, uno por fila.
+drives ⟶ mandos
+source ⟶ origen
+The object whose shape has to be pressed — nothing means any press anywhere ⟶ El objeto cuya forma hay que pulsar; si no hay ninguno, vale pulsar en cualquier sitio
+component ⟶ componente
+Which component on this object it drives ⟶ Qué componente de este objeto acciona
+prop ⟶ propiedad
+And which of that component's values ⟶ Y cuál de los valores de ese componente
+off ⟶ sin pulsar
+What it holds while nothing is pressed ⟶ Lo que vale mientras no se pulsa nada
+on ⟶ al pulsar
+And while something is ⟶ Y mientras se pulsa
+Where it sits while nothing is pressed ⟶ Dónde está mientras no se pulsa nada
+to ⟶ hasta
+invert ⟶ invertir
+Off while something is pressed, rather than on ⟶ Se apaga al pulsar, en lugar de encenderse
+travel ⟶ recorrido
+move — it travels at the speed below · jump — it is there at once ⟶ mover: avanza a la velocidad de abajo · saltar: llega de golpe
+jump ⟶ saltar
+How fast it travels, in units a second — zero leaves it where it stands ⟶ Lo rápido que avanza, en unidades por segundo; con cero se queda donde está
+hold facing ⟶ mantener orientación
+Hold the facing it was picked up at, with a spring — off, a grab leaves the turn alone ⟶ Mantiene con un muelle la orientación que tenía al cogerlo; desactivado, al agarrarlo no se toca el giro
+facing softness ⟶ blandura de la orientación
+How much the held facing gives — 0 holds it exactly, 1 barely holds it at all ⟶ Cuánto cede la orientación: con 0 se mantiene exacta y con 1 casi nada
+facing damping ⟶ amortiguación de la orientación
+How the held facing settles: 0 wobbles about it, 1 comes back without overshooting ⟶ Cómo se calma la orientación: con 0 oscila a su alrededor y con 1 vuelve sin pasarse
+Pick this up by hand while the scene plays ⟶ Se puede coger con la mano mientras la escena está en marcha
+This can be pressed — drag from its dot to say what that works ⟶ Se puede pulsar: arrastra desde su punto para decir qué acciona
+Play only: this point goes wherever the cursor is ⟶ Solo al jugar: este punto va donde esté el cursor
+Play only: this backs away from any pointer that comes near it ⟶ Solo al jugar: se aparta de cualquier puntero que se acerque
+How close a pointer comes before it pushes, in metres — 0 is off ⟶ A qué distancia del puntero empieza a apartarse, en metros; con 0 está desactivado
+center ⟶ centro
+Where the circle sits on this object, in its own frame ⟶ Dónde queda el círculo en este objeto, en sus propios ejes
+Play only: something wired to this puts a copy of a scene into the world here ⟶ Solo al jugar: algo conectado a esto pone aquí una copia de una escena
+scene ⟶ escena
+Which scene a copy is made of ⟶ De qué escena se hace la copia
+Where the copy lands, measured from this object and turned with it ⟶ Dónde aparece la copia, medido desde este objeto y girando con él
+What fires it — drag a wire here from a button's dot ⟶ Lo que lo dispara: arrastra hasta aquí un cable desde el punto de un botón
+What starts the run over — drag a wire here from a sensor's or a button's dot ⟶ Lo que vuelve a empezar la partida: arrastra hasta aquí un cable desde el punto de un sensor o de un botón
+Play only: push while a finger is held on this — one gravity of lift to start with ⟶ Solo al jugar: empuja mientras un dedo lo mantiene pulsado; de entrada, una gravedad hacia arriba
+The push added every tick this is held, in gravity's units — +y is up, so lift is positive ⟶ El empujón que se suma en cada paso mientras se mantiene pulsado, en unidades de gravedad: +y es hacia arriba, así que elevar es positivo
+What the push lands on — nothing means this object itself ⟶ Sobre qué cae el empujón; si no hay nada, sobre este mismo objeto
+What has to be pressed — nothing means this object's own shape, or any press at all when it has none ⟶ Qué hay que pulsar; si no se indica, la forma de este objeto, o cualquier sitio si no tiene
+The body this pushes — drag the arrow's tail onto one to pick it, and the point on it ⟶ El cuerpo al que empuja: arrastra la cola de la flecha sobre uno para elegirlo, y el punto en él
+Where the push acts: on the body it is aimed at, from where its mass is and in the body's own axes — or a place in the world while it is aimed at nothing ⟶ Dónde actúa el empujón: en el cuerpo al que apunta, desde su centro de masa y en sus ejes; o en un lugar del mundo si no apunta a nada
+The same push added every tick, in gravity's units — +y is up, so lift is positive ⟶ El mismo empujón sumado en cada paso, en unidades de gravedad: +y es hacia arriba, así que elevar es positivo
+space ⟶ ejes
+Which axes the push is read in: the world's, or the target's own, which turns with it ⟶ En qué ejes se lee el empujón: los del mundo o los del objetivo, que giran con él
+Local ⟶ Propios
+Notice what stands in this shape — drag from its dot to say what that works ⟶ Detecta lo que hay dentro de esta forma: arrastra desde su punto para decir qué acciona
+watches ⟶ vigila
+Which layers this sensor watches — it notices a shape whose layers overlap it ⟶ Qué capas vigila este sensor: detecta las formas que comparten alguna
+order ⟶ orden
+Which drawings go on top: a higher number is drawn later. ⟶ Qué dibujos quedan encima: el número más alto se dibuja después.
+visible ⟶ visible
+Draw this — off, it is still here and still does everything else it does ⟶ Dibújalo; si lo desactivas, sigue ahí y hace todo lo demás igual
+opacity ⟶ opacidad
+How solid it is — 0 fades it away without hiding it ⟶ Su solidez: con 0 se desvanece sin ocultarse
+tint ⟶ tinte
+Multiplied into everything this draws — white leaves it alone ⟶ Tiñe todo lo que dibuja; con blanco queda igual
+asset ⟶ recurso
+Which drawing of this file it shows. ⟶ Qué dibujo de este archivo muestra.
+color ⟶ color
+What the shape is filled with ⟶ El color con que se rellena la forma
+Draw this shape in the scene, so it is there with no editor too — off, it is an outline the editor draws and nothing a player sees ⟶ Dibuja esta forma en la escena para que se vea también sin editor; desactivado, es un contorno que solo dibuja el editor y el jugador no ve
+What the rope is drawn in ⟶ El color con que se dibuja la cuerda
+padding ⟶ margen
+How far out from the rope's own skin it is drawn, in metres — 0 is exactly the thickness it collides at, and below 0 draws it inside the collider ⟶ A qué distancia del borde de la cuerda se dibuja, en metros: 0 es justo el grosor con el que choca y por debajo de 0 se dibuja por dentro
+smooth ⟶ suavizado
+0 draws the chain's own corners; 1 rounds them into a curve through the joints ⟶ Con 0 se dibujan las esquinas de la cadena; con 1 se redondean en una curva que pasa por las uniones
+The audio event this plays, out of the ones this document has ⟶ El sonido que reproduce, de entre los que tiene este documento
+volume ⟶ volumen
+How loud, from silent to the event's own level ⟶ El volumen, desde el silencio hasta el nivel propio del sonido
+rate ⟶ velocidad de reproducción
+How fast it plays, in octaves — the pitch goes with it, and 0 is as recorded ⟶ La velocidad a la que suena, en octavas: el tono cambia con ella y 0 es como se grabó
+Whether the sound starts again when it ends. ⟶ Si el sonido vuelve a empezar al acabar.
+Play a sound when this hits something, louder the harder it hits ⟶ Suena cuando golpea algo, más fuerte cuanto más fuerte es el golpe
+The audio event a hit plays, out of the ones this document has ⟶ El sonido que se oye al golpear, de entre los que tiene este documento
+quiet ⟶ golpe suave
+The impact speed a hit starts to be heard at, in metres a second ⟶ La velocidad de impacto a partir de la que se oye el golpe, en metros por segundo
+loud ⟶ golpe fuerte
+The impact speed a hit is at full volume at, in metres a second ⟶ La velocidad de impacto a la que el golpe suena a todo volumen, en metros por segundo
+How loud the hardest hit is, as a share of the event's own volume ⟶ Lo que suena el golpe más fuerte, como parte del volumen propio del sonido
+gap ⟶ intervalo
+The least time between two hits from this object, in milliseconds ⟶ El tiempo mínimo entre dos golpes de este objeto, en milisegundos
+What moves together — one row per member, in the order they were grouped ⟶ Lo que se mueve junto: una fila por miembro, en el orden en que se agruparon
+holds ⟶ contiene
+Which scene this is a copy of. ⟶ De qué escena es copia.
+Where the copy sits, in metres. ⟶ Dónde está la copia, en metros.
+How far the copy is turned, in degrees. ⟶ Cuánto está girada la copia, en grados.
+overrides ⟶ cambios propios
+The values this copy changes; they cannot be edited here. ⟶ Los valores que cambia esta copia; no se pueden editar aquí.
+How the frame meets a view that is not the same shape. Fit: all of the frame is in view. Fill: the frame covers the view, cropping. Width: the frame's width spans the view. Height: its height does. ⟶ Cómo se ajusta el encuadre a una vista de otra proporción. Encajar: se ve el encuadre entero. Llenar: cubre la vista y recorta. Ancho: su ancho ocupa la vista. Alto: lo ocupa su alto.
+Fit ⟶ Encajar
+Fill ⟶ Llenar
+Frame ⟶ Marco
+Where the frame is and how much world is in it, in metres. Both extents are authored whichever mode is on — the mode says which are read ⟶ Dónde está el encuadre y cuánto mundo abarca, en metros. Las dos medidas se guardan sea cual sea el modo, que decide cuál se usa
+Center ⟶ Centro
+The middle of the frame, in metres. ⟶ El centro del encuadre, en metros.
+The width and height of the frame, in metres. ⟶ El ancho y el alto del encuadre, en metros.
+Background ⟶ Fondo
+The colour this scene is painted on, here and on a page with no editor ⟶ El color sobre el que se pinta la escena, aquí y en una página sin editor
+strength ⟶ fuerza de prueba
+A leaf before any group ⟶ Un valor suelto antes de los grupos
+spring ⟶ muelle
+A group of test values. ⟶ Un grupo de valores de prueba.
+stiffness ⟶ rigidez
+A test number. ⟶ Un número de prueba.
+Absent until it is written ⟶ No existe hasta que se escribe
+A second group of test values. ⟶ Un segundo grupo de valores de prueba.
+Two deep — a fold inside a fold ⟶ Dos niveles: un pliegue dentro de otro
+locked ⟶ bloqueado
+A test switch. ⟶ Un interruptor de prueba.
+A pair is one row, not a group ⟶ Un par ocupa una fila, no un grupo
+label ⟶ etiqueta
+A test text. ⟶ Un texto de prueba.
+A reference, nested or not, is the same row ⟶ Una referencia, anidada o no, ocupa la misma fila
+weights ⟶ pesos
+Several plain values — an item is drawn by its leaf's own drawer ⟶ Varios valores sueltos: cada uno se dibuja según su tipo
+A test number in a list. ⟶ Un número de prueba dentro de una lista.
+aimed at ⟶ apunta a
+Several references, one row each ⟶ Varias referencias, una por fila
+stops ⟶ paradas
+Several structs — a heading per item over its own rows ⟶ Varios bloques, cada uno con su título y sus filas
+A test place between 0 and 1. ⟶ Un lugar de prueba entre 0 y 1.
+hold ⟶ retener
+Add circle ⟶ Añadir círculo
+Add box ⟶ Añadir caja
+Add capsule ⟶ Añadir cápsula
+Add polygon ⟶ Añadir polígono
+Add line ⟶ Añadir línea
+Add point ⟶ Añadir punto
+Add pin ⟶ Añadir pasador
+Add link ⟶ Añadir barra
+Add rope ⟶ Añadir cuerda
+Move ⟶ Mover
+Move pin ⟶ Mover pasador
+Nudge ⟶ Ajustar posición
+Turn ⟶ Girar
+Resize ⟶ Cambiar tamaño
+Add corner ⟶ Añadir esquina
+Move corner ⟶ Mover esquina
+Remove corner ⟶ Quitar esquina
+Takes this corner away, while enough are left ⟶ Quita esta esquina, mientras queden suficientes
+Makes a copy beside it ⟶ Hace una copia al lado
+Takes it off the page ⟶ Lo quita de la página
+Delete part ⟶ Borrar pieza
+Delete {n} parts ⟶ Borrar {n} piezas
+Pin to what is under it ⟶ Sujetar a lo que hay debajo
+Joins it at its middle to the body below ⟶ Lo une por el centro al cuerpo de debajo
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

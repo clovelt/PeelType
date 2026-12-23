@@ -1,0 +1,1140 @@
+// draw-edit.js — the on-page edit tools for a draw scene (the Objects scene): select, move, turn, resize,
+// reshape, delete, duplicate, and create shapes and joints. It lays one SVG over the game's layer, reads the
+// parts as they START from game().editScenes(), and writes every change as that scene's patch (draw-edits.js).
+// It never touches the running scene: the page builds again from the patch.
+
+import { patchMany, freshId } from './draw-edits.js';
+import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
+import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
+import { shapeFrame } from './body-shapes.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const DEG = Math.PI / 180, RAD = 180 / Math.PI;
+const DRAG_PX = 3, DOUBLE_MS = 400, NUDGE_MS = 400, OUTLINE_POINTS = 24, OUTLINE_RINGS = 8;
+const SOLIDS = ['circle', 'box', 'capsule', 'polygon'];
+const CORNERED = { polygon: 3, line: 2, rope: 2 }; // components with a list of corners, and the fewest they keep
+const KINDS = ['circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
+const ADD_NAMES = {
+  circle: 'Add circle', box: 'Add box', capsule: 'Add capsule', polygon: 'Add polygon', line: 'Add line',
+  point: 'Add point', pin: 'Add pin', link: 'Add link', rope: 'Add rope'
+};
+
+/* ---------- numbers and geometry ---------- */
+
+const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const round = (v, step) => (Number.isFinite(v) ? Math.round(v / step) / Math.round(1 / step) : 0);
+const rm = v => round(v, 1e-4);   // metres
+const rd = v => round(v, 0.01);   // degrees
+const pt = (p, q = { x: 0, y: 0 }) => ({ x: num(p?.x, q.x), y: num(p?.y, q.y) });
+const rpt = p => ({ x: rm(p.x), y: rm(p.y) });
+const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+const mul = (a, k) => ({ x: a.x * k, y: a.y * k });
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const rot = (p, deg) => { const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG); return { x: c * p.x - s * p.y, y: s * p.x + c * p.y }; };
+const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+const apply = (m, p) => matApply(m, p.x, p.y);
+
+const boundsOf = pts => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  return x0 <= x1 ? { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 } : null;
+};
+const inRing = (p, ring) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+};
+// the closest spot of a segment: { d, t }
+const onSegment = (p, a, b) => {
+  const v = sub(b, a), l2 = v.x * v.x + v.y * v.y;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * v.x + (p.y - a.y) * v.y) / l2)) : 0;
+  return { d: dist(p, add(a, mul(v, t))), t };
+};
+// how far along a polyline (0…1) the closest spot to p is
+const alongLine = (p, pts) => {
+  let best = Infinity, at = 0, walked = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const s = onSegment(p, pts[i - 1], pts[i]), l = dist(pts[i - 1], pts[i]);
+    if (s.d < best) { best = s.d; at = walked + s.t * l; }
+    walked += l;
+  }
+  return { d: best, along: walked > 0 ? at / walked : 0 };
+};
+const pointAlong = (pts, along) => {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1], pts[i]);
+  let d = Math.max(0, Math.min(1, along)) * total;
+  for (let i = 1; i < pts.length; i++) {
+    const l = dist(pts[i - 1], pts[i]);
+    if (d <= l || i === pts.length - 1) return add(pts[i - 1], mul(sub(pts[i], pts[i - 1]), l > 0 ? d / l : 0));
+    d -= l;
+  }
+  return pts[0] || { x: 0, y: 0 };
+};
+// the corners that matter most: keeps at most `max` points of a closed ring (Douglas–Peucker, best first)
+function thinRing(pts, max) {
+  const n = pts.length;
+  if (n <= max) return pts;
+  let far = 0;
+  for (let i = 1; i < n; i++) if (dist(pts[i], pts[0]) > dist(pts[far], pts[0])) far = i;
+  const keep = new Set([0, far]);
+  const worst = (a, b) => { // the point of the run a..b furthest from its chord
+    let best = null;
+    for (let i = a + 1; i < b; i++) {
+      const d = onSegment(pts[i % n], pts[a % n], pts[b % n]).d;
+      if (!best || d > best.d) best = { a, b, i, d };
+    }
+    return best;
+  };
+  const open = [worst(0, far), worst(far, n)].filter(Boolean);
+  while (keep.size < max && open.length) {
+    let k = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].d > open[k].d) k = i;
+    const { a, b, i } = open.splice(k, 1)[0];
+    keep.add(i % n);
+    for (const part of [worst(a, i), worst(i, b)]) if (part) open.push(part);
+  }
+  return [...keep].sort((a, b) => a - b).map(i => pts[i]);
+}
+// a drawing asset as a few light rings in the drawing's own frame (kept per asset)
+const outlineCache = new WeakMap();
+function drawingRings(asset) {
+  if (!asset || typeof asset !== 'object') return [];
+  let rings = outlineCache.get(asset);
+  if (rings) return rings;
+  rings = [];
+  for (const layer of asset.content?.layers || []) for (const face of layer?.faces || []) {
+    const pts = face?.area?.points || [], starts = face?.area?.contours?.length ? face.area.contours : [0];
+    for (let i = 0; i < starts.length; i++) {
+      const ring = pts.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : pts.length);
+      if (ring.length > 2) { const b = boundsOf(ring); rings.push({ ring, size: (b.x1 - b.x0) * (b.y1 - b.y0) }); }
+    }
+  }
+  rings = rings.sort((a, b) => b.size - a.size).slice(0, OUTLINE_RINGS).map(r => thinRing(r.ring, OUTLINE_POINTS));
+  outlineCache.set(asset, rings);
+  return rings;
+}
+
+const f1 = v => (Math.round(v * 10) / 10);
+const pathOf = (pts, closed) => (pts.length ? `M${pts.map(p => `${f1(p.x)} ${f1(p.y)}`).join('L')}${closed ? 'Z' : ''}` : '');
+const ringD = (c, r) => `M${f1(c.x - r)} ${f1(c.y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const crossD = (c, r) => `M${f1(c.x - r)} ${f1(c.y)}h${2 * r}M${f1(c.x)} ${f1(c.y - r)}v${2 * r}`;
+const diamondD = (c, r) => `M${f1(c.x - r)} ${f1(c.y)}l${r} ${-r}l${r} ${r}l${-r} ${r}Z`;
+const headD = (tip, angle, size = 5) => {
+  const side = s => ({ x: tip.x - size * Math.cos(angle + s), y: tip.y - size * Math.sin(angle + s) });
+  return pathOf([side(0.55), tip, side(-0.55)]);
+};
+// the short arc round c from the direction of a to the direction of b (screen space)
+const arcD = (c, a, b, r) => {
+  const t0 = Math.atan2(a.y - c.y, a.x - c.x);
+  let span = Math.atan2(b.y - c.y, b.x - c.x) - t0;
+  span = Math.atan2(Math.sin(span), Math.cos(span));
+  const pts = [];
+  for (let i = 0; i <= 10; i++) pts.push({ x: c.x + r * Math.cos(t0 + span * i / 10), y: c.y + r * Math.sin(t0 + span * i / 10) });
+  return pathOf(pts);
+};
+
+/* ---------- reading a scene's parts ---------- */
+
+const collidersOf = C => SOLIDS.filter(n => C[n]);
+const scaleOf = C => (C.transform ? Math.max(num(C.transform.scale, 1), 0) : 1);
+// a part's own frame → the scene's metres. A rope is not turned by its transform (body-physics addRope).
+const localMat = C => (!C.transform ? [1, 0, 0, 1, 0, 0]
+  : drawEntityMat(C.rope ? { pos: C.transform.pos, scale: C.transform.scale } : C.transform));
+// where a collider sits inside its part (offset, rotation), and back
+const inFrame = (comp, p) => { const f = shapeFrame(comp?.offset, num(comp?.rotation)); return f ? { x: f.x + f.cos * p.x - f.sin * p.y, y: f.y + f.sin * p.x + f.cos * p.y } : p; };
+const outFrame = (comp, p) => rot(sub(p, pt(comp?.offset)), -num(comp?.rotation));
+const contoursOf = (name, comp) => {
+  const n = (comp?.points || []).length;
+  const starts = name === 'polygon' ? [0, ...(comp.starts || []).filter(s => s > 0 && s < n)] : [0];
+  return starts.map((a, i) => [a, i + 1 < starts.length ? starts[i + 1] : n]);
+};
+
+// one collider's rings in its part's frame
+function colliderRings(name, comp) {
+  if (name === 'circle') {
+    const r = Math.max(0, num(comp.radius, 0.1)), pts = [];
+    for (let i = 0; i < 24; i++) pts.push({ x: r * Math.cos(i / 12 * Math.PI), y: r * Math.sin(i / 12 * Math.PI) });
+    return [{ pts: pts.map(p => add(p, pt(comp.offset))), closed: true }];
+  }
+  if (name === 'box') {
+    const w = num(comp.width, 0.2) / 2, h = num(comp.height, 0.2) / 2;
+    return [{ pts: [{ x: -w, y: -h }, { x: w, y: -h }, { x: w, y: h }, { x: -w, y: h }].map(p => inFrame(comp, p)), closed: true }];
+  }
+  if (name === 'capsule') {
+    const l = num(comp.length, 0.1) / 2, r = Math.max(0, num(comp.radius, 0.05)), pts = [];
+    for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + Math.PI * i / 10; pts.push({ x: l + r * Math.cos(a), y: r * Math.sin(a) }); }
+    for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + Math.PI * i / 10; pts.push({ x: -l + r * Math.cos(a), y: r * Math.sin(a) }); }
+    return [{ pts: pts.map(p => inFrame(comp, p)), closed: true }];
+  }
+  const points = comp.points || [];
+  if (name === 'polygon') return contoursOf(name, comp).map(([a, b]) => ({ pts: points.slice(a, b).map(p => inFrame(comp, pt(p))), closed: true }));
+  return [{ pts: points.map(p => pt(p)), closed: comp.closed === true }];
+}
+
+// a rope's run in the scene's metres: through its saved segments when it has them, else its corners
+function ropeRun(C) {
+  const rope = C.rope, o = pt(C.transform?.pos), s = scaleOf(C);
+  const corners = (rope.points || []).map(p => add(o, mul(pt(p), s)));
+  const pose = rope.pose || [];
+  if (pose.length < 2 || !corners.length) return corners;
+  return [corners[0], ...pose.map(seg => add(o, mul(pt(seg.pos), s))), corners[corners.length - 1]];
+}
+
+/* ---------- the tools ---------- */
+
+export function createDrawEdit({ host, game, api }) {
+  const T = s => api.T(s);
+  const root = document.createElement('div');
+  root.className = 'dx-edit';
+  root.style.display = 'none';
+  const svg = document.createElementNS(SVG, 'svg');
+  const layer = cls => { const g = document.createElementNS(SVG, 'g'); g.setAttribute('class', cls); svg.appendChild(g); return g; };
+  const shapeLayer = layer('dx-shapes'), markLayer = layer('dx-marks'), handleLayer = layer('dx-handles'), draftLayer = layer('dx-draft');
+  root.appendChild(svg);
+  host.appendChild(root);
+
+  let active = false, dead = false, scopeId = null;
+  let data = null;               // the scoped scene as last read: { sceneId, ents, toPx, inv, patch, assets, own, … }
+  let selected = [], pending = new Set();
+  let nodes = new Map();         // id → { g, hit, line, cls }
+  let gesture = null, armedKind = null, shape = null, picking = null, lastDown = null;
+  let nudge = null, raf = 0;
+
+  /* ----- data ----- */
+
+  function readScene() {
+    const g = game();
+    const all = g?.editScenes?.() || [];
+    if (!all.length) return null;
+    return (scopeId && all.find(s => s.sceneId === scopeId)) || all.find(s => s.own) || all[0];
+  }
+  // reads the page afresh and draws again only when something changed; false while there is no page
+  function sync(force = false) {
+    const s = readScene();
+    if (!s) return false;
+    const same = data && !force && data.sceneId === s.sceneId && data.ents === s.entities && data.patch === s.patch
+      && data.toPx.every((v, i) => Math.abs(v - s.toPx[i]) < 1e-6) && data.W === host.clientWidth && data.H === host.clientHeight;
+    if (!same) {
+      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, W: host.clientWidth, H: host.clientHeight };
+      draw();
+      prune();
+    }
+    return true;
+  }
+  const comps = (id, draft) => draft?.[id] || data.ents[id]?.components;
+  const pxPerMetre = () => Math.sqrt(Math.abs(data.toPx[0] * data.toPx[3] - data.toPx[1] * data.toPx[2])) || 1;
+  const toWorld = px => apply(data.inv, px);
+  const screen = p => apply(data.toPx, p);
+  const partMat = C => matMul(data.toPx, localMat(C));
+  const toLocal = (C, px) => apply(matInvert(partMat(C)), px);
+  const localPx = e => { const r = root.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+  // a part's colliders (or, with none, its drawing) as rings on screen
+  function ringsPx(C, drawingFirst = true) {
+    const m = partMat(C);
+    let rings = [];
+    if (C.drawing && (drawingFirst || !collidersOf(C).length)) rings = drawingRings(data.assets[C.drawing.asset]).map(pts => ({ pts, closed: true }));
+    if (!rings.length) rings = [...collidersOf(C), ...(C.line ? ['line'] : [])].flatMap(n => colliderRings(n, C[n]));
+    return rings.map(r => ({ pts: r.pts.map(p => apply(m, p)), closed: r.closed }));
+  }
+
+  /* ----- joints: where they are ----- */
+
+  // the body parts and the world part a pin really uses (at most two, one of them the world)
+  function pinParts(C) {
+    const out = [];
+    for (const [i, p] of (C.pinJoint?.parts || []).entries()) {
+      if (out.length >= 2) break;
+      if (p.body ? out.some(q => q.p.body === p.body) : out.some(q => !q.p.body)) continue;
+      out.push({ p, i });
+    }
+    return out;
+  }
+  // the scene point a pin part stands on
+  function partPoint(part, draft) {
+    if (!part.body) return pt(part.at);
+    const B = comps(part.body, draft);
+    if (!B) return null;
+    if (part.along !== undefined && B.rope) return pointAlong(ropeRun(B), num(part.along));
+    return add(pt(B.transform?.pos), rot(mul(pt(part.at), scaleOf(B)), num(B.transform?.rotation)));
+  }
+  function pinPoint(C, draft) {
+    const parts = pinParts(C);
+    const first = parts.find(q => q.p.body && comps(q.p.body, draft)) || parts.find(q => !q.p.body);
+    return first ? partPoint(first.p, draft) : null;
+  }
+  // where a link's end, an angle's corner and the like are
+  function endPoint(id, at, draft) {
+    const B = id && comps(id, draft);
+    if (!B) return null;
+    if (B.pinJoint) return pinPoint(B, draft);
+    const o = pt(B.transform?.pos);
+    return at && collidersOf(B).length ? add(o, rot(mul(pt(at), scaleOf(B)), num(B.transform?.rotation))) : o;
+  }
+
+  /* ----- drawing ----- */
+
+  // what one part looks like in the overlay: { d, solid, mark, cls, size } (null: it has no place)
+  function describe(id, draft) {
+    const C = comps(id, draft);
+    if (!C) return null;
+    if (C.pinJoint) {
+      const w = pinPoint(C, draft);
+      if (!w) return null;
+      const c = screen(w);
+      let d = ringD(c, 4);
+      if (C.motor) {
+        const way = num(C.motor.speed) < 0 ? -1 : 1, end = { x: c.x + 8 * way, y: c.y };
+        d += ringD(c, 8) + headD({ x: c.x + 2.5 * way, y: c.y - 8 }, way > 0 ? 0 : Math.PI);
+      }
+      if (C.bend) {
+        const ends = pinParts(C).filter(q => q.p.body).map(q => endPoint(q.p.body, null, draft)).filter(Boolean).map(screen);
+        d += ends.length === 2 ? arcD(c, ends[0], ends[1], 11) : arcD(c, { x: c.x + 1, y: c.y }, { x: c.x, y: c.y - 1 }, 11);
+      }
+      return { d, solid: true, mark: true, size: 1 };
+    }
+    if (C.link) {
+      const a = endPoint(C.link.a, C.link.aAt, draft), b = endPoint(C.link.b, C.link.bAt, draft);
+      return a && b ? { d: pathOf([screen(a), screen(b)]), solid: false, mark: true, size: 1 } : null;
+    }
+    if (C.angle) {
+      const [p, a, b] = ['p', 'a', 'b'].map(k => endPoint(C.angle[k], null, draft));
+      return p && a && b ? { d: arcD(screen(p), screen(a), screen(b), 14), solid: false, mark: true, size: 1 } : null;
+    }
+    if (C.pointOnLine) {
+      const [p, a, b] = ['p', 'a', 'b'].map(k => endPoint(C.pointOnLine[k], null, draft));
+      return p && a && b ? { d: pathOf([screen(a), screen(b)]) + diamondD(screen(p), 5), solid: false, mark: true, cls: 'dx-guide', size: 1 } : null;
+    }
+    if (C.viewport?.rect) return describeFrame(C);
+    if (C.forceSource) {
+      const fs = C.forceSource, B = fs.target && comps(fs.target, draft);
+      const at = B ? add(pt(B.transform?.pos), rot(pt(fs.at), num(B.transform?.rotation))) : pt(fs.at);
+      let f = pt(fs.force, { x: 0, y: 9.81 });
+      if (B && fs.space === 'local') f = rot(f, num(B.transform?.rotation));
+      const a = screen(at), dir = sub(screen(add(at, f)), a), angle = Math.atan2(dir.y, dir.x);
+      const tip = { x: a.x + 34 * Math.cos(angle), y: a.y + 34 * Math.sin(angle) };
+      return { d: pathOf([a, tip]) + headD(tip, angle, 8), solid: false, mark: true, size: 1 };
+    }
+    if (C.instance && !C.transform) return { d: crossD(screen(pt(C.instance.at)), 6), solid: true, mark: true, size: 1 };
+    if (C.rope) {
+      const run = ropeRun(C).map(screen);
+      if (run.length < 2) return null;
+      // with no saved segments the canvas does not draw it, so it is always shown here
+      return { d: pathOf(run), solid: false, mark: !(C.rope.pose?.length && C.ropeLine), size: 1, rings: [run] };
+    }
+    if (collidersOf(C).length || C.line || C.drawing) {
+      const rings = ringsPx(C);
+      const all = rings.flatMap(r => r.pts), b = boundsOf(all);
+      if (!b) return null;
+      const seen = C.graphic && C.graphic.visible !== false && (C.drawing || C.filled);
+      return {
+        d: rings.map(r => pathOf(r.pts, r.closed)).join(''), solid: rings.some(r => r.closed), mark: !seen || Boolean(C.sensor),
+        cls: C.sensor ? 'dx-sensor' : '', size: (b.x1 - b.x0) * (b.y1 - b.y0), bounds: b
+      };
+    }
+    if (C.transform) return { d: crossD(screen(pt(C.transform.pos)), 5) + ringD(screen(pt(C.transform.pos)), 7), solid: true, mark: true, cls: 'dx-point', size: 1 };
+    return null;
+  }
+  // the camera's frame (dashed), and the walls it switches on, where the view really puts them
+  function describeFrame(C) {
+    const v = C.viewport, c = pt(v.rect.center), w = Math.max(num(v.rect.size?.x, 1), 0.01), h = Math.max(num(v.rect.size?.y, 1), 0.01);
+    const box = (bw, bh) => [screen({ x: c.x - bw / 2, y: c.y - bh / 2 }), screen({ x: c.x + bw / 2, y: c.y - bh / 2 }), screen({ x: c.x + bw / 2, y: c.y + bh / 2 }), screen({ x: c.x - bw / 2, y: c.y + bh / 2 })];
+    let walls = '';
+    if (C.boundary && data.own) {
+      const aspect = data.W / Math.max(1, Math.min(data.H, window.innerHeight));
+      const mode = ['fit', 'fill', 'width', 'height'].includes(v.mode) ? v.mode : 'fit';
+      const bx = aspect / w, by = 1 / h;
+      const k = mode === 'width' ? bx : mode === 'height' ? by : mode === 'fill' ? Math.max(bx, by) : Math.min(bx, by);
+      const [bl, br, tr, tl] = box(aspect / k, 1 / k);
+      // kept a pixel and a half inside the layer, so a wall at the screen's edge can be seen
+      const keep = p => ({ x: Math.max(1.5, Math.min(data.W - 1.5, p.x)), y: Math.max(1.5, Math.min(data.H - 1.5, p.y)) });
+      for (const [on, a, b] of [['bottom', bl, br], ['right', br, tr], ['top', tr, tl], ['left', tl, bl]]) if (C.boundary[on]) walls += pathOf([keep(a), keep(b)]);
+    }
+    return { d: pathOf(box(w, h), true), walls, solid: false, mark: true, cls: 'dx-frame', size: 1e12 };
+  }
+
+  function el(name, cls) { const n = document.createElementNS(SVG, name); n.setAttribute('class', cls); return n; }
+  function makeNode(id, info) {
+    const g = el('g', 'dx-part'), hit = el('path', 'dx-hit'), line = el('path', 'dx-line');
+    g.dataset.id = id;
+    g.append(hit, line);
+    const node = { g, hit, line, walls: null };
+    paintNode(node, info);
+    return node;
+  }
+  function paintNode(node, info) {
+    node.g.setAttribute('class', `dx-part ${info.solid ? 'dx-solid' : 'dx-open'}${info.mark ? ' dx-mark' : ''}${info.cls ? ' ' + info.cls : ''}${selected.includes(node.g.dataset.id) ? ' dx-sel' : ''}`);
+    node.hit.setAttribute('d', info.d + (info.walls || ''));
+    node.line.setAttribute('d', info.d);
+    if (info.walls !== undefined) {
+      if (!node.walls) { node.walls = el('path', 'dx-wall'); node.g.appendChild(node.walls); }
+      node.walls.setAttribute('d', info.walls);
+    }
+  }
+  function draw() {
+    nodes = new Map();
+    const shapes = [], marks = [];
+    for (const id of Object.keys(data.ents)) {
+      const info = describe(id);
+      if (!info) continue;
+      const node = makeNode(id, info);
+      nodes.set(id, node);
+      // the frame lies under everything; shapes go large to small, so the smallest under the pointer wins
+      if (info.cls === 'dx-frame') shapes.push([node, info.size]);
+      else (info.mark && (info.size <= 1) ? marks : shapes).push([node, info.size]);
+    }
+    shapes.sort((a, b) => b[1] - a[1]);
+    shapeLayer.replaceChildren(...shapes.map(s => s[0].g));
+    markLayer.replaceChildren(...marks.map(s => s[0].g));
+    drawHandles();
+  }
+  // moves the existing nodes to show parts as they would be (a gesture's preview)
+  function preview(draft) {
+    for (const [id, node] of nodes) {
+      const C = data.ents[id].components;
+      if (!draft?.[id] && !(C.pinJoint || C.link || C.angle || C.pointOnLine || C.forceSource)) continue;
+      const info = describe(id, draft);
+      if (info) paintNode(node, info);
+    }
+    drawHandles(draft);
+  }
+  function restore(ids) {
+    for (const id of ids) { const node = nodes.get(id), info = node && describe(id); if (info) paintNode(node, info); }
+    preview({});
+  }
+  function markSelection() {
+    for (const [id, node] of nodes) node.g.classList.toggle('dx-sel', selected.includes(id));
+    drawHandles();
+  }
+
+  /* ----- handles ----- */
+
+  // the handles of the one selected part: { key, kind, name, index, p (px) }
+  function handlesOf(id, draft) {
+    const C = comps(id, draft);
+    if (!C || C.pinJoint || C.link || C.angle || C.pointOnLine || C.viewport || C.forceSource) return { list: [] };
+    const list = [], m = partMat(C), at = p => apply(m, p);
+    let box = null, stem = '';
+    const isShape = C.transform && !C.rope && (collidersOf(C).length || C.drawing || C.line);
+    if (isShape) {
+      const b = boundsOf(ringsPx(C).flatMap(r => r.pts));
+      if (b) {
+        box = { x0: b.x0 - 6, y0: b.y0 - 6, x1: b.x1 + 6, y1: b.y1 + 6 };
+        const top = { x: b.cx, y: box.y0 }, turn = { x: b.cx, y: box.y0 - 18 };
+        stem = pathOf([top, turn]);
+        list.push({ key: 'turn', kind: 'turn', p: turn }, { key: 'size', kind: 'size', p: { x: box.x1, y: box.y1 } });
+      }
+    }
+    const dot = (name, kind, p, index) => list.push({ key: `${name}-${kind}-${index ?? ''}`, name, kind, index, p });
+    if (C.circle) dot('circle', 'radius', at(add(pt(C.circle.offset), { x: num(C.circle.radius, 0.1), y: 0 })));
+    if (C.box) {
+      dot('box', 'width', at(inFrame(C.box, { x: num(C.box.width, 0.2) / 2, y: 0 })));
+      dot('box', 'height', at(inFrame(C.box, { x: 0, y: num(C.box.height, 0.2) / 2 })));
+    }
+    if (C.capsule) {
+      dot('capsule', 'length', at(inFrame(C.capsule, { x: num(C.capsule.length, 0.1) / 2, y: 0 })));
+      dot('capsule', 'radius', at(inFrame(C.capsule, { x: 0, y: num(C.capsule.radius, 0.05) })));
+    }
+    for (const name of Object.keys(CORNERED)) {
+      if (!C[name]?.points) continue;
+      C[name].points.forEach((p, i) => dot(name, 'corner', at(name === 'polygon' ? inFrame(C[name], pt(p)) : pt(p)), i));
+    }
+    return { list, box, stem };
+  }
+  let handleNodes = new Map(), handleSig = '';
+  function drawHandles(draft) {
+    const id = selected.length === 1 && data?.ents[selected[0]] ? selected[0] : null;
+    const h = id ? handlesOf(id, draft) : { list: [] };
+    const sig = id ? id + '|' + h.list.map(x => x.key).join() : '';
+    if (sig !== handleSig || !draft) {
+      handleSig = sig;
+      handleNodes = new Map();
+      const kids = [];
+      if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
+      for (const x of h.list) {
+        const c = el('circle', `dx-handle dx-h-${x.kind}`);
+        c.setAttribute('r', '4.5');
+        c.dataset.key = x.key;
+        handleNodes.set(x.key, c);
+        kids.push(c);
+      }
+      handleLayer.replaceChildren(...kids);
+    }
+    if (h.box) {
+      const b = h.box;
+      handleNodes.get('box').setAttribute('d', pathOf([{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }], true) + h.stem);
+    }
+    for (const x of h.list) { const c = handleNodes.get(x.key); c.setAttribute('cx', f1(x.p.x)); c.setAttribute('cy', f1(x.p.y)); }
+  }
+
+  /* ----- selection ----- */
+
+  const selection = () => (selected.length && data ? { sceneId: data.sceneId, ids: [...selected] } : null);
+  function select(ids, { quiet = false } = {}) {
+    flushNudge();
+    if (active) sync();
+    const next = [...new Set(ids || [])].filter(id => !data || data.ents[id] || pending.has(id));
+    const changed = next.join('\n') !== selected.join('\n');
+    selected = next;
+    if (data) markSelection();
+    if (changed && !quiet) api.onSelect(selection());
+  }
+  // drops what is no longer there (but keeps what was just written and has not appeared yet)
+  function prune() {
+    for (const id of [...pending]) if (data.ents[id]) pending.delete(id);
+    const next = selected.filter(id => data.ents[id] || pending.has(id));
+    const changed = next.length !== selected.length;
+    selected = next;
+    markSelection();
+    if (changed) api.onSelect(selection());
+  }
+
+  /* ----- writing ----- */
+
+  const finite = v => (typeof v === 'number' ? Number.isFinite(v) : v === undefined ? false : !v || typeof v !== 'object' || Object.values(v).every(finite));
+  // one undo step: { id: components | null }
+  function write(changes, name, ids) {
+    const s = readScene();
+    if (!s || !data || s.sceneId !== data.sceneId) return false;
+    const list = Object.entries(changes).filter(([id, c]) => c === null || JSON.stringify(c) !== JSON.stringify(s.entities[id]?.components));
+    if (!list.length) return false;
+    const clean = Object.fromEntries(list.map(([id, c]) => [id, c === null ? null : JSON.parse(JSON.stringify(c))]));
+    if (list.some(([, c]) => c !== null && !finite(c))) { console.warn('draw-edit: a number is not finite, nothing written', changes); return false; }
+    pending = new Set(Object.keys(clean).filter(id => clean[id] && !s.entities[id]));
+    api.write(s.sceneId, patchMany(s.patch, clean, s.fileEntities), name);
+    sync();
+    if (ids) select(ids);
+    return true;
+  }
+
+  /* ----- moving, turning, resizing ----- */
+
+  const bodiesOfPin = C => pinParts(C).filter(q => q.p.body).map(q => q.p.body);
+  // pins that hang only on the parts being changed bring their world side along
+  function carryPins(changes, moved, map, turn = 0) {
+    for (const [id, e] of Object.entries(data.ents)) {
+      const C = e.components;
+      if (!C.pinJoint || changes[id]) continue;
+      const bodies = bodiesOfPin(C);
+      if (!bodies.length || !bodies.every(b => moved.has(b)) || !pinParts(C).some(q => !q.p.body)) continue;
+      const next = structuredClone(C);
+      for (const { p, i } of pinParts(C)) {
+        if (p.body) continue;
+        next.pinJoint.parts[i].at = rpt(map(pt(p.at)));
+        if (turn && p.angle !== undefined) next.pinJoint.parts[i].angle = rd(wrap(p.angle + turn));
+      }
+      changes[id] = next;
+    }
+  }
+  const movable = C => C.transform || C.instance || C.line || C.viewport?.rect || (C.forceSource && !C.forceSource.target);
+  // { id: components } after moving the parts by d (metres)
+  function moved(ids, d) {
+    const changes = {}, moving = new Set(ids.filter(id => data.ents[id] && !data.ents[id].components.pinJoint && movable(data.ents[id].components)));
+    const shift = p => add(p, d);
+    for (const id of moving) {
+      const C = structuredClone(data.ents[id].components);
+      if (C.transform) C.transform.pos = rpt(shift(pt(C.transform.pos)));
+      else if (C.instance) C.instance.at = rpt(shift(pt(C.instance.at)));
+      else if (C.line) C.line.points = C.line.points.map(p => rpt(shift(pt(p))));
+      else if (C.viewport?.rect) C.viewport.rect.center = rpt(shift(pt(C.viewport.rect.center)));
+      else C.forceSource.at = rpt(shift(pt(C.forceSource.at)));
+      changes[id] = C;
+    }
+    carryPins(changes, moving, shift);
+    for (const id of ids) {
+      const C = data.ents[id]?.components;
+      if (!C?.pinJoint) continue;
+      const from = pinPoint(C);
+      // a pin whose bodies are all moving with it has nothing of its own to do
+      const bodies = bodiesOfPin(C);
+      if (!from || (bodies.length && bodies.every(b => moving.has(b)))) { if (bodies.length) carryPins(changes, moving, shift); continue; }
+      const to = add(from, d), next = structuredClone(C);
+      for (const { p, i } of pinParts(C)) {
+        const part = next.pinJoint.parts[i];
+        if (!p.body) { part.at = rpt(to); continue; }
+        const B = data.ents[p.body]?.components;
+        if (!B || moving.has(p.body)) continue;
+        if (p.along !== undefined && B.rope) part.along = round(alongLine(to, ropeRun(B)).along, 1e-4);
+        else part.at = rpt(mul(rot(sub(to, pt(B.transform?.pos)), -num(B.transform?.rotation)), 1 / (scaleOf(B) || 1)));
+      }
+      changes[id] = next;
+    }
+    return changes;
+  }
+  function turned(id, degrees) {
+    const C = structuredClone(data.ents[id].components), was = num(C.transform.rotation), o = pt(C.transform.pos);
+    C.transform.rotation = rd(degrees);
+    const by = C.transform.rotation - was, changes = { [id]: C };
+    carryPins(changes, new Set([id]), p => add(o, rot(sub(p, o), by)), by);
+    return changes;
+  }
+  function scaled(id, factor) {
+    const C = structuredClone(data.ents[id].components), was = scaleOf(C) || 1, o = pt(C.transform.pos);
+    C.transform.scale = Math.max(0.01, round(was * factor, 1e-4));
+    const k = C.transform.scale / was, changes = { [id]: C };
+    carryPins(changes, new Set([id]), p => add(o, mul(sub(p, o), k)));
+    return changes;
+  }
+  // one shape handle dragged to a screen point
+  function reshaped(id, h, px) {
+    const C = structuredClone(data.ents[id].components), comp = C[h.name];
+    const local = toLocal(data.ents[id].components, px);
+    if (h.kind === 'corner') {
+      comp.points[h.index] = rpt(h.name === 'polygon' ? outFrame(comp, local) : local);
+      if (h.name === 'rope') comp.pose = [];
+    } else if (h.name === 'circle') comp.radius = Math.max(0.001, rm(dist(local, pt(comp.offset))));
+    else {
+      const q = outFrame(comp, local);
+      if (h.kind === 'width') comp.width = Math.max(0.002, rm(2 * Math.abs(q.x)));
+      else if (h.kind === 'height') comp.height = Math.max(0.002, rm(2 * Math.abs(q.y)));
+      else if (h.kind === 'length') comp.length = Math.max(0, rm(2 * Math.abs(q.x)));
+      else comp.radius = Math.max(0.001, rm(Math.abs(q.y)));
+    }
+    return { [id]: C };
+  }
+
+  /* ----- corners ----- */
+
+  // the edge of a cornered part nearest a screen point, within 8 px: { name, after, at }
+  function edgeAt(C, px) {
+    const m = partMat(C);
+    let best = null;
+    for (const name of Object.keys(CORNERED)) {
+      const comp = C[name];
+      if (!comp?.points) continue;
+      const pts = comp.points.map(p => apply(m, name === 'polygon' ? inFrame(comp, pt(p)) : pt(p)));
+      for (const [a, b] of contoursOf(name, comp)) {
+        const closed = name === 'polygon' || (name === 'line' && comp.closed);
+        for (let i = a; i < (closed ? b : b - 1); i++) {
+          const j = i + 1 < b ? i + 1 : a, s = onSegment(px, pts[i], pts[j]);
+          if (s.d <= 8 && (!best || s.d < best.d)) best = { d: s.d, name, after: i, at: add(pts[i], mul(sub(pts[j], pts[i]), s.t)) };
+        }
+      }
+    }
+    return best;
+  }
+  function addCorner(id, edge) {
+    const C = structuredClone(data.ents[id].components), comp = C[edge.name], local = toLocal(data.ents[id].components, edge.at);
+    comp.points.splice(edge.after + 1, 0, rpt(edge.name === 'polygon' ? outFrame(comp, local) : local));
+    if (comp.starts) comp.starts = comp.starts.map(s => (s > edge.after ? s + 1 : s));
+    if (edge.name === 'rope') comp.pose = [];
+    write({ [id]: C }, T('Add corner'));
+  }
+  function removeCorner(id, name, index) {
+    if (!active || !sync() || !data.ents[id]?.components[name]) return;
+    const C = structuredClone(data.ents[id].components), comp = C[name];
+    const run = contoursOf(name, comp).find(([a, b]) => index >= a && index < b);
+    if (!run || run[1] - run[0] <= CORNERED[name]) return;
+    comp.points.splice(index, 1);
+    if (comp.starts) comp.starts = comp.starts.map(s => (s > index ? s - 1 : s));
+    if (name === 'rope') comp.pose = [];
+    write({ [id]: C }, T('Remove corner'));
+  }
+
+  /* ----- delete, duplicate ----- */
+
+  function remove(ids) {
+    if (!sync()) return;
+    const gone = new Set(ids.filter(id => data.ents[id]));
+    if (!gone.size) return;
+    const changes = {};
+    for (const id of gone) changes[id] = null;
+    // what hung on a deleted part stays where it was: a pin's side becomes the world, a force stays in place
+    for (const [id, e] of Object.entries(data.ents)) {
+      const C = e.components;
+      if (gone.has(id)) continue;
+      if (C.pinJoint && bodiesOfPin(C).some(b => gone.has(b))) {
+        const parts = pinParts(C), left = parts.filter(q => q.p.body && !gone.has(q.p.body));
+        if (!left.length) { changes[id] = null; continue; }
+        const hasWorld = parts.some(q => !q.p.body), next = structuredClone(C);
+        next.pinJoint.parts = parts.flatMap(({ p }) => {
+          if (!p.body || !gone.has(p.body)) return [structuredClone(p)];
+          if (hasWorld) return [];
+          const world = { at: rpt(partPoint(p)) };
+          if (p.angle !== undefined) world.angle = rd(wrap(p.angle + num(data.ents[p.body].components.transform?.rotation)));
+          return [world];
+        });
+        changes[id] = next;
+      }
+      const fs = C.forceSource;
+      if (fs?.target && gone.has(fs.target) && data.ents[fs.target]) {
+        const B = data.ents[fs.target].components.transform, next = structuredClone(C);
+        next.forceSource.at = rpt(add(pt(B?.pos), rot(pt(fs.at), num(B?.rotation))));
+        if (fs.space === 'local' && fs.force) next.forceSource.force = rpt(rot(pt(fs.force), num(B?.rotation)));
+        delete next.forceSource.target;
+        changes[id] = next;
+      }
+    }
+    const name = gone.size === 1 ? T('Delete part') : T('Delete {n} parts').replace('{n}', gone.size);
+    write(changes, name, []);
+  }
+
+  const wordFor = C => (C.pinJoint ? 'pin' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
+  const newId = (C, also) => freshId(data.ents, wordFor(C), also);
+  function duplicate(ids) {
+    if (!sync()) return;
+    const list = ids.filter(id => data.ents[id]);
+    if (!list.length) return;
+    const names = {}, taken = [];
+    for (const id of list) { names[id] = newId(data.ents[id].components, taken); taken.push(names[id]); }
+    const off = sub(toWorld({ x: 20, y: 20 }), toWorld({ x: 0, y: 0 }));
+    const shifted = moved(list, off);
+    const set = Object.fromEntries(list.map(id => [id, { id, components: structuredClone(shifted[id] || data.ents[id].components) }]));
+    // a duplicated pin whose bodies are duplicated too keeps its place on them; its world side moves along
+    const copies = renameDrawEntities(set, id => names[id]);
+    for (const [id, e] of Object.entries(set)) {
+      const C = e.components;
+      if (!C.pinJoint) continue;
+      const bodies = bodiesOfPin(C);
+      if (bodies.length && bodies.every(b => set[b])) for (const { p, i } of pinParts(C)) if (!p.body) copies[names[id]].components.pinJoint.parts[i].at = rpt(add(pt(data.ents[id].components.pinJoint.parts[i].at), off));
+    }
+    write(Object.fromEntries(Object.values(copies).map(e => [e.id, e.components])), T('Duplicate'), taken);
+  }
+
+  /* ----- what is under a point ----- */
+
+  const isSolid = C => C.transform && !C.viewport && !C.pinJoint && (C.rope || collidersOf(C).length || (C.drawing && C.dynamicBody));
+  // the bodies under a screen point, the topmost first: [{ id, along }]
+  function bodiesAt(px) {
+    const found = [];
+    Object.entries(data.ents).forEach(([id, e], i) => {
+      const C = e.components;
+      if (!isSolid(C)) return;
+      const order = num(C.graphic?.order, num(C.drawing?.order, 0));
+      if (C.rope) {
+        const s = alongLine(px, ropeRun(C).map(screen));
+        if (s.d <= 8) found.push({ id, order, i, along: round(s.along, 1e-4) });
+      } else if (ringsPx(C, false).some(r => inRing(px, r.pts))) found.push({ id, order, i });
+    });
+    return found.sort((a, b) => b.order - a.order || b.i - a.i);
+  }
+
+  // a pin at a spot: the two topmost bodies under it, or the one and the world
+  function makePin(px, under) {
+    if (!under.length) return false;
+    const w = toWorld(px), changes = {}, id = newId({ pinJoint: {} });
+    const part = h => {
+      const B = data.ents[h.id].components, turn = num(B.transform.rotation);
+      const out = { body: h.id, at: rpt(mul(rot(sub(w, pt(B.transform.pos)), -turn), 1 / (scaleOf(B) || 1))), angle: rd(wrap(-turn)) };
+      if (h.along !== undefined) out.along = h.along;
+      return out;
+    };
+    const pair = under.slice(0, 2);
+    const parts = pair.length === 2 ? [part(pair[1]), part(pair[0])] : [part(pair[0]), { at: rpt(w), angle: 0 }];
+    changes[id] = { pinJoint: { ...drawComponentDefault('pinJoint'), parts } };
+    return write(changes, T('Add pin'), [id]);
+  }
+  /* ----- creating ----- */
+
+  const base = names => Object.fromEntries(names.map(n => [n, drawComponentDefault(n)]));
+  const at = p => ({ ...drawComponentDefault('transform'), pos: rpt(p) });
+  function finish(C, kind) {
+    const id = newId(C);
+    disarm();
+    write({ [id]: C }, T(ADD_NAMES[kind]), [id]);
+  }
+  // circle, box and capsule from a press at `a`, released at `b` (screen px)
+  function sizedShape(kind, a, b) {
+    const k = pxPerMetre(), c = toWorld(a), dragged = dist(a, b) >= DRAG_PX;
+    const size = Math.min(data.W, Math.min(data.H, window.innerHeight)) / 12 / k;
+    const d = sub(toWorld(b), c);
+    const C = { transform: at(c), ...base([kind, 'dynamicBody', 'collision', 'graphic', 'filled']) };
+    if (kind === 'circle') C.circle.radius = Math.max(0.005, rm(dragged ? Math.hypot(d.x, d.y) : size / 2));
+    if (kind === 'box') {
+      C.box.width = Math.max(0.01, rm(dragged ? 2 * Math.abs(d.x) : size));
+      C.box.height = Math.max(0.01, rm(dragged ? 2 * Math.abs(d.y) : size));
+    }
+    if (kind === 'capsule') {
+      const half = dragged ? Math.hypot(d.x, d.y) : size / 2;
+      C.capsule.length = Math.max(0.01, rm(2 * half));
+      C.capsule.radius = Math.max(0.005, rm(half / 2.5));
+      if (dragged) C.transform.rotation = rd(Math.atan2(d.y, d.x) * RAD);
+    }
+    return C;
+  }
+  // polygon, line, rope from their clicked corners
+  function finishRun() {
+    if (!shape || !sync()) return;
+    const kind = armedKind;
+    let pts = shape.pts.filter((p, i, all) => i === 0 || dist(p, all[i - 1]) >= DRAG_PX);
+    if (kind === 'polygon' && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 8) pts = pts.slice(0, -1);
+    if (pts.length < CORNERED[kind]) return;
+    const world = pts.map(toWorld), b = boundsOf(world), centre = rpt({ x: b.cx, y: b.cy });
+    const points = world.map(p => rpt(sub(p, centre)));
+    let C;
+    if (kind === 'polygon') {
+      let area = 0;
+      points.forEach((p, i) => { const q = points[(i + 1) % points.length]; area += p.x * q.y - q.x * p.y; });
+      if (Math.abs(area) < 1e-8) return;
+      if (area < 0) points.reverse(); // counterclockwise, as his own shapes are
+      C = { transform: at(centre), polygon: { points }, ...base(['dynamicBody', 'collision', 'graphic', 'filled']) };
+    } else if (kind === 'line') {
+      C = { transform: at(centre), line: { ...drawComponentDefault('line'), points }, ...base(['collision', 'graphic', 'filled']) };
+    } else {
+      C = { transform: at(centre), rope: { ...drawComponentDefault('rope'), points }, ...base(['ropeLine', 'graphic', 'collision']) };
+    }
+    finish(C, kind);
+  }
+  // what a link can hold under a screen point: a bare point first (it is small), else the topmost body
+  function linkable(px) {
+    const point = Object.keys(data.ents).find(id => {
+      const C = data.ents[id].components;
+      return C.transform && !C.rope && !C.viewport && !collidersOf(C).length && !C.drawing && dist(screen(pt(C.transform.pos)), px) <= 8;
+    });
+    return point || bodiesAt(px).find(h => h.along === undefined)?.id || null;
+  }
+  function makeLink(a, b) {
+    const A = data.ents[a].components, B = data.ents[b].components;
+    const length = rm(dist(pt(A.transform.pos), pt(B.transform.pos)));
+    finish({ link: { ...drawComponentDefault('link'), a, b, length, min: length, max: length } }, 'link');
+  }
+
+  function showDraft(d) {
+    let node = draftLayer.firstChild;
+    if (!d) { draftLayer.replaceChildren(); return; }
+    if (!node) { node = el('path', 'dx-line'); draftLayer.appendChild(node); }
+    node.setAttribute('d', d);
+  }
+  function runPreview(to) {
+    if (!shape?.pts.length) return;
+    const pts = to ? [...shape.pts, to] : shape.pts;
+    showDraft(pathOf(pts) + shape.pts.map(p => ringD(p, 2.5)).join(''));
+  }
+
+  function createDown(e) {
+    const px = localPx(e), kind = armedKind;
+    if (kind === 'point') return finish({ transform: at(toWorld(px)) }, kind);
+    if (kind === 'pin') { if (makePin(px, bodiesAt(px))) disarm(); return; }
+    if (kind === 'link') {
+      const id = linkable(px);
+      if (!id) return;
+      if (!shape) {
+        shape = { a: id, pts: [screen(pt(data.ents[id].components.transform.pos))] };
+        nodes.get(id)?.g.classList.add('dx-picked');
+        runPreview(px);
+      } else if (id !== shape.a && data.ents[shape.a]) makeLink(shape.a, id);
+      return;
+    }
+    if (CORNERED[kind]) {
+      const double = lastDown && e.timeStamp - lastDown.t < DOUBLE_MS && dist(lastDown.px, px) < 6;
+      lastDown = { t: e.timeStamp, px };
+      if (!shape) shape = { pts: [] };
+      if (kind === 'polygon' && shape.pts.length >= 3 && dist(px, shape.pts[0]) < 8) return finishRun();
+      if (double && shape.pts.length >= CORNERED[kind]) return finishRun();
+      if (!shape.pts.length || dist(px, shape.pts[shape.pts.length - 1]) >= DRAG_PX) shape.pts.push(px);
+      return runPreview(px);
+    }
+    begin(e, {
+      move(q) { showDraft(ringsPx(sizedShape(kind, px, q)).map(r => pathOf(r.pts, r.closed)).join('')); },
+      up(q) { showDraft(null); if (sync()) finish(sizedShape(kind, px, q), kind); },
+      cancel() { showDraft(null); }
+    });
+  }
+
+  function disarm(tell = true) {
+    if (!armedKind) return;
+    armedKind = null;
+    shape = null;
+    lastDown = null;
+    showDraft(null);
+    root.classList.remove('dx-armed');
+    for (const node of nodes.values()) node.g.classList.remove('dx-picked');
+    if (tell) api.onArm(null);
+  }
+  function arm(kind) {
+    endGesture();
+    flushNudge();
+    disarm(false);
+    endPick(null);
+    if (!kind || !KINDS.includes(kind) || !active) return;
+    armedKind = kind;
+    root.classList.add('dx-armed');
+    sync();
+  }
+
+  /* ----- picking a part for someone else ----- */
+
+  function endPick(id) {
+    const p = picking;
+    if (!p) return;
+    picking = null;
+    root.classList.remove('dx-picking');
+    p.done(id);
+  }
+  function pickPart(filter, done) {
+    disarm();
+    endPick(null);
+    picking = { filter, done };
+    root.classList.add('dx-picking');
+  }
+
+  /* ----- pointer ----- */
+
+  // follows one pointer until it lifts; `move` and `up` only hear of it once it has gone 3 px
+  function begin(e, g) {
+    const start = localPx(e);
+    let went = false;
+    const onMove = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      const q = localPx(ev);
+      if (!went && dist(q, start) < DRAG_PX) return;
+      went = true;
+      if (data) g.move(q, ev);
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      gesture = null;
+    };
+    const onUp = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      stop();
+      const q = localPx(ev);
+      g.up(went ? q : start, ev, went); // without a drag it is a click, at the point pressed
+    };
+    const onCancel = () => { stop(); g.cancel?.(); };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    gesture = { cancel: onCancel };
+  }
+  function endGesture() { gesture?.cancel(); }
+
+  // a drag that previews `make(point)` and writes it on release
+  function drag(e, ids, make, name) {
+    const seen = data;
+    let last = null;
+    begin(e, {
+      move(q, ev) { if (data !== seen) return; last = make(q, ev); preview(last); },
+      up(q, ev, went) {
+        if (!went || !last) return;
+        const now = readScene();
+        if (!now || !sync() || data.ents !== seen.ents || !write(last, name)) restore(ids);
+      },
+      cancel() { if (data === seen) restore(ids); }
+    });
+  }
+
+  function onDown(e) {
+    if (!active || !sync()) return;
+    if (armedKind) {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      document.activeElement?.blur?.();
+      createDown(e);
+      return;
+    }
+    const handle = e.target.closest?.('.dx-handle'), part = e.target.closest?.('.dx-part');
+    if (!handle && !part) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.button !== 0) return;
+    flushNudge();
+    endGesture();
+    document.activeElement?.blur?.();
+    if (picking) {
+      for (const node of document.elementsFromPoint(e.clientX, e.clientY)) {
+        const id = root.contains(node) && node.closest?.('.dx-part')?.dataset.id;
+        if (id && picking.filter(data.ents[id])) return endPick(id);
+      }
+      return;
+    }
+    const px = localPx(e);
+    if (handle) return onHandle(e, handle.dataset.key);
+    const id = part.dataset.id;
+    const double = lastDown && lastDown.id === id && e.timeStamp - lastDown.t < DOUBLE_MS && dist(lastDown.px, px) < 6;
+    lastDown = { id, t: e.timeStamp, px };
+    if (double && selected.length === 1 && selected[0] === id) {
+      const edge = edgeAt(data.ents[id].components, px);
+      if (edge) { lastDown = null; return addCorner(id, edge); }
+    }
+    if (e.shiftKey) {
+      select(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+      return;
+    }
+    if (!selected.includes(id)) select([id]);
+    const ids = [...selected], start = toWorld(px);
+    drag(e, ids, q => moved(ids, sub(toWorld(q), start)), ids.length === 1 && data.ents[id].components.pinJoint ? T('Move pin') : T('Move'));
+  }
+
+  function onHandle(e, key) {
+    const id = selected[0];
+    const h = id && data.ents[id] && handlesOf(id).list.find(x => x.key === key);
+    if (!h) return;
+    const C = data.ents[id].components, px = localPx(e);
+    if (h.kind === 'turn') {
+      const o = screen(pt(C.transform.pos)), was = num(C.transform.rotation);
+      const angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD, from = angle(px);
+      return drag(e, [id], (q, ev) => {
+        let a = was + wrap(angle(q) - from);
+        if (ev.shiftKey) a = Math.round(a / 15) * 15;
+        return turned(id, a);
+      }, T('Turn'));
+    }
+    if (h.kind === 'size') {
+      const o = screen(pt(C.transform.pos)), from = Math.max(4, dist(o, px));
+      return drag(e, [id], q => scaled(id, dist(o, q) / from), T('Resize'));
+    }
+    // the dot keeps its place under the pointer, however far off its middle it was taken
+    const grab = sub(h.p, px);
+    drag(e, [id], q => reshaped(id, h, add(q, grab)), h.kind === 'corner' ? T('Move corner') : T('Resize'));
+  }
+
+  // the preview of an unfinished shape follows the pointer
+  function onHover(e) {
+    if (!active || !armedKind || !shape || gesture) return;
+    runPreview(localPx(e));
+  }
+
+  function onContext(e) {
+    if (!active || !sync()) return;
+    if (armedKind) { e.preventDefault(); return; }
+    const handle = e.target.closest?.('.dx-handle'), part = e.target.closest?.('.dx-part');
+    if (!handle && !part) return;
+    e.preventDefault(); e.stopPropagation();
+    flushNudge();
+    if (handle) {
+      const h = selected.length === 1 && handlesOf(selected[0]).list.find(x => x.key === handle.dataset.key);
+      if (!h || h.kind !== 'corner') return;
+      const id = selected[0];
+      api.menu(e.clientX, e.clientY, [{ label: T('Remove corner'), help: T('Takes this corner away, while enough are left'), run: () => removeCorner(id, h.name, h.index) }]);
+      return;
+    }
+    const id = part.dataset.id;
+    if (!selected.includes(id)) select([id]);
+    const ids = [...selected];
+    const items = [
+      { label: T('Duplicate'), help: T('Makes a copy beside it'), run: () => duplicate(ids) },
+      { label: T('Delete'), help: T('Takes it off the page'), run: () => remove(ids) }
+    ];
+    const under = pinnable(id);
+    if (ids.length === 1 && under) {
+      items.push('-', {
+        label: T('Pin to what is under it'), help: T('Joins it at its middle to the body below'),
+        run: () => { if (!active || !sync() || !data.ents[id]) return; const u = pinnable(id); if (u) makePin(u.px, u.pair); }
+      });
+    }
+    api.menu(e.clientX, e.clientY, items);
+  }
+  // the body under this body's middle, if any: { px, pair: [this, that] }
+  function pinnable(id) {
+    const C = data.ents[id]?.components;
+    if (!C || !isSolid(C) || C.rope) return null;
+    const px = screen(pt(C.transform.pos));
+    const other = bodiesAt(px).find(h => h.id !== id);
+    return other ? { px, pair: [{ id }, other] } : null;
+  }
+
+  /* ----- keys ----- */
+
+  const typing = t => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+  function flushNudge() {
+    const n = nudge;
+    if (!n) return;
+    nudge = null;
+    clearTimeout(n.timer);
+    if (active && !dead && data === n.seen && readScene()) { if (!write(n.changes, T('Nudge'))) restore(n.ids); }
+  }
+  // is this key one of ours right now? (the editor asks before it runs a shortcut of its own on the same key)
+  function takesKey(e) {
+    if (!active || typing(e.target)) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') return Boolean(gesture || armedKind || picking || selected.length);
+    if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) return true;
+    if (armedKind || !selected.length) return false;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) return true;
+    if (mod && e.key.toLowerCase() === 'd') return true;
+    return Boolean(ARROWS[e.key]) && !mod && !e.altKey;
+  }
+  function onKey(e) {
+    if (!active || typing(e.target)) return;
+    const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') {
+      if (gesture) { eat(); endGesture(); if (armedKind) disarm(); return; }
+      if (armedKind) { eat(); return disarm(); }
+      if (picking) { eat(); return endPick(null); }
+      if (selected.length) { eat(); return select([]); }
+      return;
+    }
+    if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) { eat(); return finishRun(); }
+    if (armedKind || !selected.length) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) { eat(); flushNudge(); endGesture(); return remove([...selected]); }
+    if (mod && e.key.toLowerCase() === 'd') { eat(); flushNudge(); endGesture(); return duplicate([...selected]); }
+    const arrow = ARROWS[e.key];
+    if (!arrow || mod || e.altKey || !sync()) return;
+    eat();
+    if (nudge && (nudge.seen !== data || nudge.ids.join() !== selected.join())) flushNudge();
+    if (!nudge) nudge = { seen: data, ids: [...selected], dx: 0, dy: 0, changes: {} };
+    const step = e.shiftKey ? 10 : 1;
+    nudge.dx += arrow[0] * step;
+    nudge.dy += arrow[1] * step;
+    nudge.changes = moved(nudge.ids, sub(toWorld({ x: nudge.dx, y: nudge.dy }), toWorld({ x: 0, y: 0 })));
+    preview(nudge.changes);
+    clearTimeout(nudge.timer);
+    nudge.timer = setTimeout(flushNudge, NUDGE_MS);
+  }
+
+  /* ----- life ----- */
+
+  root.addEventListener('pointerdown', onDown);
+  root.addEventListener('pointermove', onHover);
+  root.addEventListener('contextmenu', onContext);
+  // a click on the overlay is not a click on what lies under it
+  for (const type of ['click', 'dblclick', 'mousedown']) root.addEventListener(type, e => e.stopPropagation());
+  window.addEventListener('keydown', onKey, true);
+  let sizes = null;
+  try {
+    sizes = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => requestAnimationFrame(() => { if (active) sync(); })); });
+    sizes.observe(host);
+  } catch (_) {}
+
+  function setActive(on) {
+    if (dead || Boolean(on) === active) return;
+    if (!on) { flushNudge(); endGesture(); disarm(); endPick(null); }
+    active = Boolean(on);
+    root.style.display = active ? '' : 'none';
+    if (active) sync(true);
+  }
+  function setScope(sceneId) {
+    if (sceneId === (data?.sceneId ?? scopeId)) { scopeId = sceneId; return; }
+    flushNudge(); endGesture(); disarm();
+    select([]);
+    scopeId = sceneId;
+    data = null;
+    if (active) sync(true);
+  }
+
+  return {
+    refresh() { if (!dead && active) sync(true); },
+    setActive,
+    setScope,
+    scope: () => data?.sceneId ?? scopeId,
+    select,
+    selection,
+    arm,
+    armed: () => armedKind,
+    takesKey,
+    pickPart,
+    // for the panel's own buttons: the same care the Delete key takes (a pin on a deleted body stays where it was)
+    remove: ids => remove(ids),
+    duplicate: ids => duplicate(ids),
+    destroy() {
+      if (dead) return;
+      endGesture();
+      if (nudge) clearTimeout(nudge.timer);
+      dead = true; active = false;
+      window.removeEventListener('keydown', onKey, true);
+      cancelAnimationFrame(raf);
+      sizes?.disconnect();
+      root.remove();
+    }
+  };
+}

@@ -9,7 +9,7 @@ const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cl
 const numIn = (k, v, min, max, step) => `<input data-k="${k}" type="number" min="${min}" max="${max}" step="${step}" value="${esc(v)}">`;
 
 export function defaultObjectsConfig() {
-  return { rev: 1, look: 'original', lineWidth: 1.2, sound: true, source: null };
+  return { rev: 1, look: 'ink', lineWidth: 1.2, sound: true, source: null };
 }
 
 export function renderObjectsEditor(root, cfg, api) {
@@ -53,7 +53,7 @@ export function renderObjectsEditor(root, cfg, api) {
   }));
   const file = root.querySelector('[data-ob-file]');
   file?.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) api.onOpen?.(f); });
-  root.querySelector('[data-ob-local]')?.addEventListener('change', e => { const url = e.target.value; if (!url) return; cfg.source = { url }; delete cfg.world; changed(); });
+  root.querySelector('[data-ob-local]')?.addEventListener('change', e => { const url = e.target.value; if (!url) return; cfg.source = { url }; cfg.look = 'original'; delete cfg.world; changed(); });
   root.querySelectorAll('[data-ob]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.ob === 'restart') api.onRestart?.();
     if (b.dataset.ob === 'disable') api.onDisable?.();

@@ -2507,7 +2507,7 @@ export function buildExampleScenes(defaultPieceConfig) {
         },
         objects: {
           rev: 1, // bump when changing this preset: replaces stored copies of the old one
-          look: 'original', lineWidth: 1.2, sound: true, source: null
+          look: 'ink', lineWidth: 1.2, sound: true, source: null
         },
         blocks: []
       }

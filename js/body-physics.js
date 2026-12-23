@@ -182,31 +182,39 @@ const ropeSpot = (rope, along) => {
 
 const sameFrame = (a, b) => (a === undefined || b === undefined ? a === b
   : a.x === b.x && a.y === b.y && a.cos === b.cos && a.sin === b.sin);
-const flatten = points => points.flatMap(p => [p.x, p.y]);
 
-// one map per kind of collider, keyed by entity: a shape is only rebuilt when its inputs change
+// one map per kind of collider, keyed by entity: a shape is only rebuilt when its inputs change.
+// A shape's points are compared with a kept copy, number by number (nothing is allocated on a tick
+// where nothing changed; a point written in place is still noticed).
+const samePoints = (kept, points) => {
+  if (kept.length !== points.length * 2) return false;
+  for (let i = 0; i < points.length; i++) if (kept[2 * i] !== points[i].x || kept[2 * i + 1] !== points[i].y) return false;
+  return true;
+};
+const keepPoints = points => { const out = new Float64Array(points.length * 2); for (let i = 0; i < points.length; i++) { out[2 * i] = points[i].x; out[2 * i + 1] = points[i].y; } return out; };
+const sameList = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 const createShapeCache = () => {
   const kinds = { polygon: new Map(), chain: new Map(), capsule: new Map(), box: new Map(), disc: new Map() };
   let pass = 0;
-  const get = (kind, id, inputs, frame, build) => {
+  // a, b: two plain values; points: [{ x, y }] or undefined; list: an array of plain values or undefined
+  const get = (kind, id, a, b, points, list, frame, build) => {
     const hit = kinds[kind].get(id);
-    if (hit && sameFrame(hit.frame, frame) && hit.inputs.length === inputs.length
-      && hit.inputs.every((v, i) => v === inputs[i])) {
+    if (hit && hit.a === a && hit.b === b && sameFrame(hit.frame, frame)
+      && (points === undefined ? hit.points === undefined : hit.points !== undefined && samePoints(hit.points, points))
+      && (list === undefined ? hit.list === undefined : hit.list !== undefined && sameList(hit.list, list))) {
       hit.seen = pass;
       return hit.shape;
     }
     const shape = build();
-    kinds[kind].set(id, { inputs, frame: frame && { ...frame }, shape, seen: pass });
+    kinds[kind].set(id, { a, b, points: points && keepPoints(points), list: list && [...list], frame: frame && { ...frame }, shape, seen: pass });
     return shape;
   };
   return {
-    polygon: (id, points, starts, scale, frame) => get('polygon', id,
-      [(starts ?? []).join(','), scale, ...flatten(points)], frame, () => polygonShape(points, starts, scale, frame)),
-    chain: (id, points, closed, scale) => get('chain', id,
-      [closed, scale, ...flatten(points)], undefined, () => chainShape(points, closed, scale)),
-    capsule: (id, length, frame) => get('capsule', id, [length], frame, () => capsuleShape(length, frame)),
-    box: (id, width, height, frame) => get('box', id, [width, height], frame, () => boxShape(width, height, frame)),
-    disc: (id, x, y) => (x === 0 && y === 0 ? EMPTY_SHAPE : get('disc', id, [x, y], undefined, () => discShape(x, y))),
+    polygon: (id, points, starts, scale, frame) => get('polygon', id, scale, undefined, points, starts ?? undefined, frame, () => polygonShape(points, starts, scale, frame)),
+    chain: (id, points, closed, scale) => get('chain', id, closed, scale, points, undefined, undefined, () => chainShape(points, closed, scale)),
+    capsule: (id, length, frame) => get('capsule', id, length, undefined, undefined, undefined, frame, () => capsuleShape(length, frame)),
+    box: (id, width, height, frame) => get('box', id, width, height, undefined, undefined, frame, () => boxShape(width, height, frame)),
+    disc: (id, x, y) => (x === 0 && y === 0 ? EMPTY_SHAPE : get('disc', id, x, y, undefined, undefined, undefined, () => discShape(x, y))),
     // forget what the last pass did not ask for
     endPass() {
       for (const map of Object.values(kinds)) for (const [id, v] of map) if (v.seen !== pass) map.delete(id);

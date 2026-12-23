@@ -308,14 +308,25 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
           else { g.fillStyle = css(c.filled.color || DARK, alpha); g.fill(path, 'nonzero'); if (c.line) { g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(0, num(c.line.width, 0.008)); g.stroke(path); } }
         }
       }
-      if (c.ropeLine && Array.isArray(c.rope?.pose)) { // a rope: a line through its segments, as thick as it collides (plus its padding)
-        const pose = c.rope.pose, w = Math.max(0, 2 * (num(c.rope.radius, 0.01) + num(c.ropeLine.padding, 0)));
-        g.setTransform(base[0], base[1], base[2], base[3], base[4], base[5]);
-        g.beginPath(); pose.forEach((s, i) => (i ? g.lineTo(s.pos.x, s.pos.y) : g.moveTo(s.pos.x, s.pos.y)));
-        g.globalAlpha = alpha;
-        if (look === 'ink') { g.strokeStyle = ink; g.lineWidth = lineWidth * dpr / (Math.sqrt(Math.abs(base[0] * base[3] - base[1] * base[2])) || 1); }
-        else { g.strokeStyle = css(c.ropeLine.color || DARK); g.lineWidth = w; }
-        g.stroke(); g.globalAlpha = 1;
+      if (c.ropeLine && c.rope) { // a rope: a line through its segments, as thick as it collides (plus its padding)
+        // before it has played it has no segments yet: the line goes through the points it was laid out with
+        const pose = Array.isArray(c.rope.pose) && c.rope.pose.length ? c.rope.pose : null, laid = pose ? null : c.rope.points;
+        const n = pose ? pose.length : Array.isArray(laid) ? laid.length : 0;
+        if (n > 1) {
+          const sc = pose ? 1 : Math.max(0, num(t?.scale, 1)), ox = pose ? 0 : num(t?.pos?.x), oy = pose ? 0 : num(t?.pos?.y);
+          const X = i => (pose ? num(pose[i].pos?.x) : ox + sc * num(laid[i].x)), Y = i => (pose ? num(pose[i].pos?.y) : oy + sc * num(laid[i].y));
+          const w = Math.max(0, 2 * (num(c.rope.radius, 0.01) * sc + num(c.ropeLine.padding, 0)));
+          g.setTransform(base[0], base[1], base[2], base[3], base[4], base[5]);
+          g.beginPath(); g.moveTo(X(0), Y(0));
+          if (num(c.ropeLine.smooth, 1) > 0 && n > 2) { // rounded: a curve through the middles, bent at each segment
+            for (let i = 1; i < n - 1; i++) g.quadraticCurveTo(X(i), Y(i), (X(i) + X(i + 1)) / 2, (Y(i) + Y(i + 1)) / 2);
+            g.lineTo(X(n - 1), Y(n - 1));
+          } else for (let i = 1; i < n; i++) g.lineTo(X(i), Y(i));
+          g.globalAlpha = alpha;
+          if (look === 'ink') { g.strokeStyle = ink; g.lineWidth = lineWidth * dpr / (Math.sqrt(Math.abs(base[0] * base[3] - base[1] * base[2])) || 1); }
+          else { g.strokeStyle = css(c.ropeLine.color || DARK); g.lineWidth = w; }
+          g.stroke(); g.globalAlpha = 1;
+        }
       }
       g.globalAlpha = 1;
     }
@@ -336,8 +347,16 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     return null;
   }
 
+  // every draw scene on the page, for the editor: `toPx` maps that scene's own metres to CSS px, `prefix`
+  // is what its entities' ids start with in the live scene
+  function itemList() {
+    frame();
+    const inv = matInvert(pageM);
+    return items.map((it, i) => ({ path: it.path, own: i === 0 && !it.scenePath, prefix: i === 0 ? '' : `${it.path}:`, toPx: matMul(toPx, matMul(inv, matMul(it.m, drawFrame(it.draw)))) }));
+  }
+
   return {
-    load, restart, setStage, tick, draw, pick,
+    load, restart, setStage, tick, draw, pick, items: itemList,
     get scene() { return scene; }, get settings() { return settings; }, get pxPerMetre() { return pxPerMetre; },
     // the page's frame: how it meets the screen and what it is painted on (null: no scene is the page itself)
     get view() { const vp = camId && scene.entities[camId]?.components.viewport; return camId ? { mode: vp?.mode || view.mode, background: vp?.background ?? view.background ?? null } : null; },

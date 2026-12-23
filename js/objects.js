@@ -8,16 +8,18 @@
 // resize what is on it, the same as in the Spaghetti kitchen.
 //   cfg.source  a whole scene file opened as the page: { url } (a file beside the page) or { store } (js/draw-store.js)
 //   cfg.world   the editor's edits, a partial document merged over the page
-//   cfg.look    'original' (the file's own colours, fills and background) or 'ink' (the page's ink, single lines)
+//   cfg.look    'original' (the file's own colours, fills and background) or 'ink' (the page's ink, single lines:
+//               the empty page's own look)
 // A scene opened from a file is not copied into the settings: the document names the file (draw.src) and
-// the content is read from the browser's store when the page builds. Edits to its parts are a patch:
-// draw.patch = { entities: { id: { components } | null } }, merged over the file's own entities.
+// the content is read from the browser's store when the page builds. Edits to its parts are a patch
+// (js/draw-edits.js): draw.patch = { entities: { id: whole entity }, removed: [ids], settings: { … } }.
 
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld } from './letter-world.js';
 import { pickLayout, stageFit, resolveWorld, mergeWorld, validateWorld } from './world-doc.js';
 import { createBodyHost } from './body-host.js';
 import { loadDraw, drawContent } from './draw-store.js';
+import { applyDrawPatch, trimPatch } from './draw-edits.js';
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -28,7 +30,7 @@ export function normalizeObjectsConfig(raw = {}) {
   const src = raw.source && typeof raw.source === 'object' ? raw.source : null;
   return {
     rev: num(raw.rev, 1),
-    look: raw.look === 'ink' ? 'ink' : 'original',
+    look: raw.look === 'ink' || raw.look === 'original' ? raw.look : src ? 'original' : 'ink', // a file opens as it is; our own page is ink
     lineWidth: clamp(num(raw.lineWidth, 1.2), 0.3, 8),
     sound: raw.sound !== false,
     source: src && typeof src.url === 'string' ? { url: src.url } : src && typeof src.store === 'string' ? { store: src.store, name: String(src.name || '') } : null,
@@ -53,14 +55,17 @@ export function objectsBaseDoc() {
     assets: {}, settings: {}
   };
 }
-// a draw scene as it runs: the file's content where the document only names it, then the editor's patch
+// a draw scene as it runs: the file's content where the document only names it, then the editor's patch.
+// Also what the editor needs to change it: the file's own entities and settings, before the patch.
 export function drawForRun(draw) {
   const content = draw.scenes ? null : drawContent(draw.src);
   if (!draw.scenes && !content) return null;
   const full = content ? { ...draw, root: content.root, scenes: content.scenes, settings: content.settings } : draw;
-  if (!draw.patch?.entities) return { draw: full, assets: content?.assets || null };
-  const root = full.scenes[full.root];
-  return { draw: { ...full, scenes: { ...full.scenes, [full.root]: mergeWorld(root, { entities: draw.patch.entities }) } }, assets: content?.assets || null };
+  const root = full.scenes[full.root] || { entities: {} }, patch = trimPatch(draw.patch);
+  const file = { entities: root.entities || {}, settings: full.settings || {} };
+  if (!patch) return { draw: full, assets: content?.assets || null, file, patch: null };
+  const run = applyDrawPatch(file.entities, file.settings, patch);
+  return { draw: { ...full, settings: run.settings, scenes: { ...full.scenes, [full.root]: { ...root, entities: run.entities } } }, assets: content?.assets || null, file, patch };
 }
 
 export function createObjectsGame(host, rawConfig, hooks = {}) {
@@ -74,7 +79,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
 
   let W = 1, H = 1, VH = 1, DPR = 1, k = 1, ox = 0, oy = 0, built = false, layoutName = 'wide';
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
-  let base = objectsBaseDoc(), doc = null, loading = false, loadError = '', wasPlacing = false;
+  let base = objectsBaseDoc(), doc = null, loading = false, loadError = '', wasPlacing = false, editable = [], allAssets = {};
   const world = createLetterWorld({ gravity: 0, substeps: SUBSTEPS, sleep: false });
   const bodies = createBodyHost({ world, audio: { ctx: () => sfx.ctx, muted: () => !cfg.sound || Boolean(hooks.isMuted?.()) } });
   const pointers = new Map();
@@ -112,13 +117,16 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     const r = resolveWorld(doc, { layout: layoutName, lang: hooks.lang === 'en' ? 'en' : 'es' });
     if (r.errors.length) console.warn('objects world:', r.errors);
     const items = [], assets = { ...doc.assets };
+    editable = [];
     for (const e of r.entities) {
       if (!e.draw) continue;
       const run = drawForRun(e.draw); // a file that could not be read leaves its place empty
       if (!run) continue;
       if (run.assets) Object.assign(assets, run.assets);
       items.push({ ...e, draw: run.draw });
+      editable.push({ sceneId: e.sceneId, path: e.path, run });
     }
+    allAssets = assets;
     bodies.load(items, assets);
     bodies.setStage(k, ox, oy, W, VH);
     built = true; acc = 0;
@@ -218,6 +226,9 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { built = false; W = 0; resize(); },
+    // the editor's edits, live: the page builds again with them (the settings are saved by the editor itself)
+    setWorld(world) { cfg.world = world && typeof world === 'object' ? world : null; built = false; W = 0; resize(); },
+    world: () => cfg.world,
     setInk(v) { ink = v || ink; },
     // for the editor's handles: where the page is on screen (x = ox + sketch x · k) and its document
     stage: () => (doc ? { layout: layoutName, k, ox, oy, parX: 0, parY: 0, W, H, doc } : null),
@@ -228,6 +239,13 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
     press(x, y, down = true) { if (down === null) pointers.delete(-1); else pointers.set(-1, { id: -1, x, y, down }); },
     bodies: () => bodies,
+    // for the editor's part tools (js/draw-edit.js): every draw scene on the page as it starts. Each one's
+    // parts are in its own metres (y up); toPx maps them to CSS px of this layer. A change is written as
+    // that scene's patch: <config>.world.scenes[sceneId].draw.patch (js/draw-edits.js).
+    editScenes: () => (built ? bodies.items().map(it => {
+      const e = editable.find(x => x.path === it.path), d = e?.run.draw;
+      return e ? { sceneId: e.sceneId, path: it.path, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets } : null;
+    }).filter(Boolean) : []),
     debug: () => ({
       W, H, k, layout: layoutName, loading, loadError, built, ticks: tickNo, entities: bodies.count, pxPerMetre: bodies.pxPerMetre,
       tickMs: +mean(perf.tick).toFixed(3), drawMs: +mean(perf.draw).toFixed(3),

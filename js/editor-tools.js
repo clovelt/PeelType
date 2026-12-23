@@ -1489,6 +1489,9 @@ const uxWDLoad = () => uxWD ? Promise.resolve(uxWD) : Promise.all([
   import(new URL('js/materials.js', document.baseURI).href).catch(() => null)
 ]).then(([m, mat]) => { uxMatLib = mat; return (uxWD = m); });
 const uxW = { sel: null, drag: null, sig: '', raf: 0 };
+// the parts of a draw scene (further down): what is picked, which create tool is armed, which scene is edited
+const uxDx = { mods: null, wait: null, edit: null, host: null, sel: null, armed: null, scope: null };
+const uxDrawRoot = document.getElementById('uxDrawRoot');
 state.worldEditLayout = null; // the screen being placed (null: whatever this screen is)
 state.worldPlacing = false;   // handles on, the game doesn't take the mouse
 const uxWorldRoot = document.getElementById('uxWorldRoot');
@@ -1608,6 +1611,7 @@ function uxWorldDown(e) {
   const handle = e.target.closest?.('[data-h]')?.dataset.h;
   const id = handle ? uxW.sel : uxWorldHit(e);
   uxW.sel = id;
+  if (id && typeof uxDxSelect === 'function' && uxDx.sel) uxDxSelect(null);
   uxRenderWorldPanel();
   uxDrawWorld();
   const it = id && m.items.find(x => x.id === id);
@@ -1974,7 +1978,7 @@ function uxWorldSetPlacing(on) {
     if (!state.worldPlacing || !editorIsOpen()) { if (state.worldPlacing) uxWorldSetPlacing(false); return; }
     const g = uxWorldGame(), st = g?.st;
     const now = st ? `${st.layout}|${st.k}|${st.ox}|${st.oy}|${Math.round(st.parX || 0)}|${Math.round(st.parY || 0)}|${!!document.querySelector(`${g.layer} > .ux-world-layer`)}|${uxDocId(st.doc)}` : ''; // a rebuilt document (an object placed, removed…) redraws too
-    if (now !== last && !uxW.drag) { last = now; uxDrawWorld(); uxRenderWorldPanel(); }
+    if (now !== last && !uxW.drag) { last = now; uxDrawWorld(); uxRenderWorldPanel(); if (typeof uxDxSync === 'function') uxDxSync(); }
     if (uxLib.open && uxLibPop.hidden) uxLibRender(); // opened while the game was remounting
     uxW.raf = requestAnimationFrame(tick);
   };
@@ -2697,6 +2701,7 @@ function uxSetTool(tool) {
   if (wantPlacing && !world && uxToolRetry.n++ < 60) uxToolRetry.t = setTimeout(() => uxSetTool(state.uxTool), 100);
   else if (world) uxToolRetry.n = 0;
   if ((tool === 'place') !== uxLib.open) uxLibOpen(tool === 'place');
+  if (typeof uxDxSync === 'function' && (uxDx.edit || uxDrawRoot?.firstChild)) uxDxSync(); // the parts' own tools go with Select
   // Draw and Erase are the ink drawing's tools (Scene → Ink drawing); drawing in a scene without one adds it
   const ink = tool === 'draw' || tool === 'erase';
   if (ink && !currentInk) {
@@ -2840,6 +2845,100 @@ document.addEventListener('input', (e) => { // capture: before any panel reads t
   try { el.setSelectionRange(at, at); } catch {}
 }, true);
 
+// ── Parts: what a draw scene is made of (docs/prefabs-schema.md §9) ──────────
+// On the page js/draw-edit.js picks, moves and resizes them and adds shapes and joints; in the panel
+// js/draw-inspector.js shows every component's values. An edit is the scene's patch in
+// <game config>.world (js/draw-edits.js): one undo step, and the game takes it at once, without remounting.
+function uxDxLoad() {
+  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits']
+    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits]) => (uxDx.mods = { edit, insp, edits })));
+}
+function uxDxGame() {
+  const g = uxWD ? uxWorldGame() : null;
+  return g && UX_DRAW_GAMES.includes(g.key) && typeof g.inst.editScenes === 'function' ? g : null;
+}
+function uxDxScenes(g) { try { return g.inst.editScenes() || []; } catch { return []; } }
+// the scene being edited: the page's own unless another was chosen
+function uxDxScene(g) { const all = uxDxScenes(g); return all.find(sc => sc.sceneId === uxDx.scope) || all.find(sc => sc.own) || all[0] || null; }
+function uxDxWrite(sceneId, patch, name) {
+  const g = uxDxGame(), M = uxDx.mods;
+  if (!g || !M) return;
+  const cfg = cfgNow(), gc = cfg[g.key];
+  if (!gc) return;
+  const world = M.edits.writeDrawPatch(gc.world, sceneId, patch);
+  if (world) gc.world = world; else delete gc.world;
+  commitLive(cfg, name, { restart: false });
+  g.inst.setWorld?.(world);
+  requestAnimationFrame(() => requestAnimationFrame(uxDxSync));
+}
+// one change to the scene as it is now (never to a copy read earlier)
+function uxDxChange(sceneId, name, change) {
+  const g = uxDxGame(), sc = g && uxDxScenes(g).find(x => x.sceneId === sceneId);
+  if (sc) uxDxWrite(sceneId, change(sc, uxDx.mods.edits), name);
+}
+function uxDxSelect(sel, fromPage) {
+  uxDx.sel = sel && sel.ids?.length ? { sceneId: sel.sceneId, ids: [...sel.ids] } : null;
+  if (uxDx.sel && uxW.sel) { uxW.sel = null; uxDrawWorld(); uxRenderWorldPanel(); } // a part or an object, not both
+  if (!fromPage) uxDx.edit?.select(uxDx.sel ? uxDx.sel.ids : [], { quiet: true });
+  uxDxRender();
+}
+function uxDxRender() {
+  if (!uxDrawRoot) return;
+  const g = uxDx.mods && uxDxGame(), sc = g && uxDxScene(g);
+  if (!sc) { if (uxDrawRoot.firstChild) uxDrawRoot.innerHTML = ''; return; }
+  if (!uxDrawRoot.firstChild) uxDrawRoot.innerHTML = '<div class="ux-dx-parts"></div><div class="ux-dx-insp"></div>';
+  const M = uxDx.mods, all = uxDxScenes(g), names = new Map();
+  for (const it of uxWorldInstances(g.st.doc)) if (!names.has(it.inst.scene)) names.set(it.inst.scene, it.name);
+  const scenes = [];
+  for (const x of all) if (!scenes.some(y => y.sceneId === x.sceneId)) scenes.push({ sceneId: x.sceneId, path: x.path, own: x.own, name: x.own ? T('This page') : names.get(x.sceneId) || x.sceneId });
+  const states = {};
+  for (const id of Object.keys(sc.entities)) { const st = M.edits.patchState(sc.patch, id, sc.fileEntities); if (st) states[id] = st; }
+  const sel = uxDx.sel?.sceneId === sc.sceneId ? uxDx.sel.ids.filter(id => sc.entities[id]) : [];
+  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states }, {
+    T, menu: uxOpenCtx,
+    onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
+    onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
+    onArm: (kind) => { if (state.uxTool !== 'select') uxSetTool('select'); uxDx.armed = kind || null; uxDxSync(); uxDx.edit?.arm(uxDx.armed); uxDxRender(); },
+    onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
+  });
+  const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
+  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets: sc.assets, state: states[id] || '' } : null, {
+    T,
+    onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, components, now.fileEntities)),
+    onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
+    onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
+    ...(uxDx.edit ? { onPick: (filter, done) => uxDx.edit.pickPart(filter, done) } : {})
+  });
+}
+// with a part chosen, its keys are the tools' own (the shortcuts ask before running: Ctrl+D is not Duplicate paragraph then)
+state.uxPageKeys = e => Boolean(uxDx.edit?.takesKey?.(e));
+// the page's own tools: on with the Select tool in a game that runs draw scenes
+function uxDxSync() {
+  const g = uxDxGame(), host = g && document.querySelector(g.layer);
+  const on = Boolean(host && state.worldPlacing && editorIsOpen() && state.uxTool === 'select');
+  if (uxDx.edit && uxDx.host !== host) { try { uxDx.edit.destroy(); } catch {} uxDx.edit = null; uxDx.host = null; }
+  if (!g) { uxDx.sel = null; uxDx.armed = null; uxDxRender(); return; }
+  if ((!editorIsOpen() || document.body.classList.contains('ui-hidden')) && !uxDx.edit) return; // nothing to show or pick with the editor shut or hidden
+  if (!uxDx.mods) { uxDxLoad().then(uxDxSync).catch(e => console.warn('draw tools:', e)); return; }
+  if (host && !uxDx.edit) { // made with the game (the panel's Delete goes through them); on the page only with Select
+    uxDx.host = host;
+    uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => uxDxGame()?.inst || null, api: {
+      T, menu: uxOpenCtx, write: uxDxWrite,
+      onSelect: (sel) => uxDxSelect(sel, true),
+      onArm: (kind) => { uxDx.armed = kind || null; uxDxRender(); }
+    } });
+    // a click that reaches the object handles under the tools picked no part
+    host.addEventListener('pointerdown', (e) => { if (uxDx.sel && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);
+    if (uxDx.scope) uxDx.edit.setScope(uxDx.scope);
+    if (uxDx.sel) uxDx.edit.select(uxDx.sel.ids, { quiet: true });
+  }
+  if (uxDx.edit) {
+    uxDx.edit.setActive(on);
+    if (on) uxDx.edit.refresh(); else if (uxDx.armed) { uxDx.armed = null; uxDx.edit.arm(null); }
+  }
+  uxDxRender();
+}
+
 // ── Keep everything current ──────────────────────────────────────────────────
 let uxLastSel = -1;
 function uxAfterRefresh() {
@@ -2857,10 +2956,11 @@ function uxAfterRefresh() {
   if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); }
   if (state.uxTool) uxSetTool(state.uxTool); // a game may have mounted since: Select turns its handles on
   uxSyncTabs();
+  uxDxSync();
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
 // a game whose modules load after the page (the object scene) says when its page is built: its objects show up then
-state.uxWorldRefresh = () => { if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); } if (state.uxTool) uxSetTool(state.uxTool); uxSyncTabs(); };
+state.uxWorldRefresh = () => { if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); } if (state.uxTool) uxSetTool(state.uxTool); uxSyncTabs(); uxDxSync(); };
 if (typeof toggleEditor === 'function') {
   const baseToggle = toggleEditor;
   toggleEditor = function (...args) {

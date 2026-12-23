@@ -294,7 +294,7 @@ draw: {
 - `drawFrame(draw)` maps his metres to the scene's sketch units: x → (x − x0)·unit, y → (y1 − y)·unit.
 - `resolveWorld` gives one entry per draw scene: `{ path: '…/@draw', draw, m }`.
 - **Light form.** A file is hundreds of KB, and the settings are copied on every undo step. So a scene opened from a file names it instead: `draw: { src: { store } | { url }, box, unit, view, outline, bodies }`. The content is read when the page builds (`js/draw-store.js`: IndexedDB in this browser, or a file beside the page). `outline` is a thin picture of it for the editor's handles.
-- **Edits** to its parts are a patch: `draw.patch = { entities: { id: { components } | null } }`, merged over the file's own entities.
+- **Edits** are a patch beside the file, never a changed file: `draw.patch = { entities: { id: { id, components } }, removed: [id, …], settings: { … } }` (`js/draw-edits.js`). An entity in `entities` replaces the file's whole entity of that id, or is a new one. `removed` lists the file's entities that were deleted. `settings` holds the scene settings that changed (gravity). When the page builds, the patch is laid over the file and the result is tidied as his loader does: defaults filled in, references to parts that are gone cleared, a link that lost an end removed.
 
 **The modules** (each checked against his engine, see below):
 
@@ -310,6 +310,15 @@ draw: {
 | `js/objects.js` | the Object scene: a page that is a draw scene |
 
 **One engine.** The bodies are stepped inside the letter world's substeps (`world.bodyTick` in `js/letter-world.js`). They push, and are pushed by, letters, solid links and the scenery. All of a page's draw scenes share one body world: the page's own scene keeps its frame (camera, walls at the screen's edges); a scene placed on a page is an object there and loses them.
+
+**Editing** (editor → Objects tab, Select tool; the scene is frozen at its start while it is edited):
+- `js/draw-components.js` is the catalogue of his 45 components: label, group, each property's kind, range and unit (made from his engine's own registry).
+- `js/draw-inspector.js` draws the list of parts and, for the chosen part, every component with a field for each property; components are added and removed there.
+- `js/draw-edit.js` is the page's own tools: pick, move, turn, resize, drag corners, Add (circle, box, capsule, polygon, line, point, pin, link, rope), Delete, Ctrl+D, arrow keys. A pin dropped on two bodies joins them; on one, pins it to the world; deleting a pinned body leaves the pin where it was.
+- The game gives the editor `editScenes()` (each draw scene's entities at their start, the file's own, the patch, and the matrix from his metres to the page) and takes a changed world with `setWorld(world)`, which rebuilds the bodies without remounting the page.
+- While a part is chosen its keys are the tools' own: the editor's shortcuts ask `state.uxPageKeys(e)` first.
+
+**Speed** (ms of the page's main thread per tick, Chrome, 1200×900, his own pages beside ours): Bird 2.63 (his page 5.62, an older build), Apple 0.30 (0.37), Football 0.37 (0.72), Bounce 0.42 (0.48). The solver keeps each hull's world points while its body hasn't moved and remembers, per pair, the edge that last separated it; both give his numbers exactly (pairs that don't touch are 88–97 % of all pair tests in his scenes). Putting resting bodies to sleep was measured and left out: his scenes never come to an exact rest, so it would change how they move.
 
 **Checked:**
 - In Chrome, the Object scene gives his newest engine's numbers exactly, on his four published scenes, at ticks 1 to 360 (difference 0).

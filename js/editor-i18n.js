@@ -1915,6 +1915,38 @@ paragraph id ⟶ id del párrafo
 flag name ⟶ nombre de la marca
 parts without collision, or in collision sets, are approximate ⟶ las piezas sin colisión, o en grupos de colisión, son aproximadas
 heavy: # moving parts, it can slow the page down ⟶ pesado: # piezas móviles, puede ralentizar la página
+Zipper ⟶ Cremallera
+Add zipper ⟶ Añadir cremallera
+Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; then pull the lines off. ⟶ Dos versos cerrados con cremallera, uno sobre otro, para que no se lea ninguno. Sube el cursor y se separan, dejando ver un texto debajo; luego arranca los versos.
+Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; with the zip open, the lines can be pulled off. ⟶ Dos versos cerrados con cremallera, uno sobre otro, para que no se lea ninguno. Sube el cursor y se separan, dejando ver un texto debajo; con la cremallera abierta, los versos se pueden arrancar.
+Two lines of poetry zipped together: pull the slider up to part them and see the text underneath. ⟶ Dos versos cerrados con cremallera: sube el cursor para separarlos y ver el texto de debajo.
+Zip it closed again, with both lines back in place ⟶ Cerrar otra vez la cremallera, con los dos versos en su sitio
+Remove the zipper from this scene ⟶ Quitar la cremallera de esta escena
+Left line ⟶ Verso izquierdo
+Left line EN ⟶ Verso izquierdo EN
+Right line ⟶ Verso derecho
+Right line EN ⟶ Verso derecho EN
+Underneath ⟶ Debajo
+Underneath EN ⟶ Debajo EN
+Opening ⟶ Apertura
+Slider speed ⟶ Velocidad del cursor
+The line that opens to the left. It works best about as long as the right one: the shorter one is spaced out to match. ⟶ El verso que se abre a la izquierda. Funciona mejor si mide más o menos como el derecho: el más corto se espacia para igualarlo.
+The left line in English (empty: the same text). ⟶ El verso izquierdo en inglés (vacío: el mismo texto).
+The line that opens to the right. ⟶ El verso que se abre a la derecha.
+The right line in English (empty: the same text). ⟶ El verso derecho en inglés (vacío: el mismo texto).
+The text hidden behind the zip, seen only through the opening. Its letters get smaller if it is long. Empty: nothing. ⟶ El texto escondido tras la cremallera, que solo se ve por la abertura. Si es largo, la letra se hace más pequeña. Vacío: nada.
+The hidden text in English (empty: the same text). ⟶ El texto escondido en inglés (vacío: el mismo texto).
+How far each line opens to its side (degrees). ⟶ Cuánto se abre cada verso hacia su lado (grados).
+How closely the slider follows the hand (1 = at once; lower is stiffer). ⟶ Con qué rapidez sigue el cursor a la mano (1 = al instante; menos es más duro).
+How far (letters) you pull before the next letter comes off. ⟶ Cuánto (letras) hay que tirar para que se suelte la siguiente letra.
+Thickness of the slider, px when the drawing is 900 px tall. ⟶ Grosor del cursor, px cuando el dibujo mide 900 px de alto.
+The teeth of the zip and the ticks of the letters. ⟶ Los dientes de la cremallera y los chasquidos de las letras.
+Zip open ⟶ Cremallera abierta
+When the slider reaches the top. ⟶ Cuando el cursor llega arriba.
+Line off ⟶ Verso fuera
+Each time a whole line comes off. ⟶ Cada vez que se suelta un verso entero.
+Both lines off ⟶ Los dos versos fuera
+When both lines are off and only the hidden text is left. ⟶ Cuando los dos versos están fuera y solo queda el texto escondido.
 Staircase ⟶ Escalera
 A staircase with pictures hung on its wall, each made of lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs; the baggage stays where it lands. ⟶ Una escalera con cuadros colgados en la pared, cada uno hecho de versos bajo un clavo. Despega un verso de la pared y algo baja rodando por la escalera; el equipaje se queda donde cae.
 Pictures made of lines of poetry on a staircase wall: peel a line off and baggage tumbles down. ⟶ Cuadros hechos de versos en la pared de una escalera: despega un verso y cae equipaje rodando.

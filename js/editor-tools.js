@@ -2673,7 +2673,7 @@ const UX_TOOLS = [
   { id: 'draw', icon: 'pencil', label: 'Draw', key: 'toolDraw', help: 'Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing.' },
   { id: 'erase', icon: 'eraser', label: 'Erase', key: 'toolErase', help: 'Click a drawn line, or drag across lines, to remove them.' }
 ];
-const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand'].some(k => pieceConfig?.[k]);
+const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand', 'zipper'].some(k => pieceConfig?.[k]);
 const uxToolbar = document.createElement('div');
 uxToolbar.id = 'uxToolbar';
 uxToolbar.className = 'ux-toolbar';

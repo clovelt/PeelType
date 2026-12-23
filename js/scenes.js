@@ -2632,6 +2632,29 @@ export function buildExampleScenes(defaultPieceConfig) {
       blocks: []
     }
   };
+  // Zipper (js/zipper.js): the user's sketch — a line with a slider at the bottom; pulled up, it parts in two.
+  // The lines are from "Peel after reading".
+  scenes.gameZipper = {
+    label: 'Zipper', group: 'game', order: 8,
+    config: {
+      ...structuredClone(defaultPieceConfig),
+      id: 'game-zipper',
+      presetRev: 1, // bump when changing this preset: replaces stored copies (kept in History)
+      style: { ...gameStyle(defaultPieceConfig.style), fontFamily: GAME_FONT, bold: true },
+      behaviors: {
+        fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+        stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
+      },
+      zipper: {
+        fontSize: 15, lineWidth: 2.2, parallax: 10,
+        left: 'nada nunca os podrá separar, aunque lo intentéis', leftEn: 'nothing will ever be able to tear you apart even if you try',
+        right: 'poca gente entenderá la explicación de lo ocurrido', rightEn: 'few people will understand what happened, no matter how hard',
+        under: 'acurrucados sentados sobre algo flotante, dormidos a la luz de la luna. os decís que fue increíble, que nunca habíais conectado así con alguien y que necesitaríais un tiempo para procesar todo',
+        underEn: "snuggled up, sitting on something floating, asleep in the moonlight. you tell each other it was incredible, that you've never connected with someone like that before, and that you'll need some time to process it all"
+      },
+      blocks: []
+    }
+  };
   return scenes;
 }
 

@@ -78,6 +78,7 @@ const UXI = {
   worm: '<path d="M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/><path d="M21 12h.01"/>',
   tower: '<path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47M19.1 1.9a9.96 9.96 0 0 1 0 14.1M9.5 18h5M8 22l4-11 4 11"/>',
   stairs: '<path d="M3 20h4v-4h4v-4h4V8h4V4h2"/>',
+  zipper: '<path d="M12 2v5"/><rect x="10" y="7" width="4" height="7" rx="1"/><path d="M10 9 5 22M14 9l5 13"/>',
   pot: '<path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   move: '<path d="M12 2v20M2 12h20M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3"/>',
@@ -639,7 +640,7 @@ for (const b of editorTabs.querySelectorAll('button[data-tab]')) if (!b.dataset.
 const UX_SECTION_ICONS = {
   peel: 'scissors', dynamics: 'activity', color: 'palette', illustration: 'image', 'chat bubble': 'chat', modifiers: 'sliders',
   'events & effects': 'zap', page: 'file', 'force fields': 'wind', 'ties & knots': 'link', 'tangled lines': 'shuffle',
-  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs', 'properties & actions': 'move', 'preview peeling': 'play',
+  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs', zipper: 'zipper', 'properties & actions': 'move', 'preview peeling': 'play',
   'steps (undo list)': 'list', options: 'settings', 'procedural generation & bulk import': 'upload', 'history snapshots': 'clock',
   'paragraphs': 'list', 'paragraph styles': 'brush', 'events timeline': 'timeline', 'problems': 'alert', 'author note': 'note'
 };

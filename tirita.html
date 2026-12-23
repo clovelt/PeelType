@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=419';
+    var PEELTYPE_MAIN = './js/main.js?v=420';
     // ?noLoader: no loading screen, just the empty page until the scene is ready (the cover stays,
     // or the half-built interface would show). Decided here, before anything paints: the script
     // next to the loading screen waits for the stylesheet. Kept for the tab, because switching
@@ -1171,6 +1171,12 @@
         <summary data-help="A staircase with pictures hung on its wall, each made of lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs; the baggage stays where it lands.">Staircase</summary>
         <div class="editor-section-body">
           <div id="stairsEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; with the zip open, the lines can be pulled off.">Zipper</summary>
+        <div class="editor-section-body">
+          <div id="zipperEditorRoot"></div>
         </div>
       </details>
       <details class="editor-section" open data-special>

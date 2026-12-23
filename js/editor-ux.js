@@ -1334,6 +1334,7 @@ const UX_SCENE_ADD_DESC = {
   spaghetti: 'A kitchen in text: fill the pot, boil it, rip the packet, cook the spaghetti, plate them.',
   'one strand': 'Two faces share one strand of text: pluck it to bring them closer, then pull the cord.',
   staircase: 'Pictures made of lines of poetry on a staircase wall: peel a line off and baggage tumbles down.',
+  zipper: 'Two lines of poetry zipped together: pull the slider up to part them and see the text underneath.',
   'floor hole': 'A dark hole in the floor: loose letters that fall over it drop through and are gone.',
   parallax: 'The page sways a little against the cursor, for depth.',
   'ink drawing': 'Draw lines on the page by hand, in the game scenes\' ink style.',
@@ -1359,7 +1360,7 @@ const UX_ADD_ICONS = {
   'drain from a hole': 'drain', illustration: 'image', 'text inside a shape': 'heart', 'text on a path': 'curve', 'chat bubble': 'chat', 'unknown script': 'curve',
   event: 'zap', 'timed button': 'clock', 'starts hidden': 'eyeOff', 'drag hint': 'hand',
   wind: 'wind', magnet: 'magnet', 'cursor repel': 'pointer', knot: 'link', cable: 'cable', bow: 'bow', tangle: 'shuffle',
-  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs'
+  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs', zipper: 'zipper'
 };
 function uxAddIcon(it) {
   const name = UX_ADD_ICONS[String(it.label || '').trim().toLowerCase()] || UX_ADD_ICONS[String(it.group || '').trim().toLowerCase()] || 'plus';

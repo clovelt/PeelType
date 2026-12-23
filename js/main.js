@@ -100,6 +100,8 @@ const [
   { renderStrandEditor, defaultStrandConfig },
   { createStairsGame },
   { renderStairsEditor, defaultStairsConfig },
+  { createZipperGame },
+  { renderZipperEditor, defaultZipperConfig },
   { createGameSchemes },
   { createInkDrawing },
   { renderInkEditor, defaultInkConfig },
@@ -147,6 +149,8 @@ const [
   import(`./strand-editor.js?v=${_v}`),
   import(`./stairs.js?v=${_v}`),
   import(`./stairs-editor.js?v=${_v}`),
+  import(`./zipper.js?v=${_v}`),
+  import(`./zipper-editor.js?v=${_v}`),
   import(`./game-schemes.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
   import(`./ink-editor.js?v=${_v}`),
@@ -2356,6 +2360,34 @@ function mountStairs() {
   return stairsGame;
 }
 state.remountStairs = mountStairs;
+// The zipper (js/zipper.js): two lines of poetry zipped together; pull the slider up, read them, pull them off.
+let zipperGame = null;
+function mountZipper() {
+  zipperGame?.destroy(); zipperGame = null; state.zipperGame = null;
+  container.querySelectorAll('.zipper-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.zipper;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer zipper-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  zipperGame = createZipperGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: sceneInk(), paper: schemePaper(),
+    bold: Boolean(pieceConfig.style?.bold),
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    runAction: (action, p) => {
+      const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
+      runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
+    },
+    armAudio: () => armAudio(),
+    onRestart: () => state.clearFinales?.()
+  });
+  state.zipperGame = zipperGame;
+  return zipperGame;
+}
+state.remountZipper = mountZipper;
 // Ink drawing (js/ink-drawing.js): lines drawn by hand in the editor, in the game line style.
 let inkDrawing = null;
 function mountInk() {
@@ -2475,7 +2507,7 @@ const gameScheme = createGameSchemes({
   isGame: () => scenePresets[localStorage.getItem('tirita.scene') || 'default']?.group === 'game',
   style: () => pieceConfig?.style || {},
   games: () => [[state.ingrownGame, state.remountIngrown], [state.tapewormGame, state.remountTapeworm], [state.mastGame, state.remountMast], [state.pastaGame, state.remountPasta],
-    [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.inkDrawing, state.remountInk]]
+    [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.zipperGame, state.remountZipper], [state.inkDrawing, state.remountInk]]
 });
 state.gameScheme = gameScheme;
 function sceneInk() { return gameScheme.ink(); }
@@ -2494,6 +2526,7 @@ mountPasta();
 mountPageParallax();
 mountStrand();
 mountStairs();
+mountZipper();
 mountInk();
 const looseParts = [];
 const loosePartDrags = new Map();
@@ -5772,6 +5805,7 @@ async function performSoftReload() {
   mountPageParallax();
   mountStrand();
   mountStairs();
+  mountZipper();
   mountInk();
 
   // Re-init loose parts

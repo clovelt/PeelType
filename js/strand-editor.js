@@ -45,8 +45,8 @@ export function renderStrandEditor(root, cfg, api) {
       ${row('Pull at', 'How hard (letters of stretch) to pull the cord to turn the lights out.', numIn('pullAt', cfg.pullAt ?? 1.4, 0.3, 10, 0.1))}
       ${row('Start sag', 'How low the middle of the strand hangs at the start, px when the drawing is 900 px tall. They eat the rest.', numIn('startSag', cfg.startSag ?? 20, 0, 400, 1))}
       ${row('End sag', 'How low the middle of the strand hangs when they are close, px when the drawing is 900 px tall (0 = straight).', numIn('endSag', cfg.endSag ?? 2, 0, 400, 1))}
-      ${row('Gape', 'How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never.', numIn('gape', cfg.gape ?? 0.6, 0, 3, 0.05))}
-      ${row('Gape width', 'How far along the lips the opening reaches (px when the drawing is 900 px tall).', numIn('gapeWidth', cfg.gapeWidth ?? 26, 1, 200, 1))}
+      ${row('Gape', 'How far the line parts (× the letter size), like the crack opening or lips swallowing. 0 = never.', numIn('gape', cfg.gape ?? 0.9, 0, 3, 0.05))}
+      ${row('Gape width', 'How far along the lips the opening reaches (px when the drawing is 900 px tall).', numIn('gapeWidth', cfg.gapeWidth ?? 44, 1, 200, 1))}
       ${row('Tremble', 'How strongly it trembles when hit (0 = never).', numIn('tremble', cfg.tremble ?? 0, 0, 6, 0.1))}
       ${row('Tremble speed', 'Shivers per second.', numIn('trembleSpeed', cfg.trembleSpeed ?? 3, 0.2, 20, 0.1))}
       ${row('Tremble time', 'Seconds until a tremble calms down.', numIn('trembleTime', cfg.trembleTime ?? 1.2, 0.1, 20, 0.1))}

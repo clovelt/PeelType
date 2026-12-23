@@ -74,8 +74,8 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
     endSag: clamp(num(raw.endSag, 2), 0, 400),            // when they're close
     pullAt: clamp(num(raw.pullAt, 1.4), 0.3, 10),         // how hard (letters of stretch) to pull the cord
     // line effects (js/line-fx.js): lips parting while they swallow; a tremble on each pluck (off by default)
-    gape: clamp(num(raw.gape, 0.6), 0, 3),                // how far the lips part (× letter size)
-    gapeWidth: clamp(num(raw.gapeWidth, 26), 2, 200),     // how far along the lips it reaches (px at a 900-px drawing)
+    gape: clamp(num(raw.gape, 0.9), 0, 3),                // how far each lip opens while they eat (× letter size); at rest they hold the strand
+    gapeWidth: clamp(num(raw.gapeWidth, 44), 2, 200),     // how far along the lips it reaches (px at a 900-px drawing)
     tremble: clamp(num(raw.tremble, 0), 0, 6),            // how strong the faces tremble on a pluck (0 = not at all)
     trembleSpeed: clamp(num(raw.trembleSpeed, 3), 0.2, 20),
     trembleTime: clamp(num(raw.trembleTime, 1.2), 0.1, 20),
@@ -200,10 +200,13 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     }
     return { x, y };
   }
-  // between the lips: eaten, out of sight
-  function inMouth(p) {
-    const [l, r] = heads(), m = F * 0.1;
-    return (p.x < l.lip + offset - m && Math.abs(p.y - l.my) < 26 * U) || (p.x > r.lip - offset + m && Math.abs(p.y - r.my) < 26 * U);
+  // how visible a letter is: whole outside, fading as it goes in between the lips, gone deep in the mouth
+  function seen(p) {
+    const [l, r] = heads();
+    const into = Math.abs(p.y - l.my) < 30 * U ? l.lip + offset - p.x : -1, intoR = Math.abs(p.y - r.my) < 30 * U ? p.x - (r.lip - offset) : -1;
+    const d = Math.max(into, intoR); if (d <= 0) return 1;
+    const deep = Math.max(F * 1.8, into > 0 ? l.lip + offset - mouthL().x : mouthR().x - r.lip + offset), t = clamp(d / deep);
+    return 1 - t * t * (3 - 2 * t);
   }
   function hitFaces(c) {
     for (const p of c.nodes) {
@@ -296,7 +299,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   function faceInk() {
     if (inkCache) return inkCache;
     const sh = (P, dx) => P.map(q => { const p = toPx(q); return { x: p.x + dx, y: p.y }; });
-    const tt = performance.now() / 1000, G = cfg.gape * F * gapeK, R = cfg.gapeWidth * U;
+    const tt = performance.now() / 1000, hold = Math.min(cfg.gape, 0.35), G = F * lerp(hold, cfg.gape, gapeK), R = Math.max(cfg.gapeWidth * U, F * 1.8);
     // lips: the upper one (end of the face line) lifts, the lower one (start of the chin line) drops
     const lips = (P, m, dir, tr, rootI) => P.map((p, i) => {
       let x = p.x, y = p.y + (G ? dir * G * gapeWeight(Math.hypot(p.x - m.x, p.y - m.y), R) : 0);
@@ -338,8 +341,11 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const strokePath = P => strokeInk(g, P, p => ({ x: SX(p), y: SY(p) }));
   function drawLetters(c) {
     const f = font(F);
-    drawString(g, c, { font: f, color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }), glyph: (gl, sn) => atlas.draw(g, gl.ch, f, INK_S, DPR, Math.abs(sn) > 0.02),
-      skip: (i, p) => c === strand && (p.inside || inMouth(p)) }); // eaten letters stay hidden
+    drawString(g, c, { font: f, color: INK_S, dpr: DPR, shift: p => ({ x: SX(p), y: SY(p) }), 
+      glyph: (gl, sn, p) => {
+        const al = c === strand ? seen(p) : 1; if (al < 0.02) return;
+        g.globalAlpha = al; atlas.draw(g, gl.ch, f, INK_S, DPR, Math.abs(sn) > 0.02); g.globalAlpha = 1;
+      } });
   }
   function draw() {
     g.setTransform(1, 0, 0, 1, 0, 0);

@@ -97,7 +97,7 @@ export function drawString(g, s, { font, color, dpr = 1, shift = null, skip = nu
     const ang = Math.atan2(a1.y - a0.y, a1.x - a0.x), c = Math.cos(ang), sn = Math.sin(ang);
     const o = shift ? shift(p) : null, x = p.x + (o ? o.x : 0), y = p.y + (o ? o.y : 0);
     g.setTransform(dpr * c, dpr * sn, -dpr * sn, dpr * c, dpr * x, dpr * y);
-    if (glyph) glyph(gl, sn); else g.fillText(gl.ch, 0, 0);
+    if (glyph) glyph(gl, sn, p); else g.fillText(gl.ch, 0, 0);
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 }

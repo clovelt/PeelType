@@ -2282,7 +2282,15 @@ state.remountMast = mountMast;
 let pastaGame = null;
 // ?engine=new: a game scene's solid things (the pot, the plate, the baggage…) are bodies of the body solver
 // (js/letter-bodies.js) instead of rings of particles held rigid. A test switch while both ways exist.
-const testEngine = new URLSearchParams(window.location.search).get('engine') === 'new' ? 'new' : 'old';
+// It stays on for the tab (changing scenes reloads the page without the link's parameters) until
+// ?engine=old or the tab is closed.
+const testEngine = (() => {
+  const asked = new URLSearchParams(window.location.search).get('engine');
+  try {
+    if (asked === 'new' || asked === 'old') sessionStorage.setItem('tirita.testEngine', asked);
+    return sessionStorage.getItem('tirita.testEngine') === 'new' ? 'new' : 'old';
+  } catch (_) { return asked === 'new' ? 'new' : 'old'; }
+})();
 state.testEngine = testEngine;
 function mountPasta() {
   pastaGame?.destroy(); pastaGame = null; state.pastaGame = null;
@@ -3900,7 +3908,7 @@ function updateDebugStats(now, frameMs, cpuMs, renderMs, steps) {
     ? Math.round(debugStats.looseVisible / dynamicLetterLimit * 100)
     : 0;
   const heapStr = debugStats.memoryMb !== null ? ` · ${debugStats.memoryMb}mb` : '';
-  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}`;
+  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}${testEngine === 'new' ? ' · new bodies' : ''}`;
 }
 
 const blockGizmos = [];

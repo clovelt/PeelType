@@ -49,6 +49,7 @@ const DEFAULT_MOTOR_TORQUE = 1; // N m
 const DEFAULT_PISTON_FORCE = 10; // N
 const SOFTNESS_GRAVITY = 9.81; // m/s2, sets how stiff soft contacts are (not the world's gravity)
 const SOFT_SHARE = 0.5; // share of the softness depth that a contact may sink
+const SPARE = 1e-6; // kept back from the room a pair has to spare: far above any rounding, far below any size
 const BOUNCE_THRESHOLD = 0.08; // m/s, slower hits do not bounce
 const SENSOR_MARGIN = 0.001; // m, how close counts as an overlap
 const EDGE_CHUNK = 16; // edge segments per bounding box
@@ -407,6 +408,7 @@ export function createBodySolver() {
   // hashed grid
   let gridCap = 0, bucketCap = 0;
   let cellX = new Int32Array(0), cellY = new Int32Array(0), bucketOf = new Int32Array(0), sorted = new Int32Array(0);
+  let hullStill = new Uint8Array(0); // per hull: its body never moves and it senses nothing
   let bucketStart = new Int32Array(0), bucketCursor = new Int32Array(0);
   const excluded = new Set(); // body pairs that must not touch
 
@@ -462,6 +464,16 @@ export function createBodySolver() {
   let worldX = new Float64Array(0), worldY = new Float64Array(0);        // per hull point
   let poseX = new Float64Array(0), poseY = new Float64Array(0), poseA = new Float64Array(0); // the body pose each hull was worked out for
   let pairAxis = new Int32Array(0); // per pair: the edge that last kept the two apart (i + 1 on a, −(i + 1) on b, 0 none)
+  // A pair found apart with room to spare stays apart until its bodies have moved that much. Per body: the
+  // path it has gone this tick (|dx| + |dy|) and how much it has turned, counted from the pose last seen.
+  // Per pair: the room it had, the two bodies' path and turn at that moment, and the longest arm a turn has.
+  let travel = new Float64Array(0), turned = new Float64Array(0);
+  let seenX = new Float64Array(0), seenY = new Float64Array(0), seenA = new Float64Array(0);
+  let pairSpare = new Float64Array(0), pairTravel = new Float64Array(0), pairTurn = new Float64Array(0), pairLever = new Float64Array(0);
+  let hullFar = new Float64Array(0); // per hull: its farthest point from the body's centre
+  // It only pays where many pairs are apart (in a tight pile nearly all touch): it is tried one tick in 16
+  // and kept on while at least half of the pair visits were skipped. On or off, the numbers are the same.
+  let spareOn = true, spareTick = 0, spareSkipped = 0, spareSeen = 0;
 
   // ---------------------------------------------------------------------------------------------------------
   // Bodies: keep the slots in step with state.points
@@ -569,6 +581,7 @@ export function createBodySolver() {
     hullCx = growF(hullCx, n);
     hullCy = growF(hullCy, n);
     hullBound = growF(hullBound, n);
+    hullFar = growF(hullFar, n);
     worldCx = growF(worldCx, n);
     worldCy = growF(worldCy, n);
     broadReach = growF(broadReach, n);
@@ -1139,11 +1152,14 @@ export function createBodySolver() {
           if (v > maxY) maxY = v;
         }
         const midX = (minX + maxX) * 0.5, midY = (minY + maxY) * 0.5;
-        let far = 0;
+        let far = 0, out = 0;
         for (let p = hullStart[i]; p < pointCount; p++) {
           const u = localX[p] - midX, v = localY[p] - midY, d2 = u * u + v * v;
           if (d2 > far) far = d2;
+          const o2 = localX[p] * localX[p] + localY[p] * localY[p];
+          if (o2 > out) out = o2;
         }
+        hullFar[i] = Math.sqrt(out);
         hullCx[i] = midX;
         hullCy[i] = midY;
         hullBound[i] = Math.sqrt(far);
@@ -1268,6 +1284,7 @@ export function createBodySolver() {
       cellY = new Int32Array(gridCap);
       bucketOf = new Int32Array(gridCap);
       sorted = new Int32Array(gridCap);
+      hullStill = new Uint8Array(gridCap);
     }
     if (buckets + 1 > bucketCap) {
       bucketCap = buckets + 1;
@@ -1282,6 +1299,7 @@ export function createBodySolver() {
       const bucket = (gx * 73856093 ^ gy * 19349663) & mask;
       bucketOf[i] = bucket;
       bucketCursor[bucket]++;
+      hullStill[i] = invMass[hullBody[i]] === 0 && !(anySenses && hullSenses[i]) ? 1 : 0;
     }
     for (let i = 0, start = 0; i <= buckets; i++) {
       const size = i < buckets ? bucketCursor[i] : 0;
@@ -1292,17 +1310,25 @@ export function createBodySolver() {
     for (let i = 0; i < count; i++) sorted[bucketCursor[bucketOf[i]]++] = i;
     for (let i = 0; i < count; i++) {
       const bodyA = hullBody[i], gx = cellX[i], gy = cellY[i], swept = sweep[i], radius = hullRadius[i];
-      const reach = broadReach[i], ax = worldCx[i], ay = worldCy[i];
+      const reach = broadReach[i], ax = worldCx[i], ay = worldCy[i], still = hullStill[i] === 1;
       for (let ny = gy - 1; ny <= gy + 1; ny++) {
         for (let nx = gx - 1; nx <= gx + 1; nx++) {
           const bucket = (nx * 73856093 ^ ny * 19349663) & mask;
           for (let k = bucketStart[bucket], end = bucketStart[bucket + 1]; k < end; k++) {
             const j = sorted[k];
             if (j <= i || cellX[j] !== nx || cellY[j] !== ny) continue;
-            const limit = reach + broadReach[j], bx = worldCx[j], by = worldCy[j], dx = bx - ax, dy = by - ay;
-            if ((swept === 0 && sweep[j] === 0
-              ? dx * dx + dy * dy
-              : segmentSegmentDistance2(ax, ay, ax + shiftX[i], ay + shiftY[i], bx, by, bx + shiftX[j], by + shiftY[j], closest)) > limit * limit) continue;
+            // two hulls that never move and sense nothing: no pair, whatever the distance
+            if (still && hullStill[j] === 1) continue;
+            const limit = reach + broadReach[j], bx = worldCx[j], by = worldCy[j], dx = bx - ax, dy = by - ay, d2 = dx * dx + dy * dy;
+            const sweptJ = sweep[j];
+            if (swept === 0 && sweptJ === 0) {
+              if (d2 > limit * limit) continue;
+            } else {
+              // the two paths stay within their lengths of where they start: further apart than that, no need to measure
+              const far = limit + swept + sweptJ + 1e-6;
+              if (d2 > far * far
+                || segmentSegmentDistance2(ax, ay, ax + shiftX[i], ay + shiftY[i], bx, by, bx + shiftX[j], by + shiftY[j], closest) > limit * limit) continue;
+            }
             const bodyB = hullBody[j];
             if (bodyA === bodyB) continue;
             if (anySenses) {
@@ -1327,6 +1353,10 @@ export function createBodySolver() {
               pairCap = pairCap > 0 ? pairCap * 2 : 16;
               pairHullA = growI(pairHullA, pairCap);
               pairAxis = growI(pairAxis, pairCap);
+              pairSpare = growF(pairSpare, pairCap);
+              pairTravel = growF(pairTravel, pairCap);
+              pairTurn = growF(pairTurn, pairCap);
+              pairLever = growF(pairLever, pairCap);
               pairHullB = growI(pairHullB, pairCap);
               pairReach = growF(pairReach, pairCap);
               pairFriction = growF(pairFriction, pairCap);
@@ -1340,6 +1370,10 @@ export function createBodySolver() {
             }
             const p = pairCount;
             pairAxis[p] = 0;
+            pairSpare[p] = 0; // no room known yet, so nothing is skipped (and the two counts below start from this tick's zero)
+            pairTravel[p] = 0;
+            pairTurn[p] = 0;
+            pairLever[p] = Math.sqrt((x[bodyB] - x[bodyA]) * (x[bodyB] - x[bodyA]) + (y[bodyB] - y[bodyA]) * (y[bodyB] - y[bodyA])) + hullFar[i] + hullFar[j];
             pairHullA[p] = i;
             pairHullB[p] = j;
             pairReach[p] = radii;
@@ -1826,8 +1860,37 @@ export function createBodySolver() {
     const X = x, Y = y, PX = px, PY = py, A = angle, PA = pangle, IM = invMass, II = invInertia;
     const soft = anySoft, shapes = anyShapes, discs = discsOnly, watch = watching, threshold = bounceStep;
     const k0 = softK, k1 = softC, WX = worldX, WY = worldY;
+    const TR = travel, TU = turned, SX = seenX, SY = seenY, SA = seenA, spare = spareOn && shapes && !discs && pairCount > 0;
+    let skipped = 0;
+    if (spare) {
+      spareSeen += pairCount;
+      // count what every body has moved since it was last seen
+      for (let i = 0, n = ids.length; i < n; i++) {
+        const cx = X[i], cy = Y[i], ca = A[i];
+        if (cx !== SX[i] || cy !== SY[i] || ca !== SA[i]) {
+          const dx = cx - SX[i], dy = cy - SY[i], da = ca - SA[i];
+          TR[i] += (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+          TU[i] += da < 0 ? -da : da;
+          SX[i] = cx;
+          SY[i] = cy;
+          SA[i] = ca;
+        }
+      }
+    }
+    const PT = pairTravel, PU = pairTurn, PL = pairLever, PS = pairSpare;
     for (let p = 0; p < pairCount; p++) {
       const a = pairBodyA[p], b = pairBodyB[p];
+      if (spare) {
+        // found apart with room to spare, and the two have not moved or turned enough since to use it up:
+        // every point of the other hull is still beyond the edge that kept them apart (seen from that edge's
+        // own body a point moves by no more than the two paths, plus each turn times its longest arm).
+        // A pair with no room known has 0 to spare and is never skipped.
+        const gone = TR[a] + TR[b];
+        if (gone - PT[p] + (TU[a] + TU[b] - PU[p]) * (PL[p] + gone) < PS[p]) {
+          skipped++;
+          continue;
+        }
+      }
       if (discs) {
         // fast path: all hulls are discs and nothing turns
         const limit = pairReach[p], dx = X[b] - X[a], dy = Y[b] - Y[a], d2 = dx * dx + dy * dy;
@@ -1885,10 +1948,10 @@ export function createBodySolver() {
       if (shapes) {
         const ha = pairHullA[p], hb = pairHullB[p];
         if (hullSize[ha] >= 2 && hullSize[hb] >= 2) {
+          const axis = pairAxis[p];
           if (poseX[ha] !== X[a] || poseY[ha] !== Y[a] || poseA[ha] !== A[a]) hullWorld(ha, X[a], Y[a], A[a]);
           if (poseX[hb] !== X[b] || poseY[hb] !== Y[b] || poseA[hb] !== A[b]) hullWorld(hb, X[b], Y[b], A[b]);
           // a pair that was apart: still apart if every point of the other hull is beyond the edge that kept it so
-          const axis = pairAxis[p];
           contacts = -1;
           if (axis !== 0) {
             const onA = axis > 0, own = onA ? hullStart[ha] : hullStart[hb], n = onA ? hullSize[ha] : hullSize[hb], i = (onA ? axis : -axis) - 1;
@@ -1900,9 +1963,20 @@ export function createBodySolver() {
                 const d = WX[k] * ux + WY[k] * uy;
                 if (d < min) min = d;
               }
-              if (min - (WX[p0] * ux + WY[p0] * uy) > limit) contacts = 0;
+              const room = min - (WX[p0] * ux + WY[p0] * uy) - limit;
+              if (room > 0) {
+                contacts = 0;
+                if (spare) {
+                  pairSpare[p] = room - SPARE;
+                  pairTravel[p] = TR[a] + TR[b];
+                  pairTurn[p] = TU[a] + TU[b];
+                }
+              }
             }
-            if (contacts !== 0) pairAxis[p] = 0;
+            if (contacts !== 0) {
+              pairAxis[p] = 0;
+              pairSpare[p] = 0;
+            }
           }
           if (contacts !== 0) contacts = hullContact(p, ha, hb, manifold, limit);
         } else {
@@ -2008,7 +2082,31 @@ export function createBodySolver() {
           if (iiB) PA[b] -= iiB * lb * tb;
         }
       }
+      if (spare) {
+        // the two may have been moved: count it now, the pairs after this one read it
+        let cx = X[a], cy = Y[a], ca = A[a];
+        if (cx !== SX[a] || cy !== SY[a] || ca !== SA[a]) {
+          const dx = cx - SX[a], dy = cy - SY[a], da = ca - SA[a];
+          TR[a] += (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+          TU[a] += da < 0 ? -da : da;
+          SX[a] = cx;
+          SY[a] = cy;
+          SA[a] = ca;
+        }
+        cx = X[b];
+        cy = Y[b];
+        ca = A[b];
+        if (cx !== SX[b] || cy !== SY[b] || ca !== SA[b]) {
+          const dx = cx - SX[b], dy = cy - SY[b], da = ca - SA[b];
+          TR[b] += (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+          TU[b] += da < 0 ? -da : da;
+          SX[b] = cx;
+          SY[b] = cy;
+          SA[b] = ca;
+        }
+      }
     }
+    spareSkipped += skipped;
   };
 
   // ---------------------------------------------------------------------------------------------------------
@@ -2271,6 +2369,26 @@ export function createBodySolver() {
       poseA = new Float64Array(hullCount * 2);
     }
     poseA.fill(NaN, 0, hullCount); // the hulls' own points may be new this tick
+    const bodies = ids.length;
+    spareOn = (spareTick++ & 15) === 0 || (spareSeen > 0 && spareSkipped * 2 >= spareSeen);
+    if (spareOn) {
+      spareSkipped = 0;
+      spareSeen = 0;
+    }
+    if (travel.length < bodies) {
+      travel = new Float64Array(bodies * 2);
+      turned = new Float64Array(bodies * 2);
+      seenX = new Float64Array(bodies * 2);
+      seenY = new Float64Array(bodies * 2);
+      seenA = new Float64Array(bodies * 2);
+    }
+    for (let i = 0; i < bodies; i++) {
+      travel[i] = 0;
+      turned[i] = 0;
+      seenX[i] = x[i];
+      seenY[i] = y[i];
+      seenA[i] = angle[i];
+    }
     findPairs();
     const softEdge = findEdgeContacts();
     anyShapes = false;

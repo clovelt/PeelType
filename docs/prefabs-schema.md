@@ -318,7 +318,13 @@ draw: {
 - The game gives the editor `editScenes()` (each draw scene's entities at their start, the file's own, the patch, and the matrix from his metres to the page) and takes a changed world with `setWorld(world)`, which rebuilds the bodies without remounting the page.
 - While a part is chosen its keys are the tools' own: the editor's shortcuts ask `state.uxPageKeys(e)` first.
 
-**Speed** (ms of the page's main thread per tick, Chrome, 1200×900, his own pages beside ours): Bird 2.63 (his page 5.62, an older build), Apple 0.30 (0.37), Football 0.37 (0.72), Bounce 0.42 (0.48). The solver keeps each hull's world points while its body hasn't moved and remembers, per pair, the edge that last separated it; both give his numbers exactly (pairs that don't touch are 88–97 % of all pair tests in his scenes). Putting resting bodies to sleep was measured and left out: his scenes never come to an exact rest, so it would change how they move.
+**Speed** (ms of the page's main thread per tick, Chrome, 1200×900, his own pages beside ours): Bird 2.2 (his page 5.6, an older build), Apple 0.3 (0.37), Football 0.37 (0.72), Bounce 0.44 (0.48). All of these give his numbers exactly; none changes what is computed, only what is skipped:
+- each hull's world points are kept while its body hasn't moved;
+- a pair found apart remembers the edge that separated it, and is first tried on that edge alone (pairs that don't touch are 88–97 % of all pair tests in his scenes);
+- a pair found apart with room to spare isn't looked at again until its two bodies have moved or turned enough to use that room up (their path and turn are counted as they go; 79–89 % of the pair visits in his scenes). In a tight pile, where nearly everything touches, this doesn't pay, so it is tried one tick in 16 and kept on only while at least half the visits are skipped;
+- the pair search drops two hulls that never move before measuring anything, and measures a swept path only when the two are near enough for it to matter (in the Bird scene the grid's cells are sized by its biggest hull, so all 29,646 pairs of its 244 hulls are looked at each tick).
+
+Putting resting bodies to sleep was measured and left out: his scenes never come to an exact rest, so it would change how they move.
 
 **Checked:**
 - In Chrome, the Object scene gives his newest engine's numbers exactly, on his four published scenes, at ticks 1 to 360 (difference 0).

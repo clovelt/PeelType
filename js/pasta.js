@@ -22,6 +22,11 @@
 //
 // Config: pieceConfig.pasta (schema: normalizePastaConfig). One full-bleed canvas, own rAF loop,
 // sleeps while off-screen.
+//
+// ?engine=new (a test switch, hooks.engine): the pot, the plate and the loose plain shells placed from the
+// library are bodies of the body solver (js/scene-solids.js, loaded only then) instead of rings of particles
+// held rigid by shape matching. They read the same to the rest of this file (.ps, .g) and are drawn by the
+// same code. Everything made of letters, and shells held by joints, stay as they are.
 import { createGlyphAtlas } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld, STATIC } from './letter-world.js';
@@ -45,6 +50,9 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment)
   : Array.from(text));
 const TICK = 120;
+// engine 'new': the bodies' module, on its way or here
+let solidsModule = null, solidsLoad = null;
+const loadSolids = () => solidsLoad || (solidsLoad = import('./scene-solids.js').then(m => (solidsModule = m), e => { solidsLoad = null; throw e; }));
 // collision categories (bits) in the letter world
 const LETTER = 2, BODY = 4, DROP = 8, SHELL = 16, HARD = 32, STRIP = 64;
 
@@ -142,6 +150,11 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createPastaGame(host, rawConfig, hooks = {}) {
+  let engine = hooks.engine === 'new' ? 'new' : 'old';
+  // what the bodies are to letters and solid links: a bit of their mask (0 with the old engine: masks as ever)
+  const SOLID = engine === 'new' ? 128 : 0;
+  let solids = null, things = []; // engine 'new': the scene's bodies (js/scene-solids.js) and what they are
+  if (engine === 'new') loadSolids().catch(e => { console.warn('pasta: the bodies did not load, old engine', e); engine = 'old'; });
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizePastaConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
@@ -177,6 +190,97 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // holds). It can hold up about that much mass: a packet of spaghetti weighs ~30, the empty pot 200.
   const handF = (n = 1, hand = 1) => cfg.hand * hand * world.gravity / n;
 
+  // ── engine 'new': a solid thing as a body ──
+  // `nodes` are the points the ring of particles would have (same places, so the same centre and frame):
+  // o.ps follows the body as those particles would, o.g is its pose ({ cx, cy, ang }, as a group's), so
+  // what reads the thing (the water, the burner, the drawing, the hit test) reads it as before.
+  const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // a wall as a collider part: the line A → B, made thick by moving it (dx, dy)
+  const slab = (A, B, dx, dy) => solidsModule.hullOf([A, B, { x: B.x + dx, y: B.y + dy }, { x: A.x + dx, y: A.y + dy }]);
+  function solidBody(o, nodes, { outline = nodes, collide, mass, friction, fixed = false, ghost = false }) {
+    const cx = nodes.reduce((t, q) => t + q.x, 0) / nodes.length, cy = nodes.reduce((t, q) => t + q.y, 0) / nodes.length;
+    // (what was placed beyond the screen comes in, as the particles were clamped: a body's walls do not bring it back)
+    const copy = P => P.map(q => ({ x: q.x, y: q.y }));
+    outline = copy(outline); collide = collide.map(copy);
+    let dx = 0, dy = 0;
+    if (!fixed) {
+      const xs = nodes.map(q => q.x), low = Math.max(...nodes.map(q => q.y)), lo = Math.min(...xs), hi = Math.max(...xs);
+      dx = lo < wallR ? wallR - lo : hi > W - wallR ? W - wallR - hi : 0; dy = Math.min(0, H - wallR - low);
+      if (dx || dy) for (const q of [nodes, outline, ...collide].flatMap(P => P)) { q.x += dx; q.y += dy; }
+    }
+    // (the same air drag as the particles had: the world's)
+    const s = solids.add({ outline: outline.map(q => ({ x: q.x, y: q.y })), collide, mass, friction, radius: wallR, drag: world.damping, frozen: fixed, data: o.kind });
+    if (ghost) s.setGhost(true);
+    Object.assign(o, {
+      solid: s, fixed, still: 0, from: null, moved: 0, g: { cx, cy, ang: 0, dx, dy }, at0: s.toLocal(cx, cy),
+      parts: collide.map(P => P.map(q => s.toLocal(q.x, q.y))), loc: nodes.map(q => s.toLocal(q.x, q.y)),
+      ps: nodes.map(q => ({ x: q.x, y: q.y, owner: o, solidOf: o, held: null }))
+    });
+    o.was = o.ps.map(q => ({ x: q.x, y: q.y }));
+    things.push(o);
+    return o;
+  }
+  function placeSolid(o) {
+    const s = o.solid, c = s.toPage(o.at0.x, o.at0.y);
+    o.g.cx = c.x; o.g.cy = c.y; o.g.ang = wrapAng(s.angle);
+    o.loc.forEach((l, i) => { const q = s.toPage(l.x, l.y); o.ps[i].x = q.x; o.ps[i].y = q.y; });
+  }
+  // is (x, y) within R of what the body collides with?
+  function nearSolid(o, x, y, R) {
+    if (Math.hypot(x - o.solid.x, y - o.solid.y) > o.solid.R + R + F) return false;
+    const l = o.solid.toLocal(x, y);
+    return o.parts.some(P => inside(P, l.x, l.y) || P.some((a, i) => segDist(l.x, l.y, a, P[(i + 1) % P.length]) < R));
+  }
+  // A thing that has gone nowhere for half a second is frozen (it costs nothing and the world can rest); one
+  // that slides or tips, however slowly, is not. (Under 0.3 px in that time counts as nowhere: a body standing
+  // on a floor can creep about 0.003 px a tick.) A hand on any of them lets them all go (a frozen thing resting
+  // on the one in the hand would pin it); so does a thing moving against it, a letter in the hand on it, or, for
+  // a light thing, a letter landing on it (loose letters cannot shift the pot).
+  function wakeThings() {
+    const hand = Boolean(ptr?.p?.solidOf);
+    for (const o of things) {
+      if (!o.solid.frozen || o.fixed) continue;
+      const s = o.solid;
+      const by = hand || things.some(b => b !== o && !b.solid.frozen && b.moved > 0.04 && Math.hypot(b.solid.x - s.x, b.solid.y - s.y) < b.solid.R + s.R + F)
+        || world.particles.some(q => {
+          if (!(q.mask & SOLID) || (!q.held && (s.mass > 40 || Math.hypot(q.x - q.px, q.y - q.py) * world.substeps < 0.6))) return false;
+          return nearSolid(o, q.x, q.y, q.r + wallR + 2);
+        });
+      if (by) { s.thaw(); o.still = 0; o.from = null; }
+    }
+  }
+  // Letters squeezed between a body and the counter can tremble for ever and never pass for still tick by
+  // tick: when for a whole second nothing has gone anywhere and nothing is at work, the kitchen rests.
+  let calm = null, calmT = 0;
+  function settleKitchen() {
+    if (++calmT < TICK) return;
+    calmT = 0;
+    const ps = world.particles, was = calm;
+    calm = [...ps.flatMap(p => [p.x, p.y]), ...things.flatMap(o => [o.solid.x, o.solid.y, o.solid.angle * o.solid.R])];
+    if (!was || was.length !== calm.length || ptr?.p || ptr?.offs || rate > 0.03 || rides.length || pending.length || drip.n > 0 || boil() > 0 || ps.some(p => p.held || p.pin && p.w > 0)) return;
+    if (calm.some((v, i) => Math.abs(v - was[i]) > 0.6)) return;
+    for (const o of things) { o.solid.freeze(); o.moved = 0; }
+    solids.settle();
+  }
+  function stepWorld() {
+    if (!solids) { world.step(); return; }
+    const held = ptr?.p?.solidOf;
+    if (held && !held.fixed && ptr.p.held) solids.pull(held.solid, ptr.local, ptr.p.held.x, ptr.p.held.y, ptr.p.held.f, { straight: true });
+    if (boil() > 0) solids.wake(); // boiling water pushes the letters in it about: they go on
+    wakeThings();
+    solids.tick();
+    for (const o of things) {
+      if (o.solid.frozen) { o.moved = 0; continue; }
+      placeSolid(o);
+      let d = 0; o.ps.forEach((q, i) => { d = Math.max(d, Math.abs(q.x - o.was[i].x) + Math.abs(q.y - o.was[i].y)); o.was[i].x = q.x; o.was[i].y = q.y; });
+      o.moved = d;
+      const strayed = !o.from || held || o.ps.some((q, i) => Math.abs(q.x - o.from[i].x) + Math.abs(q.y - o.from[i].y) > 0.3);
+      if (strayed) { o.from = o.ps.map(q => ({ x: q.x, y: q.y })); o.still = 0; }
+      else if (++o.still >= 60) { o.solid.freeze(); o.moved = 0; }
+    }
+    if (!solids.asleep()) settleKitchen();
+  }
+
   // ── The pot: a heavy rigid body; its walls are solid both ways. Its shape (and the water) live
   // in its own frame: pot.left(y), pot.right(y), pot.bottom(x), pot.top are local. ──
   function buildPot() {
@@ -189,6 +293,30 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) });
     }
     corner.push(nodes.length); nodes.push(pts[pts.length - 1]);
+    const frame = () => { // the six corners and the walls, in the pot's frame (o.g)
+      const c = corner.map(i => world.toLocal(o.g, nodes[i].x, nodes[i].y));
+      const xAt = (a, b, y) => lerp(a.x, b.x, clamp((y - a.y) / Math.max(1e-6, b.y - a.y)));
+      Object.assign(o, {
+        corner, c,
+        top: Math.min(c[1].y, c[4].y),
+        left: y => xAt(c[1], c[2], y), right: y => xAt(c[4], c[3], y),
+        bottom: x => lerp(c[2].y, c[3].y, clamp((x - c[2].x) / Math.max(1e-6, c[3].x - c[2].x)))
+      });
+      o.depth = (c[2].y + c[3].y) / 2 - o.top;
+      pot = o;
+    };
+    if (solids) {
+      // the side walls are thick outward and the bottom thinly inward, so it stands where it is drawn: a
+      // body's wall is not crossed back as a solid link is, so a letter must not get past its middle in one step
+      const C = corner.map(i => nodes[i]), t = F * 0.6, tb = Math.max(1, wallR);
+      const dx = C[3].x - C[2].x, dy = C[3].y - C[2].y, L = Math.hypot(dx, dy) || 1, ex = dx / L * t * 0.5, ey = dy / L * t * 0.5;
+      solidBody(o, nodes, {
+        mass: M.mass, friction: M.friction,
+        collide: [slab(C[0], C[1], 0, tb), slab(C[1], C[2], -t, 0), slab({ x: C[2].x - ex, y: C[2].y - ey }, { x: C[3].x + ex, y: C[3].y + ey }, 0, -tb), slab(C[3], C[4], t, 0), slab(C[4], C[5], 0, tb)]
+      });
+      frame();
+      return;
+    }
     const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass: M.mass / nodes.length, friction: M.friction, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
     for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
     const grp = world.group(ps, { k: 1 });
@@ -213,6 +341,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
+  // (engine 'new': one body, the flat top down to the two feet)
   function buildPlate(e) {
     const [ex, ey, erx, ery] = shapeStroke(e, 'ellipse', 'plate-shape').ellipse;
     const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
@@ -221,6 +350,13 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     for (let j = 0; j <= nd; j++) pts.push({ x: c.x + lerp(-0.9, 0.9, j / nd) * RX, y: c.y + 0.15 * RY });
     const feet = [{ x: c.x - 0.55 * RX, y: c.y + RY - wallR }, { x: c.x + 0.55 * RX, y: c.y + RY - wallR }, { x: c.x - RX, y: c.y }, { x: c.x + RX, y: c.y }];
     const all = [...pts, ...feet], n = all.length;
+    if (solids) {
+      const dish = [pts[0], pts[nd], feet[1], feet[0]];
+      const tip = (A, B) => slab(A, B, 0, Math.max(1, wallR));
+      solidBody(o, all, { outline: dish, collide: [dish, tip(pts[0], feet[2]), tip(pts[nd], feet[3])], mass: M.mass, friction: M.friction });
+      o.c = world.toLocal(o.g, c.x + o.g.dx, c.y + o.g.dy);
+      return o;
+    }
     const ps = all.map(q => world.add(q.x, q.y, { r: wallR, mass: M.mass / n, friction: M.friction, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
     for (let j = 0; j < nd; j++) world.link(ps[j], ps[j + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
     o.ps = ps; o.g = world.group(ps, { k: 1 });
@@ -241,7 +377,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const list = [];
     strokesOf(e).forEach((st, i) => {
       if (i === used) return;
-      const loc = q => (grp ? world.toLocal(grp, q.x, q.y) : q);
+      const loc = q => (grp ? world.toLocal(grp, q.x + (grp.dx || 0), q.y + (grp.dy || 0)) : q); // (dx, dy: a body moved in from beyond the screen)
       if (st.ellipse) { const [cx, cy, rx, ry] = st.ellipse, q = matScale(e.m); list.push({ ellipse: true, c: loc(Pm(e.m, cx, cy)), rx: Math.abs(rx * q.sx * k), ry: Math.abs(ry * q.sy * k), ang: q.ang - (grp ? grp.ang : 0) }); }
       else if (Array.isArray(st.points) && st.points.length > 1) list.push({ pts: st.points.map(p => loc(Array.isArray(p) ? Pm(e.m, p[0], p[1]) : Pm(e.m, p.x, p.y))), closed: !!st.closed });
     });
@@ -264,7 +400,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const strokesOf = e => { const a = e.components.drawing && doc.assets?.[e.components.drawing.asset]; return a?.kind === 'drawing' && Array.isArray(a.content?.strokes) ? a.content.strokes : []; };
   const matScale = m => ({ sx: m[1] === 0 ? Math.abs(m[0]) : Math.hypot(m[0], m[1]), sy: m[2] === 0 ? Math.abs(m[3]) : Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) });
   // anchors: points (the body's own frame) that joints hold; each is a particle of the body that collides with nothing
-  function buildShell(e, points, closed, anchors = [], owner = null) {
+  // loose: held by no joint and in no collision set (engine 'new' makes a body only of those)
+  function buildShell(e, points, closed, anchors = [], owner = null, loose = false) {
     const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
     const fixed = e.components.rigidShell?.fixed === true, solid = e.components.rigidShell?.solid !== 'none'; // 'none': passes through every other body (it still rests on floors and the screen's edges)
     // its physics: its own points, long sides split every two letters (an edge searches its bounding box for
@@ -284,11 +421,29 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
     if (nodes.length < 2) return null;
+    if (solids && loose && solid) {
+      // each side is a wall of its own, so it stays as hollow as the ring of particles was; a closed
+      // shape's walls are thick inward (its outside stays where it is drawn)
+      let turn = 0; const ring = closed ? [...nodes, nodes[0]] : nodes;
+      for (let i = 0; i < ring.length - 1; i++) turn += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y;
+      const t = F * 0.4, collide = [];
+      for (let i = 0; i < ring.length - 1; i++) {
+        const A = ring[i], B = ring[i + 1], L = Math.hypot(B.x - A.x, B.y - A.y); if (L < 1e-3) continue;
+        const nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
+        if (closed) collide.push(slab(A, B, nx * t * Math.sign(turn || 1), ny * t * Math.sign(turn || 1)));
+        else collide.push(slab({ x: A.x - nx, y: A.y - ny }, { x: B.x - nx, y: B.y - ny }, nx * 2, ny * 2));
+      }
+      if (collide.length) {
+        solidBody(o, nodes, { collide, mass: M.mass ?? 8, friction: M.friction ?? 0.4, fixed });
+        o.outline = pts.map(q => world.toLocal(o.g, q.x + o.g.dx, q.y + o.g.dy));
+        return o;
+      }
+    }
     const mass = fixed ? 0 : (M.mass ?? 8) / (nodes.length + anchors.length); // fixed: it never moves (mass 0 = static)
     // (parts held together by joints share one owner: they don't collide with each other, as in the draw editor's scenes)
     const own = owner || o;
-    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass, friction: M.friction ?? 0.4, cat: 0, mask: solid ? STATIC | HARD | SHELL : STATIC, owner: own, hold: 0.95 }));
-    const edge = solid ? { cat: HARD, r: wallR, owner: own } : undefined;
+    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass, friction: M.friction ?? 0.4, cat: 0, mask: solid ? STATIC | HARD | SHELL | SOLID : STATIC, owner: own, hold: 0.95 }));
+    const edge = solid ? { cat: HARD | SOLID, r: wallR, owner: own } : undefined;
     for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge });
     if (closed) world.link(ps[ps.length - 1], ps[0], { k: 1, edge });
     o.anchors = anchors.map(a => { const q = Pm(e.m, a.x, a.y); return world.add(q.x, q.y, { r: 0.5, mass, cat: 0, mask: 0, owner: own, hold: 0.95 }); });
@@ -327,7 +482,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         const st = strokes[c.rigidShell.stroke ?? 0];
         if (st?.ellipse) { const b = buildPlate(e); b.e = e; b.used = c.rigidShell.stroke ?? 0; extras.bodies.push(b); continue; }
         const pts = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? c.rigidShell.points : st?.points;
-        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed, anchorsOf.get(e.path) || [], ownerFor(e.path)); if (b) { byPath.set(e.path, b); b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
+        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed, anchorsOf.get(e.path) || [], ownerFor(e.path), !anchorsOf.has(e.path) && !up.has(e.path)); if (b) { byPath.set(e.path, b); b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
       }
       if (strokes.length) extras.inks.push({ m: e.m, strokes });
       if (c.control?.kind === 'dial') {
@@ -397,6 +552,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const phone = W < 760 || matchMedia?.('(pointer: coarse)')?.matches;
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
     wallR = cfg.lineWidth * k / 2 + 0.5;
+    // (220 px a metre with the drawing 1 px a sketch unit: 9.81 m/s² is then this world's fall)
+    solids = engine === 'new' ? solidsModule.createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }) : null; things = []; calm = null; calmT = 0;
     const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors);
     // the counters: floors across the whole screen (the upright phone has three)
     for (const e of r.entities) if (e.components.floor) world.floor(Pm(e.m, 0, 0).y);
@@ -430,7 +587,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // every stitch that goes is a tick; the last one, a rip
     world.onBreak = null;
     // settle before it shows (nothing tears while it settles)
-    for (let i = 0; i < 220; i++) world.step();
+    for (let i = 0; i < 220; i++) stepWorld();
     potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; potPrev = { x: pot.g.cx, y: pot.g.cy }; pot.ang0 = pot.g.ang;
     surfS = null; built = true;
   }
@@ -462,12 +619,12 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const base = Pm(fe.m, 0, 0), x0 = clamp(film0.anchor === 'centre' ? base.x - PL / 2 : base.x, F * 0.5 + z, W - F * 0.5 - PL - z), y0 = base.y - PH - F * 0.35;
     const at = (u, v) => ({ x: x0 + u, y: y0 + v });
     const pk = { kind: 'packet', mat: M, PL, PH, R, z, ripU, gap, seams: [], links: [], window: null };
-    const node = (u, v, j) => { const q = at(u, v); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M.mass, gravity: M.weight, friction: M.friction, cat: BODY, mask: STATIC | HARD, owner: pk, idx: j, hold: 0.8, data: { buoy: M.buoyancy } }); return p; };
+    const node = (u, v, j) => { const q = at(u, v); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M.mass, gravity: M.weight, friction: M.friction, cat: BODY, mask: STATIC | HARD | SOLID, owner: pk, idx: j, hold: 0.8, data: { buoy: M.buoyancy } }); return p; };
     const colsAt = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n + 1 }, (_, j) => lerp(a, b, j / n)); };
     const mk = us => us.map((u, j) => ({ u, nodes: Array.from({ length: R + 1 }, (_, r) => node(u, r * rowStep, j)) }));
     const left = mk(colsAt(0, ripU - gap / 2, F * 1.6)), right = mk(colsAt(ripU + gap / 2, PL, F * 1.8));
     pk.left = left; pk.right = right; pk.film = [...left, ...right].flatMap(c => c.nodes);
-    const edge = { cat: SHELL, r: F * 0.06, owner: pk };
+    const edge = { cat: SHELL | SOLID, r: F * 0.06, owner: pk };
     const lk = (a, b, o = {}) => { const l = world.link(a, b, { k: M.stiffness, ...o }); pk.links.push(l); return l; };
     const film = (cols, zigAt) => {
       for (let j = 0; j < cols.length; j++) for (let r = 0; r <= R; r++) {
@@ -489,7 +646,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const tabN = Math.max(3, sgl.length - (R + 1)), n = R + 1 + tabN; // the packet sits on its bottom: the rest is the tab
     const gl = sgl.slice(0, n); while (gl.length < n) gl.push({ ch: ' ', w: sadv });
     const st = { kind: 'strip', mat: M2, glyphs: gl, nodes: [] };
-    gl.forEach((o, i) => { const q = at(ripU, (i - tabN) * rowStep); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M2.mass, gravity: M2.weight, friction: i >= tabN ? M.friction : M2.friction, cat: STRIP, mask: STATIC | HARD | STRIP, owner: st, idx: i, hold: 0.9, data: { buoy: 0.85 } }); p.grab = M2.grab * F; st.nodes.push(p); });
+    gl.forEach((o, i) => { const q = at(ripU, (i - tabN) * rowStep); const p = world.add(q.x, q.y, { r: F * 0.1, mass: M2.mass, gravity: M2.weight, friction: i >= tabN ? M.friction : M2.friction, cat: STRIP, mask: STATIC | HARD | STRIP | SOLID, owner: st, idx: i, hold: 0.9, data: { buoy: 0.85 } }); p.grab = M2.grab * F; st.nodes.push(p); });
     st.links = [];
     for (let i = 0; i < n - 1; i++) st.links.push(world.link(st.nodes[i], st.nodes[i + 1], { k: 1 }));
     for (let i = 0; i < n - 2; i++) st.links.push(world.link(st.nodes[i], st.nodes[i + 2], { k: M2.stiffness }));
@@ -514,7 +671,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       const v = PH * (i + 0.5) / S, s = { kind: 'strand', ...m, cook: 0, nodes: [], arc: [0], crack: m.raw.map(() => 0), shake: 0 };
       let u = u0; m.raw.forEach((_, j) => {
         const q = at(u, v);
-        s.nodes.push(world.add(q.x, q.y, { r: F * 0.4, mass: spMat.mass, gravity: spMat.weight, friction: spMat.friction, cat: LETTER, mask: STATIC | LETTER | SHELL | DROP | HARD, owner: s, idx: j, hold: 0.9, data: { buoy: spMat.buoyancy } }));
+        s.nodes.push(world.add(q.x, q.y, { r: F * 0.4, mass: spMat.mass, gravity: spMat.weight, friction: spMat.friction, cat: LETTER, mask: STATIC | LETTER | SHELL | DROP | HARD | SOLID, owner: s, idx: j, hold: 0.9, data: { buoy: spMat.buoyancy } }));
         if (j < m.rest.length) { u += m.rest[j]; s.arc.push(s.arc[j] + m.rest[j]); }
       });
       let th = 0.2 + Math.random() * 0.7; s.thr = m.raw.map(ch => { if (ch === ' ') th = 0.2 + Math.random() * 0.7; return th; }); // its words change one by one
@@ -630,7 +787,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function addDrop(x, y, vx, vy, ch, pinned = false) {
     const M = wMat;
     // in the air a letter of water is a spray of droplets: it hits things with a tenth of its weight
-    const p = world.add(x, y, { r: F * 0.28, mass: M.mass * 0.1, gravity: M.weight, friction: M.friction, cat: DROP, mask: STATIC | LETTER | SHELL | HARD, owner: 'drop', idx: ++dropSeq, near: 0, drag: 0.998, data: { ch, age: 0, still: 0, ang: Math.PI * 1.5, form: pinned ? 0 : 1 } });
+    const p = world.add(x, y, { r: F * 0.28, mass: M.mass * 0.1, gravity: M.weight, friction: M.friction, cat: DROP, mask: STATIC | LETTER | SHELL | HARD | SOLID, owner: 'drop', idx: ++dropSeq, near: 0, drag: 0.998, data: { ch, age: 0, still: 0, ang: Math.PI * 1.5, form: pinned ? 0 : 1 } });
     world.setVel(p, vx, vy);
     if (pinned) p.pin = { x, y };
     return p;
@@ -696,7 +853,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function tick() {
     tickNo++; waterVol = water.volume(); settleGhosts();
     // the water in the pot weighs (a full pot is much harder to shove than an empty one)
-    { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; }
+    { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; if (pot.solid) pot.solid.setMass(m * pot.ps.length); }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
       (path, c, prop, v) => { if (path === 'hob/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
     runConnections(conns, (path, c, prop) => (path === 'faucet/tap' && c === 'control' && prop === 'value' ? open : undefined),
@@ -775,7 +932,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // the world
     const before = new Map();
     for (const p of world.particles) if (p.data?.buoy) before.set(p, wet(p.x, p.y));
-    world.step();
+    stepWorld();
     tearRows();
     // things meet the water: drops join it, everything else splashes it and drags it along
     const gone = [];
@@ -986,16 +1143,16 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // push it off the burner. Let go, each letter turns solid again as soon as it touches none of them.
   const ghosts = new Set();
   function ghostStrands(grip) {
-    for (const s of new Set(grip.map(p => p.owner).filter(o => o?.kind === 'strand'))) for (const p of s.nodes) if (p.mask & HARD) { p.mask &= ~HARD; ghosts.add(p); }
+    for (const s of new Set(grip.map(p => p.owner).filter(o => o?.kind === 'strand'))) for (const p of s.nodes) if (p.mask & HARD) { p.mask &= ~(HARD | SOLID); ghosts.add(p); }
   }
   function settleGhosts() {
     if (!ghosts.size) return;
-    const hard = world.edges.filter(e => e.cat === HARD && !e.link.broken), inHand = new Set();
+    const hard = world.edges.filter(e => e.cat === (HARD | SOLID) && !e.link.broken), inHand = new Set();
     for (const p of ghosts) if (p.held) inHand.add(p.owner); // a strand any letter of which is in the hand stays a ghost
     for (const p of ghosts) {
       if (p.dead) { ghosts.delete(p); continue; }
       if (inHand.has(p.owner)) continue;
-      if (hard.every(e => segDist(p.x, p.y, e.link.a, e.link.b) > p.r + e.r + 1)) { p.mask |= HARD; ghosts.delete(p); }
+      if (hard.every(e => segDist(p.x, p.y, e.link.a, e.link.b) > p.r + e.r + 1) && !things.some(o => nearSolid(o, p.x, p.y, p.r + wallR + 1))) { p.mask |= HARD | SOLID; ghosts.delete(p); }
     }
   }
   const grabAt = (t) => {
@@ -1011,6 +1168,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     ptr = { id: e.pointerId, ...hit, sx: t.x, sy: t.y, lx: t.x, ly: t.y };
     if (hit.kind === 'patch') { ptr.offs = hit.grip.map(p => [p, p.x - t.x, p.y - t.y]); if (!hit.strand) sfx.burst(400, 0.05, 0.12, 0, 0.7); }
+    if (hit.p?.solidOf) ptr.local = hit.p.solidOf.solid.toLocal(hit.p.x, hit.p.y); // the point of the body the hand has
     if (hit.kind === 'body') { ptr.p.holdOff = null; sfx.burst(hit.p.owner === pot ? 180 : 700, 0.05, 0.12, 0, 0.8); }
     grabAt(t);
     if (hit.strand) { knock(hit.strand.owner, hit.strand.idx); ghostStrands(hit.kind === 'patch' ? hit.grip : [hit.p]); }
@@ -1061,6 +1219,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     return base;
   }
   function resize() {
+    if (engine === 'new' && !solidsModule) return false; // the bodies' module is still on its way
     const vh = Math.max(240, window.innerHeight); // (phones on their side are ~360–430 tall: the whole kitchen fits on one screen)
     if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
@@ -1116,11 +1275,32 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
     step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); },
     set(o = {}) { if ('open' in o) open = clamp(o.open); if ('heat' in o) { heat = clamp(o.heat); knob.ang = heat * Math.PI * 1.5; } },
+    // tests only: is the world resting (nothing to compute)?
+    asleep: () => (solids ? solids.asleep() : Boolean(world?.asleep())),
+    // tests only: where the solid things and the loose letters are (canvas px)
+    probe: () => ({
+      pot: pot.ps.map(q => [q.x, q.y]), plate: plate.ps.map(q => [q.x, q.y]), floors: world.floors.map(f => f.y), wallR, F,
+      letters: strands.flatMap((s, i) => s.nodes.map(p => [p.x, p.y, p.held ? 1 : 0, i, p.r, p.mask & HARD ? 0 : 1])),
+      drops: world.particles.filter(p => p.owner === 'drop').map(p => [p.x, p.y, p.idx]),
+      solids: things.map(o => ({ kind: o.kind, mass: +o.solid.mass.toFixed(1), frozen: o.solid.frozen }))
+    }),
+    // tests only: a stronger hand (to tip a full pot and see it pour)
+    hand(n) { cfg.hand = n; },
+    // tests only: lay spaghetti i flat with its middle at (x, y) (canvas px), at `angle`, `cook`ed or not
+    putStrand(i, x, y, angle = 0, cook = null) {
+      const s = strands[i]; if (!s) return false;
+      const c = Math.cos(angle), sn = Math.sin(angle);
+      s.nodes.forEach((p, j) => { const d = s.arc[j] - s.len / 2; p.x = p.px = x + c * d; p.y = p.py = y + sn * d; });
+      world.pose(s.g); if (cook !== null) s.cook = clamp(cook);
+      world.wake(); solids?.wake();
+      return true;
+    },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
     debug: () => {
       if (!built) return null;
       const polys = piecePolys(), mid = (water.xs[0] + water.xs[water.N - 1]) / 2, top = toW(mid, pot.top), bot = toW(mid, pot.bottom(mid)), sw = toW(mid, water.surfaceY(mid));
       let ke = 0, vmax = 0; for (const p of world.particles) { if (p.owner === 'drop') continue; const v = world.vel(p), s = Math.hypot(v.x, v.y); ke += s * s; vmax = Math.max(vmax, s); }
+      for (const o of things) { const v = o.solid.velocity(); vmax = Math.max(vmax, Math.hypot(v.vx, v.vy)); }
       let inverted = 0; for (const t of world.tris) { const A = 0.5 * ((t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.b.y - t.a.y) * (t.c.x - t.a.x)); if (A * t.A0 < 0) inverted++; }
       return {
         W, H, k, F, layout: layoutName, burnerHeat, open, heat, temp, contact, level: water.level() / pot.depth, volume: water.volume(), boiling: boiling(), slope: water.slope, steam: steam.length, pending: pending.length,

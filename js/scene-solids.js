@@ -41,13 +41,17 @@
 //     s.toLocal(x, y) / s.toPage(lx, ly)   page px ↔ the solid's own frame (px, from its centre)
 //     s.contains(x, y)
 //
-//   solids.pull(s, local, x, y, force)   a hand with at most `force` (mass·px/tick², like p.held.f) pulls
+//   solids.pull(s, local, x, y, force, { straight })   a hand with at most `force` (mass·px/tick², like p.held.f) pulls
 //       the point `local` (s.toLocal) toward (x, y) for the NEXT tick: call it before every tick while
 //       held. Heavy things follow slowly; it never moves a body kinematically. A frozen body is thawed.
+//       straight: its force points from the held point to the finger (as a particle's hand does), so when it
+//       is not enough to carry the body it still pulls that way: a heavy pot taken by the rim tips up.
 //   solids.tick()      one tick of the letter world (instead of world.step()). With nothing to move it
 //                      is world.step(), so the world falls asleep as without solids.
 //   solids.wake()      something the module can't see has changed what acts on the letters (water that
 //                      boils): step again although nothing has moved.
+//   solids.settle()    the scene has watched that nothing goes anywhere (a letter squeezed under a body can
+//                      tremble for ever): rest from now, if every solid is frozen, until something changes.
 //   solids.remove(s);  solids.list;  solids.awake() (a solid is not frozen);  solids.asleep()
 //   const snap = solids.snapshot();  solids.restore(snap)   all solids: shape, place, absolute angle,
 //                      velocity, material, data. restore replaces what is there.
@@ -191,11 +195,11 @@ export function createSceneSolids(world, opt = {}) {
     const i = list.indexOf(s); if (i < 0) return;
     list.splice(i, 1); delete entities()[s.id]; pulls = pulls.filter(p => p.s !== s); stir();
   }
-  function pull(s, local, x, y, force) { thaw(s); pulls.push({ s, local, x, y, force }); }
+  function pull(s, local, x, y, force, o) { thaw(s); pulls.push({ s, local, x, y, force, straight: o?.straight }); }
 
   // the hand, as a force and a turning force on the body for this tick: what would bring the held point
   // to the target, worked out with the point's own inertia (so a far corner can't shake it), then capped
-  function applyPull({ s, local, x, y, force }) {
+  function applyPull({ s, local, x, y, force, straight }) {
     const i = slot(s); if (i === undefined) return;
     const t = entities()[s.id].components.transform, a = t.rotation * DEG, ca = Math.cos(a), sa = Math.sin(a);
     const lx = local.x / S - s.com.x, ly = -local.y / S - s.com.y, rx = ca * lx - sa * ly, ry = sa * lx + ca * ly; // from its centre of mass
@@ -208,6 +212,10 @@ export function createSceneSolids(world, opt = {}) {
     const ax = (ex * speed - (vx - w * ry)) * HAND_GAIN, ay = (ey * speed - (vy + w * rx)) * HAND_GAIN + g;
     const im = 1 / s.kg, ii = 1 / s.inertia, kxx = im + ii * ry * ry, kyy = im + ii * rx * rx, kxy = -ii * rx * ry, det = kxx * kyy - kxy * kxy;
     let fx = (kyy * ax - kxy * ay) / det, fy = (kxx * ay - kxy * ax) / det;
+    if (straight) { // the lightest the point can weigh, so it is steady whichever way the body gives
+      const m = 1 / (im + ii * (rx * rx + ry * ry));
+      fx = m * ax; fy = m * (ay - g) + s.kg * g * Math.max(0, 1 - e * 20); // at the finger it holds the weight
+    }
     const f = Math.hypot(fx, fy); if (f > most) { fx *= most / f; fy *= most / f; }
     const c = entities()[s.id].components.force;
     c.force = { x: c.force.x + fx, y: c.force.y + fy }; c.torque += rx * fy - ry * fx;
@@ -217,6 +225,11 @@ export function createSceneSolids(world, opt = {}) {
   // bodies all still and letters that can touch them: the whole world rests until something is changed
   const resting = () => rest !== null && rest.n === world.particles.length && rest.g === world.gravity
     && world.particles.every((p, i) => !p.held && !p.pin && p.x === rest.at[4 * i] && p.y === rest.at[4 * i + 1] && p.px === rest.at[4 * i + 2] && p.py === rest.at[4 * i + 3]);
+  function restNow() {
+    const at = new Float64Array(world.particles.length * 4);
+    world.particles.forEach((p, i) => { p.px = p.x; p.py = p.y; at.set([p.x, p.y, p.x, p.y], 4 * i); });
+    rest = { n: world.particles.length, g: world.gravity, at };
+  }
   function tick() {
     const moving = awake() || pulls.length > 0;
     if (!moving) {
@@ -243,11 +256,7 @@ export function createSceneSolids(world, opt = {}) {
     if (!moving) {
       let moved = 0; for (const p of world.particles) if (p.w > 0) moved = Math.max(moved, Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy));
       quiet = moved < REST_EPS ? quiet + 1 : 0;
-      if (quiet >= REST_TICKS) {
-        const at = new Float64Array(world.particles.length * 4);
-        world.particles.forEach((p, i) => { p.px = p.x; p.py = p.y; at.set([p.x, p.y, p.x, p.y], 4 * i); });
-        rest = { n: world.particles.length, g: world.gravity, at };
-      }
+      if (quiet >= REST_TICKS) restNow();
     } else quiet = 0;
   }
 
@@ -260,6 +269,7 @@ export function createSceneSolids(world, opt = {}) {
   return {
     add, remove, pull, tick, snapshot, restore, awake, host, pxPerMetre: S,
     wake: () => { rest = null; quiet = 0; },
+    settle: () => { if (!awake() && !pulls.length) restNow(); },
     asleep: () => !awake() && (resting() || world.asleep()),
     get list() { return list; }
   };

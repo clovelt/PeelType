@@ -318,6 +318,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "94c45671bce1f8c82860594705116af2d4efc98d",
+     "date": "2026-12-23",
+     "note": "The faces tilt a little towards the cursor or your finger."
+    },
+    {
      "sha": "4daa705485013d91e8eafb1663a29dcbd1dc1e85",
      "date": "2026-12-23",
      "note": "Their mouths open as they eat, and the letters slide in and fade out inside."

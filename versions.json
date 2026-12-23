@@ -318,6 +318,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "dc955a9d311d682e6d7b95106d38bdd001eb2661",
+     "date": "2026-12-23",
+     "note": "They eat the strand as they come closer, so it stays tight and gets tighter; it bends around the lips and noses instead of passing through."
+    },
+    {
      "sha": "2f8e5595e7173a527512116d936132c868d91406",
      "date": "2026-12-23",
      "note": "Redrawn from the new sketch: two single-line profiles, closer, no ears; the strand starts tighter, its ends already in their mouths."

@@ -1478,7 +1478,9 @@ state.uxOpenExport = () => {
 // The handles live in a DOM layer over the game's canvas, never drawn into it. While dragging, only the
 // outline moves; on release the placement goes into <game config>.world (a partial document the game
 // merges over its own) as one undo step, and the game remounts once.
-const UX_WORLD_GAMES = [{ key: 'pasta', game: () => state.pastaGame, remount: () => state.remountPasta?.(), layer: '.pasta-layer' }];
+const UX_WORLD_GAMES = [{ key: 'pasta', game: () => state.pastaGame, remount: () => state.remountPasta?.(), layer: '.pasta-layer' },
+  { key: 'objects', game: () => state.objectsGame, remount: () => state.remountObjects?.(), layer: '.objects-layer' }];
+const UX_DRAW_GAMES = ['objects']; // the games that can run scenes from the draw editor (js/body-host.js)
 const UX_SCREENS = [['wide', 'Wide'], ['tall', 'Phone'], ['low', 'Phone on its side']];
 let uxWD = null; // js/world-doc.js, the same module instance the game uses (the import map adds the version)
 let uxMatLib = null; // js/materials.js: each field's range and help
@@ -1521,6 +1523,7 @@ function uxWorldShapes(doc, id, span, resolved) {
   const out = [];
   for (const e of resolved.entities) {
     if (e.path !== id && !e.path.startsWith(`${id}/`)) continue;
+    if (e.draw) { for (const poly of uxWD.drawOutlines(e.draw, doc.assets)) out.push(poly.map(p => uxWD.matApply(e.m, p.x, p.y))); continue; } // a scene from the draw editor: its own outline
     const c = e.components, local = [];
     for (const s of (c.drawing && doc.assets?.[c.drawing.asset]?.content?.strokes) || []) local.push(uxWD.strokePoints(s, 40));
     if (c.control?.kind === 'dial') { const r = Number(c.control.r) || 38; local.push(Array.from({ length: 33 }, (_, i) => ({ x: r * Math.cos(i / 32 * 2 * Math.PI), y: r * Math.sin(i / 32 * 2 * Math.PI) }))); }
@@ -2061,12 +2064,13 @@ function uxLibEntries(m) {
   const out = [], doc = m.st.doc;
   for (const [sid, sc] of Object.entries(doc.scenes || {})) {
     if (sid === doc.root || sc?.from) continue; // the page itself, and copies already placed
-    if (!Object.keys(sc?.entities || {}).length) continue;
+    if (!Object.keys(sc?.entities || {}).length && !sc?.draw) continue;
     out.push({ key: `game:${sid}`, shelf: 'game', sid, name: sc.name ?? sid, rev: sc.rev ?? 1, doc, later: !uxLibPlaceable(doc, sid) });
   }
   for (const [id, it] of Object.entries(uxLibMine().items)) {
     if (!it?.scenes?.[it.scene] || (it.game && it.game !== m.g.key)) continue;
-    out.push({ key: `mine:${id}`, shelf: 'mine', id, sid: it.scene, name: it.name ?? id, rev: it.rev ?? 1, doc: { format: 1, root: it.scene, scenes: it.scenes, assets: it.assets || {} } });
+    // a scene from the draw editor runs only where the game brings its engine (UX_DRAW_GAMES)
+    out.push({ key: `mine:${id}`, shelf: 'mine', id, sid: it.scene, name: it.name ?? id, rev: it.rev ?? 1, doc: { format: 1, root: it.scene, scenes: it.scenes, assets: it.assets || {} }, later: Boolean(it.scenes[it.scene]?.draw) && !UX_DRAW_GAMES.includes(m.g.key) });
   }
   return out;
 }
@@ -2075,6 +2079,7 @@ function uxLibEntries(m) {
 function uxLibPlaceable(doc, sid, seen = new Set()) {
   if (seen.has(sid)) return false;
   seen.add(sid);
+  if (doc.scenes?.[sid]?.draw) return true;
   return Object.values(doc.scenes?.[sid]?.entities || {}).some(e => { const c = e?.components || {}; return c.drawing || c.rigidShell || c.floor || c.control?.kind === 'dial' || (c.instance && uxLibPlaceable(doc, c.instance.scene, seen)); });
 }
 // its outline in sketch units, placed at (0, 0)
@@ -2104,7 +2109,7 @@ function uxLibRender() {
   uxLibPop.innerHTML = `<div class="ux-lib-top"><span data-help="${esc(T('Objects you can put in this scene: the game’s own and the ones you saved.'))}">${esc(T('Library'))}</span><button type="button" class="ux-lib-x" aria-label="${esc(T('Close'))}" data-help="${esc(T('Close the library (Esc).'))}">${I('x')}</button></div>
     ${shelf('In this game', 'The objects this game is made of. A new one starts as the game has it.', entries.filter(e => e.shelf === 'game'), 'This game has no objects to place.')}
     ${shelf('Mine', 'Objects you saved: right-click an object on the page and choose Save as prefab. Right-click one here to rename or delete it.', entries.filter(e => e.shelf === 'mine'), 'Nothing saved yet. Right-click an object on the page → Save as prefab.')}
-    <button type="button" class="ux-lib-import" data-act="import" data-help="${esc(T('A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects; its colours, sounds and scripts stay out. You can also drop the file here.'))}">${I('upload')}<span>${esc(T('Import a draw scene…'))}</span></button>
+    <button type="button" class="ux-lib-import" data-act="import" data-help="${esc(T('A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here.'))}">${I('upload')}<span>${esc(T('Import a draw scene…'))}</span></button>
     <div class="ux-lib-foot">${esc(uxLib.note || T(uxLib.armed ? 'Click the page to place it. Esc to stop.' : 'Pick an object.'))}${uxLib.notes?.length ? `<ul class="ux-lib-notes" data-help="${esc(T('What the import left out or changed (in English, from the importer).'))}">${uxLib.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>`;
   uxLibPop.hidden = false;
   const r = uxToolbar.getBoundingClientRect(), w = uxLibPop.offsetWidth || 260;
@@ -2264,8 +2269,9 @@ window.addEventListener('resize', () => { if (uxLib.open) uxLibRender(); });
 
 // ── Import a scene from the draw engine (js/draw-import.js, schema §9) ──
 // His scene.json, or one of his PNGs with the scene inside (the vmDc chunk), dropped on the library
-// or picked with "Import a draw scene…", becomes one of your prefabs: his root scene is the object,
-// his prefabs come along inside it. Colours, sounds and scripts are left out (the importer lists what).
+// or picked with "Import a draw scene…", becomes one of your prefabs: the whole scene is the object, kept
+// as it is (js/draw-import.js). The file stays in this browser's store (js/draw-store.js); the prefab
+// names it. It runs where the game brings his engine (UX_DRAW_GAMES); its scripts are not run.
 const UX_IMPORT_HEIGHT = 400; // sketch units his viewport is made tall (a kitchen is ~1000)
 const uxImpInput = document.createElement('input');
 uxImpInput.type = 'file';
@@ -2273,55 +2279,26 @@ uxImpInput.accept = '.json,.png,application/json,image/png';
 uxImpInput.hidden = true;
 document.body.appendChild(uxImpInput);
 uxImpInput.addEventListener('change', () => { const f = uxImpInput.files?.[0]; uxImpInput.value = ''; if (f) uxLibImport(f); });
-async function uxDrawJson(file) {
-  const buf = new Uint8Array(await file.arrayBuffer());
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) { // a PNG: find his chunk
-    let i = 8;
-    while (i + 8 <= buf.length) {
-      const len = ((buf[i] << 24) | (buf[i + 1] << 16) | (buf[i + 2] << 8) | buf[i + 3]) >>> 0;
-      const type = String.fromCharCode(buf[i + 4], buf[i + 5], buf[i + 6], buf[i + 7]);
-      if (type === 'vmDc') {
-        const stream = new Blob([buf.slice(i + 8, i + 8 + len)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return JSON.parse(await new Response(stream).text());
-      }
-      if (type === 'IEND') break;
-      i += 12 + len;
-    }
-    throw new Error('no-scene');
-  }
-  return JSON.parse(new TextDecoder().decode(buf));
-}
 async function uxLibImport(file) {
-  let src, res;
   uxLib.notes = []; uxLib.fresh = null;
-  try { src = await uxDrawJson(file); } catch (e) { uxLib.note = T(e?.message === 'no-scene' ? 'That image has no scene inside.' : 'That file is not a scene from the draw engine.'); uxLibRender(); return; }
+  let got = null, why = '';
   try {
-    const mod = await import(new URL('js/draw-import.js', document.baseURI).href);
-    res = mod.importDrawDoc(src, { height: UX_IMPORT_HEIGHT });
-  } catch (e) { console.warn('draw import:', e); }
-  const doc = res?.doc;
-  if (!doc || (uxWD.validateWorld(doc) || []).length) { uxLib.note = T('That file is not a scene from the draw engine.'); uxLib.notes = res?.notes || []; uxLibRender(); return; }
-  // his asset ids get a prefix of their own, so they never meet a game's (a "shape" in two files)
-  const key = `m${Date.now().toString(36)}`, pre = `${key}-`, rename = (v) => {
-    if (!v || typeof v !== 'object') return v;
-    if (Array.isArray(v)) return v.map(rename);
-    const o = {};
-    for (const [k, x] of Object.entries(v)) o[k] = k === 'asset' && typeof x === 'string' && doc.assets?.[x] ? pre + x : rename(x);
-    return o;
-  };
-  const scenes = rename(doc.scenes), assets = Object.fromEntries(Object.entries(doc.assets || {}).map(([k, a]) => [pre + k, a]));
-  const v = uxLibMine();
+    const store = await import(new URL('js/draw-store.js', document.baseURI).href);
+    const json = await store.readDrawFile(file);
+    if (!store.isDrawFile(json)) throw new Error('not-scene');
+    // the file is kept in this browser's store; the prefab only names it and carries a thin outline
+    const stored = await store.saveDrawFile(json, file.name);
+    got = await store.loadDraw({ store: stored, name: file.name }, { height: UX_IMPORT_HEIGHT });
+  } catch (e) { why = String(e?.message || ''); if (why !== 'no-scene' && why !== 'not-scene') console.warn('scene import:', e); }
+  const doc = got?.doc;
+  if (!doc || (uxWD.validateWorld(doc) || []).length) { uxLib.note = T(why === 'no-scene' ? 'That image has no scene inside.' : 'That file is not a scene from the draw engine.'); uxLib.notes = got?.notes || []; uxLibRender(); return; }
+  const key = `m${Date.now().toString(36)}`, v = uxLibMine();
   const name = String(doc.name || file.name.replace(/\.[^.]+$/, '') || 'Imported');
-  if (scenes[doc.root]) scenes[doc.root].name = { es: name, en: name }; // his root scene has no name of its own
-  const notes = [...(res.notes || [])];
-  // joints and bends hold in the game; collisions are approximate: parts with no collision pass
-  // through the others, and a collision set's members don't collide with each other (a guess at his meaning)
-  const ents = Object.values(scenes).flatMap(sc => Object.values(sc?.entities || {}));
-  if (ents.some(e => e?.components?.rigidShell?.solid === 'none' || e?.components?.collisionGroup)) notes.push('parts without collision, or in collision sets, are approximate');
-  let bodies = 0;
-  try { bodies = (uxWD.resolveWorld(doc).entities || []).filter(e => e.components?.rigidShell).length; } catch {}
+  const scenes = structuredClone(doc.scenes);
+  if (scenes[doc.root]) { scenes[doc.root].name = { es: name, en: name }; delete scenes[doc.root].stage; } // placed on a page, it has no stage of its own
+  const notes = [...(got.notes || [])], bodies = scenes[doc.root]?.draw?.bodies || 0;
   if (bodies > 40) notes.push(`heavy: ${bodies} moving parts, it can slow the page down`);
-  v.items[key] = { name, rev: 1, game: null, scene: doc.root, scenes, assets, imported: { from: 'draw', file: file.name, notes }, saved: new Date().toISOString() };
+  v.items[key] = { name, rev: 1, game: null, scene: doc.root, scenes, assets: {}, imported: { from: 'draw', file: file.name, notes }, saved: new Date().toISOString() };
   const ok = uxLibSaveMine(v);
   uxLib.note = ok ? `${T('Imported')}: ${name}` : T('Your library is full: delete something from it first.');
   uxLib.notes = ok ? notes : [];
@@ -2882,6 +2859,8 @@ function uxAfterRefresh() {
   uxSyncTabs();
 }
 X.afterRefreshHooks?.push?.(uxAfterRefresh);
+// a game whose modules load after the page (the object scene) says when its page is built: its objects show up then
+state.uxWorldRefresh = () => { if (uxWD) { uxRenderWorldPanel(); if (state.worldPlacing) uxDrawWorld(); } if (state.uxTool) uxSetTool(state.uxTool); uxSyncTabs(); };
 if (typeof toggleEditor === 'function') {
   const baseToggle = toggleEditor;
   toggleEditor = function (...args) {

@@ -143,6 +143,8 @@ export function resolveWorld(doc, { layout = 'wide', lang = 'es', root } = {}) {
         texts: texts(comps.text)
       });
     }
+    // a draw scene (his own layout, see drawFrame below): one entry, placed like any other; its host unfolds it
+    if (isObj(sc.draw)) entities.push({ path: prefix ? prefix + SEP + DRAW_ID : DRAW_ID, id: DRAW_ID, scenePath: prefix, sceneId, name: pickText(sc.name ?? sceneId, lang), components: {}, draw: sc.draw, m, order: orderBase, material: null, texts: {} });
     // connections of this scene, with paths made absolute; a path into an instance must be exposed there
     for (const c of Array.isArray(sc.connections) ? sc.connections : []) {
       const ends = [c?.from, c?.to];
@@ -206,6 +208,60 @@ export function strokePoints(stroke, n = 48) {
   return (Array.isArray(stroke?.points) ? stroke.points : []).map(p => pt(p));
 }
 
+// ── Draw scenes: a scene made in the draw editor, kept in his own layout ──
+// scene.draw = { version, root, scenes: { id: { entities: { id: { id, components } } } }, settings,
+//   box: [x0, y0, x1, y1] (the part of his world the prefab shows), unit (sketch units per metre), view: { mode, background } }
+// His world is metres with y up and angles counter-clockwise. drawFrame maps it into the scene's sketch
+// units, (x, y) → ((x − x0)·unit, (y1 − y)·unit); from there the scene is placed, turned and scaled like
+// any prefab. Nothing in his entities is converted (js/body-physics.js and js/body-systems.js read them
+// as they are), so a file stays his file: js/draw-upgrade.js keeps old ones current.
+export const DRAW_ID = '@draw';
+export function drawFrame(draw) {
+  const b = Array.isArray(draw?.box) ? draw.box : [0, 0, 1, 1], u = finite(draw?.unit, 100);
+  return [u, 0, 0, -u, -finite(b[0], 0) * u, finite(b[3], 1) * u];
+}
+export const drawEntities = draw => (isObj(draw?.scenes?.[draw.root]?.entities) ? draw.scenes[draw.root].entities : {});
+// his transform as a matrix in his own frame: pos + rotate(scale · local)
+export const drawEntityMat = t => matFrom(t?.pos, finite(t?.rotation, 0), Math.max(0, finite(t?.scale, 1)));
+// a face of one of his drawings as closed outlines ([{x, y}…] per contour), at most maxPts points each
+function faceOutlines(area, maxPts) {
+  const pts = Array.isArray(area?.points) ? area.points : [], starts = Array.isArray(area?.contours) && area.contours.length ? area.contours : [0], out = [];
+  for (let i = 0; i < starts.length; i++) {
+    const a = starts[i], b = i + 1 < starts.length ? starts[i + 1] : pts.length, n = b - a;
+    if (n < 2) continue;
+    const step = maxPts > 0 && n > maxPts ? n / maxPts : 1, ring = [];
+    for (let j = 0; j < n; j += step) ring.push(pts[a + Math.floor(j)]);
+    ring.push(ring[0]); out.push(ring);
+  }
+  return out;
+}
+// what a draw scene looks like at rest, as polylines in the scene's sketch units: every drawing's faces
+// (thinned to maxPts points a contour), or the collider's outline where an entity has no drawing.
+// Kept per draw object: the editor asks on every redraw.
+const outlineCache = new WeakMap();
+export function drawOutlines(draw, assets, maxPts = 20) {
+  const hit = outlineCache.get(draw);
+  if (hit && hit.assets === assets && hit.maxPts === maxPts) return hit.out;
+  const F = drawFrame(draw), out = [];
+  // a scene whose content is kept in a file (draw.src) carries its outline: [[x0, y0, x1, y1, …], …] in metres
+  if (Array.isArray(draw?.outline) && !isObj(draw.scenes)) {
+    for (const flat of draw.outline) { const ring = []; for (let i = 0; i + 1 < flat.length; i += 2) ring.push(matApply(F, flat[i], flat[i + 1])); if (ring.length > 1) out.push(ring); }
+    outlineCache.set(draw, { assets, maxPts, out });
+    return out;
+  }
+  for (const ent of Object.values(drawEntities(draw))) {
+    const c = ent?.components || {};
+    if (!c.transform || c.graphic?.visible === false) continue;
+    const m = matMul(F, drawEntityMat(c.transform)), a = c.drawing && assets?.[c.drawing.asset];
+    const rings = [];
+    for (const layer of a?.content?.layers || []) for (const face of layer?.faces || []) rings.push(...faceOutlines(face?.area, maxPts));
+    if (!rings.length && Array.isArray(c.polygon?.points)) rings.push(...faceOutlines({ points: c.polygon.points, contours: c.polygon.starts }, maxPts));
+    for (const ring of rings) out.push(ring.map(p => matApply(m, finite(p?.x, 0), finite(p?.y, 0))));
+  }
+  outlineCache.set(draw, { assets, maxPts, out });
+  return out;
+}
+
 // ── Patches: the editor stores its edits as a partial document over a generated one ──
 // plain objects merge deeply; arrays and values replace; null deletes the key (right-click reset)
 export function mergeWorld(base, patch) {
@@ -232,6 +288,7 @@ export function instanceBounds(doc, path, layout = 'wide', resolved = null) {
   for (const e of entities) {
     if (path && e.path !== path && !e.path.startsWith(path + SEP)) continue;
     const c = e.components, m = e.m;
+    if (e.draw) { const F = drawFrame(e.draw), b = e.draw.box || [0, 0, 1, 1]; for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]) { const q = matApply(F, x, y); add(m, q.x, q.y); } continue; } // its box: what the scene shows (and where its walls are)
     const dr = c.drawing && doc.assets?.[c.drawing.asset];
     if (dr?.kind === 'drawing') for (const st of dr.content?.strokes || []) for (const p of strokePoints(st)) add(m, p.x, p.y);
     for (const p of Array.isArray(c.rigidShell?.points) ? c.rigidShell.points : []) { const q = pt(p); add(m, q.x, q.y); }
@@ -276,6 +333,11 @@ export function validateWorld(doc) {
         for (const [ln, lay] of Object.entries(c.instance.layouts || {})) if (!doc.scenes?.[doc.root]?.stage?.layouts?.[ln]) errors.push(`${w}: layout "${ln}" is not one of the stage's`);
       }
       if (c.drawing && doc.assets?.[c.drawing.asset]?.kind !== 'drawing') errors.push(`${w}: drawing asset "${c.drawing.asset}" not found`);
+    }
+    if (sc?.draw != null) {
+      const d = sc.draw;
+      if (!isObj(d) || !(isObj(d.scenes?.[d.root]?.entities) || isObj(d.src))) errors.push(`${sid}: draw needs { root, scenes } in his layout, or src (the file that holds them)`);
+      else { num(d.unit, `${sid}.draw.unit`); if (!Array.isArray(d.box) || d.box.length !== 4 || d.box.some(v => typeof v !== 'number')) errors.push(`${sid}.draw.box: [x0, y0, x1, y1] (numbers, metres)`); }
     }
     for (const x of sc?.exposed || []) if (!x?.label || !x?.help) errors.push(`${sid}: exposed ${x?.path}.${x?.component}.${x?.prop} needs a label and a help sentence`);
   }

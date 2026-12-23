@@ -12,7 +12,10 @@
 //    can be split in two (a stick that snaps);
 //  · static segments and one-way floors (the scenery), and the screen's edges; a particle of mass 0 is a
 //    fixed point of the scenery that solid links can't pass (a step's corner under a suitcase's side);
-//  · a medium(p) hook the scene uses for water or anything else (extra drag, less gravity, forces).
+//  · a medium(p) hook the scene uses for water or anything else (extra drag, less gravity, forces);
+//  · solid bodies with joints (js/letter-bodies.js, a port of the solver of the draw
+//    engine): one body is one position and one angle, however detailed its outline. They are stepped in
+//    this world's substeps and push, and are pushed by, particles, solid links and the scenery (bodyTick).
 // A held particle follows its target exactly, or, with p.hold < 1 (per tick), is pulled toward
 // it like a hand: with held.f, a hand with that much force at most (heavy things accelerate
 // slowly, light things can't bulldoze heavy ones). p.drag overrides the world's damping.
@@ -317,6 +320,165 @@ export function createLetterWorld(opt = {}) {
     }
   }
 
+  // ── solid bodies (js/letter-bodies.js) ──
+  //   w.bodyTick(solver, state, dt, gravity, forces, torques) is ONE tick of this world with the bodies in it:
+  //   each substep also runs one substep of the body solver, and then bodies and particles, bodies and solid
+  //   links, bodies and the scenery (segments, floors, the screen's edges) push each other apart.
+  //   The bodies live in their own frame (metres, y up, as their solver was written):
+  //   w.bodyFrame = { toPx, toWorld (2×3 matrices), unit (px per metre) }; w.bodyMass = how many of a
+  //   particle's mass units weigh a kilogram (a letter of mass 1 with bodyMass 20 weighs 50 g);
+  //   w.bodyCat = what bodies are to particles and solid links (a particle whose mask has it, or a link
+  //   whose edge.cat has it, touches them; the scenery always does). w.bodyContact = the solver's own
+  //   contact test between two convex outlines (convexContact; whoever brings the solver sets it).
+  w.bodyContact = null; w.bodyFrame = null; w.bodyMass = opt.bodyMass ?? 20; w.bodyCat = opt.bodyCat ?? STATIC;
+  let bodySolver = null, bX, bY, bPX, bPY, bA, bPA, bW, bI, bH = null;
+  let bpP = [], bpH = new Int32Array(64), bpN = 0;                                  // particle–hull pairs of this tick
+  let beA = [], beB = [], beR = new Float64Array(64), beH = new Int32Array(64), beN = 0; // segment–hull pairs (solid links and scenery)
+  let hwx = new Float64Array(64), hwy = new Float64Array(64), hStamp = new Int32Array(64), stamp = 0; // hull points in the world, per substep
+  const cOut = new Float64Array(10), cScratch = new Float64Array(4), qx1 = new Float64Array(1), qy1 = new Float64Array(1), sx2 = new Float64Array(2), sy2 = new Float64Array(2);
+  let scenery = [], scenerySig = '';
+  // the scenery as plain segments: static segments, floors and the screen's edges
+  function scenerySegs() {
+    const b = w.bounds, sig = `${w.segs.length}|${w.floors.length}|${b ? b.x0 + ',' + b.x1 + ',' + b.y1 : ''}`;
+    if (sig === scenerySig) return scenery;
+    scenerySig = sig; scenery = [];
+    for (const g of w.segs) scenery.push({ A: g.A, B: g.B, r: g.r });
+    for (const f of w.floors) scenery.push({ A: { x: Math.max(f.x0, -1e5), y: f.y }, B: { x: Math.min(f.x1, 1e5), y: f.y }, r: 0 });
+    if (b) { const top = b.y1 - 1e5; scenery.push({ A: { x: b.x0 - 1e5, y: b.y1 }, B: { x: b.x1 + 1e5, y: b.y1 }, r: 0 }, { A: { x: b.x0, y: top }, B: { x: b.x0, y: b.y1 }, r: 0 }, { A: { x: b.x1, y: top }, B: { x: b.x1, y: b.y1 }, r: 0 }); }
+    return scenery;
+  }
+  // once a tick: which particles and which segments each hull could reach before the tick is over
+  function gatherBodyPairs(n) {
+    bpN = 0; beN = 0; bpP.length = 0; beA.length = 0; beB.length = 0;
+    const F = w.bodyFrame, H = bH, nh = H ? H.count : 0;
+    if (!F || !nh) return;
+    const ps = w.particles, T = F.toPx, U = F.unit, cat = w.bodyCat, segs = scenerySegs();
+    const hb = H.body, hcx = H.cx, hcy = H.cy, hbound = H.bound, hrad = H.radius;
+    if (ps.length) { cell = 8; for (const p of ps) if (p.r * 2 > cell) cell = p.r * 2; buildGrid(ps); }
+    for (let h = 0; h < nh; h++) {
+      const i = hb[h], c = Math.cos(bA[i]), sn = Math.sin(bA[i]);
+      const wx = bX[i] + c * hcx[h] - sn * hcy[h], wy = bY[i] + sn * hcx[h] + c * hcy[h];
+      const X = T[0] * wx + T[2] * wy + T[4], Y = T[1] * wx + T[3] * wy + T[5];
+      // how far it can get in a tick: its speed now, its turn, and a fall from rest
+      const reach = (hbound[h] + hrad[h] + (Math.hypot(bX[i] - bPX[i], bY[i] - bPY[i]) + Math.abs(bA[i] - bPA[i]) * (Math.hypot(hcx[h], hcy[h]) + hbound[h])) * n) * U + 4;
+      const still = bW[i] === 0 && bX[i] === bPX[i] && bY[i] === bPY[i];
+      if (ps.length) {
+        const R = reach + cell, gx0 = Math.floor((X - R) / cell), gx1 = Math.floor((X + R) / cell), gy0 = Math.floor((Y - R) / cell), gy1 = Math.floor((Y + R) / cell);
+        const test = p => {
+          if (!(p.mask & cat) || (still && !(p.w > 0) && !p.held && !p.pin)) return;
+          const m = reach + p.r + Math.hypot(p.x - p.px, p.y - p.py) * n + 2, dx = p.x - X, dy = p.y - Y;
+          if (dx * dx + dy * dy > m * m) return;
+          if (bpN === bpH.length) { const a = new Int32Array(bpN * 2); a.set(bpH); bpH = a; }
+          bpP.push(p); bpH[bpN++] = h;
+        };
+        if ((gx1 - gx0 + 1) * (gy1 - gy0 + 1) > ps.length) for (const p of ps) test(p);
+        else for (let ix = gx0; ix <= gx1; ix++) for (let iy = gy0; iy <= gy1; iy++) {
+          const bk = bucket(ix, iy);
+          for (let j = start[bk], je = start[bk + 1]; j < je; j++) { const k = items[j]; if (cx[k] === ix && cy[k] === iy) test(ps[k]); }
+        }
+      }
+      const seg = (A, B, r, moving) => {
+        const m = reach + r + moving;
+        if (X < Math.min(A.x, B.x) - m || X > Math.max(A.x, B.x) + m || Y < Math.min(A.y, B.y) - m || Y > Math.max(A.y, B.y) + m) return;
+        if (beN === beH.length) { const a = new Int32Array(beN * 2); a.set(beH); beH = a; const b = new Float64Array(beN * 2); b.set(beR); beR = b; }
+        beA.push(A); beB.push(B); beR[beN] = r; beH[beN++] = h;
+      };
+      if (bW[i] > 0) for (const g of segs) seg(g.A, g.B, g.r, 0);
+      for (const e of w.edges) {
+        if (!(e.cat & cat)) continue;
+        const A = e.link.a, B = e.link.b;
+        if (still && !free(A) && !free(B)) continue;
+        seg(A, B, e.r, Math.max(Math.hypot(A.x - A.px, A.y - A.py), Math.hypot(B.x - B.px, B.y - B.py)) * n + 2);
+      }
+    }
+  }
+  // a hull's points in the bodies' world, worked out once a substep
+  function hullWorld(h) {
+    const H = bH, a = H.start[h], n = H.size[h];
+    if (a + n > hwx.length) { const m = Math.max(a + n, hwx.length * 2), x2 = new Float64Array(m), y2 = new Float64Array(m); x2.set(hwx); y2.set(hwy); hwx = x2; hwy = y2; }
+    if (h >= hStamp.length) { const s2 = new Int32Array(Math.max(h + 1, hStamp.length * 2)); s2.set(hStamp); hStamp = s2; }
+    if (hStamp[h] === stamp) return;
+    hStamp[h] = stamp;
+    const i = H.body[h], c = Math.cos(bA[i]), sn = Math.sin(bA[i]), lx = H.lx, ly = H.ly, x0 = bX[i], y0 = bY[i];
+    for (let j = a; j < a + n; j++) { hwx[j] = x0 + c * lx[j] - sn * ly[j]; hwy[j] = y0 + sn * lx[j] + c * ly[j]; }
+  }
+  // one contact between a body (at point ax, ay on its skin, normal nx, ny pointing out of it) and something
+  // of this world with inverse mass wo that moved (ox, oy) this substep; all in the bodies' frame. Pushes the
+  // body and returns how far the other must move along the normal (and, in cOut[8..9], along the tangent).
+  function bodyPush(i, ax, ay, nx, ny, depth, wo, mu, ox, oy) {
+    const rx = ax - bX[i], ry = ay - bY[i], rn = rx * ny - ry * nx, m = bW[i], I = bI[i];
+    const wn = m + I * rn * rn, sum = wn + wo;
+    cOut[8] = 0; cOut[9] = 0;
+    if (sum < 1e-12) return 0;
+    const lam = depth / sum;
+    // friction: how the two slid past each other this substep, taken back up to μ × the push
+    const dth = bA[i] - bPA[i], vx = ox - ((bX[i] - bPX[i]) - dth * ry), vy = oy - ((bY[i] - bPY[i]) + dth * rx);
+    const tx = -ny, ty = nx, slip = vx * tx + vy * ty, lever = rx * nx + ry * ny, wt = m + I * lever * lever, sumT = wt + wo;
+    if (m) { bX[i] -= nx * lam * m; bY[i] -= ny * lam * m; }
+    if (I) bA[i] -= lam * I * rn;
+    if (mu > 0 && sumT > 1e-12 && Math.abs(slip) > 1e-12) {
+      const lim = mu * depth * (sumT / sum), take = Math.abs(slip) <= lim ? slip : Math.sign(slip) * lim, lt = take / sumT;
+      if (m) { bX[i] += tx * lt * m; bY[i] += ty * lt * m; }
+      if (I) bA[i] += lt * I * lever;
+      cOut[8] = -tx * lt * wo; cOut[9] = -ty * lt * wo;
+    }
+    return lam * wo;
+  }
+  function bodyContacts() {
+    const F = w.bodyFrame, H = bH, convexContact = w.bodyContact;
+    if (!F || !H || !convexContact || !(bpN || beN)) return;
+    stamp++;
+    const T = F.toPx, V = F.toWorld, U = F.unit, K = w.bodyMass, hb = H.body, hstart = H.start, hsize = H.size, hrad = H.radius, hfr = H.friction;
+    for (let k = 0; k < bpN; k++) {
+      const p = bpP[k], h = bpH[k], i = hb[h];
+      if (p.dead) continue;
+      const wp = inv(p) * K;
+      if (!wp && !bW[i] && !bI[i]) continue;
+      hullWorld(h);
+      const a = hstart[h], n = hsize[h], reach = hrad[h] + p.r / U;
+      qx1[0] = V[0] * p.x + V[2] * p.y + V[4]; qy1[0] = V[1] * p.x + V[3] * p.y + V[5];
+      if (!convexContact(hwx.subarray(a, a + n), hwy.subarray(a, a + n), n, qx1, qy1, 1, cOut, cScratch, reach)) continue;
+      const nx = cOut[0], ny = cOut[1], depth = reach - ((cOut[4] - cOut[2]) * nx + (cOut[5] - cOut[3]) * ny);
+      if (!(depth > 0)) continue;
+      const dx = p.x - p.px, dy = p.y - p.py, ox = V[0] * dx + V[2] * dy, oy = V[1] * dx + V[3] * dy;
+      const out = bodyPush(i, cOut[2] + nx * hrad[h], cOut[3] + ny * hrad[h], nx, ny, depth, wp, Math.min(p.fr, hfr[h]), ox, oy);
+      if (wp) { const mx = nx * out + cOut[8], my = ny * out + cOut[9]; p.x += T[0] * mx + T[2] * my; p.y += T[1] * mx + T[3] * my; }
+    }
+    for (let k = 0; k < beN; k++) {
+      const A = beA[k], B = beB[k], h = beH[k], i = hb[h];
+      const wa = A.w !== undefined ? inv(A) * K : 0, wb = B.w !== undefined ? inv(B) * K : 0;
+      if (!wa && !wb && !bW[i] && !bI[i]) continue;
+      hullWorld(h);
+      const a = hstart[h], n = hsize[h], reach = hrad[h] + beR[k] / U;
+      sx2[0] = V[0] * A.x + V[2] * A.y + V[4]; sy2[0] = V[1] * A.x + V[3] * A.y + V[5];
+      sx2[1] = V[0] * B.x + V[2] * B.y + V[4]; sy2[1] = V[1] * B.x + V[3] * B.y + V[5];
+      const cnt = convexContact(hwx.subarray(a, a + n), hwy.subarray(a, a + n), n, sx2, sy2, 2, cOut, cScratch, reach);
+      if (!cnt) continue;
+      const nx = cOut[0], ny = cOut[1], ex = sx2[1] - sx2[0], ey = sy2[1] - sy2[0], L2 = ex * ex + ey * ey || 1e-12;
+      const c0 = [cOut[2], cOut[3], cOut[4], cOut[5]], c1 = cnt > 1 ? [cOut[6], cOut[7], cOut[8], cOut[9]] : null; // (bodyPush reuses cOut[8..9])
+      for (const c of c1 ? [c0, c1] : [c0]) {
+        const depth = (reach - ((c[2] - c[0]) * nx + (c[3] - c[1]) * ny)) / cnt;
+        if (!(depth > 0)) continue;
+        const t = Math.min(1, Math.max(0, ((c[2] - sx2[0]) * ex + (c[3] - sy2[0]) * ey) / L2)), ta = 1 - t, wo = wa * ta * ta + wb * t * t;
+        const dax = A.px !== undefined ? A.x - A.px : 0, day = A.py !== undefined ? A.y - A.py : 0, dbx = B.px !== undefined ? B.x - B.px : 0, dby = B.py !== undefined ? B.y - B.py : 0;
+        const dx = dax * ta + dbx * t, dy = day * ta + dby * t;
+        const out = bodyPush(i, c[0] + nx * hrad[h], c[1] + ny * hrad[h], nx, ny, depth, wo, Math.min(hfr[h], A.fr ?? 0.5), V[0] * dx + V[2] * dy, V[1] * dx + V[3] * dy);
+        if (!wo) continue;
+        const mx = (nx * out + cOut[8]) / wo, my = (ny * out + cOut[9]) / wo, qx = T[0] * mx + T[2] * my, qy = T[1] * mx + T[3] * my;
+        if (wa) { A.x += qx * wa * ta; A.y += qy * wa * ta; }
+        if (wb) { B.x += qx * wb * t; B.y += qy * wb * t; }
+      }
+    }
+  }
+  w.bodyTick = (solver, state, dt, gravity, forces, torques) => {
+    const n = Math.max(1, w.substeps | 0);
+    solver.begin(state, dt, gravity, forces, torques, n);
+    bX = solver.x; bY = solver.y; bPX = solver.px; bPY = solver.py; bA = solver.angle; bPA = solver.pangle; bW = solver.invMass; bI = solver.invInertia; bH = solver.hulls;
+    if (!w.particles.length && !w.segs.length && !w.floors.length && !w.bounds) { for (let s = 0; s < n; s++) solver.substep(); } // bodies alone: their solver, nothing added
+    else { gatherBodyPairs(n); bodySolver = solver; asleep = false; quiet = 0; stepAwake(); bodySolver = null; }
+    solver.end();
+  };
+
   // ── sleep: when nothing has moved more than SLEEP_EPS px a tick for SLEEP_TICKS ticks, the whole world
   // stops stepping (resting things jitter by ~0.005 px a tick and never quite stop). It wakes the moment
   // anything could change: a hand or a pin, a particle moved or kicked from outside, particles or links
@@ -377,6 +539,7 @@ export function createLetterWorld(opt = {}) {
       solveGroups();
       if (w.angles.length) solveAngles(n);
       collide();
+      if (bodySolver) { bodySolver.substep(); bodyContacts(); }
     }
     for (const l of w.links) if (!l.broken && l.breakAt !== Infinity && l.force > l.breakAt) w.cut(l);
     // nothing may ever go NaN or fly off: back to where it was this tick, at rest

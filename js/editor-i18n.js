@@ -1544,7 +1544,7 @@ This part is made of nothing in particular. ⟶ Esta parte no está hecha de nad
 Remove this part ⟶ Quitar esta parte
 Take this part out of the prefab (and whatever shows it on the object). ⟶ Saca esta parte del prefab (y lo que la muestra en el objeto).
 Import a draw scene… ⟶ Importar una escena del editor draw…
-A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects; its colours, sounds and scripts stay out. You can also drop the file here. ⟶ Un scene.json del motor de dibujo, o uno de sus PNG con la escena dentro. Se suma a tus objetos; sus colores, sonidos y scripts se quedan fuera. También puedes soltar el archivo aquí.
+A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here. ⟶ Un scene.json del motor draw, o uno de sus PNG con la escena dentro. Se une a tus objetos tal cual, para colocarlo en una escena de objetos; sus scripts no se ejecutan. También puedes soltar el archivo aquí.
 Imported ⟶ Importado
 That image has no scene inside. ⟶ Esa imagen no lleva ninguna escena dentro.
 That file is not a scene from the draw engine. ⟶ Ese archivo no es una escena del motor de dibujo.
@@ -1915,6 +1915,27 @@ paragraph id ⟶ id del párrafo
 flag name ⟶ nombre de la marca
 parts without collision, or in collision sets, are approximate ⟶ las piezas sin colisión, o en grupos de colisión, son aproximadas
 heavy: # moving parts, it can slow the page down ⟶ pesado: # piezas móviles, puede ralentizar la página
+Object scene ⟶ Escena de objetos
+Add object scene ⟶ Añadir escena de objetos
+A page for solid objects with joints, motors and controls. Empty until you open a scene file or place objects on it. ⟶ Una página para objetos sólidos con articulaciones, motores y mandos. Vacía hasta que abres un archivo de escena o colocas objetos en ella.
+A page for solid objects with joints, motors and controls. Empty until you open a scene file from the draw editor (its scene.json, or one of its pictures) or place objects on it. ⟶ Una página para objetos sólidos con articulaciones, motores y mandos. Vacía hasta que abres un archivo de escena del editor draw (su scene.json o una de sus imágenes) o colocas objetos en ella.
+A page for solid objects with joints, motors and controls; scene files from the draw editor open in it. ⟶ Una página para objetos sólidos con articulaciones, motores y mandos; en ella se abren los archivos de escena del editor draw.
+Put every object back where it starts ⟶ Devuelve cada objeto a donde empieza
+Remove the object scene from this scene ⟶ Quita la escena de objetos de esta escena
+Scene file ⟶ Archivo de escena
+The scene file this page plays: a scene.json from the draw editor, or one of its pictures (a PNG with the scene inside). You can also drop the file anywhere on the page. ⟶ El archivo de escena que reproduce esta página: un scene.json del editor draw, o una de sus imágenes (un PNG con la escena dentro). También puedes soltar el archivo en cualquier parte de la página.
+Open a file ⟶ Abrir un archivo
+Choose a scene file from this computer: a scene.json from the draw editor, or one of its pictures (a PNG with the scene inside). ⟶ Elige un archivo de escena de este ordenador: un scene.json del editor draw, o una de sus imágenes (un PNG con la escena dentro).
+Close the file and go back to an empty page ⟶ Cierra el archivo y vuelve a una página vacía
+Empty page ⟶ Página vacía
+On this computer ⟶ En este ordenador
+Scene files kept beside the page on this computer. They are not part of the published site. ⟶ Archivos de escena guardados junto a la página en este ordenador. No forman parte del sitio publicado.
+Look ⟶ Aspecto
+Original: the file’s own colours, fills and background. Ink: the page’s ink, each shape as one line. ⟶ Original: los colores, rellenos y fondo del propio archivo. Tinta: la tinta de la página, cada forma como una sola línea.
+Original ⟶ Original
+Thickness of the lines in the Ink look, px when the drawing is 900 px tall. ⟶ Grosor de las líneas en el aspecto Tinta, en px cuando el dibujo mide 900 px de alto.
+The sounds the scene file carries (hits, loops). ⟶ Los sonidos que trae el archivo de escena (golpes, bucles).
+That file has no scene inside. ⟶ Ese archivo no lleva una escena dentro.
 Zipper ⟶ Cremallera
 Add zipper ⟶ Añadir cremallera
 Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; then pull the lines off. ⟶ Dos versos cerrados con cremallera, uno sobre otro, para que no se lea ninguno. Sube el cursor y se separan, dejando ver un texto debajo; luego arranca los versos.

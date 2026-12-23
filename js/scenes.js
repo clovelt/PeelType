@@ -2493,6 +2493,25 @@ export function buildExampleScenes(defaultPieceConfig) {
         blocks: []
       }
     }
+    ,
+    // ── Objects (js/objects.js): an empty page for solid objects with joints, motors and controls.
+    // A scene file from the draw editor opens in it (drop the file on the page, or Scene → Object scene).
+    objects: {
+      label: 'Objects',
+      config: {
+        ...structuredClone(defaultPieceConfig),
+        id: 'tirita-objects',
+        behaviors: {
+          fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+          stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
+        },
+        objects: {
+          rev: 1, // bump when changing this preset: replaces stored copies of the old one
+          look: 'original', lineWidth: 1.2, sound: true, source: null
+        },
+        blocks: []
+      }
+    }
   };
 
   // ── The game ────────────────────────────────────────────────────────────────

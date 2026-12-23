@@ -824,6 +824,27 @@ function renderStairsPanel() {
   });
 }
 
+// ── Object scene editor ─────────────────────────────────────────────────────
+// Scene-level (pieceConfig.objects). Panel in objects-editor.js; changes go live (the layer remounts).
+const objectsEditorRoot = document.getElementById('objectsEditorRoot');
+let currentObjects = null, objectsLoaded = false;
+function commitObjects() { applyLiveEditorState(); state.remountObjects?.(); }
+function renderObjectsPanel() {
+  if (!objectsEditorRoot) return;
+  // scene files kept beside the page on this computer (a local list; the published site has none)
+  if (state.objectsLocal === undefined && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+    state.objectsLocal = [];
+    fetch('local-scenes/scenes.json').then(r => (r.ok ? r.json() : [])).then(list => { if (Array.isArray(list) && list.length) { state.objectsLocal = list; renderObjectsPanel(); } }).catch(() => {});
+  }
+  renderObjectsEditor(objectsEditorRoot, currentObjects, {
+    local: state.objectsLocal || [],
+    onEnable: () => { currentObjects = defaultObjectsConfig(); commitObjects(); renderObjectsPanel(); },
+    onDisable: () => { currentObjects = null; commitObjects(); renderObjectsPanel(); },
+    onChange: () => { commitObjects(); renderObjectsPanel(); },
+    onRestart: () => state.objectsGame?.restart(),
+    onOpen: file => state.openDrawFile?.(file).then(ok => { if (!ok) showToast(state.uxT ? state.uxT('That file has no scene inside.') : 'That file has no scene inside.'); })
+  });
+}
 // ── Zipper editor ─────────────────────────────────────────────────────────
 // Scene-level (pieceConfig.zipper). Panel in zipper-editor.js; changes go live (the layer remounts).
 const zipperEditorRoot = document.getElementById('zipperEditorRoot');
@@ -1049,7 +1070,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'line effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'staircase' || title === 'zipper' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'staircase' || title === 'zipper' || title === 'object scene' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2284,6 +2305,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (stairsLoaded) delete config.stairs;
   if (currentZipper) config.zipper = structuredClone(currentZipper);
   else if (zipperLoaded) delete config.zipper;
+  if (currentObjects) config.objects = structuredClone(currentObjects);
+  else if (objectsLoaded) delete config.objects;
   if (currentPasta) config.pasta = structuredClone(currentPasta);
   else if (pastaLoaded) delete config.pasta;
   if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
@@ -3957,6 +3980,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   currentZipper = config.zipper ? structuredClone(config.zipper) : null;
   zipperLoaded = true;
   renderZipperPanel();
+  currentObjects = config.objects ? structuredClone(config.objects) : null;
+  objectsLoaded = true;
+  renderObjectsPanel();
   renderStairsPanel();
   renderStrandPanel();
   currentPasta = config.pasta ? structuredClone(config.pasta) : null;
@@ -4421,6 +4447,7 @@ function loadScene(key, { fresh = false } = {}) {
   if (scene.config?.tapeworm?.rev && config.tapeworm?.rev !== scene.config.tapeworm.rev) { config.tapeworm = structuredClone(scene.config.tapeworm); config.style = structuredClone(scene.config.style); }
   if (scene.config?.mast?.rev && config.mast?.rev !== scene.config.mast.rev) { config.mast = structuredClone(scene.config.mast); config.style = structuredClone(scene.config.style); }
   if (scene.config?.pasta?.rev && config.pasta?.rev !== scene.config.pasta.rev) { config.pasta = structuredClone(scene.config.pasta); config.style = structuredClone(scene.config.style); }
+  if (scene.config?.objects?.rev && config.objects?.rev !== scene.config.objects.rev) { config.objects = structuredClone(scene.config.objects); config.style = structuredClone(scene.config.style); }
   // (a whole-scene presetRev is handled by loadPieceConfig after the reload, which backs the old copy up to History)
   config.version = defaultPieceConfig.version;
   persistEditorPrefs();

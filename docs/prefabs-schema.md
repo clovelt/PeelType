@@ -276,26 +276,52 @@ What an instance shows outward: its panel, and what outer connections may reach.
 - **Seeding is done by the test, not the site.** It injects a seeded `Math.random` with `Page.addScriptToEvaluateOnNewDocument` before load.
 - **Particles are reached through the world's handles** (indices from `world.add`, links and groups by index). Never through particle objects or arrays that alias storage. That keeps a later switch to typed-array particles invisible to components.
 
-## 9. Draw-editor compatibility: done (`js/draw-import.js`)
+## 9. Scenes from the draw editor: kept as they are (`scene.draw`)
 
-`importDrawDoc(json, { height: 1000 }) → { doc, notes, unitsPerMetre }`.
+A scene file from his editor isn't converted. It's brought to his newest layout (version 46) and kept whole inside one of our scenes as a **draw scene**. Ports of his engine read it there, so it behaves as it does on his own page.
 
-- **Units:** his metres with y up become sketch units with y down. A point (x, y) becomes (x·U, −y·U), angles change sign, and a bend's min and max swap. U makes the root viewport `height` units tall, and the viewport becomes the stage (`fit` → contain, `fill` → cover, `height` → height). His transform is pos + scale · rotate(local), the same composition as ours.
-- **Drawings:** each face contour becomes a closed ink stroke, and colours, tints and opacity are dropped.
-- **Bodies:** `polygonCollider`/`polygon` + `physicsBody`/`dynamicBody` + `collision` become `rigidShell { points, fixed, lockRotation, layer }` plus material overrides (mass when not automatic, drag, angularDrag, friction, bounce, softness).
-- **Joints and groups:** `pinJoint`, `bend`, `group`, `collisionGroup` and `boundary` keep his names, with ids remapped.
-- **What touches what** (read from his engine's own help text):
-  - A shape without his `collision` component is `solid: "none"`: nothing runs into it, but it's still drawn, still weighs, still swings, and still rests on floors and the screen edges.
-  - `collisionGroup` members "pass through each other".
-  - Pinned bodies otherwise do touch. His Bird lists its own pinned parts in a set for exactly that reason, so don't make whole jointed chains non-colliding.
-  - `layer` (0–7) pairs through `settings.layerMasks` (a bit per layer). With no table, only equal layer numbers touch, and every shape defaults to 0.
-  - The importer keeps `rigidShell.layer` and `settings.layerMasks`.
-- **Inputs:** `inputMapping` becomes `control { kind: "press" }`, plus connections that carry its off → on as a map. Which key or touch presses it isn't in his files, so it's set in the editor.
-- **Instances:** these become our instances. Override paths are remapped scene by scene, and transforms inside overrides are converted.
-- **Dropped, and listed in `notes`:** sounds, collision sounds, scripts, background colour, and his `exposed` handles. Choose exposed props in the editor instead.
-- **Checked on his 4 published scenes** (apple, bird with 7 instances of one bird prefab, bounce, the jointed figure): all validate clean and resolve with no errors. Drawn side by side with his player at 900×900, every shape faces the same way at the same size and place. The apple's table edge is within 2 px. Bodies that his physics had already moved (the bird, the bouncing figure) differ, as expected.
-- **Not done:** running his scenes. Our components don't simulate `pinJoint`/`bend` yet. That's needed if an imported scene should move, not only be placed and drawn.
-- **The PNG drop:** his `vmDc` chunk is this JSON, deflated. It stays last, as a debug aid.
+**A draw scene** is a scene with `draw`:
+
+```
+draw: {
+  version, root, scenes, settings,     his document: entities and components in his layout, metres, y up, degrees
+  box: [x0, y0, x1, y1],               the part of his world the scene shows (his viewport), in metres
+  unit,                                sketch units per metre
+  view: { mode, background }           how his frame meets the screen, and what it is painted on
+}
+```
+
+- `drawFrame(draw)` maps his metres to the scene's sketch units: x → (x − x0)·unit, y → (y1 − y)·unit.
+- `resolveWorld` gives one entry per draw scene: `{ path: '…/@draw', draw, m }`.
+- **Light form.** A file is hundreds of KB, and the settings are copied on every undo step. So a scene opened from a file names it instead: `draw: { src: { store } | { url }, box, unit, view, outline, bodies }`. The content is read when the page builds (`js/draw-store.js`: IndexedDB in this browser, or a file beside the page). `outline` is a thin picture of it for the editor's handles.
+- **Edits** to its parts are a patch: `draw.patch = { entities: { id: { components } | null } }`, merged over the file's own entities.
+
+**The modules** (each checked against his engine, see below):
+
+| file | what |
+|---|---|
+| `js/draw-upgrade.js` | his file upgrades (versions 25–46), defaults, instances unfolded |
+| `js/draw-import.js` | `importDrawDoc(json, { height })` → a prefab document whose root is a draw scene; `drawStub` → its light form |
+| `js/body-shapes.js` | collider shapes: convex pieces, centre of mass, inertia |
+| `js/body-physics.js` | his scene → the solver's bodies and joints each tick, and the result written back |
+| `js/letter-bodies.js` | his solver: rigid bodies, joints, contacts |
+| `js/body-systems.js` | his other 17 systems: controls, dragging, forces, sensors, sound, camera |
+| `js/body-host.js` | the glue: one body world per page, his camera, drawing, his sound player |
+| `js/objects.js` | the Object scene: a page that is a draw scene |
+
+**One engine.** The bodies are stepped inside the letter world's substeps (`world.bodyTick` in `js/letter-world.js`). They push, and are pushed by, letters, solid links and the scenery. All of a page's draw scenes share one body world: the page's own scene keeps its frame (camera, walls at the screen's edges); a scene placed on a page is an object there and loses them.
+
+**Checked:**
+- In Chrome, the Object scene gives his newest engine's numbers exactly, on his four published scenes, at ticks 1 to 360 (difference 0).
+- File upgrades: the same output as his parser on the four files. Shapes: 624,893 numbers the same. The per-tick systems: every one against his engine, with scripted pointer input.
+- Node and Chrome compute `Math.pow` one bit apart on some inputs. The node tests start from his Chrome-parsed files for that reason.
+
+**Known differences:**
+- His published Bird page runs an older build of his engine. There, a two-piece lid on the trunk stays in place; in his newest build, and so in ours, it slides off after about two seconds.
+- His scripts are not run. `deformable` drawings are drawn unbent.
+- Scenes at ≤ version 27 that need same-colour faces merged aren't merged.
+
+**Opening a file:** drop it anywhere on the page (his `scene.json`, or one of his PNGs: the `vmDc` chunk is the JSON, deflated), or Scene → Object scene → Open a file, or a link: `?scene=objects&draw=folder/scene.json`. In the editor's library, "Import a draw scene…" makes it a prefab to place in an Object scene.
 
 ## 10. Worked example: knob + burner (step 3)
 

@@ -640,7 +640,7 @@ for (const b of editorTabs.querySelectorAll('button[data-tab]')) if (!b.dataset.
 const UX_SECTION_ICONS = {
   peel: 'scissors', dynamics: 'activity', color: 'palette', illustration: 'image', 'chat bubble': 'chat', modifiers: 'sliders',
   'events & effects': 'zap', page: 'file', 'force fields': 'wind', 'ties & knots': 'link', 'tangled lines': 'shuffle',
-  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs', zipper: 'zipper', 'properties & actions': 'move', 'preview peeling': 'play',
+  'ingrown lines': 'sprout', tapeworm: 'worm', 'telephone mast': 'tower', spaghetti: 'pot', staircase: 'stairs', zipper: 'zipper', 'object scene': 'shapes', 'properties & actions': 'move', 'preview peeling': 'play',
   'steps (undo list)': 'list', options: 'settings', 'procedural generation & bulk import': 'upload', 'history snapshots': 'clock',
   'paragraphs': 'list', 'paragraph styles': 'brush', 'events timeline': 'timeline', 'problems': 'alert', 'author note': 'note'
 };

@@ -1,0 +1,237 @@
+// objects.js — a page for objects: solid bodies, joints, controls and drawings, with nothing else on it
+// until something is placed. Scene-level (pieceConfig.objects), one full-bleed canvas like the other games.
+//
+// Its objects are draw scenes: scenes in the layout of the draw editor (js/world-doc.js,
+// drawFrame), run by ports of his engine inside our letter world (js/body-host.js). The page itself is one
+// (empty, with a floor and two walls at the screen's edges, until a file is opened), and more can be placed
+// on it. A page is a prefab document (docs/prefabs-schema.md): the editor's Objects tools place, move and
+// resize what is on it, the same as in the Spaghetti kitchen.
+//   cfg.source  a whole scene file opened as the page: { url } (a file beside the page) or { store } (js/draw-store.js)
+//   cfg.world   the editor's edits, a partial document merged over the page
+//   cfg.look    'original' (the file's own colours, fills and background) or 'ink' (the page's ink, single lines)
+// A scene opened from a file is not copied into the settings: the document names the file (draw.src) and
+// the content is read from the browser's store when the page builds. Edits to its parts are a patch:
+// draw.patch = { entities: { id: { components } | null } }, merged over the file's own entities.
+
+import { makeSfx } from './ingrown.js';
+import { createLetterWorld } from './letter-world.js';
+import { pickLayout, stageFit, resolveWorld, mergeWorld, validateWorld } from './world-doc.js';
+import { createBodyHost } from './body-host.js';
+import { loadDraw, drawContent } from './draw-store.js';
+
+const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const TICK = 60;      // ticks a second: the draw engine's own step
+const SUBSTEPS = 32;  // and its substeps per tick
+
+export function normalizeObjectsConfig(raw = {}) {
+  const src = raw.source && typeof raw.source === 'object' ? raw.source : null;
+  return {
+    rev: num(raw.rev, 1),
+    look: raw.look === 'ink' ? 'ink' : 'original',
+    lineWidth: clamp(num(raw.lineWidth, 1.2), 0.3, 8),
+    sound: raw.sound !== false,
+    source: src && typeof src.url === 'string' ? { url: src.url } : src && typeof src.store === 'string' ? { store: src.store, name: String(src.name || '') } : null,
+    world: raw.world && typeof raw.world === 'object' ? raw.world : null
+  };
+}
+// an empty page: 16 × 10 m (100 sketch units a metre), all of it in view, with a floor and two walls where
+// the screen ends. No background of its own: the page's paper shows.
+export function objectsBaseDoc() {
+  const draw = {
+    version: 46, root: 'main', settings: {}, box: [-8, -5, 8, 5], unit: 100, view: { mode: 'fit', background: null },
+    scenes: { main: { entities: { frame: { id: 'frame', components: {
+      viewport: { mode: 'fit', rect: { center: { x: 0, y: 0 }, size: { x: 16, y: 10 } } },
+      boundary: { bottom: true, top: false, left: true, right: true },
+      collision: { friction: 0.5, bounce: 0, softness: 0, layers: 1, groups: [] }
+    } } } } }
+  };
+  return {
+    format: 1, id: 'objects', name: { es: 'Objetos', en: 'Objects' }, rev: 1, root: 'page',
+    scenes: { page: { name: { es: 'Página', en: 'Page' }, rev: 1, draw, entities: {}, connections: [], exposed: [],
+      stage: { sketch: [1600, 1000], layouts: { wide: { span: [0, 0, 1600, 1000] } }, pick: [{ layout: 'wide' }], fit: { margin: [1, 1], alignY: 0.5, mode: 'contain' }, text: { size: 13, mul: 1.15, min: 0.75 }, line: { width: 1.2 } } } },
+    assets: {}, settings: {}
+  };
+}
+// a draw scene as it runs: the file's content where the document only names it, then the editor's patch
+export function drawForRun(draw) {
+  const content = draw.scenes ? null : drawContent(draw.src);
+  if (!draw.scenes && !content) return null;
+  const full = content ? { ...draw, root: content.root, scenes: content.scenes, settings: content.settings } : draw;
+  if (!draw.patch?.entities) return { draw: full, assets: content?.assets || null };
+  const root = full.scenes[full.root];
+  return { draw: { ...full, scenes: { ...full.scenes, [full.root]: mergeWorld(root, { entities: draw.patch.entities }) } }, assets: content?.assets || null };
+}
+
+export function createObjectsGame(host, rawConfig, hooks = {}) {
+  const cfg = normalizeObjectsConfig(rawConfig || {});
+  const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
+  const cv = document.createElement('canvas');
+  cv.className = 'ingrown-canvas';
+  host.appendChild(cv);
+  const g = cv.getContext('2d');
+  let ink = hooks.ink || '#4a4a4a';
+
+  let W = 1, H = 1, VH = 1, DPR = 1, k = 1, ox = 0, oy = 0, built = false, layoutName = 'wide';
+  let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
+  let base = objectsBaseDoc(), doc = null, loading = false, loadError = '', wasPlacing = false;
+  const world = createLetterWorld({ gravity: 0, substeps: SUBSTEPS, sleep: false });
+  const bodies = createBodyHost({ world, audio: { ctx: () => sfx.ctx, muted: () => !cfg.sound || Boolean(hooks.isMuted?.()) } });
+  const pointers = new Map();
+  const perf = { tick: new Float64Array(240), draw: new Float64Array(240), n: 0 };
+
+  // ── the page's document: an opened file (or the empty page), with the editor's edits over it ──
+  function pageDoc() {
+    if (!cfg.world) return base;
+    try {
+      const merged = mergeWorld(base, cfg.world), errs = validateWorld(merged);
+      if (!errs.length) return merged;
+      console.warn('objects: stored edits ignored:', errs);
+    } catch (e) { console.warn('objects: stored edits ignored:', e); }
+    return base;
+  }
+  async function open() {
+    if (!cfg.source) return;
+    loading = true;
+    try { base = (await loadDraw(cfg.source, { height: 1000 })).doc; }
+    catch (e) { loadError = String(e?.message || e); console.warn('objects: could not open', cfg.source, e); }
+    loading = false; W = 0; // build again at the next frame
+  }
+  // the files the page's scenes name, read from the store before it builds (once each)
+  const asked = new Set();
+  function filesReady() {
+    const missing = Object.values(doc.scenes).map(sc => sc?.draw).filter(d => d && !d.scenes && d.src && !drawContent(d.src) && !asked.has(JSON.stringify(d.src)));
+    if (!missing.length) return true;
+    loading = true;
+    for (const d of missing) asked.add(JSON.stringify(d.src));
+    Promise.all(missing.map(d => loadDraw(d.src).catch(e => console.warn('objects: could not open', d.src, e)))).then(() => { loading = false; W = 0; });
+    return false;
+  }
+
+  function build() {
+    const r = resolveWorld(doc, { layout: layoutName, lang: hooks.lang === 'en' ? 'en' : 'es' });
+    if (r.errors.length) console.warn('objects world:', r.errors);
+    const items = [], assets = { ...doc.assets };
+    for (const e of r.entities) {
+      if (!e.draw) continue;
+      const run = drawForRun(e.draw); // a file that could not be read leaves its place empty
+      if (!run) continue;
+      if (run.assets) Object.assign(assets, run.assets);
+      items.push({ ...e, draw: run.draw });
+    }
+    bodies.load(items, assets);
+    bodies.setStage(k, ox, oy, W, VH);
+    built = true; acc = 0;
+    hooks.onReady?.(); // the editor draws its handles from the page as built
+  }
+  function resize() {
+    const vh = Math.max(240, window.innerHeight);
+    if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
+    const nw = host.clientWidth, nh = host.clientHeight;
+    if (nw < 2 || nh < 2) return false;
+    if (nw === W && nh === H && built) return true;
+    const sizeOnly = built && doc && W > 0;
+    W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    if (!sizeOnly) { doc = pageDoc(); if (!filesReady()) { W = 0; return false; } }
+    const stage = doc.scenes[doc.root].stage;
+    layoutName = pickLayout(stage, W, VH);
+    const fit = stageFit(stage, layoutName, W, VH);
+    k = fit.k; ox = fit.ox; oy = fit.oy;
+    if (sizeOnly) bodies.setStage(k, ox, oy, W, VH); // a new window size: the same objects, where they are, seen at the new scale
+    else build();
+    return true;
+  }
+
+  function tick() {
+    const t0 = performance.now();
+    bodies.tick(1 / TICK, [...pointers.values()]);
+    perf.tick[perf.n % 240] = performance.now() - t0;
+    tickNo++;
+  }
+  function draw() {
+    const t0 = performance.now();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    const view = cfg.look === 'original' ? bodies.view : null;
+    if (Array.isArray(view?.background)) { // a scene opened as the page: painted on its own background, as on its own page
+      const b = view.background;
+      g.fillStyle = `rgb(${Math.round(b[0] * 255)},${Math.round(b[1] * 255)},${Math.round(b[2] * 255)})`;
+      g.fillRect(0, 0, cv.width, cv.height);
+    }
+    bodies.draw(g, { look: cfg.look, ink, lineWidth: cfg.lineWidth * Math.max(0.6, 1.15 * Math.min(VH, W * 0.8) / 900), dpr: DPR });
+    perf.draw[perf.n % 240] = performance.now() - t0; perf.n++;
+  }
+
+  // ── pointers: every finger and the mouse, pressed or not (his controls read them all) ──
+  const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const placing = () => Boolean(hooks.placing?.());
+  cv.addEventListener('pointerdown', e => {
+    if (placing()) return;
+    sfx.init(); hooks.armAudio?.();
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    pointers.set(e.pointerId, { id: e.pointerId, ...at(e), down: true });
+    e.preventDefault();
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId), q = at(e);
+    if (p) { p.x = q.x; p.y = q.y; } else if (e.pointerType === 'mouse') pointers.set(e.pointerId, { id: e.pointerId, ...q, down: false });
+  });
+  const up = e => { const p = pointers.get(e.pointerId); if (!p) return; if (e.pointerType === 'mouse' && e.type === 'pointerup') { p.down = false; Object.assign(p, at(e)); } else pointers.delete(e.pointerId); };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', e => { if (!pointers.get(e.pointerId)?.down) pointers.delete(e.pointerId); });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+
+  function loop(now) {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (!alive || paused) return;
+    if (!host.isConnected) { destroy(); return; }
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    raf = requestAnimationFrame(loop);
+    if (!visible) {
+      if (++sleepTicks % 30 === 0) { const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; }
+      if (!visible) return;
+    }
+    if (loading || !resize()) return;
+    // the editor's handles are on: the page shows where things are placed, nothing moves
+    const pl = placing();
+    if (pl !== wasPlacing) { wasPlacing = pl; pointers.clear(); if (pl) bodies.restart(); acc = 0; }
+    if (!pl) {
+      acc += dt * TICK; let n = 0;
+      while (acc >= 1 && n < 2) { acc -= 1; n++; tick(); } // at most two ticks a frame, as his player
+      if (acc > 2) acc = 0;
+    }
+    draw();
+  }
+  let io = null;
+  try {
+    io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); loop(last); } } });
+    io.observe(host);
+  } catch (_) {}
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close?.(); cv.remove(); }
+  open().then(() => { if (alive && !raf && !paused) { last = performance.now(); loop(last); } });
+  raf = requestAnimationFrame(loop);
+
+  const mean = a => { const n = Math.min(perf.n, 240); if (!n) return 0; let s = 0; for (let i = 0; i < n; i++) s += a[i]; return s / n; };
+  return {
+    destroy,
+    restart: () => { built = false; W = 0; resize(); },
+    setInk(v) { ink = v || ink; },
+    // for the editor's handles: where the page is on screen (x = ox + sketch x · k) and its document
+    stage: () => (doc ? { layout: layoutName, k, ox, oy, parX: 0, parY: 0, W, H, doc } : null),
+    // tests: stop the clock, then run exactly n ticks and draw once
+    pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
+    resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
+    step(n = 1) { if (loading || !resize()) return false; for (let i = 0; i < n; i++) tick(); draw(); return true; },
+    poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },
+    press(x, y, down = true) { if (down === null) pointers.delete(-1); else pointers.set(-1, { id: -1, x, y, down }); },
+    bodies: () => bodies,
+    debug: () => ({
+      W, H, k, layout: layoutName, loading, loadError, built, ticks: tickNo, entities: bodies.count, pxPerMetre: bodies.pxPerMetre,
+      tickMs: +mean(perf.tick).toFixed(3), drawMs: +mean(perf.draw).toFixed(3),
+      poses: Object.fromEntries(Object.entries(bodies.scene.entities).filter(([, e]) => e.components.transform && e.components.dynamicBody).map(([id, e]) => [id, [e.components.transform.pos.x, e.components.transform.pos.y, e.components.transform.rotation]]))
+    })
+  };
+}

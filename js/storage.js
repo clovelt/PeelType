@@ -516,6 +516,7 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
     if (baseConfig.tapeworm?.rev && merged.tapeworm?.rev !== baseConfig.tapeworm.rev) { merged.tapeworm = structuredClone(baseConfig.tapeworm); merged.style = structuredClone(baseConfig.style); }
     if (baseConfig.mast?.rev && merged.mast?.rev !== baseConfig.mast.rev) { merged.mast = structuredClone(baseConfig.mast); merged.style = structuredClone(baseConfig.style); }
     if (baseConfig.pasta?.rev && merged.pasta?.rev !== baseConfig.pasta.rev) { merged.pasta = structuredClone(baseConfig.pasta); merged.style = structuredClone(baseConfig.style); }
+    if (baseConfig.objects?.rev && merged.objects?.rev !== baseConfig.objects.rev) { merged.objects = structuredClone(baseConfig.objects); merged.style = structuredClone(baseConfig.style); }
     if (isTirita) seedAttachmentSyncFromConfig(merged, locale);
     return applyAttachmentSyncToConfig(merged, locale);
   } catch {

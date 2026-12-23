@@ -50,7 +50,7 @@ const [
         getForceFieldAcceleration, forceFieldAffectsBlock, getWindGustMultiplier,
         wakeWindForceStarters, getForceFieldVisualPush },
   { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getSceneKeyFromQuery, applySceneQueryOverride,
-        getSceneConfigStorageKey, getStoredSceneConfigString, persistPieceConfig,
+        getSceneConfigStorageKey, getStoredSceneConfigString, persistPieceConfig, backupToEditorHistory,
         removeStoredSceneConfig, getStoredSceneConfig, cloneAttachmentForSync, attachmentSignature,
         loadAttachmentSyncStore, saveAttachmentSyncStore, getAttachmentSyncBlockKey,
         getMainLocale, setMainLocale, promoteLocaleToMain,
@@ -102,6 +102,7 @@ const [
   { renderStairsEditor, defaultStairsConfig },
   { createZipperGame },
   { renderZipperEditor, defaultZipperConfig },
+  { renderObjectsEditor, defaultObjectsConfig },
   { createGameSchemes },
   { createInkDrawing },
   { renderInkEditor, defaultInkConfig },
@@ -151,6 +152,7 @@ const [
   import(`./stairs-editor.js?v=${_v}`),
   import(`./zipper.js?v=${_v}`),
   import(`./zipper-editor.js?v=${_v}`),
+  import(`./objects-editor.js?v=${_v}`),
   import(`./game-schemes.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
   import(`./ink-editor.js?v=${_v}`),
@@ -2388,6 +2390,69 @@ function mountZipper() {
   return zipperGame;
 }
 state.remountZipper = mountZipper;
+// The object scene (js/objects.js): a page of solid objects with joints, motors and controls; scene files
+// from the draw editor open in it. Its modules load only when a scene has one (they are not in the boot).
+let objectsGame = null, objectsMount = 0;
+function mountObjects() {
+  objectsGame?.destroy(); objectsGame = null; state.objectsGame = null;
+  container.querySelectorAll('.objects-layer').forEach(el => el.remove());
+  const mount = ++objectsMount;
+  let cfg = pieceConfig?.objects;
+  if (!cfg) return null;
+  // a link can name a scene file kept beside the page: ?scene=objects&draw=folder/scene.json
+  const drawUrl = new URLSearchParams(window.location.search).get('draw');
+  if (drawUrl && /^(?!\/)[\w./-]+\.(json|png)$/i.test(drawUrl) && !drawUrl.includes('..')) cfg = { ...cfg, source: { url: drawUrl } };
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer objects-layer';
+  container.appendChild(layer);
+  import(`./objects.js?v=${_v}`).then(({ createObjectsGame }) => {
+    if (mount !== objectsMount || !layer.isConnected) return;
+    objectsGame = createObjectsGame(layer, cfg, {
+      lang: storedLocale === 'en' ? 'en' : 'es',
+      ink: sceneInk(), paper: schemePaper(),
+      layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
+      placing: () => Boolean(state.worldPlacing),   // handles on: nothing moves
+      onReady: () => state.uxWorldRefresh?.(),
+      isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+      armAudio: () => armAudio()
+    });
+    state.objectsGame = objectsGame;
+  }).catch(e => console.warn('objects:', e));
+  return null;
+}
+state.remountObjects = mountObjects;
+// A scene file from the draw editor (its scene.json, or one of its pictures: a PNG with the scene inside)
+// opens as the Objects scene. The file itself is kept in this browser (js/draw-store.js), the scene only
+// names it. Nothing is lost: every scene keeps its own stored copy, and the Objects scene's earlier page
+// goes to the editor's History first.
+async function openDrawFile(file) {
+  const store = await import(`./draw-store.js?v=${_v}`);
+  let json = null;
+  try { json = await store.readDrawFile(file); } catch (_) {}
+  const preset = scenePresets.objects;
+  if (!store.isDrawFile(json) || !preset) return false;
+  const key = await store.saveDrawFile(json, file.name);
+  const current = localStorage.getItem('tirita.scene') || 'default';
+  const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
+  config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name } };
+  delete config.objects.world; // placements belonged to the page that was open
+  if (current === 'objects' && typeof saveConfigAndReload === 'function') { saveConfigAndReload(config); return true; } // one undo step
+  const old = getStoredSceneConfigString('objects'), next = JSON.stringify(config);
+  if (old && old !== next) backupToEditorHistory(old);
+  localStorage.setItem(getSceneConfigStorageKey('objects'), next);
+  if (state.loadScene) state.loadScene('objects');
+  else { localStorage.setItem('tirita.scene', 'objects'); localStorage.setItem('tirita.pieceConfig', next); window.location.replace(`${window.location.pathname}${window.location.hash || ''}`); }
+  return true;
+}
+state.openDrawFile = openDrawFile;
+window.addEventListener('dragover', e => { if (!e.defaultPrevented && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+window.addEventListener('drop', e => {
+  if (e.defaultPrevented) return; // one of the editor's own drop places took it
+  const file = [...(e.dataTransfer?.files || [])].find(f => /\.(json|png)$/i.test(f.name) || /json|png/.test(f.type));
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault(); // a file dropped on the page never replaces the page
+  if (file) openDrawFile(file).then(ok => { if (!ok) showToast(storedLocale === 'en' ? 'That file has no scene inside.' : 'Ese archivo no lleva una escena dentro.'); }).catch(err => console.warn('open scene file:', err));
+});
 // Ink drawing (js/ink-drawing.js): lines drawn by hand in the editor, in the game line style.
 let inkDrawing = null;
 function mountInk() {
@@ -2507,7 +2572,7 @@ const gameScheme = createGameSchemes({
   isGame: () => scenePresets[localStorage.getItem('tirita.scene') || 'default']?.group === 'game',
   style: () => pieceConfig?.style || {},
   games: () => [[state.ingrownGame, state.remountIngrown], [state.tapewormGame, state.remountTapeworm], [state.mastGame, state.remountMast], [state.pastaGame, state.remountPasta],
-    [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.zipperGame, state.remountZipper], [state.inkDrawing, state.remountInk]]
+    [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.zipperGame, state.remountZipper], [state.objectsGame, state.remountObjects], [state.inkDrawing, state.remountInk]]
 });
 state.gameScheme = gameScheme;
 function sceneInk() { return gameScheme.ink(); }
@@ -2527,6 +2592,7 @@ mountPageParallax();
 mountStrand();
 mountStairs();
 mountZipper();
+mountObjects();
 mountInk();
 const looseParts = [];
 const loosePartDrags = new Map();
@@ -5806,6 +5872,7 @@ async function performSoftReload() {
   mountStrand();
   mountStairs();
   mountZipper();
+  mountObjects();
   mountInk();
 
   // Re-init loose parts

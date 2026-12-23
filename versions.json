@@ -318,6 +318,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "244fbf55d8be26fd3786ef06cd85d888eaa194bc",
+     "date": "2026-12-23",
+     "note": "When the lights go out, a white sentence is left in the dark. You can peel it off."
+    },
+    {
      "sha": "94c45671bce1f8c82860594705116af2d4efc98d",
      "date": "2026-12-23",
      "note": "The faces tilt a little towards the cursor or your finger."

@@ -335,6 +335,10 @@ export function createLetterWorld(opt = {}) {
   let bpP = [], bpH = new Int32Array(64), bpN = 0;                                  // particle–hull pairs of this tick
   let beA = [], beB = [], beR = new Float64Array(64), beH = new Int32Array(64), beN = 0; // segment–hull pairs (solid links and scenery)
   let hwx = new Float64Array(64), hwy = new Float64Array(64), hStamp = new Int32Array(64), stamp = 0; // hull points in the world, per substep
+  // where each hull's body was when the hull was first met in a substep (its points are worked out from that,
+  // and only if something comes near): cos, sin, the body's place, the centre of the hull's circle
+  let hpStamp = new Int32Array(64), hpC = new Float64Array(64), hpS = new Float64Array(64), hpX = new Float64Array(64), hpY = new Float64Array(64), hpCx = new Float64Array(64), hpCy = new Float64Array(64);
+  const hvX = [], hvY = [], hvA = [], hvN = []; // per hull: its points as two views into hwx, hwy (made once, not per test)
   const cOut = new Float64Array(10), cScratch = new Float64Array(4), qx1 = new Float64Array(1), qy1 = new Float64Array(1), sx2 = new Float64Array(2), sy2 = new Float64Array(2);
   let scenery = [], scenerySig = '';
   // the scenery as plain segments: static segments, floors and the screen's edges
@@ -392,14 +396,28 @@ export function createLetterWorld(opt = {}) {
       }
     }
   }
-  // a hull's points in the bodies' world, worked out once a substep
+  // where a hull's body is, taken once a substep: the first time the hull is met
+  function hullPose(h) {
+    if (h >= hpStamp.length) {
+      const m = Math.max(h + 1, hpStamp.length * 2), grow = (old, A) => { const a = new A(m); a.set(old); return a; };
+      hpStamp = grow(hpStamp, Int32Array); hpC = grow(hpC, Float64Array); hpS = grow(hpS, Float64Array); hpX = grow(hpX, Float64Array); hpY = grow(hpY, Float64Array); hpCx = grow(hpCx, Float64Array); hpCy = grow(hpCy, Float64Array);
+    }
+    if (hpStamp[h] === stamp) return;
+    hpStamp[h] = stamp;
+    const H = bH, i = H.body[h], c = Math.cos(bA[i]), sn = Math.sin(bA[i]), x0 = bX[i], y0 = bY[i];
+    hpC[h] = c; hpS[h] = sn; hpX[h] = x0; hpY[h] = y0;
+    hpCx[h] = x0 + c * H.cx[h] - sn * H.cy[h]; hpCy[h] = y0 + sn * H.cx[h] + c * H.cy[h];
+  }
+  // a hull's points in the bodies' world, worked out once a substep (from where hullPose found its body)
   function hullWorld(h) {
-    const H = bH, a = H.start[h], n = H.size[h];
-    if (a + n > hwx.length) { const m = Math.max(a + n, hwx.length * 2), x2 = new Float64Array(m), y2 = new Float64Array(m); x2.set(hwx); y2.set(hwy); hwx = x2; hwy = y2; }
     if (h >= hStamp.length) { const s2 = new Int32Array(Math.max(h + 1, hStamp.length * 2)); s2.set(hStamp); hStamp = s2; }
     if (hStamp[h] === stamp) return;
+    const H = bH, a = H.start[h], n = H.size[h];
+    if (a + n > hwx.length) { const m = Math.max(a + n, hwx.length * 2), x2 = new Float64Array(m), y2 = new Float64Array(m); x2.set(hwx); y2.set(hwy); hwx = x2; hwy = y2; hvA.length = 0; }
+    hullPose(h);
     hStamp[h] = stamp;
-    const i = H.body[h], c = Math.cos(bA[i]), sn = Math.sin(bA[i]), lx = H.lx, ly = H.ly, x0 = bX[i], y0 = bY[i];
+    if (hvA[h] !== a || hvN[h] !== n) { hvX[h] = hwx.subarray(a, a + n); hvY[h] = hwy.subarray(a, a + n); hvA[h] = a; hvN[h] = n; }
+    const c = hpC[h], sn = hpS[h], lx = H.lx, ly = H.ly, x0 = hpX[h], y0 = hpY[h];
     for (let j = a; j < a + n; j++) { hwx[j] = x0 + c * lx[j] - sn * ly[j]; hwy[j] = y0 + sn * lx[j] + c * ly[j]; }
   }
   // one contact between a body (at point ax, ay on its skin, normal nx, ny pointing out of it) and something
@@ -428,16 +446,22 @@ export function createLetterWorld(opt = {}) {
     const F = w.bodyFrame, H = bH, convexContact = w.bodyContact;
     if (!F || !H || !convexContact || !(bpN || beN)) return;
     stamp++;
-    const T = F.toPx, V = F.toWorld, U = F.unit, K = w.bodyMass, hb = H.body, hstart = H.start, hsize = H.size, hrad = H.radius, hfr = H.friction;
+    const T = F.toPx, V = F.toWorld, U = F.unit, K = w.bodyMass, hb = H.body, hstart = H.start, hsize = H.size, hrad = H.radius, hfr = H.friction, hbound = H.bound;
     for (let k = 0; k < bpN; k++) {
       const p = bpP[k], h = bpH[k], i = hb[h];
       if (p.dead) continue;
       const wp = inv(p) * K;
       if (!wp && !bW[i] && !bI[i]) continue;
+      hullPose(h);
+      const reach = hrad[h] + p.r / U, qx = V[0] * p.x + V[2] * p.y + V[4], qy = V[1] * p.x + V[3] * p.y + V[5];
+      // further from the hull's circle than the two can reach: nothing of the hull is that near (the test below
+      // would find the nearest place on it and then drop it for the same reason)
+      const far = hbound[h] + reach + 1e-9, fx = qx - hpCx[h], fy = qy - hpCy[h];
+      if (fx * fx + fy * fy > far * far) continue;
       hullWorld(h);
-      const a = hstart[h], n = hsize[h], reach = hrad[h] + p.r / U;
-      qx1[0] = V[0] * p.x + V[2] * p.y + V[4]; qy1[0] = V[1] * p.x + V[3] * p.y + V[5];
-      if (!convexContact(hwx.subarray(a, a + n), hwy.subarray(a, a + n), n, qx1, qy1, 1, cOut, cScratch, reach)) continue;
+      const n = hsize[h];
+      qx1[0] = qx; qy1[0] = qy;
+      if (!convexContact(hvX[h], hvY[h], n, qx1, qy1, 1, cOut, cScratch, reach)) continue;
       const nx = cOut[0], ny = cOut[1], depth = reach - ((cOut[4] - cOut[2]) * nx + (cOut[5] - cOut[3]) * ny);
       if (!(depth > 0)) continue;
       const dx = p.x - p.px, dy = p.y - p.py, ox = V[0] * dx + V[2] * dy, oy = V[1] * dx + V[3] * dy;
@@ -452,17 +476,18 @@ export function createLetterWorld(opt = {}) {
       const a = hstart[h], n = hsize[h], reach = hrad[h] + beR[k] / U;
       sx2[0] = V[0] * A.x + V[2] * A.y + V[4]; sy2[0] = V[1] * A.x + V[3] * A.y + V[5];
       sx2[1] = V[0] * B.x + V[2] * B.y + V[4]; sy2[1] = V[1] * B.x + V[3] * B.y + V[5];
-      const cnt = convexContact(hwx.subarray(a, a + n), hwy.subarray(a, a + n), n, sx2, sy2, 2, cOut, cScratch, reach);
+      const cnt = convexContact(hvX[h], hvY[h], n, sx2, sy2, 2, cOut, cScratch, reach);
       if (!cnt) continue;
       const nx = cOut[0], ny = cOut[1], ex = sx2[1] - sx2[0], ey = sy2[1] - sy2[0], L2 = ex * ex + ey * ey || 1e-12;
-      const c0 = [cOut[2], cOut[3], cOut[4], cOut[5]], c1 = cnt > 1 ? [cOut[6], cOut[7], cOut[8], cOut[9]] : null; // (bodyPush reuses cOut[8..9])
-      for (const c of c1 ? [c0, c1] : [c0]) {
-        const depth = (reach - ((c[2] - c[0]) * nx + (c[3] - c[1]) * ny)) / cnt;
+      const k0 = cOut[2], k1 = cOut[3], k2 = cOut[4], k3 = cOut[5], m0 = cOut[6], m1 = cOut[7], m2 = cOut[8], m3 = cOut[9]; // kept: bodyPush reuses cOut[8..9]
+      for (let ci = 0; ci < cnt; ci++) {
+        const c0 = ci ? m0 : k0, c1 = ci ? m1 : k1, c2 = ci ? m2 : k2, c3 = ci ? m3 : k3;
+        const depth = (reach - ((c2 - c0) * nx + (c3 - c1) * ny)) / cnt;
         if (!(depth > 0)) continue;
-        const t = Math.min(1, Math.max(0, ((c[2] - sx2[0]) * ex + (c[3] - sy2[0]) * ey) / L2)), ta = 1 - t, wo = wa * ta * ta + wb * t * t;
+        const t = Math.min(1, Math.max(0, ((c2 - sx2[0]) * ex + (c3 - sy2[0]) * ey) / L2)), ta = 1 - t, wo = wa * ta * ta + wb * t * t;
         const dax = A.px !== undefined ? A.x - A.px : 0, day = A.py !== undefined ? A.y - A.py : 0, dbx = B.px !== undefined ? B.x - B.px : 0, dby = B.py !== undefined ? B.y - B.py : 0;
         const dx = dax * ta + dbx * t, dy = day * ta + dby * t;
-        const out = bodyPush(i, c[0] + nx * hrad[h], c[1] + ny * hrad[h], nx, ny, depth, wo, Math.min(hfr[h], A.fr ?? 0.5), V[0] * dx + V[2] * dy, V[1] * dx + V[3] * dy);
+        const out = bodyPush(i, c0 + nx * hrad[h], c1 + ny * hrad[h], nx, ny, depth, wo, Math.min(hfr[h], A.fr ?? 0.5), V[0] * dx + V[2] * dy, V[1] * dx + V[3] * dy);
         if (!wo) continue;
         const mx = (nx * out + cOut[8]) / wo, my = (ny * out + cOut[9]) / wo, qx = T[0] * mx + T[2] * my, qy = T[1] * mx + T[3] * my;
         if (wa) { A.x += qx * wa * ta; A.y += qy * wa * ta; }

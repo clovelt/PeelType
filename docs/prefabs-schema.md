@@ -324,6 +324,8 @@ draw: {
 - a pair found apart with room to spare isn't looked at again until its two bodies have moved or turned enough to use that room up (their path and turn are counted as they go; 79–89 % of the pair visits in his scenes). In a tight pile, where nearly everything touches, this doesn't pay, so it is tried one tick in 16 and kept on only while at least half the visits are skipped;
 - the pair search drops two hulls that never move before measuring anything, and measures a swept path only when the two are near enough for it to matter (in the Bird scene the grid's cells are sized by its biggest hull, so all 29,646 pairs of its 244 hulls are looked at each tick).
 
+Letters among bodies (a pile of 40 bodies with 400 letters and a rope of letters, node): 3.5 ms a tick before, 2.2 after, the same numbers for every body and letter. A letter further from a hull's circle than the two can reach is dropped before the hull's points are worked out, and the tests no longer make new arrays.
+
 Putting resting bodies to sleep was measured and left out: his scenes never come to an exact rest, so it would change how they move.
 
 **Checked:**

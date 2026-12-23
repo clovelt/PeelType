@@ -314,7 +314,7 @@ draw: {
 **Editing** (editor → Objects tab, Select tool; the scene is frozen at its start while it is edited):
 - `js/draw-components.js` is the catalogue of his 45 components: label, group, each property's kind, range and unit (made from his engine's own registry).
 - `js/draw-inspector.js` draws the list of parts and, for the chosen part, every component with a field for each property; components are added and removed there.
-- `js/draw-edit.js` is the page's own tools: pick, move, turn, resize, drag corners, Add (circle, box, capsule, polygon, line, point, pin, link, rope), Delete, Ctrl+D, arrow keys. A pin dropped on two bodies joins them; on one, pins it to the world; deleting a pinned body leaves the pin where it was.
+- `js/draw-edit.js` is the page's own tools: pick, move, turn, resize, drag corners, Add (circle, box, capsule, polygon, line, point, pin, link, rope), Delete, Ctrl+D, arrow keys. A pin dropped on two bodies joins them; on one, pins it to the world; deleting a pinned body leaves the pin where it was. The ends of a link, an angle or a point-on-line are dots: dragged onto another part they join that one instead; a link's end let go on its own body is anchored at that spot, and a link held at its placed length takes the new length. With a finger or a pen, the nearest dot within 18 px of the touch is the one taken (tested with emulated touch at 1024×768).
 - The game gives the editor `editScenes()` (each draw scene's entities at their start, the file's own, the patch, and the matrix from his metres to the page) and takes a changed world with `setWorld(world)`, which rebuilds the bodies without remounting the page.
 - While a part is chosen its keys are the tools' own: the editor's shortcuts ask `state.uxPageKeys(e)` first.
 

@@ -13,6 +13,9 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const DRAG_PX = 3, DOUBLE_MS = 400, NUDGE_MS = 400, OUTLINE_POINTS = 24, OUTLINE_RINGS = 8;
 const SOLIDS = ['circle', 'box', 'capsule', 'polygon'];
 const CORNERED = { polygon: 3, line: 2, rope: 2 }; // components with a list of corners, and the fewest they keep
+const ENDS = { link: ['a', 'b'], angle: ['p', 'a', 'b'], pointOnLine: ['p', 'a', 'b'] }; // joints between other parts, and their ends
+const END_MOVES = { link: 'Move link end', angle: 'Move angle end', pointOnLine: 'Move line end' };
+const LOOSE = '~end'; // the stand-in part an end being dragged hangs on, in a preview only
 const KINDS = ['circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
 const ADD_NAMES = {
   circle: 'Add circle', box: 'Add box', capsule: 'Add capsule', polygon: 'Add polygon', line: 'Add line',
@@ -414,10 +417,20 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- handles ----- */
 
-  // the handles of the one selected part: { key, kind, name, index, p (px) }
+  // one handle on each end of a joint, where describe() draws it
+  function endHandles(name, J, draft) {
+    return ENDS[name].flatMap(k => {
+      const w = endPoint(J[k], J[`${k}At`], draft);
+      return w ? [{ key: `${name}-end-${k}`, name, kind: 'end', look: 'corner', index: k, p: screen(w) }] : [];
+    });
+  }
+  // the handles of the one selected part: { key, kind, name, index, p (px), look (kind, unless it borrows another's) }
   function handlesOf(id, draft) {
     const C = comps(id, draft);
-    if (!C || C.pinJoint || C.link || C.angle || C.pointOnLine || C.viewport || C.forceSource) return { list: [] };
+    if (!C || C.pinJoint) return { list: [] };
+    const joint = Object.keys(ENDS).find(n => C[n]);
+    if (joint) return { list: endHandles(joint, C[joint], draft) };
+    if (C.viewport || C.forceSource) return { list: [] };
     const list = [], m = partMat(C), at = p => apply(m, p);
     let box = null, stem = '';
     const isShape = C.transform && !C.rope && (collidersOf(C).length || C.drawing || C.line);
@@ -457,7 +470,7 @@ export function createDrawEdit({ host, game, api }) {
       const kids = [];
       if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
       for (const x of h.list) {
-        const c = el('circle', `dx-handle dx-h-${x.kind}`);
+        const c = el('circle', `dx-handle dx-h-${x.look || x.kind}`);
         c.setAttribute('r', '4.5');
         c.dataset.key = x.key;
         handleNodes.set(x.key, c);
@@ -634,6 +647,40 @@ export function createDrawEdit({ host, game, api }) {
     if (comp.starts) comp.starts = comp.starts.map(s => (s > index ? s - 1 : s));
     if (name === 'rope') comp.pose = [];
     write({ [id]: C }, T('Remove corner'));
+  }
+
+  /* ----- joint ends ----- */
+
+  // a joint with the end under the pointer hanging there
+  function looseEnd(id, h, px) {
+    const C = structuredClone(data.ents[id].components), J = C[h.name];
+    J[h.index] = LOOSE;
+    delete J[`${h.index}At`]; // only a link has anchors; the loose end is the pointer itself
+    return { [id]: C, [LOOSE]: { transform: { pos: toWorld(px) } } };
+  }
+  // what letting an end go at a screen point writes: { id: components }, or null for no change
+  function droppedEnd(id, h, px) {
+    const C = structuredClone(data.ents[id].components), J = C[h.name], k = h.index, was = J[k];
+    const others = ENDS[h.name].filter(x => x !== k).map(x => J[x]);
+    let under = linkable(px);
+    if (h.name !== 'link') {
+      if (!under || under === id || others.includes(under)) return null;
+      J[k] = under;
+      return { [id]: C };
+    }
+    // where the two bodies of a link overlap, the other end's may lie on top: this end's own body still counts
+    if (others.includes(under)) under = bodiesAt(px).some(b => b.id === was) ? was : null;
+    if (!under || under === id) return null;
+    const rigid = J.length === J.min && J.length === J.max; // as Add → link makes it: held at the placed length
+    if (under !== was) { J[k] = under; delete J[`${k}At`]; }
+    else {
+      const B = data.ents[was].components;
+      if (!collidersOf(B).length) return null; // without colliders an end has no anchor, only the part's place
+      J[`${k}At`] = rpt(mul(rot(sub(toWorld(px), pt(B.transform?.pos)), -num(B.transform?.rotation)), 1 / (scaleOf(B) || 1)));
+    }
+    const a = endPoint(J.a, J.aAt), b = endPoint(J.b, J.bAt);
+    if (rigid && a && b) J.length = J.min = J.max = rm(dist(a, b));
+    return { [id]: C };
   }
 
   /* ----- delete, duplicate ----- */
@@ -906,8 +953,8 @@ export function createDrawEdit({ host, game, api }) {
   }
   function endGesture() { gesture?.cancel(); }
 
-  // a drag that previews `make(point)` and writes it on release
-  function drag(e, ids, make, name) {
+  // a drag that previews `make(point)` and writes it on release, or what `settle(point)` says instead (null: nothing)
+  function drag(e, ids, make, name, settle) {
     const seen = data;
     let last = null;
     begin(e, {
@@ -915,12 +962,34 @@ export function createDrawEdit({ host, game, api }) {
       up(q, ev, went) {
         if (!went || !last) return;
         const now = readScene();
-        if (!now || !sync() || data.ents !== seen.ents || !write(last, name)) restore(ids);
+        const changes = now && sync() && data.ents === seen.ents && (settle ? settle(q) : last);
+        if (!changes || !write(changes, name)) restore(ids);
       },
       cancel() { if (data === seen) restore(ids); }
     });
   }
 
+  // A finger is wider than a dot, and a touch beside one falls on the part under it or on the page: for
+  // anything but a mouse, the nearest dot within reach of the touch is the one meant.
+  const TOUCH_REACH = 18;
+  function nearHandle(e) {
+    if (e.pointerType === 'mouse' || picking || selected.length !== 1 || !data?.ents[selected[0]]) return null;
+    const q = localPx(e);
+    let best = null, least = TOUCH_REACH;
+    for (const h of handlesOf(selected[0]).list) { const d = dist(h.p, q); if (d < least) { least = d; best = h.key; } }
+    return best;
+  }
+  // (a touch that misses the overlay altogether never reaches onDown: it is caught on its way to the page)
+  function onNear(e) {
+    if (!active || armedKind || e.pointerType === 'mouse' || e.button !== 0 || root.contains(e.target) || !host.contains(e.target) || !sync()) return;
+    const key = nearHandle(e);
+    if (!key) return;
+    e.preventDefault(); e.stopPropagation();
+    flushNudge();
+    endGesture();
+    document.activeElement?.blur?.();
+    onHandle(e, key);
+  }
   function onDown(e) {
     if (!active || !sync()) return;
     if (armedKind) {
@@ -930,7 +999,7 @@ export function createDrawEdit({ host, game, api }) {
       createDown(e);
       return;
     }
-    const handle = e.target.closest?.('.dx-handle'), part = e.target.closest?.('.dx-part');
+    const handle = e.target.closest?.('.dx-handle')?.dataset.key ?? nearHandle(e), part = e.target.closest?.('.dx-part');
     if (!handle && !part) return;
     e.preventDefault(); e.stopPropagation();
     if (e.button !== 0) return;
@@ -945,7 +1014,7 @@ export function createDrawEdit({ host, game, api }) {
       return;
     }
     const px = localPx(e);
-    if (handle) return onHandle(e, handle.dataset.key);
+    if (handle) return onHandle(e, handle);
     const id = part.dataset.id;
     const double = lastDown && lastDown.id === id && e.timeStamp - lastDown.t < DOUBLE_MS && dist(lastDown.px, px) < 6;
     lastDown = { id, t: e.timeStamp, px };
@@ -967,6 +1036,9 @@ export function createDrawEdit({ host, game, api }) {
     const h = id && data.ents[id] && handlesOf(id).list.find(x => x.key === key);
     if (!h) return;
     const C = data.ents[id].components, px = localPx(e);
+    // the dot keeps its place under the pointer, however far off its middle it was taken
+    const grab = sub(h.p, px);
+    if (h.kind === 'end') return drag(e, [id], q => looseEnd(id, h, add(q, grab)), T(END_MOVES[h.name]), q => droppedEnd(id, h, add(q, grab)));
     if (h.kind === 'turn') {
       const o = screen(pt(C.transform.pos)), was = num(C.transform.rotation);
       const angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD, from = angle(px);
@@ -980,8 +1052,6 @@ export function createDrawEdit({ host, game, api }) {
       const o = screen(pt(C.transform.pos)), from = Math.max(4, dist(o, px));
       return drag(e, [id], q => scaled(id, dist(o, q) / from), T('Resize'));
     }
-    // the dot keeps its place under the pointer, however far off its middle it was taken
-    const grab = sub(h.p, px);
     drag(e, [id], q => reshaped(id, h, add(q, grab)), h.kind === 'corner' ? T('Move corner') : T('Resize'));
   }
 
@@ -1085,6 +1155,7 @@ export function createDrawEdit({ host, game, api }) {
   /* ----- life ----- */
 
   root.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerdown', onNear, true);
   root.addEventListener('pointermove', onHover);
   root.addEventListener('contextmenu', onContext);
   // a click on the overlay is not a click on what lies under it
@@ -1132,6 +1203,7 @@ export function createDrawEdit({ host, game, api }) {
       if (nudge) clearTimeout(nudge.timer);
       dead = true; active = false;
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onNear, true);
       cancelAnimationFrame(raf);
       sizes?.disconnect();
       root.remove();

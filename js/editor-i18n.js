@@ -2464,6 +2464,9 @@ Turn ⟶ Girar
 Resize ⟶ Cambiar tamaño
 Add corner ⟶ Añadir esquina
 Move corner ⟶ Mover esquina
+Move link end ⟶ Mover extremo de la barra
+Move angle end ⟶ Mover extremo del ángulo
+Move line end ⟶ Mover extremo de la línea
 Remove corner ⟶ Quitar esquina
 Takes this corner away, while enough are left ⟶ Quita esta esquina, mientras queden suficientes
 Makes a copy beside it ⟶ Hace una copia al lado

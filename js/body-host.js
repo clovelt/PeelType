@@ -277,7 +277,12 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
         for (let j = a + 1; j < b; j++) path.lineTo(pts[j].x, pts[j].y);
         path.closePath();
       }
-      list.push({ path, color: face?.color || [0, 0, 0, 1] });
+      // a brush line drawn in our editor keeps its middle line (face.spine, js/draw-pen.js): the ink look
+      // draws that, one stroke, where it would otherwise draw the line's outline, two
+      let line = null;
+      const spine = Array.isArray(face?.spine) ? face.spine : [];
+      if (spine.length > 1) { line = new Path2D(); line.moveTo(spine[0].x, spine[0].y); for (let j = 1; j < spine.length; j++) line.lineTo(spine[j].x, spine[j].y); }
+      list.push({ path, color: face?.color || [0, 0, 0, 1], line });
     }
     paths.set(assetId, list);
     return list;
@@ -324,7 +329,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       if (c.drawing) {
         const tint = gr.tint;
         for (const f of bend?.faces ? bentFaces(bend) : facesOf(c.drawing.asset)) {
-          if (look === 'ink') { g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = lineWidth * dpr / scale; g.stroke(f.path); }
+          if (look === 'ink') { g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = lineWidth * dpr / scale; g.stroke(f.line || f.path); }
           else { const col = tint ? [f.color[0] * num(tint[0], 1), f.color[1] * num(tint[1], 1), f.color[2] * num(tint[2], 1), num(f.color[3], 1) * num(tint[3], 1)] : f.color; g.fillStyle = css(col, alpha); g.fill(f.path, 'nonzero'); }
         }
       }

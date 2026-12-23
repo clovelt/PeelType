@@ -2547,6 +2547,18 @@ Parts that use it: # ⟶ Piezas que lo usan: #
 They stay, with no sound. ⟶ Se quedan, sin sonido.
 Not a sound file: ⟶ No es un archivo de sonido:
 This browser could not keep the file. ⟶ Este navegador no ha podido guardar el archivo.
+A shape or a line drawn by hand: what you draw is its body. Drag on the page. ⟶ Una forma o una línea dibujada a mano: lo que dibujas es su cuerpo. Arrastra sobre la página.
+Drag on the page to draw: ⟶ Arrastra sobre la página para dibujar:
+Brush colour ⟶ Color del pincel
+The colour of what is drawn next. ⟶ El color de lo que dibujes a continuación.
+Brush width ⟶ Grosor del pincel
+How thick a line drawn next is, in pixels on the screen. ⟶ Lo gruesa que será la línea que dibujes, en píxeles de pantalla.
+Draw on it ⟶ Dibujar encima
+Each stroke on the page adds a face to this drawing. ⟶ Cada trazo en la página añade una cara a este dibujo.
+Click a face on the page, or drag across faces, to take them away. ⟶ Haz clic en una cara de la página, o arrastra sobre varias, para quitarlas.
+The colour this face is filled with, in the original look. ⟶ El color del relleno de esta cara, en el aspecto original.
+Face # ⟶ Cara #
+Face colour ⟶ Color de la cara
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

@@ -6,6 +6,7 @@ import { DRAW_COMPONENTS, DRAW_GROUPS, DRAW_UNITS, entityWord, propLabel } from 
 import { drawComponentDefault } from './draw-upgrade.js';
 import { makeSound } from './body-host.js';
 import { saveSound, loadSound, soundBytes } from './draw-store.js';
+import { readBrush, keepBrush, BRUSH_WIDTHS } from './draw-pen.js';
 
 const TYPING_WAIT = 300;
 const openMore = new Set(); // component names whose "More" is open
@@ -163,6 +164,44 @@ function hear(assets, id) {
   heard = hearPlayer.play(id);
 }
 
+// ---- drawing by hand: the brush, and the faces of the chosen part's drawing ----
+function brushHtml(T) {
+  const colour = T('The colour of what is drawn next.'), width = T('How thick a line drawn next is, in pixels on the screen.');
+  return `<div class="editor-row inline dx-row"><label data-help="${esc(colour)}">${esc(T('Brush colour'))}</label><input type="color" data-brush="color" data-key="brush-color" aria-label="${esc(T('Brush colour'))}" data-help="${esc(colour)}"></div><div class="editor-row inline dx-row"><label data-help="${esc(width)}">${esc(T('Brush width'))}</label><input type="number" data-brush="width" data-key="brush-width" min="${BRUSH_WIDTHS.min}" max="${BRUSH_WIDTHS.max}" step="1" aria-label="${esc(T('Brush width'))}" data-help="${esc(width)}"></div>`;
+}
+function fillBrush(box) {
+  const brush = readBrush();
+  for (const el of box.querySelectorAll('[data-brush]')) if (el !== document.activeElement) el.value = el.dataset.brush === 'color' ? toHex(brush.color) : round(brush.width);
+}
+function brushChange(el) {
+  if (el.dataset.brush === 'color') keepBrush({ color: [...fromHex(el.value), 1] });
+  else { const n = readNumber(el.value); if (n !== null) keepBrush({ width: n }); }
+}
+const facesOfDrawing = (st) => (st.model.assets?.[st.comps.drawing?.asset]?.content?.layers || []).flatMap((layer, l) => (layer?.faces || []).map((face, f) => ({ face, l, f })));
+function renderPen(st) {
+  const box = st.root.querySelector('[data-pen]');
+  if (!box || !st.api.onArm) return;
+  const { T } = st.api, armed = st.model.armed, faces = facesOfDrawing(st);
+  const tool = (kind, label, help) => `<button type="button" class="dx-small" data-pen-do="${kind}" data-key="pen-${kind}" aria-pressed="${armed === kind}" data-help="${esc(T(help))}">${esc(T(label))}</button>`;
+  const colour = T('The colour this face is filled with, in the original look.'), solid = T('How solid the colour is, from 0 to 1.');
+  const rows = faces.map(({ l, f }, i) => `<div class="editor-row inline dx-row" data-face="${l}.${f}"><label data-help="${esc(colour)}">${esc(T('Face #').replace('#', i + 1))}</label><div class="dx-color"><input type="color" data-paint="hex" data-key="face-${l}.${f}" aria-label="${esc(T('Face #').replace('#', i + 1))}" data-help="${esc(colour)}"><input type="number" data-paint="alpha" data-key="alpha-${l}.${f}" min="0" max="1" step="0.01" aria-label="${esc(T('Opacity'))}" data-help="${esc(solid)}"></div></div>`).join('');
+  put(box, `<div class="dx-bar">${tool('draw-on', 'Draw on it', 'Each stroke on the page adds a face to this drawing.')}${tool('erase', 'Erase', 'Click a face on the page, or drag across faces, to take them away.')}</div>${armed === 'draw-on' ? brushHtml(T) : ''}${rows}`);
+  fillBrush(box);
+  for (const { face, l, f } of faces) {
+    const row = box.querySelector(`[data-face="${l}.${f}"]`);
+    for (const el of row.querySelectorAll('[data-paint]')) if (el !== document.activeElement) el.value = el.dataset.paint === 'hex' ? toHex(face.color) : round(Number(face.color?.[3] ?? 1));
+  }
+}
+function paint(st, el) {
+  const [l, f] = el.closest('[data-face]').dataset.face.split('.').map(Number);
+  const face = facesOfDrawing(st).find((x) => x.l === l && x.f === f)?.face;
+  if (!face) return;
+  const color = Array.isArray(face.color) ? [...face.color] : [0, 0, 0, 1];
+  if (el.dataset.paint === 'hex') color.splice(0, 3, ...fromHex(el.value));
+  else { const a = readNumber(el.value); if (a === null) return; color[3] = clamp(a, 0, 1); }
+  st.api.onRecolor(l, f, color);
+}
+
 // ---- the inspector's markup ----
 const UI_STEP = (p) => p.step ?? (p.kind === 'point' || Math.abs(p.def ?? 0) < 100 ? 0.01 : 1);
 
@@ -260,6 +299,7 @@ function blockOf(st, name) {
     body = `<div class="dx-note">${esc(T('This part comes from a script in the file. Not editable here.'))}</div>`;
   } else {
     if (info.needsRefs) body += `<div class="dx-note" data-unnamed="${esc(name)}"><small>${esc(T('It only stays once it names the parts it joins.'))}</small></div>`;
+    if (name === 'drawing') body += '<div class="dx-group" data-pen></div>';
     body += rowsOf(st, name, treeOf(name), [name]);
     if (info.props.some((p) => p.advanced)) {
       more = control(st, { component: name, path: [name] }, 'more', (a) => `<button type="button" class="dx-more" ${a} aria-expanded="${openMore.has(name)}" data-help="${esc(T('Show or hide the values that are seldom needed.'))}">${esc(T('More'))}</button>`);
@@ -288,7 +328,9 @@ function build(st) {
       <button type="button" class="dx-small dx-delete" data-do="delete" data-help="${esc(T('Delete this part from the scene.'))}">${esc(T('Delete'))}</button>
     </div>
     <button type="button" class="dx-small dx-restore" data-do="restore" data-help="${esc(T('Forget every change made to this part and use what the file says.'))}" hidden>${esc(T('Back to the file’s own'))}</button>`;
-  st.root.innerHTML = `<div class="dx-insp">${head}${orderedNames(st.comps).map((n) => blockOf(st, n)).join('')}${addSelect(st)}</div>`;
+  // what is drawn comes first: its tools are the ones reached for
+  const names = orderedNames(st.comps).sort((a, b) => (b === 'drawing') - (a === 'drawing'));
+  st.root.innerHTML = `<div class="dx-insp">${head}${names.map((n) => blockOf(st, n)).join('')}${addSelect(st)}</div>`;
 }
 // put the model's values into the fields, leaving alone the one being typed in
 function sync(st) {
@@ -296,6 +338,7 @@ function sync(st) {
   const mark = st.root.querySelector('.dx-mark'), restore = st.root.querySelector('.dx-restore');
   if (mark) mark.textContent = state === 'new' ? T('new') : state === 'edited' ? T('edited') : '';
   if (restore) restore.hidden = state !== 'edited';
+  renderPen(st);
   for (const note of st.root.querySelectorAll('[data-unnamed]')) note.hidden = !UNNAMED[note.dataset.unnamed]?.(st.comps[note.dataset.unnamed] || {});
   for (const el of st.root.querySelectorAll('[data-f]')) {
     const f = st.fields[Number(el.dataset.f)];
@@ -484,14 +527,21 @@ function press(st, button) {
 function listen(st) {
   const { root } = st;
   const mine = (e) => st.model && e.target.closest?.('.dx-insp');
+  root.addEventListener('input', (e) => { if (mine(e) && e.target.dataset.brush) brushChange(e.target); });
   root.addEventListener('input', (e) => { if (mine(e) && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.dataset.f) edit(st, e.target, true); });
   root.addEventListener('change', (e) => {
+    if (!st.building && mine(e) && e.target.dataset.brush) { brushChange(e.target); return; }
+    if (!st.building && mine(e) && e.target.dataset.paint) { flush(st); paint(st, e.target); return; }
     if (st.building || !mine(e) || !e.target.dataset.f) return;
     const el = e.target;
     if (el.tagName === 'SELECT' || el.type === 'checkbox') edit(st, el, false);
     else flush(st);
   });
-  root.addEventListener('click', (e) => { const b = mine(e) && e.target.closest('button'); if (b) press(st, b); });
+  root.addEventListener('click', (e) => {
+    const b = mine(e) && e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.penDo) { flush(st); st.api.onArm(st.model.armed === b.dataset.penDo ? null : b.dataset.penDo); } else press(st, b);
+  });
   // on leaving a field it shows what was really written (clamped, or the old value)
   root.addEventListener('focusout', (e) => {
     // (taking the old fields away also blurs them)
@@ -540,6 +590,7 @@ export function renderDrawInspector(root, model, api) {
 // ---- the list of parts ----
 const KINDS = [
   ['Shapes', [
+    ['drawing', 'Drawing', 'A shape or a line drawn by hand: what you draw is its body. Drag on the page.'],
     ['circle', 'Circle', 'A round solid. Click the page to place it.'],
     ['box', 'Box', 'A rectangle. Click the page to place it.'],
     ['capsule', 'Capsule', 'A bar with round ends. Click the page to place it.'],
@@ -703,6 +754,7 @@ function listenParts(st) {
   const gravity = (e) => e.target.matches?.('[data-setting]');
   const soundNumber = (e) => e.target.matches?.('[data-evf]') && e.target.dataset.evf !== 'name';
   root.addEventListener('input', (e) => {
+    if (e.target.matches?.('[data-brush]')) return brushChange(e.target);
     if (soundNumber(e)) {
       const n = readNumber(e.target.value), field = e.target.dataset.evf, id = e.target.closest('[data-ev]').dataset.ev;
       const p = SOUND_PROPS.find((x) => x.key === field);
@@ -721,7 +773,8 @@ function listenParts(st) {
     st.pending = { api: st.api, value: clamp(n, GRAVITY.min, GRAVITY.max), name: `${st.api.T(GRAVITY.label)} · ${st.api.T('Scene')}`, timer: setTimeout(() => flushSetting(st), TYPING_WAIT) };
   });
   root.addEventListener('change', (e) => {
-    if (soundNumber(e)) flushSound(st);
+    if (e.target.matches?.('[data-brush]')) brushChange(e.target);
+    else if (soundNumber(e)) flushSound(st);
     else if (e.target.matches?.('[data-evf]')) {
       const id = e.target.closest('[data-ev]').dataset.ev, name = e.target.value.trim(), api = soundApi(st);
       if (name && name !== st.model.assets[id]?.content?.name) writeSound(api, id, 'name', name, 'Rename sound');
@@ -781,7 +834,8 @@ export function renderDrawParts(root, model, api) {
   put(scope, scenes.length < 2 ? '' : `<div class="editor-row inline dx-row"><label data-help="${esc(scopeHelp)}">${esc(T('Editing'))}</label><select data-scope data-key="scope" aria-label="${esc(T('Editing'))}" data-help="${esc(scopeHelp)}">${scenes.map((s) => `<option value="${esc(s.sceneId)}"${s.sceneId === model.scope ? ' selected' : ''}>${esc(s.own ? T('This page') : s.name || s.path || shortId(s.sceneId))}</option>`).join('')}</select></div>`);
 
   const armed = KINDS.flatMap(([, kinds]) => kinds).find(([kind]) => kind === model.armed);
-  put(add, `<div class="dx-bar"><button type="button" class="dx-small" data-do="menu" data-key="menu" data-help="${esc(T('Choose something to place on the page.'))}">${esc(T('Add'))}</button>${armed ? `<span class="dx-armed" data-help="${esc(T(armed[2]))}">${esc(T('Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span><button type="button" class="dx-small" data-do="cancel" data-key="cancel" data-help="${esc(T('Stop placing.'))}">${esc(T('Cancel'))}</button>` : ''}</div>`);
+  put(add, `<div class="dx-bar"><button type="button" class="dx-small" data-do="menu" data-key="menu" data-help="${esc(T('Choose something to place on the page.'))}">${esc(T('Add'))}</button>${armed ? `<span class="dx-armed" data-help="${esc(T(armed[2]))}">${esc(T(model.armed === 'drawing' ? 'Drag on the page to draw:' : 'Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span><button type="button" class="dx-small" data-do="cancel" data-key="cancel" data-help="${esc(T('Stop placing.'))}">${esc(T('Cancel'))}</button>` : ''}</div>${model.armed === 'drawing' ? brushHtml(T) : ''}`);
+  fillBrush(add);
 
   const selected = new Set(model.selected || []);
   const rows = Object.entries(model.entities || {}).map(([id, e]) => {

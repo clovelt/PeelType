@@ -5,7 +5,8 @@
 // The keys and drags are the ones of drawing programs: Alt drags a copy, Shift keeps to one axis, a drag on the
 // empty page is a marquee, Ctrl/Cmd+A, C, X, V, D, [ and ], Tab, arrows (Shift: 10 px, Alt: a tenth of a px).
 
-import { patchMany, freshId } from './draw-edits.js';
+import { patchMany, patchSetAsset, patchRemoveAsset, applyAssets, freshId } from './draw-edits.js';
+import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush } from './draw-pen.js';
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame } from './body-shapes.js';
@@ -18,7 +19,9 @@ const CORNERED = { polygon: 3, line: 2, rope: 2 }; // components with a list of 
 const ENDS = { link: ['a', 'b'], angle: ['p', 'a', 'b'], pointOnLine: ['p', 'a', 'b'] }; // joints between other parts, and their ends
 const END_MOVES = { link: 'Move link end', angle: 'Move angle end', pointOnLine: 'Move line end' };
 const LOOSE = '~end'; // the stand-in part an end being dragged hangs on, in a preview only
-const KINDS = ['circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
+const PEN_ON = ['draw-on', 'erase']; // armed on the drawing of the one part chosen
+const PEN = ['drawing', ...PEN_ON];
+const KINDS = ['drawing', ...PEN_ON, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
 const ADD_NAMES = {
   circle: 'Add circle', box: 'Add box', capsule: 'Add capsule', polygon: 'Add polygon', line: 'Add line',
   point: 'Add point', pin: 'Add pin', link: 'Add link', rope: 'Add rope'
@@ -221,7 +224,7 @@ export function createDrawEdit({ host, game, api }) {
   let data = null;               // the scoped scene as last read: { sceneId, ents, toPx, inv, patch, assets, own, … }
   let selected = [], pending = new Set();
   let nodes = new Map();         // id → { g, hit, line, cls }
-  let gesture = null, armedKind = null, shape = null, picking = null, lastDown = null;
+  let gesture = null, armedKind = null, penId = null, shape = null, picking = null, lastDown = null;
   let nudge = null, raf = 0;
 
   /* ----- data ----- */
@@ -239,7 +242,7 @@ export function createDrawEdit({ host, game, api }) {
     const same = data && !force && data.sceneId === s.sceneId && data.ents === s.entities && data.patch === s.patch
       && data.toPx.every((v, i) => Math.abs(v - s.toPx[i]) < 1e-6) && data.W === host.clientWidth && data.H === host.clientHeight;
     if (!same) {
-      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, W: host.clientWidth, H: host.clientHeight };
+      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, fileAssets: s.fileAssets || {}, W: host.clientWidth, H: host.clientHeight };
       draw();
       prune();
     }
@@ -477,7 +480,7 @@ export function createDrawEdit({ host, game, api }) {
   }
   let handleNodes = new Map(), handleSig = '';
   function drawHandles(draft) {
-    const id = selected.length === 1 && data?.ents[selected[0]] ? selected[0] : null;
+    const id = selected.length === 1 && !PEN.includes(armedKind) && data?.ents[selected[0]] ? selected[0] : null;
     const h = id ? handlesOf(id, draft) : { list: [] };
     const sig = id ? id + '|' + h.list.map(x => x.key).join() : '';
     if (sig !== handleSig || !draft) {
@@ -510,6 +513,7 @@ export function createDrawEdit({ host, game, api }) {
     const next = [...new Set(ids || [])].filter(id => !data || data.ents[id] || pending.has(id));
     const changed = next.join('\n') !== selected.join('\n');
     selected = next;
+    leavePen();
     if (data) markSelection();
     if (changed && !quiet) api.onSelect(selection());
   }
@@ -519,6 +523,7 @@ export function createDrawEdit({ host, game, api }) {
     const next = selected.filter(id => data.ents[id] || pending.has(id));
     const changed = next.length !== selected.length;
     selected = next;
+    leavePen();
     markSelection();
     if (changed) api.onSelect(selection());
   }
@@ -526,16 +531,27 @@ export function createDrawEdit({ host, game, api }) {
   /* ----- writing ----- */
 
   const finite = v => (typeof v === 'number' ? Number.isFinite(v) : v === undefined ? false : !v || typeof v !== 'object' || Object.values(v).every(finite));
-  // one undo step: { id: components | null }
-  function write(changes, name, ids) {
+  // one undo step: { id: components | null }, and the drawings made or changed with them { id: asset }
+  function write(changes, name, ids, assets = {}) {
     const s = readScene();
     if (!s || !data || s.sceneId !== data.sceneId) return false;
     const list = Object.entries(changes).filter(([id, c]) => c === null || JSON.stringify(c) !== JSON.stringify(s.entities[id]?.components));
-    if (!list.length) return false;
+    const has = applyAssets(s.fileAssets, s.patch); // this scene's own: another scene's are not saved with it
+    const drawn = Object.entries(assets).filter(([id, a]) => JSON.stringify(a) !== JSON.stringify(has[id]));
+    if (!list.length && !drawn.length) return false;
     const clean = Object.fromEntries(list.map(([id, c]) => [id, c === null ? null : JSON.parse(JSON.stringify(c))]));
     if (list.some(([, c]) => c !== null && !finite(c))) { console.warn('draw-edit: a number is not finite, nothing written', changes); return false; }
     pending = new Set(Object.keys(clean).filter(id => clean[id] && !s.entities[id]));
-    api.write(s.sceneId, patchMany(s.patch, clean, s.fileEntities), name);
+    let patch = patchMany(s.patch, clean, s.fileEntities);
+    for (const [id, a] of drawn) patch = patchSetAsset(patch, id, a, s.fileAssets);
+    // a drawing made here that no part shows any more goes too
+    const shown = new Set(Object.entries({ ...s.entities, ...Object.fromEntries(Object.entries(clean).map(([id, c]) => [id, c && { components: c }])) })
+      .map(([, e]) => e?.components.drawing?.asset));
+    for (const [id] of list) {
+      const was = s.entities[id]?.components.drawing?.asset;
+      if (was && !shown.has(was) && !s.fileAssets?.[was] && patch.assets[was]) patch = patchRemoveAsset(patch, was, s.fileAssets);
+    }
+    api.write(s.sceneId, patch, name);
     sync();
     if (ids) select(ids);
     return true;
@@ -748,7 +764,7 @@ export function createDrawEdit({ host, game, api }) {
   }
   const counted = ([one, many], n) => (n === 1 ? T(one) : T(many).replace('{n}', n));
 
-  const wordFor = C => (C.pinJoint ? 'pin' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
+  const wordFor = C => (C.pinJoint ? 'pin' : C.drawing ? 'drawing' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
   const newId = (C, also) => freshId(data.ents, wordFor(C), also);
   // copies of parts, `off` metres away, with new names; joints among them hang on the copies.
   // src: as for moved(). Gives { changes: { newId: components }, ids }
@@ -792,15 +808,35 @@ export function createDrawEdit({ host, game, api }) {
       const loose = !refs.length ? C : Object.keys(ENDS).some(n => C[n]) ? null : unhooked(C, new Set(refs));
       items[id] = structuredClone({ full: C, loose, refs });
     }
-    keepClipboard({ sceneId: data.sceneId, items, pastes: 0 });
+    // their drawings as they are now: the page pasted on may not have them, or may have changed them since
+    const assets = {};
+    for (const id of list) { const a = data.ents[id].components.drawing?.asset; if (a && data.assets[a]) assets[a] = structuredClone(data.assets[a]); }
+    keepClipboard({ sceneId: data.sceneId, items, assets, pastes: 0 });
     return true;
   }
   function cut(ids) {
     endGesture();
     if (copyParts(ids)) remove(ids, ['Cut part', 'Cut {n} parts']);
   }
-  // (a drawing can only be pasted where the page has that drawing: another file may not)
-  const canPaste = () => Boolean(clipboard && data && Object.values(clipboard.items).every(it => !it.full.drawing?.asset || data.assets[it.full.drawing.asset]));
+  // (a part with a drawing needs the drawing: the one copied with it, or one the page has)
+  const canPaste = () => Boolean(clipboard && data && Object.values(clipboard.items).every(it => !it.full.drawing?.asset || clipboard.assets?.[it.full.drawing.asset] || data.assets[it.full.drawing.asset]));
+  // gives the pasted parts (src) their drawings in this scene: { id: asset } to write with them. One whose
+  // drawing has changed here since it was copied gets the copied one under a new name
+  function pastedDrawings(src) {
+    const has = applyAssets(data.fileAssets, data.patch), out = {}, names = new Map();
+    for (const [id, C] of Object.entries(src)) {
+      const was = C.drawing?.asset, kept = was && clipboard.assets?.[was];
+      if (!kept) continue;
+      if (!names.has(was)) {
+        const same = has[was] && JSON.stringify(has[was]) === JSON.stringify(kept);
+        const name = has[was] && !same ? uid('drawing') : was;
+        names.set(was, name);
+        if (!same) out[name] = kept;
+      }
+      src[id] = { ...C, drawing: { ...C.drawing, asset: names.get(was) } };
+    }
+    return out;
+  }
   function paste() {
     flushNudge(); endGesture();
     if (!sync() || !canPaste()) return;
@@ -812,9 +848,9 @@ export function createDrawEdit({ host, game, api }) {
     }
     const list = Object.keys(src);
     if (!list.length) return;
-    const n = clipboard.pastes + 1;
+    const n = clipboard.pastes + 1, drawings = pastedDrawings(src);
     const c = copies(list, offset(20 * n), src); // each paste lands further off
-    if (write(c.changes, counted(['Paste part', 'Paste {n} parts'], list.length), c.ids)) keepClipboard({ ...clipboard, pastes: n });
+    if (write(c.changes, counted(['Paste part', 'Paste {n} parts'], list.length), c.ids, drawings)) keepClipboard({ ...clipboard, pastes: n });
   }
 
   /* ----- order, selecting all, stepping ----- */
@@ -1000,8 +1036,159 @@ export function createDrawEdit({ host, game, api }) {
     showDraft(pathOf(pts) + shape.pts.map(p => ringD(p, 2.5)).join(''));
   }
 
+  /* ----- drawing by hand (js/draw-pen.js) ----- */
+
+  const uid = word => `${word}-${[...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+  // the brush, and what counts as closed or as a tap, in a frame of k screen px to the unit
+  function penOptions(k) {
+    const { width } = readBrush();
+    return { width: width / k, closeAt: Math.max(18, 2 * width) / k, tolerance: 0.45 / k, minSize: 8 / k };
+  }
+  // one stroke: a new part, or one face more on the chosen part's drawing
+  function penDown(e) {
+    if (gesture) return; // a second finger while one draws
+    const on = armedKind === 'draw-on' ? penId : null, line = [localPx(e)];
+    const take = (q, ev) => {
+      for (const c of ev?.getCoalescedEvents?.() || []) line.push(localPx(c));
+      line.push(q);
+    };
+    begin(e, {
+      move(q, ev) { take(q, ev); showDraft(pathOf(line)); },
+      up(q) { line.push(q); showDraft(null); if (!sync()) return; if (on) drawOn(on, line); else drawPart(line); },
+      cancel() { showDraft(null); }
+    });
+  }
+  // the stroke as a part of its own: what is drawn is its body
+  function drawPart(line) {
+    const made = strokeShape(line.map(toWorld), penOptions(pxPerMetre()));
+    if (!made) return;
+    const b = penBounds(made.contours.flat()), centre = rpt({ x: b.cx, y: b.cy });
+    const face = faceFrom(made.contours, readBrush().color, uid('face'), centre, made.spine), asset = uid('drawing');
+    const C = {
+      transform: at(centre), drawing: { ...drawComponentDefault('drawing'), asset }, ...base(['graphic']),
+      polygon: { points: colliderFromFace(face) }, ...base(['dynamicBody', 'collision'])
+    };
+    const orders = Object.values(data.ents).map(x => x.components).filter(isDrawn).map(orderOf);
+    if (orders.length) C.graphic.order = Math.max(...orders) + 1; // over what is there
+    write({ [freshId(data.ents, 'drawing')]: C }, T('Draw'), [], { [asset]: drawingAsset(face, uid('layer')) });
+  }
+  // the chosen part's drawing, ready to change: a copy, under a name of its own if another part shows it too
+  function ownDrawing(id, C) {
+    let name = C.drawing.asset;
+    const asset = structuredClone(data.assets[name] || { kind: 'drawing', content: { layers: [] } });
+    if (Object.entries(data.ents).some(([other, x]) => other !== id && x.components.drawing?.asset === name)) C.drawing.asset = name = uid('drawing');
+    asset.content = asset.content || {};
+    asset.content.layers = asset.content.layers || [];
+    return { name, asset };
+  }
+  const facesOfAsset = asset => (asset?.content?.layers || []).flatMap((layer, l) => (layer?.faces || []).map((face, f) => ({ face, l, f })));
+  function drawOn(id, line) {
+    const C0 = data.ents[id]?.components;
+    if (!C0?.drawing) return;
+    const m = partMat(C0), k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+    const made = strokeShape(line.map(q => toLocal(C0, q)), penOptions(k));
+    if (!made) return;
+    const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
+    const face = faceFrom(made.contours, readBrush().color, uid('face'), undefined, made.spine);
+    if (!asset.content.layers.length) asset.content.layers.push({ id: uid('layer'), faces: [] });
+    const layer = asset.content.layers[asset.content.layers.length - 1];
+    (layer.faces = layer.faces || []).push(face);
+    // one more contour of the collider. A part that runs into nothing, or collides as some other shape, stays so
+    const ring = colliderFromFace(face);
+    if (C.polygon) {
+      const n = (C.polygon.points || []).length;
+      C.polygon.points = [...(C.polygon.points || []), ...ring.map(p => rpt(outFrame(C.polygon, p)))];
+      if (n) C.polygon.starts = [...(C.polygon.starts || []), n];
+    } else if (C.collision && !collidersOf(C).length && !C.line) C.polygon = { points: ring };
+    write({ [id]: C }, T('Draw'), null, { [name]: asset });
+  }
+  // takes faces out of the drawing, and the collider's contours that are exactly theirs; the last face takes
+  // the part with it
+  function eraseFaces(id, gone) {
+    const C0 = data.ents[id]?.components;
+    if (!C0?.drawing || !gone.size) return;
+    const faces = facesOfAsset(data.assets[C0.drawing.asset]);
+    if (faces.every(x => gone.has(`${x.l}.${x.f}`))) return remove([id], ['Erase', 'Erase']);
+    const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
+    asset.content.layers.forEach((layer, l) => { layer.faces = (layer.faces || []).filter((_, f) => !gone.has(`${l}.${f}`)); });
+    if (C.polygon?.points) {
+      const comp = C.polygon, rings = contoursOf('polygon', comp).map(([a, b]) => comp.points.slice(a, b));
+      for (const x of faces) {
+        if (!gone.has(`${x.l}.${x.f}`)) continue;
+        const own = colliderFromFace(x.face), at = rings.findIndex(r => sameRing(r.map(p => inFrame(comp, pt(p))), own));
+        if (at >= 0) rings.splice(at, 1);
+      }
+      if (!rings.length) delete C.polygon;
+      else if (rings.flat().length !== comp.points.length) {
+        const starts = [];
+        rings.reduce((n, r, i) => { if (i) starts.push(n); return n + r.length; }, 0);
+        comp.points = rings.flat();
+        if (starts.length) comp.starts = starts; else delete comp.starts;
+      }
+    }
+    write({ [id]: C }, T('Erase'), null, { [name]: asset });
+  }
+  // the face under a screen point, the topmost first; a thin line is caught from a little way off
+  function faceAt(C, px, reach) {
+    const m = partMat(C), list = facesOfAsset(data.assets[C.drawing.asset]);
+    let near = null, least = reach;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const x = list[i], rings = faceContours(x.face).map(r => r.map(p => apply(m, p)));
+      let wind = 0, d = Infinity;
+      for (const r of rings) {
+        for (let j = 0; j < r.length; j++) {
+          const a = r[j], b = r[(j + 1) % r.length];
+          if ((a.y > px.y) !== (b.y > px.y) && px.x < (b.x - a.x) * (px.y - a.y) / (b.y - a.y) + a.x) wind += b.y > a.y ? 1 : -1;
+          d = Math.min(d, onSegment(px, a, b).d);
+        }
+      }
+      if (wind) return { x, rings };
+      if (d < least) { least = d; near = { x, rings }; }
+    }
+    return near;
+  }
+  // a click takes the face under it, a drag every face it crosses
+  function eraseDown(e) {
+    if (gesture) return;
+    const id = penId, C = data.ents[id]?.components, reach = e.pointerType === 'mouse' ? 6 : 14;
+    if (!C?.drawing) return;
+    const gone = new Map();
+    let last = localPx(e);
+    const sweep = q => {
+      const n = Math.max(1, Math.ceil(dist(last, q) / 4));
+      for (let i = 0; i <= n; i++) {
+        const hit = faceAt(C, add(last, mul(sub(q, last), i / n)), reach);
+        if (hit) gone.set(`${hit.x.l}.${hit.x.f}`, hit.rings);
+      }
+      last = q;
+      showDraft([...gone.values()].flat().map(r => pathOf(r, true)).join('') || null);
+    };
+    sweep(last);
+    begin(e, {
+      move(q) { sweep(q); },
+      up(q) { sweep(q); showDraft(null); if (sync()) eraseFaces(id, gone); },
+      cancel() { showDraft(null); }
+    });
+  }
+  // one face's colour, from the panel
+  function recolor(id, l, f, color) {
+    flushNudge(); endGesture();
+    if (!sync() || !data.ents[id]?.components.drawing) return;
+    const C = structuredClone(data.ents[id].components), { name, asset } = ownDrawing(id, C);
+    const face = asset.content.layers[l]?.faces?.[f];
+    if (!face || JSON.stringify(face.color) === JSON.stringify(color)) return;
+    face.color = [...color];
+    write({ [id]: C }, T('Face colour'), null, { [name]: asset });
+  }
+  // drawing on a part ends when that part is no longer the one chosen
+  function leavePen() {
+    if (PEN_ON.includes(armedKind) && (selected.length !== 1 || selected[0] !== penId)) disarm();
+  }
+
   function createDown(e) {
     const px = localPx(e), kind = armedKind;
+    if (kind === 'erase') return eraseDown(e);
+    if (PEN.includes(kind)) return penDown(e);
     if (kind === 'point') return finish({ transform: at(toWorld(px)) }, kind);
     if (kind === 'pin') { if (makePin(px, bodiesAt(px))) disarm(); return; }
     if (kind === 'link') {
@@ -1033,11 +1220,13 @@ export function createDrawEdit({ host, game, api }) {
   function disarm(tell = true) {
     if (!armedKind) return;
     armedKind = null;
+    penId = null;
     shape = null;
     lastDown = null;
     showDraft(null);
     root.classList.remove('dx-armed');
     for (const node of nodes.values()) node.g.classList.remove('dx-picked');
+    if (data) drawHandles();
     if (tell) api.onArm(null);
   }
   function arm(kind) {
@@ -1046,9 +1235,11 @@ export function createDrawEdit({ host, game, api }) {
     disarm(false);
     endPick(null);
     if (!kind || !KINDS.includes(kind) || !active) return;
+    if (PEN_ON.includes(kind) && !(sync() && selected.length === 1 && data.ents[selected[0]]?.components.drawing)) return api.onArm(null);
     armedKind = kind;
+    if (PEN_ON.includes(kind)) penId = selected[0];
     root.classList.add('dx-armed');
-    sync();
+    if (sync()) drawHandles();
   }
 
   /* ----- picking a part for someone else ----- */
@@ -1432,6 +1623,7 @@ export function createDrawEdit({ host, game, api }) {
     // for the panel's own buttons: the same care the Delete key takes (a pin on a deleted body stays where it was)
     remove: ids => remove(ids),
     duplicate: ids => duplicate(ids),
+    recolor,
     destroy() {
       if (dead) return;
       endGesture();

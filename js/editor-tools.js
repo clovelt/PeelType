@@ -2892,6 +2892,11 @@ function uxDxSelect(sel, fromPage) {
   if (!fromPage) uxDx.edit?.select(uxDx.sel ? uxDx.sel.ids : [], { quiet: true });
   uxDxRender();
 }
+// a tool of the page's (something to add, or drawing on the chosen part) taken up or put down
+function uxDxArm(kind) {
+  if (state.uxTool !== 'select') uxSetTool('select');
+  uxDx.armed = kind || null; uxDxSync(); uxDx.edit?.arm(uxDx.armed); uxDxRender();
+}
 function uxDxRender() {
   if (!uxDrawRoot) return;
   const g = uxDx.mods && uxDxGame(), sc = g && uxDxScene(g);
@@ -2910,16 +2915,16 @@ function uxDxRender() {
     onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
     onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
-    onArm: (kind) => { if (state.uxTool !== 'select') uxSetTool('select'); uxDx.armed = kind || null; uxDxSync(); uxDx.edit?.arm(uxDx.armed); uxDxRender(); },
+    onArm: uxDxArm,
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
-  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets, state: states[id] || '' } : null, {
+  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets, state: states[id] || '', armed: uxDx.armed } : null, {
     T, refresh: uxDxRender,
     onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, components, now.fileEntities)),
     onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
     onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
-    ...(uxDx.edit ? { onPick: (filter, done) => uxDx.edit.pickPart(filter, done) } : {})
+    ...(uxDx.edit ? { onPick: (filter, done) => uxDx.edit.pickPart(filter, done), onArm: uxDxArm, onRecolor: (layer, face, color) => { uxDx.edit.setScope(sceneId); uxDx.edit.recolor(id, layer, face, color); } } : {})
   });
 }
 // with a part chosen, its keys are the tools' own (the shortcuts ask before running: Ctrl+D is not Duplicate paragraph then)

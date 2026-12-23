@@ -21,6 +21,10 @@ import { createGlyphAtlas } from './glyph-atlas.js';
 import { inkLine as inkLineFx } from './ink-line.js';
 import { createLetterWorld, STATIC } from './letter-world.js';
 
+// ?engine=new: the baggage is bodies of the body solver (js/scene-solids.js), loaded only then
+let solidsModule = null;
+export const loadStairsSolids = () => import('./scene-solids.js').then(m => (solidsModule = m));
+
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -39,6 +43,9 @@ function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Ma
 
 const TICK = 120, K = 1.0;       // letters sit one advance apart, on the wall and off it
 const LETTER = 2, HARD = 32;     // collision categories in the letter world
+// engine 'new': a body's exact faces grip more than the ring's corners did at the same number (pieces then
+// stayed up the stairs, one on another): at half of it they come down as far as before
+const BODY_GRIP = 0.5;
 const LETTER_MASS = 0.25;        // a letter; a suitcase is 30
 // baggage lying still (speeds in px a tick at a 900-px drawing): under REST_V for a quarter of a second
 // it loses its speed fast (REST_DRAG); under FREEZE_V for a second it stops moving at all, until
@@ -73,15 +80,18 @@ const SPAWN_X = 165;             // where baggage comes in, above the top of the
 // ── The baggage: one closed ink line each (sketch px about its middle) ────────
 const C = (x, y) => ({ x, y, c: 1 }); // a true corner: the ink line always turns here
 const arc = (cx, cy, rx, ry, a0, a1, n) => { const out = []; for (let k = 1; k < n; k++) { const a = lerp(a0, a1, k / n); out.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry }); } return out; };
+// (parts, for engine 'new': what each collides with, as boxes of the sketch px above. Each part is the hull
+// of the ink line's corners inside its box; without it the whole piece is one hull. A collider cut out of
+// the jagged line itself had seams that a step's corner caught on, and pieces stayed on the stairs.)
 const THINGS = {
-  suitcase: { mass: 30, seed: 211, pts: () => [C(-46, -30), C(-13, -30), C(-13, -39), C(13, -39), C(13, -30), C(46, -30), C(46, 30), C(-46, 30)] },
+  suitcase: { mass: 30, parts: [[-52, -33, 52, 36], [-17, -44, 17, -26]], seed: 211, pts: () => [C(-46, -30), C(-13, -30), C(-13, -39), C(13, -39), C(13, -30), C(46, -30), C(46, 30), C(-46, 30)] },
   box: { mass: 14, seed: 223, pts: () => [C(-31, -28), C(31, -28), C(31, 28), C(-31, 28)] },
-  sack: { mass: 18, seed: 227, step: 8, pts: () => [C(-7, -24), C(-12, -35), C(12, -35), C(7, -24), { x: 17, y: -14 }, { x: 27, y: 2 }, { x: 32, y: 20 }, C(30, 36), C(-30, 36), { x: -32, y: 20 }, { x: -27, y: 2 }, { x: -17, y: -14 }] },
-  briefcase: { mass: 12, seed: 229, pts: () => [C(-38, -23), C(-11, -23), C(-11, -30), C(11, -30), C(11, -23), C(38, -23), C(38, 23), C(-38, 23)] },
+  sack: { mass: 18, parts: [[-40, -18, 40, 42], [-19, -42, 19, -11]], seed: 227, step: 8, pts: () => [C(-7, -24), C(-12, -35), C(12, -35), C(7, -24), { x: 17, y: -14 }, { x: 27, y: 2 }, { x: 32, y: 20 }, C(30, 36), C(-30, 36), { x: -32, y: 20 }, { x: -27, y: 2 }, { x: -17, y: -14 }] },
+  briefcase: { mass: 12, parts: [[-44, -26, 44, 29], [-15, -35, 15, -19]], seed: 229, pts: () => [C(-38, -23), C(-11, -23), C(-11, -30), C(11, -30), C(11, -23), C(38, -23), C(38, 23), C(-38, 23)] },
   trunk: { mass: 55, seed: 233, pts: () => [C(-58, -20), ...arc(0, -20, 58, 17, Math.PI, TAU, 10), C(58, -20), C(58, 36), C(-58, 36)] },
-  hatbox: { mass: 9, seed: 239, step: 7, pts: () => [C(-11, -25.9), C(-11, -34), C(11, -34), C(11, -25.9), ...arc(0, 2, 30, 30, -1.196, Math.PI + 1.196, 22)] },
+  hatbox: { mass: 9, parts: [[-35, -28, 35, 36], [-14, -39, 14, -22]], seed: 239, step: 7, pts: () => [C(-11, -25.9), C(-11, -34), C(11, -34), C(11, -25.9), ...arc(0, 2, 30, 30, -1.196, Math.PI + 1.196, 22)] },
   backpack: { mass: 16, seed: 241, step: 9, pts: () => [C(-27, 34), { x: -27, y: -8 }, ...arc(0, -8, 27, 27, Math.PI, TAU, 9), { x: 27, y: -8 }, C(27, 34)] },
-  duffel: { mass: 24, seed: 251, step: 9, pts: () => [C(-10, -22), C(-10, -29), C(10, -29), C(10, -22), { x: 30, y: -22 }, ...arc(30, 0, 22, 22, -Math.PI / 2, Math.PI / 2, 7), { x: 30, y: 22 }, { x: -30, y: 22 }, ...arc(-30, 0, 22, 22, Math.PI / 2, Math.PI * 1.5, 7), { x: -30, y: -22 }] }
+  duffel: { mass: 24, parts: [[-57, -25, 57, 26], [-13, -34, 13, -18]], seed: 251, step: 9, pts: () => [C(-10, -22), C(-10, -29), C(10, -29), C(10, -22), { x: 30, y: -22 }, ...arc(30, 0, 22, 22, -Math.PI / 2, Math.PI / 2, 7), { x: 30, y: 22 }, { x: -30, y: 22 }, ...arc(-30, 0, 22, 22, Math.PI / 2, Math.PI * 1.5, 7), { x: -30, y: -22 }] }
 };
 export const STAIRS_THINGS = Object.keys(THINGS);
 
@@ -158,7 +168,8 @@ export function normalizeStairsConfig(raw = {}, lang = 'es') {
 
 // ── The scene itself (no page): the stairs, the lines on the wall, the baggage ─
 //   dim: { W, H, ox, oy, s, U, F, phone }   (ox, oy, s: sketch → px; U: px of a 900-px drawing; F: letter size)
-//   io:  { width(ch) → px, onPop(S, i, p), onPeel(S, p), onBare(), onThing(T), onThud(T, speed) }
+//   io:  { width(ch) → px, onPop(S, i, p), onPeel(S, p), onBare(), onThing(T), onThud(T, speed),
+//          engine: 'new' → the baggage is one body each (await loadStairsSolids() first) }
 export function createStairsSim(cfg, dim, io = {}) {
   const { W, H, ox, oy, s, U, F } = dim;
   const px = q => ({ x: ox + q.x * s, y: oy + q.y * s });
@@ -182,6 +193,9 @@ export function createStairsSim(cfg, dim, io = {}) {
   const stairsOwner = { kind: 'stairs' };
   for (let i = 0; i < ink.steps.length - 1; i++) world.seg(ink.steps[i], ink.steps[i + 1], wallR);
   for (const q of ink.steps) world.add(q.x, q.y, { r: wallR, mass: 0, friction: cfg.friction, cat: 0, mask: HARD, owner: stairsOwner });
+
+  // (engine 'new': 220 px a metre at a 900-px drawing, so that 9.81 m/s² is the old fall of 0.15 px a tick²)
+  const solids = io.engine === 'new' ? solidsModule.createSceneSolids(world, { pxPerMetre: 0.15 * U * TICK * TICK / 9.81, dt: 1 / TICK, maxSpeed: 16 * U }) : null;
 
   // ── the pictures: each line a chain of letters, stuck to the wall (mass 0) until peeled ──
   const strands = [];
@@ -254,9 +268,28 @@ export function createStairsSim(cfg, dim, io = {}) {
     const local = inkPath(def.pts(), { seed: def.seed + o.n * 101, step: def.step || 12, wave: cfg.wave, u: USK, closed: true });
     let gx = 0, gy = 0; for (const q of local) { gx += q.x; gy += q.y; } gx /= local.length; gy /= local.length;
     const c = Math.cos(o.ang || 0), sn = Math.sin(o.ang || 0);
-    return { def, pts: local.map(q => { const x = (q.x - gx) * k, y = (q.y - gy) * k; return { x: o.cx + x * c - y * sn, y: o.cy + x * sn + y * c }; }) };
+    const pts = local.map(q => { const x = (q.x - gx) * k, y = (q.y - gy) * k; return { x: o.cx + x * c - y * sn, y: o.cy + x * sn + y * c }; });
+    return { def, pts, at: local };
+  }
+  // engine 'new': the same piece as one body. Its corners (T.ps) and its pose (T.g, about the middle of its
+  // corners, as the old one) are kept up to date so everything that reads them is the same for both.
+  function addBody(name, o, { def, pts, at }) {
+    const mass = def.mass * cfg.thingWeight * o.vary * o.vary, a0 = o.ang || 0;
+    const collide = (def.parts || [[-1e3, -1e3, 1e3, 1e3]]).map(([x0, y0, x1, y1]) => solidsModule.hullOf(pts.filter((_, i) => at[i].x >= x0 && at[i].x <= x1 && at[i].y >= y0 && at[i].y <= y1)));
+    const solid = solids.add({ outline: pts, collide, angle: a0, mass, friction: cfg.friction * BODY_GRIP, radius: wallR, drag: cfg.thingDrag, vx: o.vx || 0, vy: o.vy || 0, spin: o.spin || 0 });
+    const T = { kind: 'thing', name, n: o.n, vary: o.vary, mass, solid, ps: solid.points, was: solid.points.map(p => ({ x: p.x, y: p.y })), g: { cx: 0, cy: 0, ang: 0 }, a0, vx: o.vx || 0, vy: o.vy || 0, lx: 0, ly: 0, quiet: 0, calm: 0, rest: false, still: 0, frozen: false, sp: 0, lock: 0, ghost: 0 };
+    poseBody(T);
+    T.R = Math.max(...T.ps.map(p => Math.hypot(p.x - T.g.cx, p.y - T.g.cy)));
+    T.lx = T.g.cx; T.ly = T.g.cy;
+    things.push(T); world.wake();
+    return T;
+  }
+  function poseBody(T) {
+    let x = 0, y = 0; for (const p of T.ps) { x += p.x; y += p.y; }
+    T.g.cx = x / T.ps.length; T.g.cy = y / T.ps.length; T.g.ang = T.solid.angle - T.a0;
   }
   function addThing(name, o, shape = outline(name, o)) {
+    if (solids) return addBody(name, o, shape);
     const { def, pts } = shape, mass = def.mass * cfg.thingWeight * o.vary * o.vary, m = mass / pts.length;
     const T = { kind: 'thing', name, n: o.n, vary: o.vary, mass, ps: [], g: null, vx: o.vx || 0, vy: o.vy || 0, lx: 0, ly: 0, quiet: 0, calm: 0, rest: false, still: 0, frozen: false, sp: 0, w0: 1 / m, a0: o.ang || 0, links: [], lock: 0, ghost: 0 }; // (a0: how it was turned when made; the group counts its turn from there)
     T.ps = pts.map(q => world.add(q.x, q.y, { r: wallR, mass: m, friction: cfg.friction, cat: 0, mask: STATIC | HARD, owner: T, hold: 0.95, drag: cfg.thingDrag }));
@@ -302,7 +335,7 @@ export function createStairsSim(cfg, dim, io = {}) {
     }
   }
   // a piece that lay still moves again
-  function thaw(T) { if (!T.frozen) return; T.frozen = false; T.still = 0; for (const p of T.ps) { p.w = T.w0; p.px = p.x; p.py = p.y; } world.wake(); }
+  function thaw(T) { if (!T.frozen) return; T.frozen = false; T.still = 0; if (solids) { T.solid.thaw(); return; } for (const p of T.ps) { p.w = T.w0; p.px = p.x; p.py = p.y; } world.wake(); }
   // the next thing comes in from above the page, over the top of the stairs
   function drop() {
     const name = cfg.things[dropped % cfg.things.length], n = dropped++, vary = 0.9 + rnd() * 0.22;
@@ -332,18 +365,25 @@ export function createStairsSim(cfg, dim, io = {}) {
     release();
     if (hit.kind === 'thing') thaw(hit.T);
     hand = { ...hit, ox: hit.kind === 'thing' ? hit.p.x - x : 0, oy: hit.kind === 'thing' ? hit.p.y - y : 0, x, y, wait: 1 / cfg.peelSpeed };
+    if (hit.T?.solid) hand.local = hit.T.solid.toLocal(hit.p.x, hit.p.y); // the corner the hand has
     if (hit.kind === 'letter') unstick(hit.S, hit.i); // the letter under the finger lifts
     moveHand(x, y);
   }
-  function moveHand(x, y) { if (!hand) return; hand.x = x; hand.y = y; hand.p.held = { x: x + hand.ox, y: y + hand.oy, f: handF() }; }
+  function moveHand(x, y) { if (!hand) return; hand.x = x; hand.y = y; if (hand.local) return; hand.p.held = { x: x + hand.ox, y: y + hand.oy, f: handF() }; }
   function release() { if (!hand) return; hand.p.held = null; hand = null; }
 
   function tick() {
     if (hand?.kind === 'letter' && hand.S.left) { hand.wait -= 1 / TICK; if (hand.wait <= 0 && peelStep(hand.S, hand.i, hand)) hand.wait = 1 / cfg.peelSpeed; }
     for (const q of queue) q.t -= 1 / TICK;
     while (queue.length && queue[0].t <= 0) { queue.shift(); drop(); }
-    world.step();
-    if (++lockTick % 30 === 0 && things.length > 1) checkLocks();
+    if (solids) {
+      for (const T of things) for (let i = 0; i < T.ps.length; i++) { T.was[i].x = T.ps[i].x; T.was[i].y = T.ps[i].y; }
+      if (hand?.local) solids.pull(hand.T.solid, hand.local, hand.x + hand.ox, hand.y + hand.oy, handF());
+      solids.tick();
+      for (const T of things) poseBody(T);
+    } else world.step();
+    // (bodies have exact contacts and don't end up inside each other: measured, no check for it)
+    if (!solids && ++lockTick % 30 === 0 && things.length > 1) checkLocks();
     // a knock: its speed changed at once (it hit a step, the floor, another piece)
     for (const T of things) {
       const vx = T.g.cx - T.lx, vy = T.g.cy - T.ly, dv = Math.hypot(vx - T.vx, vy - T.vy);
@@ -353,16 +393,26 @@ export function createStairsSim(cfg, dim, io = {}) {
       // lying still: a piece that has barely moved for a quarter of a second stops for good (a pile
       // that loses nothing to the air hums for ever); it goes again as soon as something moves it
       if (T.frozen) continue;
-      let sp = 0; for (const p of T.ps) { const d = Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy); if (d > sp) sp = d; }
+      let sp = 0;
+      if (solids) T.ps.forEach((p, i) => { sp = Math.max(sp, Math.abs(p.x - T.was[i].x) + Math.abs(p.y - T.was[i].y)); });
+      else for (const p of T.ps) { const d = Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy); if (d > sp) sp = d; }
       T.sp = sp;
       const was = T.rest, held = hand && hand.T === T;
       if (T.rest ? sp > REST_WAKE * U || held : false) { T.rest = false; T.calm = 0; }
       else if (!T.rest) { T.calm = sp < REST_V * U && !held ? T.calm + 1 / TICK : 0; if (T.calm > 0.25) T.rest = true; }
-      if (T.rest !== was) for (const p of T.ps) p.drag = T.rest ? REST_DRAG : cfg.thingDrag;
+      if (T.rest !== was && solids) T.solid.setDrag(T.rest ? REST_DRAG : cfg.thingDrag);
+      else if (T.rest !== was) for (const p of T.ps) p.drag = T.rest ? REST_DRAG : cfg.thingDrag;
       T.still = T.rest && sp < FREEZE_V * U ? T.still + 1 / TICK : 0;
-      if (T.still > FREEZE_T) { T.frozen = true; for (const p of T.ps) { p.w = 0; p.px = p.x; p.py = p.y; } }
+      if (T.still > FREEZE_T && solids) { T.frozen = true; T.solid.freeze(); }
+      else if (T.still > FREEZE_T) { T.frozen = true; for (const p of T.ps) { p.w = 0; p.px = p.x; p.py = p.y; } }
     }
     // anything that moves (falling, in a hand, or creeping along under another) wakes the still pieces it comes near
+    // (bodies: a frozen one is truly immovable, so the hand wakes the whole heap its piece is in, not only the
+    // pieces next to it; else a woken neighbour pressed against a frozen one could never move to wake it)
+    if (solids && hand?.T) {
+      const heap = [hand.T];
+      for (const M of heap) for (const T of things) if (!heap.includes(T) && Math.hypot(T.g.cx - M.g.cx, T.g.cy - M.g.cy) < T.R + M.R + 4 * U) { heap.push(T); thaw(T); }
+    }
     for (const M of things) {
       if (M.frozen || (M.rest && M.sp < FREEZE_V * U && !(hand && hand.T === M))) continue;
       for (const T of things) if (T.frozen && Math.hypot(T.g.cx - M.g.cx, T.g.cy - M.g.cy) < T.R + M.R + 4 * U) thaw(T);
@@ -399,7 +449,7 @@ export function createStairsSim(cfg, dim, io = {}) {
   }
 
   return {
-    world, ink, strands, things, queue, wallR, floorY,
+    world, ink, strands, things, queue, wallR, floorY, solids,
     get peeled() { return peeled; }, get dropped() { return dropped; }, get hand() { return hand; },
     tick, hitTest, grab, moveHand, release, unstick, drop, snapshot, restore
   };
@@ -430,13 +480,16 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     for (const a of list) { try { hooks.runAction?.(a, p || { x: W / 2, y: H / 2 }); } catch (e) { console.warn('action failed', moment, e); } }
     return list.length;
   }
+  const engine = hooks.engine === 'new' ? 'new' : 'old';
+  const loading = () => engine === 'new' && !solidsModule; // the bodies' modules are still on their way
+  if (loading()) loadStairsSolids().catch(e => console.warn('stairs: the bodies did not load', e));
   function build(snap = null) {
     if (ptr) { ptr = null; cv.style.cursor = ''; }
     g.font = font(F);
     const widths = new Map(), width = ch => { let w = widths.get(ch); if (w === undefined) { g.font = font(F); w = g.measureText(ch).width; widths.set(ch, w); } return w; };
     const phone = W < 760 || Boolean(globalThis.matchMedia?.('(pointer: coarse)')?.matches);
     sim = createStairsSim(cfg, { W, H, ox, oy, s, U, F, phone }, {
-      width,
+      width, engine,
       // a letter comes unstuck: a dry tick; the last of a line: it lets go
       onPop: () => sfx.burst(2300 + Math.random() * 1500, 0.014, 0.09, 0, 2.5),
       onPeel: (S, p) => { sfx.burst(1500, 0.06, 0.13, 0, 1.2); emit('peel', p); },
@@ -528,7 +581,7 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     const vh = Math.max(240, window.innerHeight); // (phones on their side are ~360–430 tall)
     if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
-    if (nw < 2 || nh < 2) return false;
+    if (nw < 2 || nh < 2 || loading()) return false;
     if (nw === W && nh === H && sim && !fresh) return true;
     const snap = sim && !fresh ? sim.snapshot() : null;
     W = nw; H = nh; DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -576,6 +629,7 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     debug: () => {
       if (!sim) return null;
       let vmax = 0, nan = 0; for (const p of sim.world.particles) { if (!Number.isFinite(p.x + p.y)) nan++; const v = sim.world.vel(p), sp = Math.hypot(v.x, v.y); if (sp > vmax) vmax = sp; }
+      for (const b of sim.solids?.list || []) { if (!Number.isFinite(b.x + b.y + b.angle)) nan++; const v = b.velocity(), sp = Math.hypot(v.vx, v.vy); if (sp > vmax) vmax = sp; }
       return {
         W, H, F, U, box: { ox, oy, s }, lines: sim.strands.length, peeled: sim.peeled, dropped: sim.dropped, queued: sim.queue.length,
         asleep: sim.world.asleep(), particles: sim.world.particles.length, vmax, nan, ptr: ptr?.kind || null, par: { x: parX, y: parY },

@@ -2280,6 +2280,10 @@ function mountMast() {
 state.remountMast = mountMast;
 // The spaghetti kitchen (js/pasta.js): faucet, pot, knob, packet and plate, all handled as text. Same layer approach.
 let pastaGame = null;
+// ?engine=new: a game scene's solid things (the pot, the plate, the baggage…) are bodies of the body solver
+// (js/letter-bodies.js) instead of rings of particles held rigid. A test switch while both ways exist.
+const testEngine = new URLSearchParams(window.location.search).get('engine') === 'new' ? 'new' : 'old';
+state.testEngine = testEngine;
 function mountPasta() {
   pastaGame?.destroy(); pastaGame = null; state.pastaGame = null;
   container.querySelectorAll('.pasta-layer').forEach(el => el.remove());
@@ -2294,6 +2298,7 @@ function mountPasta() {
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
     bold: Boolean(pieceConfig.style?.bold),
+    engine: testEngine,
     layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
     placing: () => Boolean(state.worldPlacing),   // handles on: no parallax
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
@@ -2347,6 +2352,7 @@ function mountStairs() {
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   stairsGame = createStairsGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
+    engine: testEngine,
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
     bold: Boolean(pieceConfig.style?.bold),

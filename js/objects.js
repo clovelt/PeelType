@@ -244,7 +244,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     // that scene's patch: <config>.world.scenes[sceneId].draw.patch (js/draw-edits.js).
     editScenes: () => (built ? bodies.items().map(it => {
       const e = editable.find(x => x.path === it.path), d = e?.run.draw;
-      return e ? { sceneId: e.sceneId, path: it.path, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets } : null;
+      return e ? { sceneId: e.sceneId, path: it.path, scenePath: it.scenePath, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets } : null;
     }).filter(Boolean) : []),
     debug: () => ({
       W, H, k, layout: layoutName, loading, loadError, built, ticks: tickNo, entities: bodies.count, pxPerMetre: bodies.pxPerMetre,

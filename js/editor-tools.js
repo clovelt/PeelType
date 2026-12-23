@@ -1612,6 +1612,7 @@ function uxWorldDown(e) {
   const id = handle ? uxW.sel : uxWorldHit(e);
   uxW.sel = id;
   if (id && typeof uxDxSelect === 'function' && uxDx.sel) uxDxSelect(null);
+  if (id && typeof uxDxCopy === 'function') uxDxCopy(id);
   uxRenderWorldPanel();
   uxDrawWorld();
   const it = id && m.items.find(x => x.id === id);
@@ -2859,7 +2860,16 @@ function uxDxGame() {
 }
 function uxDxScenes(g) { try { return g.inst.editScenes() || []; } catch { return []; } }
 // the scene being edited: the page's own unless another was chosen
-function uxDxScene(g) { const all = uxDxScenes(g); return all.find(sc => sc.sceneId === uxDx.scope) || all.find(sc => sc.own) || all[0] || null; }
+function uxDxScene(g) { const all = uxDxScenes(g); return all.find(sc => sc.sceneId === uxDx.scope && sc.path === uxDx.path) || all.find(sc => sc.sceneId === uxDx.scope) || all.find(sc => sc.own) || all[0] || null; }
+// a scene placed more than once: its parts are edited on the copy that was picked last (the object `id` on the page)
+function uxDxCopy(id) {
+  const g = uxDx.edit && uxDxGame(), sc = g && uxDxScene(g);
+  const it = sc && !sc.own && uxDxScenes(g).find(x => x.scenePath === id && x.sceneId === sc.sceneId);
+  if (!it || it.path === sc.path) return;
+  uxDx.path = it.path;
+  uxDx.edit.setScope(it.sceneId, it.path);
+  uxDxRender();
+}
 function uxDxWrite(sceneId, patch, name) {
   const g = uxDxGame(), M = uxDx.mods;
   if (!g || !M) return;
@@ -2897,7 +2907,7 @@ function uxDxRender() {
   M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states }, {
     T, menu: uxOpenCtx,
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
-    onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
+    onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
     onArm: (kind) => { if (state.uxTool !== 'select') uxSetTool('select'); uxDx.armed = kind || null; uxDxSync(); uxDx.edit?.arm(uxDx.armed); uxDxRender(); },
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
@@ -2929,7 +2939,7 @@ function uxDxSync() {
     } });
     // a click that reaches the object handles under the tools picked no part
     host.addEventListener('pointerdown', (e) => { if (uxDx.sel && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);
-    if (uxDx.scope) uxDx.edit.setScope(uxDx.scope);
+    if (uxDx.scope) uxDx.edit.setScope(uxDx.scope, uxDx.path || null);
     if (uxDx.sel) uxDx.edit.select(uxDx.sel.ids, { quiet: true });
   }
   if (uxDx.edit) {

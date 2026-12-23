@@ -352,7 +352,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   function itemList() {
     frame();
     const inv = matInvert(pageM);
-    return items.map((it, i) => ({ path: it.path, own: i === 0 && !it.scenePath, prefix: i === 0 ? '' : `${it.path}:`, toPx: matMul(toPx, matMul(inv, matMul(it.m, drawFrame(it.draw)))) }));
+    return items.map((it, i) => ({ path: it.path, scenePath: it.scenePath || '', own: i === 0 && !it.scenePath, prefix: i === 0 ? '' : `${it.path}:`, toPx: matMul(toPx, matMul(inv, matMul(it.m, drawFrame(it.draw)))) }));
   }
 
   return {

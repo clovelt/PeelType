@@ -201,7 +201,7 @@ export function createDrawEdit({ host, game, api }) {
   root.appendChild(svg);
   host.appendChild(root);
 
-  let active = false, dead = false, scopeId = null;
+  let active = false, dead = false, scopeId = null, scopePath = null; // which scene is edited, and on which of its copies
   let data = null;               // the scoped scene as last read: { sceneId, ents, toPx, inv, patch, assets, own, … }
   let selected = [], pending = new Set();
   let nodes = new Map();         // id → { g, hit, line, cls }
@@ -214,7 +214,7 @@ export function createDrawEdit({ host, game, api }) {
     const g = game();
     const all = g?.editScenes?.() || [];
     if (!all.length) return null;
-    return (scopeId && all.find(s => s.sceneId === scopeId)) || all.find(s => s.own) || all[0];
+    return (scopeId && (all.find(s => s.sceneId === scopeId && s.path === scopePath) || all.find(s => s.sceneId === scopeId))) || all.find(s => s.own) || all[0];
   }
   // reads the page afresh and draws again only when something changed; false while there is no page
   function sync(force = false) {
@@ -1174,11 +1174,20 @@ export function createDrawEdit({ host, game, api }) {
     root.style.display = active ? '' : 'none';
     if (active) sync(true);
   }
-  function setScope(sceneId) {
-    if (sceneId === (data?.sceneId ?? scopeId)) { scopeId = sceneId; return; }
+  // path: which copy, when the scene is placed more than once (the same parts, drawn where that copy is)
+  function setScope(sceneId, path = null) {
+    if (sceneId === (data?.sceneId ?? scopeId)) {
+      scopeId = sceneId;
+      if (path === scopePath) return;
+      scopePath = path;
+      flushNudge(); endGesture();
+      if (active) sync(); // the same scene and selection, on another copy
+      return;
+    }
     flushNudge(); endGesture(); disarm();
     select([]);
     scopeId = sceneId;
+    scopePath = path;
     data = null;
     if (active) sync(true);
   }

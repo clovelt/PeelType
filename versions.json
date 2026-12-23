@@ -418,6 +418,16 @@
      "note": "First version: twelve sentences in twelve invented alphabets, each word one line you can peel. No guessing yet."
     }
    ]
+  },
+  "gameStairs": {
+   "label": "Staircase",
+   "versions": [
+    {
+     "sha": "13db63ce6e7750bdd33641f7a67283bce3e0cc94",
+     "date": "2026-12-23",
+     "note": "First version: pictures made of lines of poetry on a staircase wall; every line you peel off sends a piece of baggage tumbling down the stairs, and it all piles up at the bottom."
+    }
+   ]
   }
  }
 }

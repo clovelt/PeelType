@@ -190,8 +190,9 @@ const segmentDistance = (p, a, b) => {
   const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len));
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 };
-// is a scene point on the painted faces of an entity's drawing? (rigid: deformable bending is not applied)
-export function pointOnInk(scene, id, p, assets) {
+// is a scene point on the painted faces of an entity's drawing? As in his engine, on the picture as it is
+// drawn: `bend` is what js/body-deform.js says of a deformable part (moved as a whole, or bent outlines)
+export function pointOnInk(scene, id, p, assets, bend) {
   const components = scene.entities[id]?.components;
   const drawing = components?.drawing;
   if (!drawing || hidden(scene, id)) return false;
@@ -200,13 +201,14 @@ export function pointOnInk(scene, id, p, assets) {
   const t = components.transform;
   const a = t ? t.rotation * RAD : 0, cos = Math.cos(a), sin = Math.sin(a), scale = t ? t.scale : 1;
   const place = q => (t ? { x: t.pos.x + scale * (cos * q.x - sin * q.y), y: t.pos.y + scale * (sin * q.x + cos * q.y) } : q);
+  let n = 0;
   for (const layer of asset.content.layers) {
     for (const face of layer.faces) {
       const { points, contours } = face.area;
-      const runs = contours
+      const runs = bend?.faces ? bend.faces[n++].rings : contours
         ? contours.map((from, i) => points.slice(from, i + 1 < contours.length ? contours[i + 1] : points.length))
         : [points];
-      const placed = runs.map(r => r.map(place));
+      const placed = runs.map(r => r.map(bend?.move ? q => bend.move(place(q)) : place));
       const near = placed.some(r => {
         if (r.length === 1) return Math.hypot(r[0].x - p.x, r[0].y - p.y) <= INK_WIDTH / 2;
         for (let i = 1; i < r.length; i++) if (segmentDistance(p, r[i - 1], r[i]) <= INK_WIDTH / 2) return true;

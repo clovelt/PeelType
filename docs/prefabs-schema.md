@@ -347,6 +347,8 @@ Putting resting bodies to sleep was measured and left out: his scenes never come
 
 **Opening a file:** drop it anywhere on the page (his `scene.json`, or one of his PNGs: the `vmDc` chunk is the JSON, deflated), or Scene → Object scene → Open a file, or a link: `?scene=objects&draw=folder/scene.json`. In the editor's library, "Import a draw scene…" makes it a prefab to place in an Object scene.
 
+**Bending drawings** (`deformable`, js/body-deform.js). `anchors` is a list of `{ id, rest, target, pointId?, end? }`: `rest` is the spot on the picture and `target` where it goes when nothing holds it (both in the part's own frame); `pointId` names the holder (a part's own position, a pin joint, or a link with its `end`, `a` or `b`). If one move, turn and size change satisfies every anchor (always with one or two) the picture moves as a whole; otherwise it bends, so bending needs three. How is `settings.anchorWeights`: `diffusion` (the default, and the only one his player uses), `distance` or `arap`. His editor keeps that choice for itself, not in the scene file. Presses and picks test the picture as drawn.
+
 ## 10. Worked example: knob + burner (step 3)
 
 ```jsonc

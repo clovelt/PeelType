@@ -21,6 +21,8 @@ import { createSystems } from './body-systems.js';
 import { drawFrame, drawEntityMat, matMul, matApply, matInvert, IDENTITY } from './world-doc.js';
 import { renameDrawEntities } from './draw-upgrade.js';
 import { loadSound } from './draw-store.js';
+import { createDeformer, similarityMatrix } from './body-deform.js';
+import { pointOnInk } from './body-systems.js';
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -186,7 +188,11 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   const paths = new Map(); // drawing asset → [{ path: Path2D, color }]
   const sound = makeSound(audio, id => assets[id]);
 
+  // parts whose drawing bends (his `deformable`, js/body-deform.js); how, unless the scene says, is his way
+  const deformer = createDeformer({ stateOf: sc => physics.build(sc, settings), assetOf: id => assets[id] });
+  const bendOf = (sc, id) => deformer.bend(sc, id, settings.anchorWeights);
   const systems = createSystems({
+    inkAt: (sc, id, p) => pointOnInk(sc, id, p, ref => assets[ref], bendOf(sc, id)),
     physics: { step: (sc, st, dt, env) => (lastResult = physics.step(sc, st, dt, { ...env, aspect: camId ? viewW / viewH : undefined }) || lastResult) },
     audio: audio && sound,
     assets: id => assets[id],
@@ -276,6 +282,19 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     paths.set(assetId, list);
     return list;
   }
+  // a bending part's faces: built again only when its anchors have moved (the deformer then gives a new one)
+  function bentFaces(bend) {
+    return (bend.paths ||= bend.faces.map(({ rings, color }) => {
+      const path = new Path2D();
+      for (const ring of rings) {
+        if (ring.length < 2) continue;
+        path.moveTo(ring[0].x, ring[0].y);
+        for (let j = 1; j < ring.length; j++) path.lineTo(ring[j].x, ring[j].y);
+        path.closePath();
+      }
+      return { path, color };
+    }));
+  }
   // what is drawn, back to front (his `graphic.order`; equal orders keep the scene's own order)
   function drawOrder() {
     const ids = Object.keys(scene.entities), sig = ids.length + ':' + ids[ids.length - 1];
@@ -297,12 +316,14 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       const c = scene.entities[id]?.components, gr = c?.graphic;
       if (!c || gr.visible === false) continue;
       const alpha = num(gr.opacity, 1); if (alpha <= 0) continue;
-      const t = c.transform, m = t ? matMul(base, drawEntityMat(t)) : base;
+      const t = c.transform, bend = c.deformable && c.drawing ? bendOf(scene, id) : undefined;
+      // (anchors that agree on one move, turn and size move the whole picture instead of bending it)
+      const under = bend?.rigid ? matMul(base, similarityMatrix(bend.rigid)) : base, m = t ? matMul(under, drawEntityMat(t)) : under;
       g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
       const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
       if (c.drawing) {
         const tint = gr.tint;
-        for (const f of facesOf(c.drawing.asset)) {
+        for (const f of bend?.faces ? bentFaces(bend) : facesOf(c.drawing.asset)) {
           if (look === 'ink') { g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = lineWidth * dpr / scale; g.stroke(f.path); }
           else { const col = tint ? [f.color[0] * num(tint[0], 1), f.color[1] * num(tint[1], 1), f.color[2] * num(tint[2], 1), num(f.color[3], 1) * num(tint[3], 1)] : f.color; g.fillStyle = css(col, alpha); g.fill(f.path, 'nonzero'); }
         }
@@ -346,9 +367,10 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     const ids = drawOrder();
     for (let i = ids.length - 1; i >= 0; i--) {
       const c = scene.entities[ids[i]].components; if (!c.drawing || !c.transform) continue;
-      const q = matApply(matInvert(matMul(toPx, drawEntityMat(c.transform))), x, y);
+      const bend = c.deformable ? bendOf(scene, ids[i]) : undefined; // picked where it is drawn
+      const q = matApply(matInvert(matMul(bend?.rigid ? matMul(toPx, similarityMatrix(bend.rigid)) : toPx, drawEntityMat(c.transform))), x, y);
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-      const hit = facesOf(c.drawing.asset).some(f => g.isPointInPath(f.path, q.x, q.y));
+      const hit = (bend?.faces ? bentFaces(bend) : facesOf(c.drawing.asset)).some(f => g.isPointInPath(f.path, q.x, q.y));
       g.restore();
       if (hit) return ids[i];
     }

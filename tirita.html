@@ -29,7 +29,7 @@
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'glyph-script', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'stairs', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'letter-bodies', 'body-shapes', 'body-physics', 'body-systems', 'body-host', 'scene-solids', 'draw-upgrade', 'draw-import', 'draw-store', 'draw-edits', 'draw-components', 'draw-inspector', 'draw-edit', 'vendor/geometry', 'vendor/perfect-freehand'];
+        'ingrown', 'layout', 'glyph-script', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'stairs', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'letter-bodies', 'body-shapes', 'body-physics', 'body-systems', 'body-host', 'scene-solids', 'draw-upgrade', 'draw-import', 'draw-store', 'draw-edits', 'draw-components', 'draw-inspector', 'draw-edit', 'vendor/geometry', 'vendor/perfect-freehand', 'body-deform'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');

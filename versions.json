@@ -433,6 +433,11 @@
    "label": "Zipper",
    "versions": [
     {
+     "sha": "c0ffdd7728e59c292e5544beb048d77da13ed6f5",
+     "date": "2026-12-23",
+     "note": "It sounds like a zip, and the slider has weight: throw it up or down and it runs on, knocks against the ends and swings."
+    },
+    {
      "sha": "c205fcb10c2ecf2da87371ae834088ced14e4cdc",
      "date": "2026-12-23",
      "note": "First version: two lines of poetry zipped together. Pull the slider up to read them and see the text hidden underneath, then pull the lines off."

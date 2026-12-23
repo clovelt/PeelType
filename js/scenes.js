@@ -2526,15 +2526,15 @@ export function buildExampleScenes(defaultPieceConfig) {
     // between their mouths that is a line of poetry; pluck it to bring them closer, then a cord falls.
     const c = structuredClone(defaultPieceConfig);
     c.id = 'game-one-strand';
-    c.presetRev = 7; // bump when changing this preset: replaces stored copies (kept in History)
+    c.presetRev = 8; // bump when changing this preset: replaces stored copies (kept in History)
     c.style = { ...gameStyle(c.style), font: `17px ${GAME_FONT}` };
     c.behaviors = { fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 }, stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false } };
     c.strand = {
-      fontFamily: GAME_FONT, bold: true, fontSize: 13, lineWidth: 2.2, parallax: 10, dance: 12, plucks: 6,
+      fontFamily: GAME_FONT, bold: true, fontSize: 13, lineWidth: 2.2, parallax: 53, tilt: 12.5, dance: 11, plucks: 6,
       text: 'te dije que no tenía hambre y aun así compartimos el mismo hilo hasta el final',
       textEn: "i said i wasn't hungry and still we shared the same thread until the end",
       cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark',
-      darkText: 'a oscuras te confesé que seguía teniendo hambre', darkTextEn: 'in the dark i confessed i was still hungry', // in white once it's black
+      darkText: 'las luces estaban apagadas, y aun así daría un bocado si pudiera', darkTextEn: "lights were off, yet i'd still grab a bite if i could", // in white once it's black
       on: { cordPull: [{ type: 'lightsOut' }] } // pulling the cord: lights out (an action; editor: When… Cord pulled)
     };
     c.blocks = [];

@@ -145,7 +145,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizePastaConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
-  const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
+  const inkOf = (ink, paper) => `rgb(${rgbArr((!paper && cfg.ink) || ink || '#4a4a4a').join(',')})`; // a colour scheme (paper) wins over the scene's own ink
+  let INK_S = inkOf(hooks.ink, hooks.paper);
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
@@ -1107,6 +1108,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { W = 0; resize(); },
+    setInk(ink, paper) { INK_S = inkOf(ink, paper); },
     // for the editor's handles: where the kitchen is on screen (x = ox + sketch x · k + parX) and its document
     stage: () => ({ layout: layoutName, k, ox, oy, parX, parY, W, H, doc }),
     // tests: stop the clock, then run exactly n ticks and draw once (same input, same picture)

@@ -96,7 +96,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizeStrandConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
-  const INK = rgbArr(hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
+  let INK_S = `rgb(${rgbArr(hooks.ink || '#4a4a4a').join(',')})`;
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
@@ -605,6 +605,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   setEditTool(hooks.editTool);
   return {
     destroy, setEditTool,
+    setInk(ink) { INK_S = `rgb(${rgbArr(ink).join(',')})`; },
     get editTool() { return editTool; },
     restart: () => { built = false; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },

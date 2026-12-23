@@ -3660,6 +3660,8 @@ function applyLetterStyle(el, letter, style) {
 function applyLiveEditorState() {
   const previousTransform = transformSignature(textBlocks[selectedBlockIdx]?.transform);
   const nextConfig = buildConfigFromVisualControls();
+  const wasStyle = pieceConfig.style || {}, newStyle = nextConfig.style || {}; // the scene's own colours edited: show them, not a colour scheme
+  if (state.gameScheme?.id && ['color', 'backgroundColor'].some(k => wasStyle[k] && newStyle[k] && wasStyle[k].toLowerCase() !== newStyle[k].toLowerCase())) state.gameScheme.set('');
   pieceConfig = nextConfig; state.pieceConfig = pieceConfig;
   activeBlocks = nextConfig.blocks || []; state.activeBlocks = activeBlocks;
   const activeBlock = getEditableBlocks(nextConfig)[selectedBlockIdx];

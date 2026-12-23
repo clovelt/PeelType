@@ -10,7 +10,7 @@ const row = (label, help, input, cls = 'editor-row inline') => `<div class="${cl
 const numIn = (k, v, min, max, step) => `<input data-k="${k}" type="number" min="${min}" max="${max}" step="${step}" value="${esc(v)}">`;
 
 export function defaultStrandConfig() {
-  return { text: 'compartimos el mismo hilo hasta el final', textEn: 'we shared the same thread until the end', cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark', darkText: 'a oscuras te confesé que seguía teniendo hambre', darkTextEn: 'in the dark i confessed i was still hungry' };
+  return { text: 'compartimos el mismo hilo hasta el final', textEn: 'we shared the same thread until the end', cordText: 'y luego lo oscuro', cordTextEn: 'and then the dark', darkText: 'las luces estaban apagadas, y aun así daría un bocado si pudiera', darkTextEn: "lights were off, yet i'd still grab a bite if i could" };
 }
 
 export function renderStrandEditor(root, cfg, api) {

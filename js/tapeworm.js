@@ -110,7 +110,12 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   let cfg = normalizeTapewormConfig(rawConfig || {}, lang);
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
-  const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
+  let INK, INK_S, HOLE, HOLE_INK; // inside the hole everything is inverted: white on black, or a colour scheme's paper on its ink
+  function setInk(ink, paper) {
+    INK = rgbArr((!paper && cfg.ink) || ink || '#4a4a4a'); INK_S = `rgb(${INK.join(',')})`;
+    HOLE = paper || INK[0] + INK[1] + INK[2] < 51 ? INK_S : '#111'; HOLE_INK = paper || '#ffffff'; // near-black (as black as the ink, if that is darker)
+  }
+  setInk(hooks.ink, hooks.paper);
   const KWt = KW * cfg.tracking, Kt = K * cfg.tracking; // spacing along the tapeworm / the hairs
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
@@ -338,7 +343,6 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   const PX = y => parX * parK(y), PY = y => parY * parK(y);
   const floorY = () => (hole ? hole.cy : H - 6 - F * 0.45);
   const nearHole = (p, m) => Math.abs(p.x - hole.cx) < hole.rx + m && Math.abs(p.y - hole.cy) < hole.ry + m; // its box, plus a letter
-  const HOLE_INK = '#ffffff'; // inside the hole everything is inverted: white on black
   function integrate(c, gmul) {
     const gr = 0.15 * cfg.gravity * gmul;
     let motion = 0;
@@ -852,7 +856,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(DPR, 0, 0, DPR, DPR * shx, DPR * shy);
     // the hole in the floor
-    if (hole) { g.fillStyle = INK[0] + INK[1] + INK[2] < 51 ? INK_S : '#111'; holePath(); g.fill(); } // near-black (as black as the ink, if that is darker)
+    if (hole) { g.fillStyle = HOLE; holePath(); g.fill(); }
     // the line (bits of it that fell into the hole show only through the opening)
     g.strokeStyle = INK_S; g.lineWidth = cfg.lineWidth * boxH() / 900; g.lineCap = 'round'; g.lineJoin = 'round';
     const strokeLine = keep => {
@@ -970,6 +974,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { stage = startStage(); build(); },
+    setInk,
     setStage(k) { stage = clamp(Math.round(k) || 0, 0, lastStage); build(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     setEditTool(tool) { editTool = ['curve', 'hairs', 'anchor'].includes(tool) ? tool : 'off'; editDrag = null; if (ptr) { ptr.node.held = null; ptr = null; } build(); },

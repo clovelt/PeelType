@@ -1002,7 +1002,7 @@ state.uxHelpMode = (on) => {
   if (next) { if (!editorIsOpen()) toggleEditor(true); showToast(T('Help mode: click anything to see what it does. Esc to stop.'), 3200); }
 };
 // what a click explains: the thing itself if it explains itself, else its label / row / section
-const UX_HELP_SCOPE = '#editorPanel, #editorUtilityPanel, .peel-mode-list, .ux-add-menu, .ux-phone, #uiToggle, #sceneGalleryBtn, #sceneSelectCustom, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #reloadButton, #muteButton, #skipButton, #editorToggle, #debugPanel';
+const UX_HELP_SCOPE = '#editorPanel, #editorUtilityPanel, .peel-mode-list, .ux-add-menu, .ux-phone, #uiToggle, #gameSchemeBtn, #sceneGalleryBtn, #sceneSelectCustom, #sceneNewBtn, #atmosphereBtn, #languageFlagBtn, #reloadButton, #muteButton, #skipButton, #editorToggle, #debugPanel';
 function uxHelpTarget(t) {
   if (!t?.closest) return null;
   const field = t.closest('input, select, textarea');

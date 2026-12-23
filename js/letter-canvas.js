@@ -84,7 +84,7 @@ export function createLetterCanvas(state) {
   }
 
   function lookOf(el) {
-    const s = el.style, key = el.className + '|' + s.fontFamily + '|' + s.fontSize + '|' + s.color;
+    const s = el.style, key = el.className + '|' + s.fontFamily + '|' + s.fontSize + '|' + (state.schemeInk || s.color);
     if (el.ptLookKey === key) return el.ptLook;
     let lk = looks.get(key);
     if (!lk) {
@@ -272,6 +272,9 @@ export function createLetterCanvas(state) {
     return best;
   }
 
+  // the page's colours changed (js/game-schemes.js): the letters on the canvas take the new one
+  function recolor() { for (const i of on) if (state.els[i]) lookOf(state.els[i]); dirty = true; }
+
   // the page was rebuilt (new spans): forget every canvas letter
   function reset() {
     on.clear();
@@ -279,6 +282,6 @@ export function createLetterCanvas(state) {
     dirty = true;
   }
 
-  return { take, keep, release, reset, beginFrame, draw, flush, letterAt, has: i => on.has(i), get size() { return on.size; },
+  return { take, keep, release, reset, beginFrame, draw, flush, recolor, letterAt, has: i => on.has(i), get size() { return on.size; },
     get kind() { return want === 'off' ? 'off' : kind; } }; // kind: which drawer draws now (tests)
 }

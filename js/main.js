@@ -98,6 +98,7 @@ const [
   { createPageParallax },
   { createStrandGame },
   { renderStrandEditor, defaultStrandConfig },
+  { createGameSchemes },
   { createInkDrawing },
   { renderInkEditor, defaultInkConfig },
   { tickLineFx, kickLineFx, lineFxOffsets, renderLineFxEditor, defaultLineFxConfig },
@@ -142,6 +143,7 @@ const [
   import(`./page-parallax.js?v=${_v}`),
   import(`./strand.js?v=${_v}`),
   import(`./strand-editor.js?v=${_v}`),
+  import(`./game-schemes.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
   import(`./ink-editor.js?v=${_v}`),
   import(`./lineart-fx.js?v=${_v}`),
@@ -2177,7 +2179,7 @@ function mountIngrown() {
   ingrownGame = createIngrownGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     isEditor: () => document.body.classList.contains('editor-open'),
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     armAudio: () => armAudio(),
@@ -2215,7 +2217,7 @@ function mountTapeworm() {
   tapewormGame = createTapewormGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     isEditor: () => document.body.classList.contains('editor-open'),
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     armAudio: () => armAudio(),
@@ -2249,7 +2251,7 @@ function mountMast() {
   mastGame = createMastGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     runAction: (action, p) => {
       const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
@@ -2280,7 +2282,7 @@ function mountPasta() {
   pastaGame = createPastaGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     bold: Boolean(pieceConfig.style?.bold),
     layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
     placing: () => Boolean(state.worldPlacing),   // handles on: no parallax
@@ -2305,7 +2307,7 @@ function mountStrand() {
   strandGame = createStrandGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     runAction: (action, p) => {
       const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
@@ -2334,7 +2336,7 @@ function mountInk() {
   layer.style.pointerEvents = 'none';
   container.appendChild(layer);
   inkDrawing = createInkDrawing(layer, cfg, {
-    ink: pieceConfig.style?.color || '#4a4a4a',
+    ink: sceneInk(), paper: schemePaper(),
     tool: state.inkTool || 'off',
     isEditor: () => document.body.classList.contains('editor-open'),
     onChange: c => state.onInkEdit?.(c),
@@ -2435,12 +2437,24 @@ function beginAttachmentExit(blockIdx, driftY = 22) {
   }
 }
 
+// colour schemes of the game scenes (js/game-schemes.js)
+const gameScheme = createGameSchemes({
+  state, lang: storedLocale === 'en' ? 'en' : 'es',
+  isGame: () => scenePresets[localStorage.getItem('tirita.scene') || 'default']?.group === 'game',
+  style: () => pieceConfig?.style || {},
+  games: () => [[state.ingrownGame, state.remountIngrown], [state.tapewormGame, state.remountTapeworm], [state.mastGame, state.remountMast], [state.pastaGame, state.remountPasta],
+    [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.inkDrawing, state.remountInk]]
+});
+state.gameScheme = gameScheme;
+function sceneInk() { return gameScheme.ink(); }
+function schemePaper() { return gameScheme.paper(); }
 let attachments = textBlocks.map((block, blockIdx) => {
   if (!block.attachment) return null;
   const el = createAttachmentElement(block.attachment);
   container.appendChild(el);
   return { blockIdx, el };
 });
+gameScheme.page();
 mountIngrown();
 mountTapeworm();
 mountMast();
@@ -4327,7 +4341,7 @@ function stampLetterToPile(idx) {
   pileCtx.font = `${fontStyle} ${weight} ${fontSize}px ${fontFamily}`;
   pileCtx.textBaseline = 'top';
   pileCtx.globalAlpha = 0.82;
-  pileCtx.fillStyle = getLetterCanvasColor(idx);
+  pileCtx.fillStyle = state.schemeInk || getLetterCanvasColor(idx);
   pileCtx.fillText(l.ch, vx, vy);
   pileCtx.restore();
   const n = pileHeights.length;
@@ -5717,6 +5731,7 @@ async function performSoftReload() {
     const el = createAttachmentElement(block.attachment);
     container.appendChild(el); return { blockIdx, el };
   });
+  gameScheme.page();
   mountIngrown();
   mountTapeworm();
   mountMast();

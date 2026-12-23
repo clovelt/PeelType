@@ -3632,3 +3632,20 @@ body.ux-pfe-open #editorPanel, body.ux-pfe-open #editorUtilityPanel, body.ux-pfe
 /* moving letters of the paragraph scenes are drawn here (js/letter-canvas.js); one canvas per stacking level */
 .letter-canvas { position: absolute; left: 0; top: 0; pointer-events: none; display: none; }
 html.over-canvas-letter, html.over-canvas-letter body, html.over-canvas-letter #container { cursor: grab; }
+
+/* ══ Colour schemes of the game scenes (js/game-schemes.js): two colours for everything on the page ══ */
+html.game-scheme, html.game-scheme body { background: var(--scheme-paper) !important; transition: none !important; }
+html.game-scheme #container :is(.letter, .censor-reveal, .timed-btn, .timed-add-text, .inline-link-button) { color: var(--scheme-ink) !important; }
+#gameSchemeBtn {
+  position: fixed; left: 16px; top: 88px; z-index: 31; box-sizing: border-box; width: 28px; height: 28px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(74, 74, 74, 0.35); background: rgba(245, 240, 232, 0.92); cursor: pointer;
+}
+#gameSchemeBtn:hover { background: rgba(245, 240, 232, 1); }
+#gameSchemeBtn svg { width: 17px; height: 17px; display: block; }
+#gameSchemeBtn .paper { fill: var(--scheme-paper); }
+#gameSchemeBtn .ink { fill: var(--scheme-ink); }
+#gameSchemeBtn .rim { fill: none; stroke: #4a4a4a; stroke-width: 1.6; }
+@media (min-width: 821px) { body:not(.mobile-runtime) #gameSchemeBtn { left: auto; right: 160px; top: 16px; } } /* beside Restart */
+body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height: 32px; border-radius: 50%; }
+#gameSchemeBtn[hidden], body.ui-hidden #gameSchemeBtn, body.thumb-mode #gameSchemeBtn, html.embedded #gameSchemeBtn { display: none !important; }

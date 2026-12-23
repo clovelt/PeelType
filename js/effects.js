@@ -581,7 +581,7 @@ export function renderEffects() {
     if (angle) state.effectsCtx.rotate(angle);
     if (p.kind === 'spark') {
       const r = size / 2;
-      state.effectsCtx.fillStyle = p.color || '#ffffff';
+      state.effectsCtx.fillStyle = state.schemeInk || p.color || '#ffffff';
       state.effectsCtx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = -Math.PI / 2 + i * Math.PI / 4;
@@ -594,8 +594,8 @@ export function renderEffects() {
       state.effectsCtx.closePath();
       state.effectsCtx.fill();
     } else {
-      state.effectsCtx.fillStyle = p.color
-        ? p.color
+      state.effectsCtx.fillStyle = state.schemeInk || p.color
+        ? state.schemeInk || p.color
         : p.kind === 'smoke'
           ? 'rgba(102, 98, 91, 0.34)'
           : p.kind === 'tear'
@@ -632,7 +632,7 @@ export function renderEffects() {
     const cx = containerCanvasLeft;
     const cy = containerCanvasTop;
     state.effectsCtx.save();
-    state.effectsCtx.strokeStyle = stroke.strokeColor;
+    state.effectsCtx.strokeStyle = state.schemeInk || stroke.strokeColor;
     state.effectsCtx.lineWidth   = stroke.strokeLW;
     state.effectsCtx.lineCap     = 'round';
     state.effectsCtx.lineJoin    = 'round';

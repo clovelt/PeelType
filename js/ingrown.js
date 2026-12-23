@@ -207,11 +207,17 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeIngrownConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
-  const INK = rgbArr(cfg.ink || hooks.ink || '#4a4a4a'), PALE = rgbArr(cfg.paleInk);
-  const INK_S = rgbStr(INK), PALE_S = rgbStr(PALE);
+  let INK, PALE, INK_S, PALE_S, duo = false; // duo: a colour scheme, two colours only (no reds; the pale lines are ink thinned with paper)
+  function useInk(ink, paper) {
+    duo = Boolean(paper);
+    INK = rgbArr((!paper && cfg.ink) || ink || '#4a4a4a');
+    PALE = paper ? rgbArr(paper).map((v, i) => Math.round(lerp(v, INK[i], 0.5))) : rgbArr(cfg.paleInk);
+    INK_S = rgbStr(INK); PALE_S = rgbStr(PALE);
+  }
+  useInk(hooks.ink, hooks.paper);
   // the red accents (open pores, scratches, dust), or ink in black and white (cfg.mono)
-  const accent = (r, gg, b, a) => (cfg.mono ? rgbStr(INK, a) : `rgba(${r},${gg},${b},${a})`);
-  const accentPre = (r, gg, b) => (cfg.mono ? `rgba(${INK.join(',')},` : `rgba(${r},${gg},${b},`);
+  const accent = (r, gg, b, a) => (cfg.mono || duo ? rgbStr(INK, a) : `rgba(${r},${gg},${b},${a})`);
+  const accentPre = (r, gg, b) => (cfg.mono || duo ? `rgba(${INK.join(',')},` : `rgba(${r},${gg},${b},`);
   // cursor parallax (cfg.parallax): the whole page sways a little against the cursor; drawing only
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
   const onParMove = e => { if (e.pointerType !== 'mouse' || !cfg.parallax) return; const a = cfg.parallax * clamp(Math.min(W, H) / 900, 0.5, 1.6); parTX = -(e.clientX / Math.max(1, innerWidth) - 0.5) * 2 * a; parTY = -(e.clientY / Math.max(1, innerHeight) - 0.5) * 2 * a * 0.6; };
@@ -759,13 +765,13 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     const nearAny = hairs.some(o => !o.surface && o.state !== 'done' && (Math.hypot(o.hole.x - p.x, o.hole.y - p.y) < 32 * S * HIT || (o.bridge && Math.hypot(o.holeA.x - p.x, o.holeA.y - p.y) < 32 * S * HIT)));
     if (h) {
       h.cover -= m / ((70 + 130 * h.depth) * S * cfg.openEffort);
-      scratch(p.px, p.py, p.x, p.y, 2.2 * S, cfg.colorScratches ? 'rgba(200,90,90,' : accentPre(200, 90, 90));
+      scratch(p.px, p.py, p.x, p.y, 2.2 * S, cfg.colorScratches && !duo ? 'rgba(200,90,90,' : accentPre(200, 90, 90));
       p.sc += m;
       if (p.sc > 14 * S) { p.sc = 0; sfx.burst(fr(2400, 3600), 0.03, 0.16, 0, 2); }
       if (h.cover <= 0) { popOut(h); sfx.peek(); vibrate(8); }
     } else if (!nearAny && cfg.painRate > 0) {
       pain += m * 0.0013 / S * cfg.painRate;
-      scratch(p.px, p.py, p.x, p.y, 1.6 * S, cfg.colorScratches ? 'rgba(196,48,56,' : accentPre(196, 48, 56));
+      scratch(p.px, p.py, p.x, p.y, 1.6 * S, cfg.colorScratches && !duo ? 'rgba(196,48,56,' : accentPre(196, 48, 56));
       p.sc += m;
       if (p.sc > 18 * S) { p.sc = 0; sfx.burst(1200, 0.04, 0.14, 0, 1); }
       if (pain >= 1) ouch();
@@ -885,13 +891,13 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
       return;
     }
     const e = k * k * (3 - 2 * k), r = lerp(3.4, 6.4, e) * S;
-    const c = [Math.round(lerp(col[0], 186, e)), Math.round(lerp(col[1], 70, e)), Math.round(lerp(col[2], 74, e))];
+    const open = duo ? INK : [186, 70, 74], c = [0, 1, 2].map(i => Math.round(lerp(col[i], open[i], e)));
     g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${lerp(0.8, 0.68, e) * ap})`;
     g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 0, 7); g.fill();
   }
   function drawHealing(x, y, heal, big) { // where a line came out: a red mark fading back into the page
     const m = cfg.meatyPores;
-    g.fillStyle = m ? `rgba(196,84,84,${(big ? 0.5 : 0.38) * heal})` : accent(196, 84, 84, (big ? 0.4 : 0.3) * heal);
+    g.fillStyle = m && !duo ? `rgba(196,84,84,${(big ? 0.5 : 0.38) * heal})` : accent(196, 84, 84, (big ? 0.4 : 0.3) * heal);
     g.beginPath(); g.arc(x, y, (big ? (m ? 3.7 : 3.2) : (m ? 2.2 : 1.8)) * S, 0, 7); g.fill();
   }
   function drawUnder(h, now) {
@@ -1217,6 +1223,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
   return {
     destroy,
     restart: () => { previewPatch = -1; restart(0); },
+    setInk(ink, paper) { useInk(ink, paper); if (poresTile) poresTile = makePoresTile(); for (const s of scratches) s.col = accentPre(200, 90, 90); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     setEditTool(tool) {
       editTool = tool === 'move' ? 'move' : 'off'; editDrag = null;

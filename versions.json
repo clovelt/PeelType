@@ -363,6 +363,16 @@
      "note": "First version from the sketch: pluck the strand 6 times to bring the faces close; a cord falls; pulling it turns everything black. Placeholder texts."
     }
    ]
+  },
+  "gameScript": {
+   "label": "Unknown script",
+   "versions": [
+    {
+     "sha": "737697ed11272d733eae9ad20c25cf19caaf76cc",
+     "date": "2026-12-23",
+     "note": "First version: twelve sentences in twelve invented alphabets, each word one line you can peel. No guessing yet."
+    }
+   ]
   }
  }
 }

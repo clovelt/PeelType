@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more."
+    },
+    {
      "sha": "4c1b6076680b46df0615810d8d3bbb39c0b9dbd6",
      "date": "2026-12-07",
      "note": "Same to play and to look at; the letters you move are drawn by the graphics card when the browser allows it."
@@ -62,6 +67,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more."
+    },
+    {
      "sha": "d53b7aefd1c9cf3896c4fdfe99da583763f597fc",
      "date": "2026-12-08",
      "note": "Same to play; resizing the window no longer brings back lines and words you already pulled out."
@@ -107,6 +117,11 @@
   "tapewormSlugThick": {
    "label": "Slugging fibers (thick)",
    "versions": [
+    {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more."
+    },
     {
      "sha": "18e55645ef4c10ff339f5b140437baa4c3508b68",
      "date": "2026-12-04",
@@ -207,6 +222,11 @@
   "spaghetti": {
    "label": "Spaghetti",
    "versions": [
+    {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more."
+    },
     {
      "sha": "c804bcdb6154296e17e66b654c40bedd84db81ad",
      "date": "2026-12-06",
@@ -318,6 +338,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more. The faces tilt and sway more, and there's a new sentence in the dark."
+    },
+    {
      "sha": "244fbf55d8be26fd3786ef06cd85d888eaa194bc",
      "date": "2026-12-23",
      "note": "When the lights go out, a white sentence is left in the dark. You can peel it off."
@@ -382,6 +407,11 @@
   "gameScript": {
    "label": "Unknown script",
    "versions": [
+    {
+     "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
+     "date": "2026-12-23",
+     "note": "A button changes the colours: blue, red, yellow, pink and more."
+    },
     {
      "sha": "737697ed11272d733eae9ad20c25cf19caaf76cc",
      "date": "2026-12-23",

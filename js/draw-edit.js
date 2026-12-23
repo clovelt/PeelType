@@ -10,6 +10,8 @@ import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawin
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame } from './body-shapes.js';
+import { DRAW_COMPONENTS } from './draw-components.js';
+import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel } from './draw-wire.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DEG = Math.PI / 180, RAD = 180 / Math.PI;
@@ -225,7 +227,7 @@ export function createDrawEdit({ host, game, api }) {
   let selected = [], pending = new Set();
   let nodes = new Map();         // id → { g, hit, line, cls }
   let gesture = null, armedKind = null, penId = null, shape = null, picking = null, lastDown = null;
-  let nudge = null, raf = 0;
+  let nudge = null, raf = 0, lifted = null; // the wire whose end is being dragged (its handle's key)
 
   /* ----- data ----- */
 
@@ -478,16 +480,79 @@ export function createDrawEdit({ host, game, api }) {
     }
     return { list, box, stem };
   }
+  /* ----- wires (js/draw-wire.js) ----- */
+
+  // where a part is for a wire: { at, box } on screen (null: it has no one place)
+  function placeOf(id, draft) {
+    const C = comps(id, draft);
+    if (!C) return null;
+    const spot = (p, r = 7) => ({ at: p, box: { x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r } });
+    if (C.pinJoint) { const w = pinPoint(C, draft); return w && spot(screen(w), 8); }
+    if (C.viewport?.rect) return spot(screen(pt(C.viewport.rect.center)));
+    if (C.rope) { const b = boundsOf(ropeRun(C).map(screen)); return b && { at: { x: b.cx, y: b.cy }, box: b }; }
+    if (collidersOf(C).length || C.line || C.drawing) {
+      const b = boundsOf(ringsPx(C).flatMap(r => r.pts));
+      if (b) return { at: C.transform ? screen(pt(C.transform.pos)) : { x: b.cx, y: b.cy }, box: b };
+    }
+    return C.transform ? spot(screen(pt(C.transform.pos))) : null;
+  }
+  // the dot a wire is drawn from: under the part (turning's is over it), or beside one at the page's foot
+  function wireDot(place) {
+    const b = place.box, x = (b.x0 + b.x1) / 2, y = b.y1 + 24;
+    const foot = Math.min(data.H, window.innerHeight - root.getBoundingClientRect().top) - 6;
+    return y <= foot ? { p: { x, y }, stem: pathOf([{ x, y: b.y1 + 6 }, { x, y }]) }
+      : { p: { x: Math.max(6, b.x0 - 24), y: Math.min(foot, (b.y0 + b.y1) / 2) }, stem: '' };
+  }
+  // the point `out` px past a part's edge, on the way to another point (never more than most of the way there)
+  function offEdge({ at, box }, to, out) {
+    const d = dist(at, to);
+    if (d < 1) return at;
+    const u = mul(sub(to, at), 1 / d);
+    const side = (v, lo, hi, p) => (v > 1e-6 ? (hi - p) / v : v < -1e-6 ? (lo - p) / v : Infinity);
+    const edge = Math.max(0, Math.min(side(u.x, box.x0, box.x1, at.x), side(u.y, box.y0, box.y1, at.y)));
+    return add(at, mul(u, Math.min(edge + out, d * 0.7)));
+  }
+  // the wire dot of the one chosen source, and every wire that has an end chosen: { list: handles, d: lines }
+  function wireHandles(draft) {
+    const list = [], one = selected.length === 1 ? selected[0] : null;
+    let d = '';
+    const source = one && comps(one, draft) && isSource(comps(one, draft)) && placeOf(one, draft);
+    const own = source ? wireDot(source) : null;
+    if (own) { d += own.stem; list.push({ key: 'wire', kind: 'wire', from: one, p: own.p }); }
+    if (!selected.length) return { list, d };
+    const beside = new Map(); // several wires between the same two parts lie one behind another
+    for (const w of wiresOf(data.ents)) {
+      if (!selected.includes(w.from) && !selected.includes(w.to)) continue;
+      const from = placeOf(w.from, draft), to = placeOf(w.to, draft);
+      if (!from || !to) continue;
+      const pair = `${w.from} ${w.to}`, n = beside.get(pair) || 0;
+      beside.set(pair, n + 1);
+      const start = w.from === one && own ? own.p : offEdge(from, to.at, 0);
+      const end = offEdge(to, start, 10 + 11 * n), key = `wire-end ${w.to} ${w.field.path.join('.')}`;
+      if (key === lifted) continue;
+      d += pathOf([start, end]);
+      list.push({ key, kind: 'wire-end', from: w.from, to: w.to, field: w.field, start, p: end });
+    }
+    return { list, d };
+  }
+  // every dot there is to take hold of, and the wires' lines
+  function allHandles(draft) {
+    const id = selected.length === 1 && data?.ents[selected[0]] ? selected[0] : null;
+    const h = id ? handlesOf(id, draft) : { list: [] };
+    if (!data || PEN.includes(armedKind)) return { list: [], wires: '' };
+    const w = wireHandles(draft);
+    return { ...h, list: [...h.list, ...w.list], wires: w.d };
+  }
   let handleNodes = new Map(), handleSig = '';
   function drawHandles(draft) {
-    const id = selected.length === 1 && !PEN.includes(armedKind) && data?.ents[selected[0]] ? selected[0] : null;
-    const h = id ? handlesOf(id, draft) : { list: [] };
-    const sig = id ? id + '|' + h.list.map(x => x.key).join() : '';
+    const h = allHandles(draft);
+    const sig = h.list.length || h.box ? selected.join() + '|' + h.list.map(x => x.key).join() : '';
     if (sig !== handleSig || !draft) {
       handleSig = sig;
       handleNodes = new Map();
       const kids = [];
       if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
+      if (h.list.some(x => x.kind.startsWith('wire'))) { const w = el('path', 'dx-wire'); handleNodes.set('wires', w); kids.push(w); }
       for (const x of h.list) {
         const c = el('circle', `dx-handle dx-h-${x.look || x.kind}`);
         c.setAttribute('r', '4.5');
@@ -501,6 +566,7 @@ export function createDrawEdit({ host, game, api }) {
       const b = h.box;
       handleNodes.get('box').setAttribute('d', pathOf([{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }], true) + h.stem);
     }
+    handleNodes.get('wires')?.setAttribute('d', h.wires);
     for (const x of h.list) { const c = handleNodes.get(x.key); c.setAttribute('cx', f1(x.p.x)); c.setAttribute('cy', f1(x.p.y)); }
   }
 
@@ -715,6 +781,87 @@ export function createDrawEdit({ host, game, api }) {
     const a = endPoint(J.a, J.aAt), b = endPoint(J.b, J.bAt);
     if (rigid && a && b) J.length = J.min = J.max = rm(dist(a, b));
     return { [id]: C };
+  }
+
+  /* ----- wires: connecting ----- */
+
+  const takesWire = id => wireFields(data.ents[id]?.components).length > 0;
+  // the part a wire let go at a screen point lands on: one that has a field for it before any other on top
+  function wireTarget(q, ev) {
+    const r = root.getBoundingClientRect();
+    let ids = document.elementsFromPoint(r.left + q.x, r.top + q.y)
+      .map(n => (root.contains(n) ? n.closest?.('.dx-part')?.dataset.id : null)).filter(id => data.ents[id])
+      .filter(id => !data.ents[id].components.viewport || takesWire(id)); // the frame's line is the page's edge
+    if (!ids.length && ev.pointerType !== 'mouse') { // beside a small part, with a finger
+      let least = TOUCH_REACH;
+      for (const id of nodes.keys()) {
+        const place = placeOf(id), d = place ? dist(place.at, q) : Infinity;
+        if (d < least) { least = d; ids = [id]; }
+      }
+    }
+    return ids.find(takesWire) ?? ids[0] ?? null;
+  }
+  // a wire from `from` pulled out of its dot, or (end) an existing one taken by its working end
+  function dragWire(e, h) {
+    const seen = data, from = h.from, end = h.kind === 'wire-end' ? h : null, start = end ? end.start : h.p;
+    let marked = null, over = null;
+    const clear = () => {
+      for (const node of marked || []) node.g.classList.remove('dx-picked');
+      over?.g.classList.remove('dx-picked', 'dx-over');
+      marked = over = null;
+      lifted = null;
+      showDraft(null);
+      if (data) drawHandles();
+    };
+    begin(e, {
+      move(q, ev) {
+        if (data !== seen) return;
+        if (!marked) {
+          marked = [...nodes].filter(([id]) => id !== end?.to && takesWire(id)).map(([, node]) => node);
+          for (const node of marked) node.g.classList.add('dx-picked');
+          if (end) { lifted = end.key; drawHandles(); }
+        }
+        const id = wireTarget(q, ev), node = id && id !== end?.to && (id !== from || takesWire(id)) ? nodes.get(id) : null;
+        if (node !== over) {
+          over?.g.classList.remove('dx-over');
+          if (over && !marked.includes(over)) over.g.classList.remove('dx-picked');
+          over = node;
+          over?.g.classList.add('dx-picked', 'dx-over');
+        }
+        showDraft(pathOf([start, q]) + ringD(q, 4.5));
+      },
+      up(q, ev, went) {
+        clear();
+        if (went && readScene() && sync() && data.ents === seen.ents) dropWire(q, ev, from, end, start);
+      },
+      cancel: clear
+    });
+  }
+  function dropWire(q, ev, from, end, start) {
+    const sceneId = data.sceneId, to = wireTarget(q, ev);
+    if (!to) {
+      if (end && data.ents[end.to]) write({ [end.to]: unwired(data.ents[end.to].components, end.field) }, T('Remove wire'));
+      return;
+    }
+    if (to === end?.to) return;
+    const C = data.ents[to].components, fields = wireFields(C);
+    // back on its own part: only for one that takes a wire, and not by a slip of the hand beside the dot
+    if (to === from && (!fields.length || dist(q, start) < 12)) return;
+    const connect = make => {
+      flushNudge(); endGesture();
+      if (!active || !sync() || data.sceneId !== sceneId || !data.ents[to] || !data.ents[from]) return;
+      const changes = {};
+      if (end && data.ents[end.to]) changes[end.to] = unwired(data.ents[end.to].components, end.field);
+      changes[to] = make(changes[to] || data.ents[to].components);
+      write(changes, end ? T('Move wire') : T('Wire'));
+    };
+    if (fields.length === 1) return connect(now => wired(now, fields[0], from));
+    const item = (label, name, make) => ({ label, raw: true, help: WIRE_TAKERS[name], run: () => connect(make) });
+    const items = fields.length
+      ? fields.map(field => item(wireLabel(C, field, T), field.name, now => wired(now, field, from)))
+      : wireOffers(C).map(name => item(T(DRAW_COMPONENTS[name].title), name, now => addWired(now, name, from)));
+    if (!items.length) return;
+    api.menu(ev.clientX, ev.clientY, [{ head: fields.length ? 'Wire it to' : 'Add and wire' }, ...items]);
   }
 
   /* ----- delete, duplicate ----- */
@@ -1352,10 +1499,10 @@ export function createDrawEdit({ host, game, api }) {
   // anything but a mouse, the nearest dot within reach of the touch is the one meant.
   const TOUCH_REACH = 18;
   function nearHandle(e) {
-    if (e.pointerType === 'mouse' || picking || selected.length !== 1 || !data?.ents[selected[0]]) return null;
+    if (e.pointerType === 'mouse' || picking || !selected.length || !data) return null;
     const q = localPx(e);
     let best = null, least = TOUCH_REACH;
-    for (const h of handlesOf(selected[0]).list) { const d = dist(h.p, q); if (d < least) { least = d; best = h.key; } }
+    for (const h of allHandles().list) { const d = dist(h.p, q); if (d < least) { least = d; best = h.key; } }
     return best;
   }
   // (a touch that misses the overlay altogether never reaches onDown: it is caught on its way to the page)
@@ -1423,8 +1570,10 @@ export function createDrawEdit({ host, game, api }) {
 
   function onHandle(e, key) {
     const id = selected[0];
-    const h = id && data.ents[id] && handlesOf(id).list.find(x => x.key === key);
+    const h = id && allHandles().list.find(x => x.key === key);
     if (!h) return;
+    if (h.kind === 'wire' || h.kind === 'wire-end') return dragWire(e, h);
+    if (!data.ents[id]) return;
     const C = data.ents[id].components, px = localPx(e);
     // the dot keeps its place under the pointer, however far off its middle it was taken
     const grab = sub(h.p, px);

@@ -3757,6 +3757,10 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 .dx-edit .dx-handle { fill: var(--ux-accent, #1f6f52); stroke: #fff; stroke-width: 1px; pointer-events: all; cursor: pointer; touch-action: none; }
 .dx-edit .dx-h-turn { cursor: grab; }
 .dx-edit .dx-h-size { cursor: nwse-resize; }
+/* wires: a line from a button or a sensor to what it works; the dot one is drawn from is open */
+.dx-edit .dx-wire { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
+.dx-edit .dx-h-wire { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; cursor: crosshair; }
+.dx-edit .dx-picked.dx-over > .dx-line { stroke-width: 2.5px; }
 .dx-edit .dx-draft .dx-line { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
 
 /* a create tool takes the whole page */

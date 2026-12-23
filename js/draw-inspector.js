@@ -3,7 +3,7 @@
 // Both may be called again and again with new data; what has the same shape is updated in place, so the
 // field being typed in keeps its caret.
 import { DRAW_COMPONENTS, DRAW_GROUPS, DRAW_UNITS, entityWord, propLabel } from './draw-components.js';
-import { drawComponentDefault } from './draw-upgrade.js';
+import { isSource, isWireField, requiresOf, canAdd, addComponent } from './draw-wire.js';
 import { makeSound } from './body-host.js';
 import { saveSound, loadSound, soundBytes } from './draw-store.js';
 import { readBrush, keepBrush, BRUSH_WIDTHS } from './draw-pen.js';
@@ -69,15 +69,8 @@ function freshValue(node) {
 const ITEM_NAMES = { parts: 'Part', anchors: 'Anchor', drives: 'Drive', stops: 'Stop', weights: 'Value' };
 
 // ---- what components need of each other ----
-// a rope is dragged by its segments, without being one body
-const requiresOf = (name, components) => (DRAW_COMPONENTS[name]?.requires || []).filter((r) => !(name === 'draggable' && r === 'dynamicBody' && components.rope));
+// (requiresOf, addComponent: js/draw-wire.js, shared with a wire dropped on a part)
 const requiredBy = (name, components) => Object.keys(components).filter((k) => k !== name && requiresOf(k, components).includes(name));
-function addComponent(components, name) {
-  if (Object.hasOwn(components, name)) return;
-  const needed = [...requiresOf(name, components), ...(DRAW_COMPONENTS[name].brings || [])];
-  for (const r of needed) addComponent(components, r);
-  components[name] = drawComponentDefault(name) ?? {};
-}
 const orderedNames = (components) => {
   const known = Object.keys(DRAW_COMPONENTS).filter((n) => Object.hasOwn(components, n)); // catalogue order is group order
   return [...known, ...Object.keys(components).filter((n) => !Object.hasOwn(DRAW_COMPONENTS, n))];
@@ -101,6 +94,7 @@ const partName = (entity, id, T) => {
 // which parts a reference prop may name
 function refFilter(field) {
   const { prop, component, selfId } = field;
+  if (isWireField(component, prop.path)) return (entity) => isSource(entity?.components); // a button or a sensor
   const needs = component === 'collision' ? ['collisionGroup'] : prop.ref || [];
   const notSelf = prop.kind === 'entityRefList';
   return (entity) => {
@@ -118,7 +112,7 @@ function refOptions(st, field, chosen) {
   }
   const value = typeof chosen === 'string' ? chosen : '';
   if (value && !list.some((e) => e.id === value)) list.push({ ...(st.model.entities?.[value] || { missing: true }), id: value });
-  return `<option value="">—</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(partName(e.missing ? null : e, e.id, T))}</option>`).join('')}`;
+  return `<option value="">${isWireField(field.component, field.prop.path) ? esc(T('none')) : '—'}</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(partName(e.missing ? null : e, e.id, T))}</option>`).join('')}`;
 }
 
 // ---- the scene's sounds: audio events (a few clips, a volume and a pitch) and the clips' bytes ----
@@ -311,7 +305,7 @@ function addSelect(st) {
   const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
   const groups = DRAW_GROUPS.map((g) => {
     const options = Object.entries(DRAW_COMPONENTS).filter(([n, c]) => c.group === g.id && !has(n))
-      .map(([n, c]) => `<option value="${n}"${c.needsAny && !c.needsAny.some(has) ? ' disabled' : ''}>${esc(T(c.title))}</option>`).join('');
+      .map(([n, c]) => `<option value="${n}"${canAdd(n, st.comps) ? '' : ' disabled'}>${esc(T(c.title))}</option>`).join('');
     return options ? `<optgroup label="${esc(T(g.title))}">${options}</optgroup>` : '';
   }).join('');
   const help = T('Give this part something new. What it needs comes with it; greyed ones need a shape first.');

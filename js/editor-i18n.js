@@ -2570,6 +2570,15 @@ Click a face on the page, or drag across faces, to take them away. ⟶ Haz clic 
 The colour this face is filled with, in the original look. ⟶ El color del relleno de esta cara, en el aspecto original.
 Face # ⟶ Cara #
 Face colour ⟶ Color de la cara
+Wire ⟶ Conectar
+Move wire ⟶ Mover el cable
+Remove wire ⟶ Quitar el cable
+Wire it to ⟶ Conectar con
+Add and wire ⟶ Añadir y conectar
+The wire changes this drive’s value while the button is pressed or something is in the sensor. ⟶ El cable cambia el valor de este mando mientras el botón está pulsado o hay algo en el sensor.
+The wire puts a copy of a scene into the world on each press, or each time something enters. ⟶ El cable pone una copia de una escena en el mundo con cada pulsación, o cada vez que entra algo.
+The wire starts the scene over on a press, or when something enters. ⟶ El cable reinicia la escena al pulsar, o cuando entra algo.
+The wire pushes while the button is pressed or something is in the sensor. ⟶ El cable empuja mientras el botón está pulsado o hay algo en el sensor.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

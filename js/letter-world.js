@@ -10,7 +10,8 @@
 //  · groups matched to their rest shape (shape matching): k = 1 is a true rigid body (a stick,
 //    a pot, a plate: it moves and turns as one, it never wobbles), k < 1 is a soft one; a group
 //    can be split in two (a stick that snaps);
-//  · static segments and one-way floors (the scenery), and the screen's edges;
+//  · static segments and one-way floors (the scenery), and the screen's edges; a particle of mass 0 is a
+//    fixed point of the scenery that solid links can't pass (a step's corner under a suitcase's side);
 //  · a medium(p) hook the scene uses for water or anything else (extra drag, less gravity, forces).
 // A held particle follows its target exactly, or, with p.hold < 1 (per tick), is pulled toward
 // it like a hand: with held.f, a hand with that much force at most (heavy things accelerate
@@ -37,6 +38,7 @@ export function createLetterWorld(opt = {}) {
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null,
+    edgeFriction: opt.edgeFriction ?? false, // solid links rub on fixed particles they rest on (see edgeFriction below)
     ignoreOwners: true // an owner object may carry ignore: Set of other owners it passes through (both ways)
   };
 
@@ -87,7 +89,8 @@ export function createLetterWorld(opt = {}) {
   w.pose = pose;
   w.toLocal = (g, x, y) => { const c = Math.cos(g.ang), s = Math.sin(g.ang), dx = x - g.cx, dy = y - g.cy; return { x: dx * c + dy * s, y: -dx * s + dy * c }; };
   w.toWorld = (g, x, y) => { const c = Math.cos(g.ang), s = Math.sin(g.ang); return { x: g.cx + x * c - y * s, y: g.cy + x * s + y * c }; };
-  w.seg = (A, B, r = 1) => { const s = { A, B, r }; w.segs.push(s); return s; };
+  // a static segment: A and B stay where they are (its box is kept, to skip particles far from it)
+  w.seg = (A, B, r = 1) => { const s = { A, B, r, x0: Math.min(A.x, B.x) - r, x1: Math.max(A.x, B.x) + r, y0: Math.min(A.y, B.y) - r, y1: Math.max(A.y, B.y) + r }; w.segs.push(s); return s; };
   w.floor = (y, x0 = -Infinity, x1 = Infinity) => { const f = { y, x0, x1 }; w.floors.push(f); return f; };
   w.cut = l => { if (l.broken) return; l.broken = true; if (l.edge) w.edges.splice(w.edges.indexOf(l.edge), 1); w.onBreak?.(l); };
   w.remove = pred => {
@@ -133,6 +136,7 @@ export function createLetterWorld(opt = {}) {
       if (wa) { A.x -= Nx * lam * wa * ta; A.y -= Ny * lam * wa * ta; }
       if (wb) { B.x -= Nx * lam * wb * t; B.y -= Ny * lam * wb * t; }
       if (wp) friction(p, Nx, Ny, lam * wp, ((A.x - Apx) * ta + (B.x - Bpx) * t), ((A.y - Apy) * ta + (B.y - Bpy) * t));
+      else if (w.edgeFriction) edgeFriction(A, B, ta, t, Nx, Ny, lam, wa, wb, Apx, Apy, Bpx, Bpy);
       return;
     }
     const C = t < 0 ? A : B, wc = t < 0 ? wa : wb, dx = p.x - C.x, dy = p.y - C.y, d = Math.hypot(dx, dy);
@@ -142,6 +146,16 @@ export function createLetterWorld(opt = {}) {
     p.x += dx / d * lam * wp; p.y += dy / d * lam * wp;
     if (wc) { C.x -= dx / d * lam * wc; C.y -= dy / d * lam * wc; }
     if (wp) friction(p, dx / d, dy / d, lam * wp);
+  }
+  // w.edgeFriction: a solid link resting on a particle that can't move (a fixed point of the scenery, mass 0)
+  // rubs on it: the touching point of the link (ta of A, t of B) slides less, by up to μ × how hard it presses
+  function edgeFriction(A, B, ta, t, nx, ny, lam, wa, wb, Apx, Apy, Bpx, Bpy) {
+    const sum = wa * ta * ta + wb * t * t; if (sum <= 0) return;
+    const dx = (A.x - Apx) * ta + (B.x - Bpx) * t, dy = (A.y - Apy) * ta + (B.y - Bpy) * t, dn = dx * nx + dy * ny, tx = dx - nx * dn, ty = dy - ny * dn, tl = Math.hypot(tx, ty);
+    if (tl < 1e-9) return;
+    const mu = (A.fr + B.fr) / 2, d = lam * sum, f = tl <= d * mu * 1.25 ? 1 : d * mu / tl;
+    if (wa) { A.x -= tx * f * wa * ta / sum; A.y -= ty * f * wa * ta / sum; }
+    if (wb) { B.x -= tx * f * wb * t / sum; B.y -= ty * f * wb * t / sum; }
   }
   function wall(p, nx, ny, depth) { p.x += nx * depth; p.y += ny * depth; friction(p, nx, ny, depth); }
   // The broadphase: a hashed grid in flat typed arrays, rebuilt each substep by counting sort and reused
@@ -181,7 +195,12 @@ export function createLetterWorld(opt = {}) {
     const ps = w.particles;
     for (const p of ps) {
       if (!free(p) || !(p.mask & STATIC)) continue;
-      for (const s of w.segs) segContact(p, s.A, s.B, p.r + s.r, 0, 0);
+      for (const s of w.segs) {
+        // outside the segment's box now and a substep ago, on the same side: it can't have touched or crossed it
+        const r = p.r;
+        if ((p.x < s.x0 - r && p.px < s.x0 - r) || (p.x > s.x1 + r && p.px > s.x1 + r) || (p.y < s.y0 - r && p.py < s.y0 - r) || (p.y > s.y1 + r && p.py > s.y1 + r)) continue;
+        segContact(p, s.A, s.B, p.r + s.r, 0, 0);
+      }
       for (const f of w.floors) {
         const y = f.y - p.r;
         if (p.x < f.x0 || p.x > f.x1 || p.y <= y || p.py > y + Math.max(1, p.r * 0.5)) continue;
@@ -302,7 +321,7 @@ export function createLetterWorld(opt = {}) {
   // stops stepping (resting things jitter by ~0.005 px a tick and never quite stop). It wakes the moment
   // anything could change: a hand or a pin, a particle moved or kicked from outside, particles or links
   // added or removed, gravity, or what the medium does to any particle. w.sleep = false turns it off.
-  const SLEEP_EPS = 0.02, SLEEP_TICKS = 60;
+  const SLEEP_EPS = opt.sleepEps ?? 0.02, SLEEP_TICKS = 60; // (sleepEps: a scene whose heaps hum more than that can ask for more)
   let quiet = 0, asleep = false, sleepSig = '';
   w.sleep = opt.sleep ?? true;
   w.asleep = () => asleep;

@@ -809,6 +809,21 @@ function renderStrandPanel() {
   });
 }
 
+// ── Staircase editor ─────────────────────────────────────────────────────────
+// Scene-level (pieceConfig.stairs). Panel in stairs-editor.js; changes go live (the layer remounts).
+const stairsEditorRoot = document.getElementById('stairsEditorRoot');
+let currentStairs = null, stairsLoaded = false;
+function commitStairs() { applyLiveEditorState(); state.remountStairs?.(); }
+function renderStairsPanel() {
+  if (!stairsEditorRoot) return;
+  renderStairsEditor(stairsEditorRoot, currentStairs, {
+    onEnable: () => { currentStairs = defaultStairsConfig(); commitStairs(); renderStairsPanel(); },
+    onDisable: () => { currentStairs = null; commitStairs(); renderStairsPanel(); },
+    onChange: () => commitStairs(),
+    onRestart: () => state.stairsGame?.restart()
+  });
+}
+
 // ── Telephone mast editor ────────────────────────────────────────────────────
 // Scene-level (pieceConfig.mast). Panel in mast-editor.js; changes go live (the layer remounts).
 const mastEditorRoot = document.getElementById('mastEditorRoot');
@@ -1019,7 +1034,7 @@ function assignEditorTabs() {
     if (title === 'color' || title === 'illustration' || title === 'modifiers') section.dataset.editorTab = 'design';
     if (title === 'dynamics' || title === 'timed button' || title === 'events & effects' || title === 'line effects' || title === 'global' || title === 'bulk import' || title === 'history') section.dataset.editorTab = 'behavior';
     // Scene tab: what belongs to the whole scene, not to the selected paragraph
-    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
+    if (title === 'page' || title === 'force fields' || title === 'ties & knots' || title === 'tangled lines' || title === 'ingrown lines' || title === 'tapeworm' || title === 'telephone mast' || title === 'spaghetti' || title === 'one strand' || title === 'staircase' || title === 'ink drawing' || title === 'floor hole' || title === 'parallax') section.dataset.editorTab = 'scene';
   });
   fontSearch.closest('.editor-row')?.setAttribute('data-editor-tab', 'design');
   document.getElementById('specialAddRow')?.setAttribute('data-editor-tab', 'behavior');
@@ -2250,6 +2265,8 @@ buildConfigFromVisualControls = function buildConfigFromVisualControls(config = 
   else if (inkLoaded) delete config.ink;
   if (currentStrand) config.strand = structuredClone(currentStrand);
   else if (strandLoaded) delete config.strand;
+  if (currentStairs) config.stairs = structuredClone(currentStairs);
+  else if (stairsLoaded) delete config.stairs;
   if (currentPasta) config.pasta = structuredClone(currentPasta);
   else if (pastaLoaded) delete config.pasta;
   if (currentTapeworm) config.tapeworm = structuredClone(currentTapeworm);
@@ -3918,6 +3935,9 @@ refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFrom
   renderInkPanel();
   currentStrand = config.strand ? structuredClone(config.strand) : null;
   strandLoaded = true;
+  currentStairs = config.stairs ? structuredClone(config.stairs) : null;
+  stairsLoaded = true;
+  renderStairsPanel();
   renderStrandPanel();
   currentPasta = config.pasta ? structuredClone(config.pasta) : null;
   pastaLoaded = true;

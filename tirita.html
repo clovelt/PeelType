@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=418';
+    var PEELTYPE_MAIN = './js/main.js?v=419';
     // ?noLoader: no loading screen, just the empty page until the scene is ready (the cover stays,
     // or the half-built interface would show). Decided here, before anything paints: the script
     // next to the loading screen waits for the stylesheet. Kept for the tab, because switching
@@ -29,7 +29,7 @@
       // './x.js'; without this map each of these downloaded twice (two URLs, two copies).
       var v = PEELTYPE_MAIN.split('?v=')[1];
       var shared = ['audio', 'bbcode', 'color', 'draw-path', 'effects', 'events', 'font', 'force-fields',
-        'ingrown', 'layout', 'glyph-script', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry', 'vendor/perfect-freehand'];
+        'ingrown', 'layout', 'glyph-script', 'peel-segments', 'syllables', 'tangled-lines', 'mast', 'pasta', 'letter-world', 'text-water', 'tapeworm', 'line-fx', 'letter-string', 'ink-line', 'stairs', 'sound-fx', 'finale-fx', 'moment-actions', 'ties', 'glyph-atlas', 'letter-canvas', 'letter-gpu', 'world-doc', 'pasta-world', 'materials', 'vendor/geometry', 'vendor/perfect-freehand'];
       var imports = {};
       shared.forEach(function (m) { imports['./js/' + m + '.js'] = './js/' + m + '.js?v=' + v; });
       var map = document.createElement('script');
@@ -1165,6 +1165,12 @@
         <summary data-help="Two faces in profile share one strand of spaghetti that is a line of poetry. Pluck it like a guitar string to bring them closer; once they are close a pull-cord falls from the sky, and pulling it turns the lights out.">One strand</summary>
         <div class="editor-section-body">
           <div id="strandEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A staircase with pictures hung on its wall, each made of lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs; the baggage stays where it lands.">Staircase</summary>
+        <div class="editor-section-body">
+          <div id="stairsEditorRoot"></div>
         </div>
       </details>
       <details class="editor-section" open data-special>

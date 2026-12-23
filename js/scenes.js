@@ -2602,6 +2602,36 @@ export function buildExampleScenes(defaultPieceConfig) {
       blocks: []
     }
   };
+  // Staircase (js/stairs.js): the user's sketch — a staircase with pictures hung on its wall, each a few
+  // lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs.
+  // Game look. The lines are from "Peel after reading"; nails and strokes are measured from the sketch
+  // (strands: where each line starts and which way it hangs, from its nail).
+  scenes.gameStairs = {
+    label: 'Staircase', group: 'game', order: 7,
+    config: {
+      ...structuredClone(defaultPieceConfig),
+      id: 'game-staircase',
+      presetRev: 1, // bump when changing this preset: replaces stored copies (kept in History)
+      // the lettering (font, bold, ink) is the scene's text style (Page section), shared by every game
+      style: { ...gameStyle(defaultPieceConfig.style), fontFamily: GAME_FONT, bold: true },
+      behaviors: {
+        fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
+        stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
+      },
+      stairs: {
+        fontSize: 12, lineWidth: 2.2, parallax: 10,
+        paintings: [
+          { x: 265.5, y: 489.5, strands: [[-33, 12.5, -33, 98.5], [-11.6, 15.5, -5.7, 95.5], [12, 19.5, 17.1, 99.5], [34.9, 23.5, 45.9, 96.5]],
+            text: 'ya no sois\npersonas.\nsois tajadas\nde recuerdos.', textEn: "you're no\nlonger people.\nyou're slices\nof memories." },
+          { x: 561.5, y: 610.5, strands: [[-84, 18.5, -71.7, 102.5], [-55.8, 18.5, -48.4, 102.5], [-37, 20.5, -27.4, 99.5], [-10.6, 17.5, -9.7, 95.5], [17.5, 15.5, 23, 100.5], [42.3, 13.5, 48.6, 101.5], [72, 17.5, 80.3, 98.5]],
+            text: 'esa frase\nestaba\npesando\nen el aire\ncomo si\nfuera\nplomo', textEn: 'that\nsentence\nhung in\nthe air\nas if it\nwere\nlead' },
+          { x: 264.5, y: 786.5, strands: [[-69, 18.5, -62, 139.5], [-32.5, 15.5, -26.8, 136.5], [-2.9, 18.5, 6.4, 131.5], [23.9, 24.5, 34.8, 120.5], [60.5, 25.5, 66.3, 125.5]],
+            text: 'nada nunca\nos podrá\nseparar,\naunque lo\nintentéis', textEn: 'nothing will\never be able\nto tear you\napart even\nif you try' }
+        ]
+      },
+      blocks: []
+    }
+  };
   return scenes;
 }
 

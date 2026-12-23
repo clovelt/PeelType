@@ -1915,6 +1915,58 @@ paragraph id ⟶ id del párrafo
 flag name ⟶ nombre de la marca
 parts without collision, or in collision sets, are approximate ⟶ las piezas sin colisión, o en grupos de colisión, son aproximadas
 heavy: # moving parts, it can slow the page down ⟶ pesado: # piezas móviles, puede ralentizar la página
+Staircase ⟶ Escalera
+A staircase with pictures hung on its wall, each made of lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs; the baggage stays where it lands. ⟶ Una escalera con cuadros colgados en la pared, cada uno hecho de versos bajo un clavo. Despega un verso de la pared y algo baja rodando por la escalera; el equipaje se queda donde cae.
+Pictures made of lines of poetry on a staircase wall: peel a line off and baggage tumbles down. ⟶ Cuadros hechos de versos en la pared de una escalera: despega un verso y cae equipaje rodando.
+Add staircase ⟶ Añadir escalera
+A staircase with pictures on its wall, each made of lines of poetry. Peel a line off and something comes tumbling down the stairs. ⟶ Una escalera con cuadros en la pared, cada uno hecho de versos. Despega un verso y algo baja rodando por la escalera.
+Hang the pictures back on the wall and clear the baggage away ⟶ Volver a colgar los cuadros y retirar el equipaje
+Remove the staircase from this scene ⟶ Quitar la escalera de esta escena
+A picture on the wall: each row of its text hangs as one line under the nail. ⟶ Un cuadro en la pared: cada renglón de su texto cuelga como un verso bajo el clavo.
+Picture 1 ⟶ Cuadro 1
+Picture 2 ⟶ Cuadro 2
+Picture 3 ⟶ Cuadro 3
+Picture 4 ⟶ Cuadro 4
+Picture 5 ⟶ Cuadro 5
+Picture 6 ⟶ Cuadro 6
+Picture 7 ⟶ Cuadro 7
+Picture 8 ⟶ Cuadro 8
+Take this picture (and its nail) off the wall ⟶ Quitar este cuadro (y su clavo) de la pared
+The lines of this picture, one per row: each row hangs side by side under the nail and peels off on its own. ⟶ Los versos de este cuadro, uno por renglón: cada renglón cuelga junto a los demás bajo el clavo y se despega por separado.
+The lines of this picture in English, one per row (empty: the same text). ⟶ Los versos de este cuadro en inglés, uno por renglón (vacío: el mismo texto).
+Nail at ⟶ Clavo en
+Where its nail is on the wall: across and down, in the sketch's own px (the drawing is 1150 wide, 1147 tall). The lines hang under it. ⟶ Dónde está su clavo en la pared: a lo ancho y a lo alto, en px del boceto (el dibujo mide 1150 de ancho y 1147 de alto). Los versos cuelgan debajo.
+Add picture ⟶ Añadir cuadro
+Hang one more picture on the wall, with its own nail ⟶ Colgar otro cuadro en la pared, con su clavo
+Baggage ⟶ Equipaje
+What comes down the stairs, in this order, round and round: suitcase, box, sack, briefcase, trunk, hatbox, backpack, duffel. ⟶ Lo que baja por la escalera, en este orden, una y otra vez: suitcase (maleta), box (caja), sack (saco), briefcase (maletín), trunk (baúl), hatbox (sombrerera), backpack (mochila), duffel (petate).
+Baggage size ⟶ Tamaño del equipaje
+How big the baggage is (1 = as it fits the sketch's steps). ⟶ Cómo de grande es el equipaje (1 = a la medida de los escalones del boceto).
+Baggage weight ⟶ Peso del equipaje
+How heavy the baggage is (1 = a suitcase weighs 30 and the trunk 55; a letter 0.25). ⟶ Cuánto pesa el equipaje (1 = una maleta pesa 30 y el baúl 55; una letra 0,25).
+Grip ⟶ Agarre
+How much the baggage grips the steps, the floor and each other (0 = ice; more and it gets stuck on the stairs). ⟶ Cuánto se agarra el equipaje a los escalones, al suelo y entre sí (0 = hielo; con más se queda atascado en la escalera).
+Air ⟶ Aire
+How much of its speed the baggage keeps each tick (1 = nothing slows it; lower and it floats down and stops on the steps). ⟶ Cuánta velocidad conserva el equipaje en cada paso (1 = nada lo frena; con menos baja flotando y se para en los escalones).
+Push ⟶ Empujón
+How fast the baggage comes in sideways (px a tick when the drawing is 900 px tall). ⟶ Con qué velocidad lateral entra el equipaje (px por paso cuando el dibujo mide 900 px de alto).
+Falls after ⟶ Cae tras
+Seconds between a line coming off the wall and the baggage coming in. ⟶ Segundos entre que un verso se despega de la pared y entra el equipaje.
+Peel at ⟶ Despega a
+How far (letters) past the loose part you pull before the next letter comes off the wall. ⟶ Cuánto (en letras) hay que tirar más allá de la parte suelta para que se despegue la siguiente letra.
+Peel speed ⟶ Velocidad de despegue
+The most letters that come off the wall in a second, however hard you pull. ⟶ El máximo de letras que se despegan de la pared en un segundo, por fuerte que tires.
+How much the hand can lift (a suitcase weighs 30, the trunk 55): heavier than this it only drags. ⟶ Cuánto puede levantar la mano (una maleta pesa 30, el baúl 55): lo que pese más solo se arrastra.
+Thickness of the staircase and the baggage, px when the drawing is 900 px tall. ⟶ Grosor de la escalera y del equipaje, en px cuando el dibujo mide 900 px de alto.
+Nail size ⟶ Tamaño del clavo
+How wide the nails are (× the line width; 0 = no nails). ⟶ Cómo de anchos son los clavos (× el grosor de línea; 0 = sin clavos).
+The ticks of a line peeling and the knocks of the baggage on the steps. ⟶ Los chasquidos de un verso al despegarse y los golpes del equipaje en los escalones.
+Line peeled ⟶ Verso despegado
+Each time a whole line comes off the wall. ⟶ Cada vez que un verso entero se despega de la pared.
+Baggage falls ⟶ Cae equipaje
+Each time a piece of baggage comes in at the top of the stairs. ⟶ Cada vez que una pieza de equipaje entra por lo alto de la escalera.
+Wall bare ⟶ Pared vacía
+When the last line comes off the wall. ⟶ Cuando se despega el último verso de la pared.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

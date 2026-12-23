@@ -98,6 +98,8 @@ const [
   { createPageParallax },
   { createStrandGame },
   { renderStrandEditor, defaultStrandConfig },
+  { createStairsGame },
+  { renderStairsEditor, defaultStairsConfig },
   { createGameSchemes },
   { createInkDrawing },
   { renderInkEditor, defaultInkConfig },
@@ -143,6 +145,8 @@ const [
   import(`./page-parallax.js?v=${_v}`),
   import(`./strand.js?v=${_v}`),
   import(`./strand-editor.js?v=${_v}`),
+  import(`./stairs.js?v=${_v}`),
+  import(`./stairs-editor.js?v=${_v}`),
   import(`./game-schemes.js?v=${_v}`),
   import(`./ink-drawing.js?v=${_v}`),
   import(`./ink-editor.js?v=${_v}`),
@@ -2324,6 +2328,34 @@ function mountStrand() {
   return strandGame;
 }
 state.remountStrand = mountStrand;
+// The staircase (js/stairs.js): pictures made of lines of poetry on a staircase wall; peel a line off and baggage tumbles down.
+let stairsGame = null;
+function mountStairs() {
+  stairsGame?.destroy(); stairsGame = null; state.stairsGame = null;
+  container.querySelectorAll('.stairs-layer').forEach(el => el.remove());
+  const cfg = pieceConfig?.stairs;
+  if (!cfg) return null;
+  const layer = document.createElement('div');
+  layer.className = 'ingrown-layer stairs-layer';
+  container.appendChild(layer);
+  const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
+  stairsGame = createStairsGame(layer, cfg, {
+    lang: storedLocale === 'en' ? 'en' : 'es',
+    fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
+    ink: sceneInk(), paper: schemePaper(),
+    bold: Boolean(pieceConfig.style?.bold),
+    isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
+    runAction: (action, p) => {
+      const lr = layer.getBoundingClientRect(), cr = container.getBoundingClientRect();
+      runTriggerAction(action, { x: lr.left - cr.left + p.x, y: lr.top - cr.top + p.y, vx: 0, vy: -1 });
+    },
+    armAudio: () => armAudio(),
+    onRestart: () => state.clearFinales?.()
+  });
+  state.stairsGame = stairsGame;
+  return stairsGame;
+}
+state.remountStairs = mountStairs;
 // Ink drawing (js/ink-drawing.js): lines drawn by hand in the editor, in the game line style.
 let inkDrawing = null;
 function mountInk() {
@@ -2461,6 +2493,7 @@ mountMast();
 mountPasta();
 mountPageParallax();
 mountStrand();
+mountStairs();
 mountInk();
 const looseParts = [];
 const loosePartDrags = new Map();
@@ -5738,6 +5771,7 @@ async function performSoftReload() {
   mountPasta();
   mountPageParallax();
   mountStrand();
+  mountStairs();
   mountInk();
 
   // Re-init loose parts

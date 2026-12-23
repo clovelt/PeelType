@@ -203,7 +203,7 @@ export const DRAW_COMPONENTS = {
     P({ path: "center", kind: "point", help: "Where the circle sits on this object, in its own frame", advanced: true, def: {"x":0,"y":0} })
   ] },
   instantiator: { title: "Instantiator", word: "Instantiator", group: "input", requires: ["transform"], needsAny: null, help: "Play only: something wired to this puts a copy of a scene into the world here", props: [
-    P({ path: "scene", kind: "string", help: "Which scene a copy is made of", def: "" }),
+    P({ path: "scene", kind: "string", help: "Which scene a copy is made of", def: "", asset: "scene" }),
     P({ path: "offset", kind: "point", help: "Where the copy lands, measured from this object and turned with it", def: {"x":0,"y":0} }),
     P({ path: "source", kind: "entityRef", help: "What fires it — drag a wire here from a button's dot", optional: true, advanced: true })
   ] },
@@ -259,7 +259,7 @@ export const DRAW_COMPONENTS = {
     P({ path: "members", kind: "entityRefList", label: "holds", help: "What moves together — one row per member, in the order they were grouped", def: [] })
   ] },
   instance: { title: "Instance", word: "Instance", group: "structure", requires: ["graphic"], needsAny: null, props: [
-    P({ path: "scene", kind: "string", help: "Which scene this is a copy of.", def: "" }),
+    P({ path: "scene", kind: "string", help: "Which scene this is a copy of.", def: "", asset: "scene" }),
     P({ path: "at", kind: "point", help: "Where the copy sits, in metres.", def: {"x":0,"y":0} }),
     P({ path: "rotation", kind: "number", help: "How far the copy is turned, in degrees.", def: 0 }),
     P({ path: "overrides", kind: "raw", help: "The values this copy changes; they cannot be edited here.", optional: true })

@@ -146,6 +146,11 @@ function eventOptions(st, value) {
   const gone = value && !list.some((e) => e.id === value) ? `<option value="${esc(value)}">${esc(`${shortId(value)} · ${T(st.model.assets?.[value] ? 'sound' : 'missing')}`)}</option>` : '';
   return `<option value="">${esc(T('none'))}</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}${gone}`;
 }
+function sceneOptions(st, component, value) {
+  const { T } = st.api, list = st.model.choices?.[component] || [];
+  const gone = value && !list.some((s) => s.id === value) ? `<option value="${esc(value)}">${esc(st.model.sceneNames?.[value] || `${shortId(value)} · ${T('missing')}`)}</option>` : '';
+  return `<option value="">${esc(T('none'))}</option>${list.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}${gone}`;
+}
 // hearing a sound from the panel: the scene's own player, on an audio context of the editor's
 let hearCtx = null, hearAssets = {}, heard = 0;
 const hearPlayer = makeSound({ ctx: () => hearCtx }, (id) => hearAssets[id]);
@@ -214,7 +219,12 @@ function controls(st, field) {
   const value = getAt(st.comps, field.path);
   switch (p.kind) {
     case 'number': return numberInput(st, field, 'value', help, aria);
-    case 'string': if (p.asset === 'audioEvent') {
+    case 'string': if (p.asset === 'scene') {
+      // one of the document's scenes by name, and the name of the one chosen
+      const select = control(st, field, 'value', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${sceneOptions(st, field.component, value)}</select>`);
+      return select;
+    }
+    if (p.asset === 'audioEvent') {
       const select = control(st, field, 'value', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${eventOptions(st, value)}</select>`);
       return `<div class="dx-sound">${select}${control(st, field, 'gone', (a) => `<small class="dx-gone" ${a} hidden>${esc(T(NOT_HERE))}</small>`)}</div>`;
     }
@@ -295,11 +305,22 @@ function blockOf(st, name) {
     if (info.needsRefs) body += `<div class="dx-note" data-unnamed="${esc(name)}"><small>${esc(T('It only stays once it names the parts it joins.'))}</small></div>`;
     if (name === 'drawing') body += '<div class="dx-group" data-pen></div>';
     body += rowsOf(st, name, treeOf(name), [name]);
+    if (name === 'instance' || name === 'instantiator') body += sceneTools(st, name);
     if (info.props.some((p) => p.advanced)) {
       more = control(st, { component: name, path: [name] }, 'more', (a) => `<button type="button" class="dx-more" ${a} aria-expanded="${openMore.has(name)}" data-help="${esc(T('Show or hide the values that are seldom needed.'))}">${esc(T('More'))}</button>`);
     }
   }
   return `<div class="dx-comp${openMore.has(name) ? ' dx-open' : ''}" data-c="${esc(name)}"><div class="dx-comp-head"><span class="dx-title"${help}>${esc(title)}</span>${remove}</div>${body}${more}</div>`;
+}
+// under a scene field: the chosen scene's name, and for a copy the two things that can be done with it
+function sceneTools(st, component) {
+  const { T } = st.api, sid = st.comps[component]?.scene;
+  if (!st.api.onRenameScene || st.model.sceneNames?.[sid] === undefined) return '';
+  const help = T('What this scene is called in the lists of scenes; every copy of it goes by this name.');
+  const name = `<div class="editor-row inline dx-row"><label data-help="${esc(help)}">${esc(T('Scene name'))}</label><input type="text" spellcheck="false" autocomplete="off" data-scene-name="${esc(sid)}" data-key="scene-name-${esc(component)}" aria-label="${esc(T('Scene name'))}" data-help="${esc(help)}"></div>`;
+  if (component !== 'instance') return name;
+  const tool = (act, label, what) => `<button type="button" class="dx-small" data-scene="${act}" data-key="scene-${act}" data-help="${esc(T(what))}">${esc(T(label))}</button>`;
+  return `${name}<div class="dx-bar">${tool('enter', 'Edit its scene', 'Goes into the scene this is a copy of: what changes there shows on every copy')}${tool('apart', 'Take it apart', 'Puts plain copies of its scene’s parts in its place, each on its own')}</div>`;
 }
 function addSelect(st) {
   const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
@@ -333,6 +354,7 @@ function sync(st) {
   if (mark) mark.textContent = state === 'new' ? T('new') : state === 'edited' ? T('edited') : '';
   if (restore) restore.hidden = state !== 'edited';
   renderPen(st);
+  for (const el of st.root.querySelectorAll('[data-scene-name]')) if (el !== document.activeElement) el.value = st.model.sceneNames?.[el.dataset.sceneName] ?? '';
   for (const note of st.root.querySelectorAll('[data-unnamed]')) note.hidden = !UNNAMED[note.dataset.unnamed]?.(st.comps[note.dataset.unnamed] || {});
   for (const el of st.root.querySelectorAll('[data-f]')) {
     const f = st.fields[Number(el.dataset.f)];
@@ -344,6 +366,7 @@ function sync(st) {
       const word = p.kind === 'points' ? (n === 1 ? '1 corner' : '# corners') : (n === 1 ? '1 value' : '# values');
       el.textContent = value === undefined && p.kind !== 'points' ? '—' : T(word).replace('#', n);
     } else if (f.part === 'gone') el.hidden = !eventAbsent(st.model.assets, value, () => st.api.refresh?.());
+    else if (p?.asset === 'scene') { refresh(el, sceneOptions(st, f.component, value)); el.value = typeof value === 'string' ? value : ''; }
     else if (p?.asset === 'audioEvent') { refresh(el, eventOptions(st, value)); el.value = typeof value === 'string' ? value : ''; }
     else if (f.part === 'set') el.checked = typeof value === 'boolean';
     else if (f.part === 'component' || f.part === 'addref') { if (f.part === 'addref') refresh(el, refOptions(st, f, value || [])); el.value = ''; }
@@ -388,6 +411,8 @@ function shapeOf(st) {
   };
   const names = orderedNames(st.comps);
   for (const n of names) if (DRAW_COMPONENTS[n]) walk(treeOf(n), st.comps[n], n);
+  // (the name row is there only for a scene that exists)
+  for (const n of ['instance', 'instantiator']) if (st.comps[n]) lengths.push(n, st.comps[n].scene);
   return JSON.stringify([st.model.sceneId, st.model.id, names, lengths, entityWord(st.comps), st.api.T('Add…'), Boolean(st.api.onPick)]);
 }
 
@@ -453,6 +478,7 @@ function edit(st, el, wait) {
   if (f.part === 'set') return write(st, f.path, el.checked ? false : undefined, named);
   if (p.kind === 'boolean') return write(st, f.path, el.checked, named);
   if (p.kind === 'enum' || p.kind === 'entityRef') return write(st, f.path, el.value === '' ? undefined : el.value, named);
+  if (p.asset === 'scene') return write(st, f.path, el.value, named);
   if (p.kind === 'string') return write(st, f.path, p.optional && el.value === '' ? undefined : el.value, named, wait);
   if (p.kind === 'color') {
     const color = Array.isArray(current) ? current.slice() : [...(p.def || [1, 1, 1, 1])];
@@ -525,6 +551,7 @@ function listen(st) {
   root.addEventListener('input', (e) => { if (mine(e) && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.dataset.f) edit(st, e.target, true); });
   root.addEventListener('change', (e) => {
     if (!st.building && mine(e) && e.target.dataset.brush) { brushChange(e.target); return; }
+    if (!st.building && mine(e) && e.target.dataset.sceneName) { flush(st); st.api.onRenameScene(e.target.dataset.sceneName, e.target.value); return; }
     if (!st.building && mine(e) && e.target.dataset.paint) { flush(st); paint(st, e.target); return; }
     if (st.building || !mine(e) || !e.target.dataset.f) return;
     const el = e.target;
@@ -534,6 +561,7 @@ function listen(st) {
   root.addEventListener('click', (e) => {
     const b = mine(e) && e.target.closest('button');
     if (!b) return;
+    if (b.dataset.scene) { flush(st); if (b.dataset.scene === 'enter') st.api.onEnter(); else st.api.onApart(); return; }
     if (b.dataset.penDo) { flush(st); st.api.onArm(st.model.armed === b.dataset.penDo ? null : b.dataset.penDo); } else press(st, b);
   });
   // on leaving a field it shows what was really written (clamped, or the old value)
@@ -713,7 +741,7 @@ async function removeSound(st, id) {
     const after = E.applyAssets(now.fileAssets, patch);
     for (const clip of before[id]?.content?.clips || []) {
       const still = Object.values(after).some((a) => a?.kind === 'audioEvent' && a.content?.clips?.includes(clip))
-        || Object.values(now.entities).some((e) => names(e.components, clip).length);
+        || [...Object.values(now.entities), ...(st.model.others || [])].some((e) => names(e.components, clip).length);
       if (!still && after[clip]?.kind === 'sound') patch = E.patchRemoveAsset(patch, clip, now.fileAssets);
     }
     return patch;
@@ -777,6 +805,7 @@ function listenParts(st) {
       e.target.value = '';
       if (files.length) addSounds(st, files);
     } else if (gravity(e)) flushSetting(st);
+    else if (e.target.matches?.('[data-inside-name]')) st.api.onRenameScene(e.target.dataset.insideName, e.target.value);
     else if (e.target.matches?.('[data-scope]')) st.api.onScope(e.target.value);
   });
   root.addEventListener('focusout', (e) => {
@@ -796,6 +825,8 @@ function listenParts(st) {
     if (b.dataset.snd) pressSound(st, b);
     else if (b.dataset.id !== undefined) st.api.onSelect(b.dataset.id, e.shiftKey);
     else if (b.dataset.do === 'cancel') st.api.onArm(null);
+    else if (b.dataset.do === 'leave') st.api.onLeave();
+    else if (b.dataset.do === 'make') st.api.onMake();
     else if (b.dataset.do === 'menu') {
       const r = b.getBoundingClientRect(), items = [];
       for (const [head, kinds] of KINDS) {
@@ -820,15 +851,22 @@ export function renderDrawParts(root, model, api) {
   st.model = model;
   st.api = api;
   const { T } = api;
-  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div></div><div></div><div></div><div></div><div data-sounds></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
-  const [scope, add, list, scene, sounds] = root.querySelector(':scope > .dx-parts').children;
+  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div data-inside></div><div></div><div></div><div></div><div></div><div data-sounds></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
+  const [inside, scope, add, list, scene, sounds] = root.querySelector(':scope > .dx-parts').children;
+
+  // inside a copy's scene: where this is, and the way back
+  const at = model.inside;
+  const nameHelp = T('What this scene is called in the lists of scenes; every copy of it goes by this name.');
+  put(inside, at ? `<div class="dx-section">${esc(T('Inside a scene'))}</div><div class="editor-row inline dx-row"><label data-help="${esc(nameHelp)}">${esc(T('Scene name'))}</label><input type="text" spellcheck="false" autocomplete="off" data-inside-name="${esc(at.id)}" data-key="inside-name" aria-label="${esc(T('Scene name'))}" data-help="${esc(nameHelp)}"></div><div class="dx-bar"><button type="button" class="dx-small" data-do="leave" data-key="leave" data-help="${esc(T('Leaves this scene for the one that holds the copy. Escape does the same with nothing chosen.'))}">${esc(T('Back out'))}</button></div>` : '');
+  const nameField = inside.querySelector('[data-inside-name]');
+  if (nameField && nameField !== document.activeElement) nameField.value = at.name;
 
   const scenes = model.scenes || [];
   const scopeHelp = T('Which scene you are editing: this page’s own, or one placed on it.');
   put(scope, scenes.length < 2 ? '' : `<div class="editor-row inline dx-row"><label data-help="${esc(scopeHelp)}">${esc(T('Editing'))}</label><select data-scope data-key="scope" aria-label="${esc(T('Editing'))}" data-help="${esc(scopeHelp)}">${scenes.map((s) => `<option value="${esc(s.sceneId)}"${s.sceneId === model.scope ? ' selected' : ''}>${esc(s.own ? T('This page') : s.name || s.path || shortId(s.sceneId))}</option>`).join('')}</select></div>`);
 
   const armed = KINDS.flatMap(([, kinds]) => kinds).find(([kind]) => kind === model.armed);
-  put(add, `<div class="dx-bar"><button type="button" class="dx-small" data-do="menu" data-key="menu" data-help="${esc(T('Choose something to place on the page.'))}">${esc(T('Add'))}</button>${armed ? `<span class="dx-armed" data-help="${esc(T(armed[2]))}">${esc(T(model.armed === 'drawing' ? 'Drag on the page to draw:' : 'Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span><button type="button" class="dx-small" data-do="cancel" data-key="cancel" data-help="${esc(T('Stop placing.'))}">${esc(T('Cancel'))}</button>` : ''}</div>${model.armed === 'drawing' ? brushHtml(T) : ''}`);
+  put(add, `<div class="dx-bar"><button type="button" class="dx-small" data-do="menu" data-key="menu" data-help="${esc(T('Choose something to place on the page.'))}">${esc(T('Add'))}</button>${!armed && api.onMake && model.selected?.length ? `<button type="button" class="dx-small" data-do="make" data-key="make" data-help="${esc(T('Moves them into a new scene and puts one copy of it where they were'))}">${esc(T('Make a scene of these'))}</button>` : ''}${armed ? `<span class="dx-armed" data-help="${esc(T(armed[2]))}">${esc(T(model.armed === 'drawing' ? 'Drag on the page to draw:' : 'Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span><button type="button" class="dx-small" data-do="cancel" data-key="cancel" data-help="${esc(T('Stop placing.'))}">${esc(T('Cancel'))}</button>` : ''}</div>${model.armed === 'drawing' ? brushHtml(T) : ''}`);
   fillBrush(add);
 
   const selected = new Set(model.selected || []);

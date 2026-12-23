@@ -1490,7 +1490,10 @@ const uxWDLoad = () => uxWD ? Promise.resolve(uxWD) : Promise.all([
 ]).then(([m, mat]) => { uxMatLib = mat; return (uxWD = m); });
 const uxW = { sel: null, drag: null, sig: '', raf: 0 };
 // the parts of a draw scene (further down): what is picked, which create tool is armed, which scene is edited
-const uxDx = { mods: null, wait: null, edit: null, host: null, sel: null, armed: null, scope: null };
+// into: the copy of a scene that was entered ({ sceneId, path, stack: [instance ids] }), kept for the tab
+// (the editor's Undo loads the whole page again)
+const uxDx = { mods: null, wait: null, edit: null, host: null, sel: null, armed: null, scope: null,
+  into: (() => { try { return JSON.parse(sessionStorage.getItem('tirita.partsInside')); } catch { return null; } })() };
 const uxDrawRoot = document.getElementById('uxDrawRoot');
 state.worldEditLayout = null; // the screen being placed (null: whatever this screen is)
 state.worldPlacing = false;   // handles on, the game doesn't take the mouse
@@ -2851,16 +2854,17 @@ document.addEventListener('input', (e) => { // capture: before any panel reads t
 // js/draw-inspector.js shows every component's values. An edit is the scene's patch in
 // <game config>.world (js/draw-edits.js): one undo step, and the game takes it at once, without remounting.
 function uxDxLoad() {
-  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits']
-    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits]) => (uxDx.mods = { edit, insp, edits })));
+  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits', 'draw-scenes']
+    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits, scenes]) => (uxDx.mods = { edit, insp, edits, scenes, views: scenes.createSceneViews() })));
 }
 function uxDxGame() {
   const g = uxWD ? uxWorldGame() : null;
   return g && UX_DRAW_GAMES.includes(g.key) && typeof g.inst.editScenes === 'function' ? g : null;
 }
-function uxDxScenes(g) { try { return g.inst.editScenes() || []; } catch { return []; } }
+// every draw scene on the page as a view: copies folded into their part, the entered one seen from inside
+function uxDxScenes(g) { try { const all = g.inst.editScenes() || []; return uxDx.mods ? uxDx.mods.views(all, uxDx.into) : all; } catch (e) { console.warn('draw tools:', e); return []; } }
 // the scene being edited: the page's own unless another was chosen
-function uxDxScene(g) { const all = uxDxScenes(g); return all.find(sc => sc.sceneId === uxDx.scope && sc.path === uxDx.path) || all.find(sc => sc.sceneId === uxDx.scope) || all.find(sc => sc.own) || all[0] || null; }
+function uxDxScene(g) { const all = uxDxScenes(g), into = uxDx.into; return (into && all.find(sc => sc.pageSceneId === into.sceneId && sc.path === into.path)) || all.find(sc => sc.sceneId === uxDx.scope && sc.path === uxDx.path) || all.find(sc => sc.sceneId === uxDx.scope) || all.find(sc => sc.own) || all[0] || null; }
 // a scene placed more than once: its parts are edited on the copy that was picked last (the object `id` on the page)
 function uxDxCopy(id) {
   const g = uxDx.edit && uxDxGame(), sc = g && uxDxScene(g);
@@ -2870,7 +2874,15 @@ function uxDxCopy(id) {
   uxDx.edit.setScope(it.sceneId, it.path);
   uxDxRender();
 }
-function uxDxWrite(sceneId, patch, name) {
+// the view a key names ('page' or 'page>scene'), also one that has been left since
+function uxDxView(g, key) {
+  const seen = uxDxScenes(g).find(x => x.sceneId === key);
+  if (seen) return seen;
+  const [page, scene] = String(key).split('>'), item = (g.inst.editScenes() || []).find(x => x.sceneId === page);
+  return item ? uxDx.mods.scenes.sceneView(item, scene || item.root, item.toPx) : null;
+}
+// the patch of one of the page's draw scenes, whole: one undo step
+function uxDxPut(sceneId, patch, name) {
   const g = uxDxGame(), M = uxDx.mods;
   if (!g || !M) return;
   const cfg = cfgNow(), gc = cfg[g.key];
@@ -2881,10 +2893,63 @@ function uxDxWrite(sceneId, patch, name) {
   g.inst.setWorld?.(world);
   requestAnimationFrame(() => requestAnimationFrame(uxDxSync));
 }
+// a change made in a view (its own patch)
+function uxDxWrite(key, patch, name) {
+  const g = uxDxGame(), view = g && uxDx.mods && uxDxView(g, key);
+  if (view) uxDxPut(view.pageSceneId, uxDx.mods.scenes.wrapPatch(view, patch), name);
+}
 // one change to the scene as it is now (never to a copy read earlier)
-function uxDxChange(sceneId, name, change) {
-  const g = uxDxGame(), sc = g && uxDxScenes(g).find(x => x.sceneId === sceneId);
-  if (sc) uxDxWrite(sceneId, change(sc, uxDx.mods.edits), name);
+function uxDxChange(key, name, change) {
+  const g = uxDxGame(), sc = g && uxDxView(g, key);
+  if (sc) uxDxWrite(key, change(sc, uxDx.mods.edits), name);
+}
+/* ----- scenes inside a scene ----- */
+// into a copy's scene, or back out of it (`stack`: the copies entered, outermost first)
+function uxDxInto(stack, chosen = []) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  if (!sc) return;
+  uxDx.into = stack.length ? { sceneId: sc.pageSceneId, path: sc.path, stack } : null;
+  try { if (uxDx.into) sessionStorage.setItem('tirita.partsInside', JSON.stringify(uxDx.into)); else sessionStorage.removeItem('tirita.partsInside'); } catch {}
+  const now = uxDxScene(g);
+  uxDx.scope = now.sceneId; uxDx.path = now.path; uxDx.sel = null; uxDx.armed = null;
+  uxDx.edit?.arm(null);
+  uxDx.edit?.setScope(now.sceneId, now.path);
+  uxDxChoose(chosen);
+}
+const uxDxEnter = (id) => { const g = uxDxGame(), sc = g && uxDxScene(g); if (sc?.entities[id]?.components.instance) uxDxInto([...sc.chain.map(c => c.inst), id]); };
+function uxDxLeave() {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  if (sc?.chain.length) uxDxInto(sc.chain.slice(0, -1).map(c => c.inst), [sc.chain.at(-1).inst]);
+}
+function uxDxChoose(ids) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  uxDx.sel = sc && ids.length ? { sceneId: sc.sceneId, ids: [...ids] } : null;
+  uxDx.edit?.refresh();
+  uxDx.edit?.select(ids, { quiet: true });
+  uxDxRender();
+}
+function uxDxMake(ids) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  if (!sc) return;
+  const M = uxDx.mods.scenes, sceneId = `scene-${[...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
+  const made = M.makeScene(sc, ids, { sceneId, name: M.newSceneName(sc.scenes, T('Scene')) });
+  if (made.error === 'fixed') return showToast(T('The camera and the walls stay on the page: no scene was made.'), 5000);
+  if (made.error === 'crossing') return showToast(T('A joint or a wire runs between a chosen part and one that stays: no scene was made.'), 5000);
+  if (made.error) return;
+  uxDxPut(sc.pageSceneId, made.patch, T('Make a scene'));
+  uxDxChoose([made.id]);
+}
+function uxDxApart(id) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  const done = sc && uxDx.mods.scenes.takeApart(sc, id);
+  if (!done || done.error) return;
+  uxDxPut(sc.pageSceneId, done.patch, T('Take it apart'));
+  uxDxChoose(done.ids);
+}
+function uxDxRename(sceneId, name) {
+  const g = uxDxGame(), sc = g && uxDxScene(g), next = name.trim();
+  if (!sc || !next || !sc.scenes[sceneId] || sc.scenes[sceneId].name === next) return;
+  uxDxPut(sc.pageSceneId, uxDx.mods.scenes.renameScene(sc, sceneId, next), `${T('Rename scene')} · ${next}`);
 }
 function uxDxSelect(sel, fromPage) {
   uxDx.sel = sel && sel.ids?.length ? { sceneId: sel.sceneId, ids: [...sel.ids] } : null;
@@ -2905,25 +2970,31 @@ function uxDxRender() {
   const M = uxDx.mods, all = uxDxScenes(g), names = new Map();
   for (const it of uxWorldInstances(g.st.doc)) if (!names.has(it.inst.scene)) names.set(it.inst.scene, it.name);
   const scenes = [];
-  for (const x of all) if (!scenes.some(y => y.sceneId === x.sceneId)) scenes.push({ sceneId: x.sceneId, path: x.path, own: x.own, name: x.own ? T('This page') : names.get(x.sceneId) || x.sceneId });
+  for (const x of all) if (!x.nested && !scenes.some(y => y.sceneId === x.sceneId)) scenes.push({ sceneId: x.sceneId, path: x.path, own: x.own, name: x.own ? T('This page') : names.get(x.sceneId) || x.sceneId });
+  // the document's scenes by name: a copy cannot be of a scene that holds this one
+  const list = M.scenes.sceneList(sc.scenes, sc.root, T('Scene'));
+  const choices = { instance: list.filter(x => !M.scenes.sceneHolds(sc.scenes, x.id, sc.scene)), instantiator: list };
+  const inside = sc.nested ? { id: sc.nested, name: list.find(x => x.id === sc.nested)?.plain || T('Scene') } : null;
   const states = {};
   for (const id of Object.keys(sc.entities)) { const st = M.edits.patchState(sc.patch, id, sc.fileEntities); if (st) states[id] = st; }
   const sel = uxDx.sel?.sceneId === sc.sceneId ? uxDx.sel.ids.filter(id => sc.entities[id]) : [];
   const assets = M.edits.applyAssets(sc.fileAssets, sc.patch); // this scene's own, with what the editor changed
-  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets }, {
+  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets }, {
     T, menu: uxOpenCtx, icon: I, refresh: uxDxRender, confirm: (message, label) => showConfirm(message, label, true),
     onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
-    onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
+    onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.into = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
+    onLeave: uxDxLeave, onRenameScene: uxDxRename, onMake: () => uxDxMake(sel),
     onArm: uxDxArm,
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
-  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: sc.entities, assets, state: states[id] || '', armed: uxDx.armed } : null, {
+  M.insp.renderDrawInspector(uxDrawRoot.lastChild, id ? { sceneId, id, components: sc.entities[id].components, entities: { ...sc.entities, ...sc.members }, choices, sceneNames: Object.fromEntries(list.map(x => [x.id, x.plain])), assets, state: states[id] || '', armed: uxDx.armed } : null, {
     T, refresh: uxDxRender,
     onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, components, now.fileEntities)),
     onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
     onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
+    onEnter: () => uxDxEnter(id), onApart: () => uxDxApart(id), onRenameScene: uxDxRename,
     ...(uxDx.edit ? { onPick: (filter, done) => uxDx.edit.pickPart(filter, done), onArm: uxDxArm, onRecolor: (layer, face, color) => { uxDx.edit.setScope(sceneId); uxDx.edit.recolor(id, layer, face, color); } } : {})
   });
 }
@@ -2939,8 +3010,8 @@ function uxDxSync() {
   if (!uxDx.mods) { uxDxLoad().then(uxDxSync).catch(e => console.warn('draw tools:', e)); return; }
   if (host && !uxDx.edit) { // made with the game (the panel's Delete goes through them); on the page only with Select
     uxDx.host = host;
-    uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => uxDxGame()?.inst || null, api: {
-      T, menu: uxOpenCtx, write: uxDxWrite, keyLabel: (combo) => X.keyLabel?.(combo) || '',
+    uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => { const now = uxDxGame(); return now && { editScenes: () => uxDxScenes(now) }; }, api: {
+      T, menu: uxOpenCtx, write: uxDxWrite, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake, note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // where a marquee may start: not on a placed object or its handles (those are dragged)
       empty: (e) => !e.target.closest?.('[data-h]') && !uxWorldHit(e),
       onSelect: (sel) => uxDxSelect(sel, true),
@@ -2948,8 +3019,17 @@ function uxDxSync() {
     } });
     // a click that reaches the object handles under the tools picked no part
     host.addEventListener('pointerdown', (e) => { if (uxDx.sel && !e.shiftKey && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);
+    const entered = uxDx.into && uxDxScene(g);
+    if (entered?.nested) { uxDx.scope = entered.sceneId; uxDx.path = entered.path; }
     if (uxDx.scope) uxDx.edit.setScope(uxDx.scope, uxDx.path || null);
     if (uxDx.sel) uxDx.edit.select(uxDx.sel.ids, { quiet: true });
+  }
+  if (uxDx.edit && uxDx.into) {
+    const sc = uxDxScene(g);
+    if (sc && sc.pageSceneId === uxDx.into.sceneId && sc.path === uxDx.into.path && sc.chain.length < uxDx.into.stack.length) {
+      uxDx.into = sc.chain.length ? { ...uxDx.into, stack: sc.chain.map(c => c.inst) } : null;
+      uxDx.scope = sc.sceneId; uxDx.edit.setScope(sc.sceneId, sc.path);
+    }
   }
   if (uxDx.edit) {
     uxDx.edit.setActive(on);

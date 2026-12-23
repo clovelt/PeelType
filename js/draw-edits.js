@@ -1,6 +1,10 @@
 // draw-edits.js — the editor's changes to a draw scene (docs/prefabs-schema.md §9), kept beside it:
 //   draw.patch = { entities: { id: { id, components } }, removed: [id, …], settings: { … },
-//                  assets: { id: asset }, removedAssets: [id, …] }
+//                  assets: { id: asset }, removedAssets: [id, …],
+//                  scenes: { sceneId: { new, name, entities, removed, exposed } }, unfold: true }
+// `scenes` holds what changed in the document's other scenes (a scene inside a scene), and whole new ones.
+// `unfold` says the placed copies (his `instance`) are made again from the scenes as edited; a patch
+// without it and without `scenes` is laid over the copies as the file's reader made them, as before.
 // An entry of `entities` is a whole entity as edited: it takes the place of the file's own, or is new.
 // `removed` lists the file's entities that were deleted. `settings` are the scene settings that changed.
 // `assets` are the assets added or changed (whole, like entities), `removedAssets` the file's own that
@@ -9,21 +13,47 @@
 // The file itself is never rewritten, so a patch is small and an edit is undone by dropping its entry.
 // Everything here is pure: a function returns a new patch and leaves the one it was given alone.
 
-import { tidyDrawEntities } from './draw-upgrade.js';
+import { tidyDrawEntities, upgradeDrawDoc, DRAW_VERSION } from './draw-upgrade.js';
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const ids = v => (Array.isArray(v) ? v.filter(id => typeof id === 'string') : []);
 export const emptyPatch = () => ({ entities: {}, removed: [], settings: {}, assets: {}, removedAssets: [] });
+// a copy's part, under the id it runs as: 'instance/member'
+export const isMemberId = id => { const s = id.indexOf('/'); return s > 0 && s < id.length - 1; };
+export const authoredOf = ents => Object.fromEntries(Object.entries(ents || {}).filter(([id]) => !isMemberId(id)));
+function readScene(sc) {
+  const out = { entities: isObj(sc?.entities) ? sc.entities : {}, removed: ids(sc?.removed) };
+  if (sc?.new) out.new = true;
+  if (typeof sc?.name === 'string') out.name = sc.name;
+  if (Array.isArray(sc?.exposed)) out.exposed = ids(sc.exposed);
+  return out;
+}
 export function readPatch(patch) {
-  return {
+  const out = {
     entities: isObj(patch?.entities) ? patch.entities : {},
     removed: ids(patch?.removed),
     settings: isObj(patch?.settings) ? patch.settings : {},
     assets: isObj(patch?.assets) ? patch.assets : {},
     removedAssets: ids(patch?.removedAssets)
   };
+  if (isObj(patch?.scenes) && Object.keys(patch.scenes).length) out.scenes = patch.scenes;
+  if (patch?.unfold) out.unfold = true;
+  return out;
+}
+// one scene of the patch's `scenes`, readable whether it is there or not
+export const patchScene = (patch, sceneId) => readScene(patch?.scenes?.[sceneId]);
+// that scene's changes replaced (nothing left in it: taken out)
+export function patchWithScene(patch, sceneId, entry) {
+  const p = readPatch(patch), scenes = { ...(p.scenes || {}) }, sc = readScene(entry);
+  if (sc.new || sc.name !== undefined || sc.exposed || Object.keys(sc.entities).length || sc.removed.length) {
+    if (!sc.removed.length) delete sc.removed;
+    scenes[sceneId] = sc;
+  } else delete scenes[sceneId];
+  const out = { ...p, scenes };
+  if (!Object.keys(scenes).length) delete out.scenes;
+  return out;
 }
 // null when nothing is left in it (the scene is the file's again)
 export function trimPatch(patch) {
@@ -33,17 +63,50 @@ export function trimPatch(patch) {
   if (Object.keys(p.settings).length) out.settings = p.settings;
   if (Object.keys(p.assets).length) out.assets = p.assets;
   if (p.removedAssets.length) out.removedAssets = p.removedAssets;
+  if (p.scenes) out.scenes = p.scenes;
+  if (p.unfold && Object.keys(out).length) out.unfold = true;
   return Object.keys(out).length ? out : null;
 }
 
 // the scene as it runs: the file's entities with the patch over them, then tidied as his loader would
-// (defaults filled in, references to deleted entities cleared, a link with one end removed)
-export function applyDrawPatch(fileEntities, fileSettings, patch, fileAssets) {
-  const p = readPatch(patch), gone = new Set(p.removed), ents = {};
-  for (const [id, e] of Object.entries(fileEntities || {})) if (!gone.has(id)) ents[id] = e;
-  for (const [id, e] of Object.entries(p.entities)) if (isObj(e?.components)) ents[id] = { ...e, id };
-  const edited = Object.keys(p.entities).length || p.removed.length;
-  return { entities: edited ? tidyDrawEntities(ents) : ents, settings: { ...(fileSettings || {}), ...p.settings }, assets: applyAssets(fileAssets, p) };
+// (defaults filled in, references to deleted entities cleared, a link with one end removed).
+// doc: { scenes, root, scripts }, the file's scenes. With it, `scenes` comes back too: every scene as it runs.
+export function applyDrawPatch(fileEntities, fileSettings, patch, fileAssets, doc) {
+  const p = readPatch(patch), unfold = Boolean(doc && (p.unfold || p.scenes));
+  const settings = { ...(fileSettings || {}), ...p.settings }, assets = applyAssets(fileAssets, p);
+  const over = (ents, own, mine) => {
+    const gone = new Set(own.removed), out = {};
+    for (const [id, e] of Object.entries(ents || {})) if (!gone.has(id)) out[id] = e;
+    for (const [id, e] of Object.entries(own.entities)) if (mine(id) && isObj(e?.components)) out[id] = { ...e, id };
+    return out;
+  };
+  if (!unfold) {
+    const ents = over(fileEntities, p, () => true);
+    const run = Object.keys(p.entities).length || p.removed.length ? tidyDrawEntities(ents) : ents;
+    return { entities: run, settings, assets, ...(doc ? { scenes: { ...doc.scenes, [doc.root]: { ...doc.scenes[doc.root], entities: run } } } : {}) };
+  }
+  // the copies are made again from the scenes as they are now, by his loader
+  const scenes = {};
+  for (const sid of new Set([...Object.keys(doc.scenes), ...Object.keys(p.scenes || {})])) {
+    const base = doc.scenes[sid] || {}, root = sid === doc.root, own = root ? p : patchScene(p, sid), extra = patchScene(p, sid);
+    const ents = over(authoredOf(root ? fileEntities : base.entities), own, id => !isMemberId(id));
+    const sc = { ...base, entities: ents };
+    if (extra.name !== undefined) sc.name = extra.name;
+    const exposed = [...(sc.exposed || []), ...(extra.exposed || [])];
+    if (exposed.length) sc.exposed = [...new Set(exposed)].filter(id => ents[id]);
+    scenes[sid] = sc;
+  }
+  const made = upgradeDrawDoc({ version: DRAW_VERSION, root: doc.root, scenes, ...(doc.scripts ? { scripts: doc.scripts } : {}) }).scenes;
+  // a copy's part that was edited or deleted on its own (a patch from before scenes could be entered)
+  let entities = made[doc.root].entities;
+  const gone = p.removed.filter(isMemberId), edits = Object.entries(p.entities).filter(([id, e]) => isMemberId(id) && isObj(e?.components));
+  if (gone.length || edits.length) {
+    for (const id of gone) delete entities[id];
+    for (const [id, e] of edits) entities[id] = { ...e, id };
+    entities = tidyDrawEntities(entities);
+    made[doc.root] = { ...made[doc.root], entities };
+  }
+  return { entities, settings, assets, scenes: made };
 }
 // the file's assets with the patch over them
 export function applyAssets(fileAssets, patch) {

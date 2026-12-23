@@ -83,16 +83,16 @@ export function objectsBaseDoc() {
 // a draw scene as it runs: the file's content where the document only names it, then the editor's patch.
 // Also what the editor needs to change it: the file's own entities, settings and assets, before the patch.
 // docAssets: the document's assets, which are the file's own for a scene kept inline (a prefab).
-export function drawForRun(draw, docAssets) {
+export function drawForRun(draw, docAssets, scripts) {
   const content = draw.scenes ? null : drawContent(draw.src);
   if (!draw.scenes && !content) return null;
   const full = content ? { ...draw, root: content.root, scenes: content.scenes, settings: content.settings } : draw;
   const root = full.scenes[full.root] || { entities: {} }, patch = trimPatch(draw.patch);
-  const file = { entities: root.entities || {}, settings: full.settings || {}, assets: (content ? content.assets : docAssets) || {} };
+  const file = { entities: root.entities || {}, settings: full.settings || {}, assets: (content ? content.assets : docAssets) || {}, scenes: full.scenes };
   if (!patch) return { draw: full, assets: content?.assets || null, file, patch: null };
-  const run = applyDrawPatch(file.entities, file.settings, patch, file.assets);
+  const run = applyDrawPatch(file.entities, file.settings, patch, file.assets, { scenes: full.scenes, root: full.root, scripts });
   const touched = patch.assets || patch.removedAssets;
-  return { draw: { ...full, settings: run.settings, scenes: { ...full.scenes, [full.root]: { ...root, entities: run.entities } } }, assets: touched ? run.assets : content?.assets || null, file, patch };
+  return { draw: { ...full, settings: run.settings, scenes: run.scenes }, assets: touched ? run.assets : content?.assets || null, file, patch };
 }
 
 export function createObjectsGame(host, rawConfig, hooks = {}) {
@@ -133,6 +133,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
 
   // ── the file's scripts: found, and run only with the person's yes ──
   let code = null, codeOn = false, codeBroken = false; // code: { scripts, bundle, hash }
+  let fileScripts; // the opened file's script components, so their fields are known when copies are made again
   let starting = 0; // ticks since the scripts were started, while their start is still marked
   const started = () => { if (starting) { starting = 0; startMark(null); } };
   window.addEventListener('pagehide', started);
@@ -140,6 +141,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   async function openScripts() {
     try {
       const file = await (cfg.source.url ? fetchDrawFile(cfg.source.url) : loadDrawFile(cfg.source.store));
+      fileScripts = file?.scripts;
       const found = scriptsOf(file);
       if (!found || !alive) return;
       code = { ...found, hash: await scriptsHash(found) };
@@ -190,7 +192,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     editable = [];
     for (const e of r.entities) {
       if (!e.draw) continue;
-      const run = drawForRun(e.draw, doc.assets); // a file that could not be read leaves its place empty
+      const run = drawForRun(e.draw, doc.assets, e.path === '@draw' ? fileScripts : undefined); // a file that could not be read leaves its place empty
       if (!run) continue;
       if (run.assets) Object.assign(assets, run.assets);
       for (const id of run.patch?.removedAssets || []) delete assets[id];
@@ -328,7 +330,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     // that scene's patch: <config>.world.scenes[sceneId].draw.patch (js/draw-edits.js).
     editScenes: () => (built ? bodies.items().map(it => {
       const e = editable.find(x => x.path === it.path), d = e?.run.draw;
-      return e ? { sceneId: e.sceneId, path: it.path, scenePath: it.scenePath, own: it.own, prefix: it.prefix, toPx: it.toPx, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets, fileAssets: e.run.file.assets } : null;
+      return e ? { sceneId: e.sceneId, path: it.path, scenePath: it.scenePath, own: it.own, prefix: it.prefix, toPx: it.toPx, root: d.root, scenes: d.scenes, fileScenes: e.run.file.scenes, entities: d.scenes[d.root].entities, settings: d.settings || {}, fileEntities: e.run.file.entities, fileSettings: e.run.file.settings, patch: e.run.patch, assets: allAssets, fileAssets: e.run.file.assets } : null;
     }).filter(Boolean) : []),
     debug: () => ({
       W, H, k, layout: layoutName, loading, loadError, built, ticks: tickNo, entities: bodies.count, pxPerMetre: bodies.pxPerMetre,

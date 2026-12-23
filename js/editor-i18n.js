@@ -2579,6 +2579,22 @@ The wire changes this drive’s value while the button is pressed or something i
 The wire puts a copy of a scene into the world on each press, or each time something enters. ⟶ El cable pone una copia de una escena en el mundo con cada pulsación, o cada vez que entra algo.
 The wire starts the scene over on a press, or when something enters. ⟶ El cable reinicia la escena al pulsar, o cuando entra algo.
 The wire pushes while the button is pressed or something is in the sensor. ⟶ El cable empuja mientras el botón está pulsado o hay algo en el sensor.
+Edit its scene ⟶ Editar su escena
+Goes into the scene this is a copy of: what changes there shows on every copy ⟶ Entra en la escena de la que esto es una copia: lo que cambie allí se ve en todas las copias
+Take it apart ⟶ Separar en piezas
+Puts plain copies of its scene’s parts in its place, each on its own ⟶ Pone en su lugar copias sueltas de las piezas de su escena
+Make a scene of these ⟶ Hacer una escena con estas
+Moves them into a new scene and puts one copy of it where they were ⟶ Las pasa a una escena nueva y pone una copia de ella donde estaban
+Make a scene ⟶ Hacer una escena
+The camera and the walls stay on the page: no scene was made. ⟶ La cámara y las paredes se quedan en la página: no se ha hecho ninguna escena.
+A joint or a wire runs between a chosen part and one that stays: no scene was made. ⟶ Una unión o un cable va de una pieza elegida a una que se queda: no se ha hecho ninguna escena.
+A scene cannot hold a copy of itself. ⟶ Una escena no puede contener una copia de sí misma.
+Scene name ⟶ Nombre de escena
+What this scene is called in the lists of scenes; every copy of it goes by this name. ⟶ Cómo se llama esta escena en las listas de escenas; todas sus copias llevan este nombre.
+Rename scene ⟶ Renombrar escena
+Inside a scene ⟶ Dentro de una escena
+Back out ⟶ Salir
+Leaves this scene for the one that holds the copy. Escape does the same with nothing chosen. ⟶ Sale de esta escena a la que contiene la copia. Escape hace lo mismo si no hay nada elegido.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

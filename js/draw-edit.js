@@ -4,6 +4,8 @@
 // It never touches the running scene: the page builds again from the patch.
 // The keys and drags are the ones of drawing programs: Alt drags a copy, Shift keeps to one axis, a drag on the
 // empty page is a marquee, Ctrl/Cmd+A, C, X, V, D, [ and ], Tab, arrows (Shift: 10 px, Alt: a tenth of a px).
+// A copy of a scene (his `instance`) is one part here: it is picked, moved and turned whole, its parts drawn in
+// its place (js/draw-scenes.js). Entered, its scene's own parts are what these tools work on.
 
 import { patchMany, patchSetAsset, patchRemoveAsset, applyAssets, freshId } from './draw-edits.js';
 import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush } from './draw-pen.js';
@@ -11,6 +13,7 @@ import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame } from './body-shapes.js';
 import { DRAW_COMPONENTS } from './draw-components.js';
+import { topOf, replaceParts, sceneHolds, assetsElsewhere } from './draw-scenes.js';
 import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel } from './draw-wire.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -195,6 +198,8 @@ function ropeRun(C) {
   return [corners[0], ...pose.map(seg => add(o, mul(pt(seg.pos), s))), corners[corners.length - 1]];
 }
 
+// is a part (or the copy it is inside) in a set of ids
+const within = (set, id) => set.has(id) || set.has(topOf(id));
 // what a joint or a force names: the ids of the other parts it hangs on
 const refsOf = C => [...(C.pinJoint?.parts || []).map(p => p.body), ...Object.keys(ENDS).flatMap(n => (C[n] ? ENDS[n].map(k => C[n][k]) : [])), C.forceSource?.target].filter(Boolean);
 // draw order, as the page draws it (js/body-host.js drawOrder)
@@ -244,13 +249,27 @@ export function createDrawEdit({ host, game, api }) {
     const same = data && !force && data.sceneId === s.sceneId && data.ents === s.entities && data.patch === s.patch
       && data.toPx.every((v, i) => Math.abs(v - s.toPx[i]) < 1e-6) && data.W === host.clientWidth && data.H === host.clientHeight;
     if (!same) {
-      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, fileAssets: s.fileAssets || {}, W: host.clientWidth, H: host.clientHeight };
+      const members = s.members || {};
+      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, members, all: { ...s.entities, ...members }, nested: s.nested || null, scene: s.scene, scenes: s.scenes || {}, elsewhere: s.elsewhere ? assetsElsewhere(s) : new Set(), fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, fileAssets: s.fileAssets || {}, W: host.clientWidth, H: host.clientHeight };
       draw();
       prune();
     }
     return true;
   }
-  const comps = (id, draft) => draft?.[id] || data.ents[id]?.components;
+  // a part's components as they are, or as a gesture's draft has them; a copy's parts go where the draft puts it
+  const comps = (id, draft) => {
+    if (draft?.[id]) return draft[id];
+    if (data.ents[id]) return data.ents[id].components;
+    const C = data.members[id]?.components, top = C && topOf(id), now = C && draft?.[top]?.instance;
+    return now ? replaceParts(C, data.ents[top].components.instance, draft[top].instance) : C;
+  };
+  const membersOf = id => Object.keys(data.members).filter(m => topOf(m) === id);
+  // the parts of a copy, placed where C has it: its own, or (one not on the page yet) like another of its scene's
+  function partsOfCopy(id, C) {
+    const like = data.ents[id] && membersOf(id).length ? id : Object.keys(data.ents).find(x => data.ents[x].components.instance?.scene === C.instance.scene && membersOf(x).length);
+    if (!like) return [];
+    return membersOf(like).map(m => [m, replaceParts(data.members[m].components, data.ents[like].components.instance, C.instance)]);
+  }
   const pxPerMetre = () => Math.sqrt(Math.abs(data.toPx[0] * data.toPx[3] - data.toPx[1] * data.toPx[2])) || 1;
   const toWorld = px => apply(data.inv, px);
   const screen = p => apply(data.toPx, p);
@@ -303,10 +322,19 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- drawing ----- */
 
+  // a copy of a scene: the outlines of all it shows, taken together
+  function describeCopy(id, C, draft) {
+    const infos = partsOfCopy(id, C).filter(([, P]) => !P.instance).map(([m, P]) => describeParts(m, P, draft)).filter(Boolean);
+    if (!infos.length) return null;
+    const b = boundsOf(infos.flatMap(i => (i.bounds ? [{ x: i.bounds.x0, y: i.bounds.y0 }, { x: i.bounds.x1, y: i.bounds.y1 }] : [])));
+    return { d: infos.map(i => i.d).join(''), solid: true, mark: infos.every(i => i.mark), size: b ? Math.max(2, (b.x1 - b.x0) * (b.y1 - b.y0)) : 2, bounds: b || undefined };
+  }
   // what one part looks like in the overlay: { d, solid, mark, cls, size } (null: it has no place)
   function describe(id, draft) {
     const C = comps(id, draft);
-    if (!C) return null;
+    return C ? describeParts(id, C, draft) : null;
+  }
+  function describeParts(id, C, draft) {
     if (C.pinJoint) {
       const w = pinPoint(C, draft);
       if (!w) return null;
@@ -344,7 +372,7 @@ export function createDrawEdit({ host, game, api }) {
       const tip = { x: a.x + 34 * Math.cos(angle), y: a.y + 34 * Math.sin(angle) };
       return { d: pathOf([a, tip]) + headD(tip, angle, 8), solid: false, mark: true, size: 1 };
     }
-    if (C.instance && !C.transform) return { d: crossD(screen(pt(C.instance.at)), 6), solid: true, mark: true, size: 1 };
+    if (C.instance && !C.transform) return describeCopy(id, C, draft) || { d: crossD(screen(pt(C.instance.at)), 6), solid: true, mark: true, size: 1 };
     if (C.rope) {
       const run = ropeRun(C).map(screen);
       if (run.length < 2) return null;
@@ -392,7 +420,7 @@ export function createDrawEdit({ host, game, api }) {
     return node;
   }
   function paintNode(node, info) {
-    node.g.setAttribute('class', `dx-part ${info.solid ? 'dx-solid' : 'dx-open'}${info.mark ? ' dx-mark' : ''}${info.cls ? ' ' + info.cls : ''}${selected.includes(node.g.dataset.id) ? ' dx-sel' : ''}`);
+    node.g.setAttribute('class', `dx-part ${info.solid ? 'dx-solid' : 'dx-open'}${info.mark || data.nested ? ' dx-mark' : ''}${info.cls ? ' ' + info.cls : ''}${selected.includes(node.g.dataset.id) ? ' dx-sel' : ''}`);
     node.hit.setAttribute('d', info.d + (info.walls || ''));
     node.line.setAttribute('d', info.d);
     if (info.walls !== undefined) {
@@ -452,6 +480,12 @@ export function createDrawEdit({ host, game, api }) {
     const joint = Object.keys(ENDS).find(n => C[n]);
     if (joint) return { list: endHandles(joint, C[joint], draft) };
     if (C.viewport || C.forceSource) return { list: [] };
+    if (C.instance && !C.transform) { // a copy is moved and turned, not resized
+      const b = describeCopy(id, C, draft)?.bounds;
+      if (!b) return { list: [] };
+      const box = { x0: b.x0 - 6, y0: b.y0 - 6, x1: b.x1 + 6, y1: b.y1 + 6 }, x = (box.x0 + box.x1) / 2, turn = { x, y: box.y0 - 18 };
+      return { list: [{ key: 'turn', kind: 'turn', p: turn }], box, stem: pathOf([{ x, y: box.y0 }, turn]) };
+    }
     const list = [], m = partMat(C), at = p => apply(m, p);
     let box = null, stem = '';
     const isShape = C.transform && !C.rope && (collidersOf(C).length || C.drawing || C.line);
@@ -521,7 +555,8 @@ export function createDrawEdit({ host, game, api }) {
     if (own) { d += own.stem; list.push({ key: 'wire', kind: 'wire', from: one, p: own.p }); }
     if (!selected.length) return { list, d };
     const beside = new Map(); // several wires between the same two parts lie one behind another
-    for (const w of wiresOf(data.ents)) {
+    for (const w of wiresOf(data.all)) {
+      if (!data.ents[w.to]) continue; // a wire inside a copy is its scene's own
       if (!selected.includes(w.from) && !selected.includes(w.to)) continue;
       const from = placeOf(w.from, draft), to = placeOf(w.to, draft);
       if (!from || !to) continue;
@@ -612,7 +647,7 @@ export function createDrawEdit({ host, game, api }) {
     for (const [id, a] of drawn) patch = patchSetAsset(patch, id, a, s.fileAssets);
     // a drawing made here that no part shows any more goes too
     const shown = new Set(Object.entries({ ...s.entities, ...Object.fromEntries(Object.entries(clean).map(([id, c]) => [id, c && { components: c }])) })
-      .map(([, e]) => e?.components.drawing?.asset));
+      .map(([, e]) => e?.components.drawing?.asset).concat([...data.elsewhere]));
     for (const [id] of list) {
       const was = s.entities[id]?.components.drawing?.asset;
       if (was && !shown.has(was) && !s.fileAssets?.[was] && patch.assets[was]) patch = patchRemoveAsset(patch, was, s.fileAssets);
@@ -632,7 +667,7 @@ export function createDrawEdit({ host, game, api }) {
       const C = e.components;
       if (!C.pinJoint || changes[id]) continue;
       const bodies = bodiesOfPin(C);
-      if (!bodies.length || !bodies.every(b => moved.has(b)) || !pinParts(C).some(q => !q.p.body)) continue;
+      if (!bodies.length || !bodies.every(b => within(moved, b)) || !pinParts(C).some(q => !q.p.body)) continue;
       const next = structuredClone(C);
       for (const { p, i } of pinParts(C)) {
         if (p.body) continue;
@@ -665,13 +700,13 @@ export function createDrawEdit({ host, game, api }) {
       const from = pinPoint(C, src);
       // a pin whose bodies are all moving with it has nothing of its own to do
       const bodies = bodiesOfPin(C);
-      if (!from || (bodies.length && bodies.every(b => moving.has(b)))) { if (bodies.length) carryPins(changes, moving, shift); continue; }
+      if (!from || (bodies.length && bodies.every(b => within(moving, b)))) { if (bodies.length) carryPins(changes, moving, shift); continue; }
       const to = add(from, d), next = structuredClone(C);
       for (const { p, i } of pinParts(C)) {
         const part = next.pinJoint.parts[i];
         if (!p.body) { part.at = rpt(to); continue; }
         const B = of(p.body);
-        if (!B || moving.has(p.body)) continue;
+        if (!B || within(moving, p.body)) continue;
         if (p.along !== undefined && B.rope) part.along = round(alongLine(to, ropeRun(B)).along, 1e-4);
         else part.at = rpt(mul(rot(sub(to, pt(B.transform?.pos)), -num(B.transform?.rotation)), 1 / (scaleOf(B) || 1)));
       }
@@ -680,9 +715,9 @@ export function createDrawEdit({ host, game, api }) {
     return changes;
   }
   function turned(id, degrees) {
-    const C = structuredClone(data.ents[id].components), was = num(C.transform.rotation), o = pt(C.transform.pos);
-    C.transform.rotation = rd(degrees);
-    const by = C.transform.rotation - was, changes = { [id]: C };
+    const C = structuredClone(data.ents[id].components), T_ = C.transform || C.instance, was = num(T_.rotation), o = pt(C.transform ? T_.pos : T_.at);
+    T_.rotation = rd(degrees);
+    const by = T_.rotation - was, changes = { [id]: C };
     carryPins(changes, new Set([id]), p => add(o, rot(sub(p, o), by)), by);
     return changes;
   }
@@ -774,7 +809,7 @@ export function createDrawEdit({ host, game, api }) {
     const rigid = J.length === J.min && J.length === J.max; // as Add → link makes it: held at the placed length
     if (under !== was) { J[k] = under; delete J[`${k}At`]; }
     else {
-      const B = data.ents[was].components;
+      const B = comps(was);
       if (!collidersOf(B).length) return null; // without colliders an end has no anchor, only the part's place
       J[`${k}At`] = rpt(mul(rot(sub(toWorld(px), pt(B.transform?.pos)), -num(B.transform?.rotation)), 1 / (scaleOf(B) || 1)));
     }
@@ -849,7 +884,7 @@ export function createDrawEdit({ host, game, api }) {
     if (to === from && (!fields.length || dist(q, start) < 12)) return;
     const connect = make => {
       flushNudge(); endGesture();
-      if (!active || !sync() || data.sceneId !== sceneId || !data.ents[to] || !data.ents[from]) return;
+      if (!active || !sync() || data.sceneId !== sceneId || !data.ents[to] || !comps(from)) return;
       const changes = {};
       if (end && data.ents[end.to]) changes[end.to] = unwired(data.ents[end.to].components, end.field);
       changes[to] = make(changes[to] || data.ents[to].components);
@@ -881,13 +916,13 @@ export function createDrawEdit({ host, game, api }) {
         if (!p.body || !gone.has(p.body)) return [structuredClone(p)];
         if (hasWorld) return [];
         const world = { at: rpt(partPoint(p)) };
-        if (p.angle !== undefined) world.angle = rd(wrap(p.angle + num(data.ents[p.body].components.transform?.rotation)));
+        if (p.angle !== undefined) world.angle = rd(wrap(p.angle + num(comps(p.body)?.transform?.rotation)));
         return [world];
       });
     }
     const fs = C.forceSource;
-    if (fs?.target && gone.has(fs.target) && data.ents[fs.target]) {
-      const B = data.ents[fs.target].components.transform;
+    if (fs?.target && gone.has(fs.target) && comps(fs.target)) {
+      const B = comps(fs.target).transform;
       out = structuredClone(C);
       out.forceSource.at = rpt(add(pt(B?.pos), rot(pt(fs.at), num(B?.rotation))));
       if (fs.space === 'local' && fs.force) out.forceSource.force = rpt(rot(pt(fs.force), num(B?.rotation)));
@@ -898,20 +933,21 @@ export function createDrawEdit({ host, game, api }) {
   // as: the undo step's name for one and for several ({n})
   function remove(ids, as = ['Delete part', 'Delete {n} parts']) {
     if (!sync()) return;
-    const gone = new Set(ids.filter(id => data.ents[id]));
-    if (!gone.size) return;
+    const going = new Set(ids.filter(id => data.ents[id]));
+    if (!going.size) return;
+    const gone = { has: id => within(going, id) }; // a copy's parts go with it
     const changes = {};
-    for (const id of gone) changes[id] = null;
+    for (const id of going) changes[id] = null;
     for (const [id, e] of Object.entries(data.ents)) {
-      if (gone.has(id)) continue;
+      if (going.has(id)) continue;
       const next = unhooked(e.components, gone);
       if (next !== e.components) changes[id] = next;
     }
-    write(changes, counted(as, gone.size), []);
+    write(changes, counted(as, going.size), []);
   }
   const counted = ([one, many], n) => (n === 1 ? T(one) : T(many).replace('{n}', n));
 
-  const wordFor = C => (C.pinJoint ? 'pin' : C.drawing ? 'drawing' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
+  const wordFor = C => (C.pinJoint ? 'pin' : C.instance ? 'instance' : C.drawing ? 'drawing' : ['link', 'rope', 'angle', 'circle', 'box', 'capsule', 'line', 'polygon'].find(n => C[n]) || (C.transform ? 'point' : 'part'));
   const newId = (C, also) => freshId(data.ents, wordFor(C), also);
   // copies of parts, `off` metres away, with new names; joints among them hang on the copies.
   // src: as for moved(). Gives { changes: { newId: components }, ids }
@@ -919,11 +955,15 @@ export function createDrawEdit({ host, game, api }) {
     const of = id => comps(id, src);
     const names = {}, taken = [];
     for (const id of list) { names[id] = newId(of(id), taken); taken.push(names[id]); }
+    // what names a part inside a copied copy names it inside the new one
+    const inside = list.filter(id => of(id).instance).flatMap(id => membersOf(id).map(m => [m, names[id] + m.slice(id.length)]));
     const shifted = moved(list, off, src), inList = new Set(list);
     // a pin whose bodies are all copied keeps its place on them; its world side moves along
-    const whole = C => Boolean(C.pinJoint && bodiesOfPin(C).length && bodiesOfPin(C).every(b => inList.has(b)));
+    const whole = C => Boolean(C.pinJoint && bodiesOfPin(C).length && bodiesOfPin(C).every(b => within(inList, b)));
     const set = Object.fromEntries(list.map(id => [id, { id, components: structuredClone((!whole(of(id)) && shifted[id]) || of(id)) }]));
+    for (const [m, name] of inside) { names[m] = name; set[m] = { id: m, components: {} }; }
     const out = renameDrawEntities(set, id => names[id]);
+    for (const [, name] of inside) delete out[name];
     for (const id of list) {
       const C = of(id);
       if (whole(C)) for (const { p, i } of pinParts(C)) if (!p.body) out[names[id]].components.pinJoint.parts[i].at = rpt(add(pt(p.at), off));
@@ -950,7 +990,7 @@ export function createDrawEdit({ host, game, api }) {
     if (!list.length) return false;
     for (const id of list) {
       const C = data.ents[id].components;
-      const refs = refsOf(C).filter(r => !kept.has(r) && data.ents[r]);
+      const refs = refsOf(C).filter(r => !within(kept, r) && comps(r));
       // a link, angle or line guide without one of its ends is nothing
       const loose = !refs.length ? C : Object.keys(ENDS).some(n => C[n]) ? null : unhooked(C, new Set(refs));
       items[id] = structuredClone({ full: C, loose, refs });
@@ -966,7 +1006,8 @@ export function createDrawEdit({ host, game, api }) {
     if (copyParts(ids)) remove(ids, ['Cut part', 'Cut {n} parts']);
   }
   // (a part with a drawing needs the drawing: the one copied with it, or one the page has)
-  const canPaste = () => Boolean(clipboard && data && Object.values(clipboard.items).every(it => !it.full.drawing?.asset || clipboard.assets?.[it.full.drawing.asset] || data.assets[it.full.drawing.asset]));
+  const canPaste = () => Boolean(clipboard && data && Object.values(clipboard.items).every(it => (!it.full.drawing?.asset || clipboard.assets?.[it.full.drawing.asset] || data.assets[it.full.drawing.asset])
+    && (!it.full.instance || data.scenes[it.full.instance.scene]))); // (a copy of a scene needs the scene)
   // gives the pasted parts (src) their drawings in this scene: { id: asset } to write with them. One whose
   // drawing has changed here since it was copied gets the copied one under a new name
   function pastedDrawings(src) {
@@ -990,7 +1031,9 @@ export function createDrawEdit({ host, game, api }) {
     const same = clipboard.sceneId === data.sceneId, src = {};
     // in the scene they came from, joints still hang on the parts that are there
     for (const [id, it] of Object.entries(clipboard.items)) {
-      const C = !it.refs.length || (same && it.refs.every(r => data.ents[r])) ? it.full : it.loose;
+      const C = !it.refs.length || (same && it.refs.every(r => comps(r))) ? it.full : it.loose;
+      // entered into a scene, a copy of it (or of one that holds it) would hold itself
+      if (C?.instance && data.scenes[data.scene] && sceneHolds(data.scenes, C.instance.scene, data.scene)) { api.note?.('A scene cannot hold a copy of itself.'); continue; }
       if (C) src[id] = C;
     }
     const list = Object.keys(src);
@@ -1004,7 +1047,7 @@ export function createDrawEdit({ host, game, api }) {
 
   // { id: components } that puts the chosen parts to the front, one forward, one back or to the back
   function reordered(ids, how) {
-    const list = Object.entries(data.ents).map(([id, e], i) => ({ id, i, C: e.components })).filter(x => isDrawn(x.C))
+    const list = Object.entries(data.all).map(([id, e], i) => ({ id, i, C: e.components })).filter(x => isDrawn(x.C))
       .map(x => ({ ...x, o: orderOf(x.C) })).sort((a, b) => a.o - b.o || a.i - b.i);
     const picked = x => ids.includes(x.id);
     let seq = [...list];
@@ -1026,7 +1069,7 @@ export function createDrawEdit({ host, game, api }) {
       }
       if (!after(o, x.i, prev)) o = prev.o + (x.i > prev.i ? 0 : 1);
       prev = { o, i: x.i };
-      if (o !== x.o) { const C = structuredClone(x.C); C.graphic.order = o; changes[x.id] = C; }
+      if (o !== x.o && data.ents[x.id]) { const C = structuredClone(x.C); C.graphic.order = o; changes[x.id] = C; }
     });
     return changes;
   }
@@ -1078,7 +1121,7 @@ export function createDrawEdit({ host, game, api }) {
   // the bodies under a screen point, the topmost first: [{ id, along }]
   function bodiesAt(px) {
     const found = [];
-    Object.entries(data.ents).forEach(([id, e], i) => {
+    Object.entries(data.all).forEach(([id, e], i) => {
       const C = e.components;
       if (!isSolid(C)) return;
       const order = num(C.graphic?.order, num(C.drawing?.order, 0));
@@ -1095,7 +1138,7 @@ export function createDrawEdit({ host, game, api }) {
     if (!under.length) return false;
     const w = toWorld(px), changes = {}, id = newId({ pinJoint: {} });
     const part = h => {
-      const B = data.ents[h.id].components, turn = num(B.transform.rotation);
+      const B = comps(h.id), turn = num(B.transform.rotation);
       const out = { body: h.id, at: rpt(mul(rot(sub(w, pt(B.transform.pos)), -turn), 1 / (scaleOf(B) || 1))), angle: rd(wrap(-turn)) };
       if (h.along !== undefined) out.along = h.along;
       return out;
@@ -1158,14 +1201,14 @@ export function createDrawEdit({ host, game, api }) {
   }
   // what a link can hold under a screen point: a bare point first (it is small), else the topmost body
   function linkable(px) {
-    const point = Object.keys(data.ents).find(id => {
-      const C = data.ents[id].components;
+    const point = Object.keys(data.all).find(id => {
+      const C = data.all[id].components;
       return C.transform && !C.rope && !C.viewport && !collidersOf(C).length && !C.drawing && dist(screen(pt(C.transform.pos)), px) <= 8;
     });
     return point || bodiesAt(px).find(h => h.along === undefined)?.id || null;
   }
   function makeLink(a, b) {
-    const A = data.ents[a].components, B = data.ents[b].components;
+    const A = comps(a), B = comps(b);
     const length = rm(dist(pt(A.transform.pos), pt(B.transform.pos)));
     finish({ link: { ...drawComponentDefault('link'), a, b, length, min: length, max: length } }, 'link');
   }
@@ -1215,7 +1258,7 @@ export function createDrawEdit({ host, game, api }) {
       transform: at(centre), drawing: { ...drawComponentDefault('drawing'), asset }, ...base(['graphic']),
       polygon: { points: colliderFromFace(face) }, ...base(['dynamicBody', 'collision'])
     };
-    const orders = Object.values(data.ents).map(x => x.components).filter(isDrawn).map(orderOf);
+    const orders = Object.values(data.all).map(x => x.components).filter(isDrawn).map(orderOf);
     if (orders.length) C.graphic.order = Math.max(...orders) + 1; // over what is there
     write({ [freshId(data.ents, 'drawing')]: C }, T('Draw'), [], { [asset]: drawingAsset(face, uid('layer')) });
   }
@@ -1223,7 +1266,7 @@ export function createDrawEdit({ host, game, api }) {
   function ownDrawing(id, C) {
     let name = C.drawing.asset;
     const asset = structuredClone(data.assets[name] || { kind: 'drawing', content: { layers: [] } });
-    if (Object.entries(data.ents).some(([other, x]) => other !== id && x.components.drawing?.asset === name)) C.drawing.asset = name = uid('drawing');
+    if (data.elsewhere.has(name) || Object.entries(data.all).some(([other, x]) => other !== id && x.components.drawing?.asset === name)) C.drawing.asset = name = uid('drawing');
     asset.content = asset.content || {};
     asset.content.layers = asset.content.layers || [];
     return { name, asset };
@@ -1342,10 +1385,10 @@ export function createDrawEdit({ host, game, api }) {
       const id = linkable(px);
       if (!id) return;
       if (!shape) {
-        shape = { a: id, pts: [screen(pt(data.ents[id].components.transform.pos))] };
-        nodes.get(id)?.g.classList.add('dx-picked');
+        shape = { a: id, pts: [screen(pt(comps(id).transform.pos))] };
+        nodes.get(topOf(id))?.g.classList.add('dx-picked');
         runPreview(px);
-      } else if (id !== shape.a && data.ents[shape.a]) makeLink(shape.a, id);
+      } else if (id !== shape.a && comps(shape.a)) makeLink(shape.a, id);
       return;
     }
     if (CORNERED[kind]) {
@@ -1545,8 +1588,9 @@ export function createDrawEdit({ host, game, api }) {
     if (picking) {
       for (const node of document.elementsFromPoint(e.clientX, e.clientY)) {
         const id = root.contains(node) && node.closest?.('.dx-part')?.dataset.id;
-        if (id && picking.filter(data.ents[id])) return endPick(id);
+        if (id && !data.ents[id].components.instance && picking.filter(data.ents[id])) return endPick(id);
       }
+      for (const { id } of bodiesAt(localPx(e))) if (picking.filter(data.all[id])) return endPick(id); // a part inside a copy
       return;
     }
     const px = localPx(e);
@@ -1555,6 +1599,7 @@ export function createDrawEdit({ host, game, api }) {
     const double = lastDown && lastDown.id === id && e.timeStamp - lastDown.t < DOUBLE_MS && dist(lastDown.px, px) < 6;
     lastDown = { id, t: e.timeStamp, px };
     if (double && selected.length === 1 && selected[0] === id) {
+      if (data.ents[id].components.instance && api.enter) { lastDown = null; return api.enter(id); }
       const edge = edgeAt(data.ents[id].components, px);
       if (edge) { lastDown = null; return addCorner(id, edge); }
     }
@@ -1579,7 +1624,7 @@ export function createDrawEdit({ host, game, api }) {
     const grab = sub(h.p, px);
     if (h.kind === 'end') return drag(e, [id], q => looseEnd(id, h, add(q, grab)), T(END_MOVES[h.name]), q => droppedEnd(id, h, add(q, grab)));
     if (h.kind === 'turn') {
-      const o = screen(pt(C.transform.pos)), was = num(C.transform.rotation);
+      const o = screen(pt(C.transform ? C.transform.pos : C.instance.at)), was = num((C.transform || C.instance).rotation);
       const angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD, from = angle(px);
       return drag(e, [id], (q, ev) => {
         let a = was + wrap(angle(q) - from);
@@ -1631,6 +1676,13 @@ export function createDrawEdit({ host, game, api }) {
         ['backward', 'Draws it one place nearer the back', 'mod+['], ['back', 'Draws it under everything else', 'mod+shift+[']
       ].map(([how, help, combo]) => ({ label: T(ORDER_NAMES[how]), help: T(help), keys: key(combo), disabled: !Object.keys(reordered(ids, how)).length, run: () => reorder(ids, how) })));
     }
+    if (api.make) {
+      items.push('-');
+      if (ids.length === 1 && data.scenes[data.ents[id]?.components.instance?.scene]) items.push(
+        { label: T('Edit its scene'), help: T('Goes into the scene this is a copy of: what changes there shows on every copy'), run: () => api.enter(id) },
+        { label: T('Take it apart'), help: T('Puts plain copies of its scene’s parts in its place, each on its own'), run: () => api.apart(id) });
+      items.push({ label: T('Make a scene of these'), help: T('Moves them into a new scene and puts one copy of it where they were'), run: () => api.make(ids) });
+    }
     const under = pinnable(id);
     if (ids.length === 1 && under) {
       items.push('-', {
@@ -1673,7 +1725,8 @@ export function createDrawEdit({ host, game, api }) {
       if (gesture) return () => { endGesture(); if (armedKind) disarm(); };
       if (armedKind) return () => disarm();
       if (picking) return () => endPick(null);
-      return selected.length ? () => select([]) : null;
+      if (selected.length) return () => select([]);
+      return data?.nested && api.leave ? () => api.leave() : null;
     }
     if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) return () => finishRun();
     if (armedKind || !data) return null;

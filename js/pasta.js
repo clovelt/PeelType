@@ -3,9 +3,8 @@
 // A faucet over a pot, a knob under it, a packet of spaghetti on the right, a plate on the left
 // (the user's sketch). Nothing has to happen in any order. Built from two general modules:
 //  · js/letter-world.js — every loose thing is particles in one physics world, and the pot, the plate
-//    and the loose plain shapes placed from the library are solid bodies in it (js/scene-solids.js;
-//    the pot very heavy: a hand drags it slowly). Placed shapes that are jointed, in a set whose members
-//    pass through each other, or made to pass through everything are rings of particles;
+//    and the plain shapes placed from the library are solid bodies in it (js/scene-solids.js; the pot
+//    very heavy: a hand drags it slowly), jointed where the library's shape has joints;
 //    the packet is a plastic film (a mesh of triangles that keep their area, so it bends and
 //    sags but can't fold inside out) whose top, bottom and ends are solid; its easy-rip strip is
 //    sewn to both halves by a seam at every letter, so pulling the tab unzips it letter by letter
@@ -145,7 +144,7 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createPastaGame(host, rawConfig, hooks = {}) {
-  let solids = null, things = []; // the scene's bodies (js/scene-solids.js) and what they are
+  let solids = null, things = [], groups = [], pins = []; // the scene's bodies (js/scene-solids.js), what they are, which are joined, their joints
   loadSceneSolids(); // nothing is built until their modules are here
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizePastaConfig(rawConfig || {}, lang);
@@ -189,7 +188,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
   // a wall as a collider part: the line A → B, made thick by moving it (dx, dy)
   const slab = (A, B, dx, dy) => sceneSolids().hullOf([A, B, { x: B.x + dx, y: B.y + dy }, { x: A.x + dx, y: A.y + dy }]);
-  function solidBody(o, nodes, { outline = nodes, collide, mass, friction, fixed = false }) {
+  function solidBody(o, nodes, { outline = nodes, collide, mass, friction, fixed = false, passes = false }) {
     const cx = nodes.reduce((t, q) => t + q.x, 0) / nodes.length, cy = nodes.reduce((t, q) => t + q.y, 0) / nodes.length;
     // (what was placed beyond the screen comes in: a body's walls do not bring it back)
     const copy = P => P.map(q => ({ x: q.x, y: q.y }));
@@ -201,9 +200,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (dx || dy) for (const q of [nodes, outline, ...collide].flatMap(P => P)) { q.x += dx; q.y += dy; }
     }
     // (the world's air drag)
-    const s = solids.add({ outline: outline.map(q => ({ x: q.x, y: q.y })), collide, mass, friction, radius: wallR, drag: world.damping, frozen: fixed, data: o.kind });
+    const s = solids.add({ outline: outline.map(q => ({ x: q.x, y: q.y })), collide, mass, friction, radius: wallR, drag: world.damping, frozen: fixed, passes, data: o.kind });
     Object.assign(o, {
-      solid: s, fixed, still: 0, from: null, moved: 0, g: { cx, cy, ang: 0, dx, dy }, at0: s.toLocal(cx, cy),
+      solid: s, fixed, passes, group: null, still: 0, from: null, moved: 0, g: { cx, cy, ang: 0, dx, dy }, at0: s.toLocal(cx, cy),
       parts: collide.map(P => P.map(q => s.toLocal(q.x, q.y))), loc: nodes.map(q => s.toLocal(q.x, q.y)),
       ps: nodes.map(q => ({ x: q.x, y: q.y, owner: o, solidOf: o, held: null }))
     });
@@ -226,18 +225,19 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // that slides or tips, however slowly, is not. (Under 0.3 px in that time counts as nowhere: a body standing
   // on a floor can creep about 0.003 px a tick.) A hand on any of them lets them all go (a frozen thing resting
   // on the one in the hand would pin it); so does a thing moving against it, a letter in the hand on it, or, for
-  // a light thing, a letter landing on it (loose letters cannot shift the pot).
+  // a light thing, a letter landing on it (loose letters cannot shift the pot). Things joined by joints are
+  // frozen together and let go together.
   function wakeThings() {
     const hand = Boolean(ptr?.p?.solidOf);
     for (const o of things) {
       if (!o.solid.frozen || o.fixed) continue;
       const s = o.solid;
-      const by = hand || things.some(b => b !== o && !b.solid.frozen && b.moved > 0.04 && Math.hypot(b.solid.x - s.x, b.solid.y - s.y) < b.solid.R + s.R + F)
-        || world.particles.some(q => {
+      const by = hand || (!o.passes && things.some(b => b !== o && !b.passes && !b.solid.frozen && b.moved > 0.04 && Math.hypot(b.solid.x - s.x, b.solid.y - s.y) < b.solid.R + s.R + F))
+        || !o.passes && world.particles.some(q => {
           if (!(q.mask & SOLID) || (!q.held && (s.mass > 40 || Math.hypot(q.x - q.px, q.y - q.py) * world.substeps < 0.6))) return false;
           return nearSolid(o, q.x, q.y, q.r + wallR + 2);
         });
-      if (by) { s.thaw(); o.still = 0; o.from = null; }
+      if (by) for (const m of o.group || [o]) if (!m.fixed) { m.solid.thaw(); m.still = 0; m.from = null; }
     }
   }
   // Letters squeezed between a body and the counter can tremble for ever and never pass for still tick by
@@ -266,8 +266,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       o.moved = d;
       const strayed = !o.from || held || o.ps.some((q, i) => Math.abs(q.x - o.from[i].x) + Math.abs(q.y - o.from[i].y) > 0.3);
       if (strayed) { o.from = o.ps.map(q => ({ x: q.x, y: q.y })); o.still = 0; }
-      else if (++o.still >= 60) { o.solid.freeze(); o.moved = 0; }
+      else if (++o.still >= 60 && !o.group) { o.solid.freeze(); o.moved = 0; }
     }
+    for (const g of groups) if (g.every(o => o.solid.frozen || o.still >= 60)) for (const o of g) if (!o.solid.frozen) { o.solid.freeze(); o.moved = 0; }
     if (!solids.asleep()) settleKitchen();
   }
 
@@ -365,14 +366,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const OWN = new Set(['hob/pot', 'hob/water', 'hob/burner', 'faucet/tap', 'stove/knob', 'plate/dish', 'packet/film', 'packet/strip', 'packet/spaghetti']);
   const strokesOf = e => { const a = e.components.drawing && doc.assets?.[e.components.drawing.asset]; return a?.kind === 'drawing' && Array.isArray(a.content?.strokes) ? a.content.strokes : []; };
   const matScale = m => ({ sx: m[1] === 0 ? Math.abs(m[0]) : Math.hypot(m[0], m[1]), sy: m[2] === 0 ? Math.abs(m[3]) : Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) });
-  // anchors: points (the body's own frame) that joints hold; each is a particle of the body that collides with nothing
-  // loose: held by no joint and in no collision set (only those, if solid, are bodies; the rest are rings)
-  function buildShell(e, points, closed, anchors = [], owner = null, loose = false) {
+  // Every one is a body (js/scene-solids.js): each side of its outline is a wall of its own, so a shape stays
+  // hollow; a closed shape's walls are thick inward (its outside stays where it is drawn).
+  function buildShell(e, points, closed) {
     const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
-    const fixed = e.components.rigidShell?.fixed === true, solid = e.components.rigidShell?.solid !== 'none'; // 'none': passes through every other body (it still rests on floors and the screen's edges)
-    // its physics: its own points, long sides split every two letters (an edge searches its bounding box for
-    // particles, so long edges cost a lot); past 40 nodes (imported drawings have up to hundreds of points) the
-    // outline is resampled evenly to 40 instead. The drawing keeps every point and rides the body.
+    const fixed = e.components.rigidShell?.fixed === true, passes = e.components.rigidShell?.solid === 'none'; // 'none': passes through every body and letter (it still rests on floors and the screen's edges)
+    // its walls and the points it is taken by: its own points, long sides split every two letters; past 40
+    // (imported drawings have up to hundreds of points) the outline is resampled evenly to 40 instead. The
+    // drawing keeps every point and rides the body.
     const path = closed ? [...pts, pts[0]] : pts.slice();
     for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2))); for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) }); }
     if (!closed) nodes.push(path[path.length - 1]);
@@ -387,59 +388,34 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
     if (nodes.length < 2) return null;
-    if (loose && solid) {
-      // each side is a wall of its own, so a shape stays hollow; a closed
-      // shape's walls are thick inward (its outside stays where it is drawn)
-      let turn = 0; const ring = closed ? [...nodes, nodes[0]] : nodes;
-      for (let i = 0; i < ring.length - 1; i++) turn += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y;
-      const t = F * 0.4, collide = [];
-      for (let i = 0; i < ring.length - 1; i++) {
-        const A = ring[i], B = ring[i + 1], L = Math.hypot(B.x - A.x, B.y - A.y); if (L < 1e-3) continue;
-        const nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
-        if (closed) collide.push(slab(A, B, nx * t * Math.sign(turn || 1), ny * t * Math.sign(turn || 1)));
-        else collide.push(slab({ x: A.x - nx, y: A.y - ny }, { x: B.x - nx, y: B.y - ny }, nx * 2, ny * 2));
-      }
-      if (collide.length) {
-        solidBody(o, nodes, { collide, mass: M.mass ?? 8, friction: M.friction ?? 0.4, fixed });
-        o.outline = pts.map(q => world.toLocal(o.g, q.x + o.g.dx, q.y + o.g.dy));
-        return o;
-      }
+    let turn = 0; const ring = closed ? [...nodes, nodes[0]] : nodes;
+    for (let i = 0; i < ring.length - 1; i++) turn += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y;
+    const t = F * 0.4, collide = [];
+    for (let i = 0; i < ring.length - 1; i++) {
+      const A = ring[i], B = ring[i + 1], L = Math.hypot(B.x - A.x, B.y - A.y); if (L < 1e-3) continue;
+      const nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L;
+      if (closed) collide.push(slab(A, B, nx * t * Math.sign(turn || 1), ny * t * Math.sign(turn || 1)));
+      else collide.push(slab({ x: A.x - nx, y: A.y - ny }, { x: B.x - nx, y: B.y - ny }, nx * 2, ny * 2));
     }
-    const mass = fixed ? 0 : (M.mass ?? 8) / (nodes.length + anchors.length); // fixed: it never moves (mass 0 = static)
-    // (parts held together by joints share one owner: they don't collide with each other, as in draw scenes)
-    const own = owner || o;
-    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass, friction: M.friction ?? 0.4, cat: 0, mask: solid ? STATIC | HARD | SHELL | SOLID : STATIC, owner: own, hold: 0.95 }));
-    const edge = solid ? { cat: HARD | SOLID, r: wallR, owner: own } : undefined;
-    for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge });
-    if (closed) world.link(ps[ps.length - 1], ps[0], { k: 1, edge });
-    o.anchors = anchors.map(a => { const q = Pm(e.m, a.x, a.y); return world.add(q.x, q.y, { r: 0.5, mass, cat: 0, mask: 0, owner: own, hold: 0.95 }); });
-    o.ps = ps; o.g = world.group([...ps, ...o.anchors], { k: 1 });
-    o.outline = pts.map(q => world.toLocal(o.g, q.x, q.y));
+    if (!collide.length) return null; // no size at all: its strokes are ink
+    solidBody(o, nodes, { collide, mass: M.mass ?? 8, friction: M.friction ?? 0.4, fixed, passes });
+    o.outline = pts.map(q => world.toLocal(o.g, q.x + o.g.dx, q.y + o.g.dy));
     return o;
   }
   // Joints (imported from draw scenes): a pinJoint holds two bodies together at a point (or one body to the
-  // world: a static point); a bend keeps their angle within its range (w.angleLimit), with its softness.
-  const jointK = soft => clamp(1 - (Number.isFinite(soft) ? soft : 0), 0.02, 1);
+  // world: a fixed point); a bend keeps their angle within its range, with its softness. They are the body
+  // solver's own joints (solids.pin), with the numbers a draw scene's joints become. Two pinned bodies do not
+  // touch each other, nor do the members of a collision set (a collisionGroup: they pass through each other).
   function buildExtras(entities) {
     extras = { bodies: [], inks: [], dials: [], joints: 0 };
     const pathIn = (e, id) => (e.scenePath ? e.scenePath + '/' + id : id);
-    const anchorsOf = new Map(), joints = [], bends = [], sets = [];
+    const joints = [], bends = [], sets = [];
     for (const e of entities) {
       if (OWN.has(e.path)) continue;
-      if (e.components.pinJoint) { const j = e.components.pinJoint, parts = (j.parts || []).map(pt => ({ ...pt, path: pt.body ? pathIn(e, pt.body) : null })); joints.push({ e, j, parts }); for (const pt of parts) if (pt.path) { if (!anchorsOf.has(pt.path)) anchorsOf.set(pt.path, []); pt.ai = anchorsOf.get(pt.path).push(pt.at || { x: 0, y: 0 }) - 1; } }
+      if (e.components.pinJoint) { const j = e.components.pinJoint, parts = (j.parts || []).map(pt => ({ ...pt, path: pt.body ? pathIn(e, pt.body) : null })); joints.push({ e, j, parts }); }
       if (e.components.bend) bends.push({ e, b: e.components.bend });
       if (Array.isArray(e.components.collisionGroup?.members)) sets.push(e.components.collisionGroup.members.map(id => pathIn(e, id)));
     }
-    // Which parts don't collide (the draw engine's model): the members of a collision set (his "Set": objects that pass
-    // through each other), and two parts pinned directly together (our outlines are thick, so pinned parts
-    // overlap at their pin). With letter-world's owner.ignore each body keeps its own owner and those pairs
-    // ignore each other; an older letter-world falls back to one shared owner per joined chain.
-    const exact = world.ignoreOwners === true;
-    const up = new Map(), find = x => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; };
-    const unite = ps => { for (const q of ps) if (!up.has(q)) up.set(q, q); for (let i = 1; i < ps.length; i++) up.set(find(ps[i]), find(ps[0])); };
-    for (const { parts } of joints) unite(parts.filter(pt => pt.path).map(pt => pt.path));
-    for (const members of sets) unite(members);
-    const setOwner = new Map(), ownerFor = path => { if (exact || !up.has(path)) return null; const r0 = find(path); if (!setOwner.has(r0)) setOwner.set(r0, { kind: 'jointed' }); return setOwner.get(r0); };
     const byPath = new Map();
     for (const e of entities) {
       if (OWN.has(e.path) || e.components.pinJoint || e.components.bend || e.components.collisionGroup) continue;
@@ -448,7 +424,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         const st = strokes[c.rigidShell.stroke ?? 0];
         if (st?.ellipse) { const b = buildPlate(e); b.e = e; b.used = c.rigidShell.stroke ?? 0; extras.bodies.push(b); continue; }
         const pts = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? c.rigidShell.points : st?.points;
-        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed, anchorsOf.get(e.path) || [], ownerFor(e.path), !anchorsOf.has(e.path) && !up.has(e.path)); if (b) { byPath.set(e.path, b); b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
+        if (pts?.length > 1) { const b = buildShell(e, pts, !!st?.closed); if (b) { byPath.set(e.path, b); b.e = e; b.used = Array.isArray(c.rigidShell.points) && c.rigidShell.points.length > 1 ? -1 : (c.rigidShell.stroke ?? 0); extras.bodies.push(b); continue; } }
       }
       if (strokes.length) extras.inks.push({ m: e.m, strokes });
       if (c.control?.kind === 'dial') {
@@ -458,43 +434,58 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         extras.dials.push({ x: at.x, y: at.y, R, ring: fillTo(t0, gl.length * Math.max(1, Math.floor(n / Math.max(1, gl.length)))) });
       }
     }
-    if (exact) {
-      const ignore = (a, b) => { if (!a || !b || a === b) return; (a.ignore ||= new Set()).add(b); };
-      for (const members of sets) { const bs = members.map(p => byPath.get(p)).filter(Boolean); for (const a of bs) for (const b of bs) ignore(a, b); }
-      for (const { parts } of joints) if (parts[0]?.path && parts[1]?.path) ignore(byPath.get(parts[0].path), byPath.get(parts[1].path));
-    }
+    for (const members of sets) { const bs = members.map(p => byPath.get(p)).filter(Boolean); if (bs.length > 1) solids.apart(bs.map(b => b.solid)); }
     if (joints.length) wireJoints(joints, bends, byPath, pathIn);
+    for (const g of groups) weigh(g);
+  }
+  // Joined parts with no mass of their own (an imported draw scene's: there each is weighed by its size) share
+  // their weight by size, so a stalk does not weigh as much as its apple; together they weigh the same.
+  function weigh(group) {
+    const own = group.filter(o => { const m = o.e.components.material; return !o.fixed && !m?.asset && m?.overrides?.mass === undefined; });
+    if (own.length < 2) return;
+    const size = o => Math.abs(o.loc.reduce((t, p, i) => { const q = o.loc[(i + 1) % o.loc.length]; return t + p.x * q.y - p.y * q.x; }, 0)) / 2 || 1;
+    const total = own.reduce((t, o) => t + o.solid.mass, 0), sizes = own.map(size), sum = sizes.reduce((t, a) => t + a, 0);
+    own.forEach((o, i) => o.solid.setMass(total * sizes[i] / sum));
   }
   function wireJoints(joints, bends, byPath, pathIn) {
-    const pinOf = new Map();
+    // a bend goes with its pin: the one it names, else the one on its own entity
+    const bendOf = new Map();
+    for (const { e, b } of bends) if (b.limit) bendOf.set(b.joint ? pathIn(e, b.joint) : e.path, { e, b });
+    // a point of a part's own frame, where its body is now
+    const on = (body, a) => { const q = Pm(body.e.m, a?.x ?? 0, a?.y ?? 0); return { x: q.x + body.g.dx, y: q.y + body.g.dy }; };
+    const rot = body => body.e.components.transform?.rotation ?? 0;
     for (const { e, j, parts } of joints) {
-      const ends = parts.map(pt => (pt.path ? byPath.get(pt.path)?.anchors[pt.ai] : null));
-      const k = jointK(j.softness);
-      if (ends[0] && ends[1]) { world.link(ends[0], ends[1], { k, rest: 0, tag: 'joint' }); pinOf.set(e.path, { A: byPath.get(parts[0].path), B: byPath.get(parts[1].path), pa: ends[0], pb: ends[1], parts }); extras.joints++; }
-      else {
+      const ends = parts.map(pt => (pt.path ? byPath.get(pt.path) : null));
+      const give = { softness: j.softness ?? 0, damping: j.damping ?? 0.2 };
+      if (ends[0] && ends[1]) {
+        if (ends[0] === ends[1]) continue;
+        // a bend: b's turn against a's held within [min, max], in the bend's own a → b order. The draw engine's
+        // joint angle is (rotB + partB.angle) − (rotA + partA.angle); the solver counts turns from the pose the
+        // bodies are built in, so each end is given its rotation and its part's angle.
+        const { e: be, b } = bendOf.get(e.path) || {};
+        const flip = b?.a && b.b && parts[0].path === pathIn(be, b.b) && parts[1].path === pathIn(be, b.a);
+        const i0 = flip ? 1 : 0, i1 = 1 - i0, A = ends[i0], B = ends[i1];
+        const range = b ? Math.max(0, (b.max ?? 0) - (b.min ?? 0)) : 0;
+        const bend = b && range < 360 ? { min: b.min ?? 0, max: (b.min ?? 0) + range, aTurn: rot(A) + (parts[i0].angle ?? 0), bTurn: rot(B) + (parts[i1].angle ?? 0), softness: b.softness ?? 0, damping: b.damping ?? 0.2 } : null;
+        pins.push({ pin: solids.pin(A.solid, on(A, parts[i0].at), B.solid, on(B, parts[i1].at), { ...give, bend }), bend });
+        if (bend) extras.bends = (extras.bends || 0) + 1;
+        join(A, B);
+      } else {
         const i = ends[0] ? 0 : ends[1] ? 1 : -1; if (i < 0) continue;
-        const w = parts[1 - i], q = Pm(e.m, w.at?.x ?? 0, w.at?.y ?? 0), fixedPt = world.add(q.x, q.y, { r: 0.5, mass: 0, cat: 0, mask: 0 });
-        world.link(fixedPt, ends[i], { k, rest: 0, tag: 'joint' }); extras.joints++;
+        const w = parts[1 - i];
+        pins.push({ pin: solids.pin(ends[i].solid, on(ends[i], parts[i].at), null, Pm(e.m, w?.at?.x ?? 0, w?.at?.y ?? 0), give), bend: null });
       }
+      extras.joints++;
     }
-    // a bend: b's turn against a held within [min, max]. The draw engine's joint angle is θ = (rotB + partB.angle) −
-    // (rotA + partA.angle) in the bend's own a → b order (a bend on the pin's own entity uses the pin's order);
-    // the limit is measured from how they stand when built, so its range is shifted by θ at build (degrees →
-    // radians, wrapped to ±180°)
-    const wrap = d => ((d % 360) + 540) % 360 - 180;
-    for (const { e, b } of bends) {
-      if (!b.limit) continue;
-      const jt = pinOf.get(b.joint ? pathIn(e, b.joint) : e.path); if (!jt) continue;
-      const flip = b.a && b.b && jt.parts[0].path === pathIn(e, b.b) && jt.parts[1].path === pathIn(e, b.a);
-      const i0 = flip ? 1 : 0, i1 = 1 - i0, bodyA = i0 ? jt.B : jt.A, bodyB = i0 ? jt.A : jt.B, pA = i0 ? jt.pb : jt.pa, pB = i0 ? jt.pa : jt.pb;
-      const rot = body => body.e.components.transform?.rotation ?? 0;
-      const th0 = (rot(bodyB) + (jt.parts[i1].angle ?? 0)) - (rot(bodyA) + (jt.parts[i0].angle ?? 0));
-      // (of the ranges a turn apart, the one holding the build pose, else the nearest: no jump when it starts)
-      const range = Math.max(0, (b.max ?? 0) - (b.min ?? 0)), l0 = wrap((b.min ?? 0) - th0), off = c => (c > 0 ? c : c + range < 0 ? -(c + range) : 0);
-      const lo = [l0 - 360, l0, l0 + 360].reduce((m, c) => (off(c) < off(m) ? c : m), l0), hi = lo + range;
-      world.angleLimit(bodyA.g, bodyB.g, pA, pB, { min: lo * Math.PI / 180, max: hi * Math.PI / 180, softness: b.softness ?? 0 });
-      extras.bends = (extras.bends || 0) + 1;
-    }
+  }
+  // two joined bodies are in one group (with everything joined to either)
+  function join(a, b) {
+    if (!a.group) groups.push(a.group = [a]);
+    const g = a.group;
+    if (b.group === g) return;
+    const other = b.group || [b];
+    if (b.group) groups.splice(groups.indexOf(b.group), 1);
+    for (const o of other) { o.group = g; g.push(o); }
   }
   function drawExtras() {
     for (const b of extras.bodies) {
@@ -519,7 +510,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
     wallR = cfg.lineWidth * k / 2 + 0.5;
     // (220 px a metre with the drawing 1 px a sketch unit: 9.81 m/s² is then this world's fall)
-    solids = sceneSolids().createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }); things = []; calm = null; calmT = 0;
+    solids = sceneSolids().createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }); things = []; groups = []; pins = []; calm = null; calmT = 0;
     const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors);
     // the counters: floors across the whole screen (the upright phone has three)
     for (const e of r.entities) if (e.components.floor) world.floor(Pm(e.m, 0, 0).y);
@@ -1118,7 +1109,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     for (const p of ghosts) {
       if (p.dead) { ghosts.delete(p); continue; }
       if (inHand.has(p.owner)) continue;
-      if (hard.every(e => segDist(p.x, p.y, e.link.a, e.link.b) > p.r + e.r + 1) && !things.some(o => nearSolid(o, p.x, p.y, p.r + wallR + 1))) { p.mask |= HARD | SOLID; ghosts.delete(p); }
+      if (hard.every(e => segDist(p.x, p.y, e.link.a, e.link.b) > p.r + e.r + 1) && !things.some(o => !o.passes && nearSolid(o, p.x, p.y, p.r + wallR + 1))) { p.mask |= HARD | SOLID; ghosts.delete(p); }
     }
   }
   const grabAt = (t) => {
@@ -1249,6 +1240,11 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       letters: strands.flatMap((s, i) => s.nodes.map(p => [p.x, p.y, p.held ? 1 : 0, i, p.r, p.mask & HARD ? 0 : 1])),
       drops: world.particles.filter(p => p.owner === 'drop').map(p => [p.x, p.y, p.idx]),
       solids: things.map(o => ({ kind: o.kind, mass: +o.solid.mass.toFixed(1), frozen: o.solid.frozen }))
+    }),
+    // tests only: the joints (px apart, degrees) and what each body collides with (canvas px)
+    joints: () => ({
+      pins: pins.map(({ pin, bend }) => ({ gap: pin.gap(), angle: pin.angle(), min: bend?.min ?? null, max: bend?.max ?? null })),
+      things: things.map(o => ({ kind: o.kind, passes: o.passes, fixed: o.fixed, frozen: o.solid.frozen, group: groups.indexOf(o.group), x: o.solid.x, y: o.solid.y, angle: o.solid.angle, outline: o.closed ? o.outline.map(q => world.toWorld(o.g, q.x, q.y)) : null, parts: o.parts.map(P => P.map(q => o.solid.toPage(q.x, q.y))) }))
     }),
     // tests only: a stronger hand (to tip a full pot and see it pour)
     hand(n) { cfg.hand = n; },

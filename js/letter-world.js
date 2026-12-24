@@ -28,8 +28,7 @@
 //   const p = w.add(x, y, { r, mass, gravity, friction, cat, mask, owner, idx });
 //   w.link(a, b, { k, rest, breakAt, edge: { cat, r }, tag });   w.seg(A, B, r);   w.floor(y, x0, x1);
 //   w.tri(a, b, c, { k });   const g = w.group(particles, { k });  g.k = …;  w.split(g, i) → [g1, g2];
-//   owner.ignore = new Set([otherOwner]) (those two pass through each other: pairs and solid edges);
-//   w.angleLimit(gA, gB, pinA, pinB, { min, max, softness }) (a hinge's range between two groups);
+//   w.bodyPasses = new Set of body ids (those bodies touch no particle and no solid link, only the scenery);
 //   g.cx, g.cy, g.ang (its pose; w.toLocal(g, x, y) / w.toWorld(g, lx, ly));
 //   w.step();   w.vel(p) / w.setVel(p, vx, vy) / w.kick(p, dvx, dvy) (px per tick);   w.remove(p => …);   w.onBreak = link => …;   w.medium = p => ({ drag, gravity, fx, fy });
 
@@ -54,11 +53,10 @@ export function loadSceneSolids() {
 
 export function createLetterWorld(opt = {}) {
   const w = {
-    particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [], angles: [],
+    particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [],
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null,
-    ignoreOwners: true, // an owner object may carry ignore: Set of other owners it passes through (both ways)
     iterations: opt.iterations ?? 1, // passes over the links in each substep (a long taut string between two pins needs many)
     inOrder: opt.inOrder ?? false // particle pairs met in the order they were added, not by the grid (a few hundred at most)
   };
@@ -123,7 +121,6 @@ export function createLetterWorld(opt = {}) {
     w.edges = w.edges.filter(e => !(e.link.a.dead || e.link.b.dead));
     w.tris = w.tris.filter(t => !(t.a.dead || t.b.dead || t.c.dead));
     for (const g of w.groups.slice()) if (g.ps.some(p => p.dead)) { w.groups.splice(w.groups.indexOf(g), 1); g.gone = true; }
-    w.angles = w.angles.filter(c => !(c.gA?.gone || c.gB.gone || c.a.dead || c.b.dead));
   };
   const kin = p => !!(p.pin || (p.held && !(p.hold < 1))); // moved by hand or pinned: nothing else moves it
   const free = p => !kin(p) && p.w > 0;
@@ -191,7 +188,6 @@ export function createLetterWorld(opt = {}) {
   function pair(p, q) {
     if (!((p.mask & q.cat) || (q.mask & p.cat))) return;
     if (p.owner && p.owner === q.owner && Math.abs(p.idx - q.idx) <= Math.max(p.near, q.near)) return;
-    if (p.owner?.ignore?.has(q.owner) || q.owner?.ignore?.has(p.owner)) return; // owners told to pass through each other
     const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < 1e-9) return;
     const wp = inv(p), wq = inv(q), sum = wp + wq; if (!sum) return;
     const d = Math.sqrt(d2), lam = (R - d) / sum, nx = dx / d, ny = dy / d;
@@ -234,7 +230,7 @@ export function createLetterWorld(opt = {}) {
         const bk = bucket(ix, iy);
         for (let j = start[bk], je = start[bk + 1]; j < je; j++) {
           const i = items[j]; if (cx[i] !== ix || cy[i] !== iy) continue;
-          const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B || p.owner?.ignore?.has(e.owner) || e.owner?.ignore?.has(p.owner)) continue; segContact(p, A, B, p.r + e.r, wa, wb);
+          const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B) continue; segContact(p, A, B, p.r + e.r, wa, wb);
         }
       }
     }
@@ -296,44 +292,6 @@ export function createLetterWorld(opt = {}) {
   w.vel = p => { const n = Math.max(1, w.substeps | 0); return { x: (p.x - p.px) * n, y: (p.y - p.py) * n }; };
   w.setVel = (p, vx, vy) => { const n = Math.max(1, w.substeps | 0); p.px = p.x - vx / n; p.py = p.y - vy / n; };
   w.kick = (p, dvx, dvy) => { const n = Math.max(1, w.substeps | 0); p.px -= dvx / n; p.py -= dvy / n; };
-  // ── angle limits between two rigid groups (a hinge's range: an elbow, a beak, a lid) ──
-  //   w.angleLimit(gA, gB, a, b, { min, max, softness }) — gB's turn relative to gA (radians, + = clockwise
-  //   on screen), measured from how they stand now, kept within [min, max] (min = max: held at that angle).
-  //   a, b: the two pin particles (one in each group; the pivot is between them). gA = null: against the
-  //   world. softness 0–1 lets it give. Each substep, after the groups: both turn about the pivot, shared
-  //   by how hard each is to turn. c.min / c.max / c.offset can change at any time (a motor: move offset).
-  w.angleLimit = (gA, gB, a, b, o = {}) => {
-    const c = { gA, gB, a, b, min: o.min ?? 0, max: o.max ?? 0, offset: o.offset ?? 0, softness: o.softness ?? 0, rel0: 0 };
-    c.rel0 = gB.ang - (gA ? gA.ang : 0);
-    w.angles.push(c); return c;
-  };
-  const wrapPi = x => { while (x > Math.PI) x -= 2 * Math.PI; while (x < -Math.PI) x += 2 * Math.PI; return x; };
-  function turnGroup(g, cx, cy, d) {
-    const c = Math.cos(d), s = Math.sin(d);
-    for (const p of g.ps) { if (!free(p)) continue; const x = p.x - cx, y = p.y - cy; p.x = cx + x * c - y * s; p.y = cy + x * s + y * c; }
-    const gx = g.cx - cx, gy = g.cy - cy; g.cx = cx + gx * c - gy * s; g.cy = cy + gx * s + gy * c; g.ang += d;
-  }
-  function turnWeight(g, cx, cy) { // 1 / moment of inertia about the pivot (0: can't turn)
-    if (!g) return 0; let I = 0;
-    for (const p of g.ps) if (free(p)) I += ((p.x - cx) ** 2 + (p.y - cy) ** 2) / p.w;
-    return I > 0 ? 1 / I : 0;
-  }
-  function solveAngles(n) {
-    for (const c of w.angles) {
-      const { gA, gB } = c;
-      if (gB.gone || gA?.gone) continue;
-      const rel = wrapPi(gB.ang - (gA ? gA.ang : 0) - c.rel0), lo = c.min + c.offset, hi = c.max + c.offset;
-      let C = rel < lo ? lo - rel : rel > hi ? hi - rel : 0;
-      if (!C) continue;
-      C = wrapPi(C);
-      const soft = Math.min(0.98, Math.max(0, c.softness)), ks = soft > 0 ? 1 - Math.pow(soft, 1 / n) : 1;
-      const cx = (c.a.x + c.b.x) / 2, cy = (c.a.y + c.b.y) / 2, wa = turnWeight(gA, cx, cy), wb = turnWeight(gB, cx, cy), sum = wa + wb;
-      if (!sum) continue;
-      if (wb) turnGroup(gB, cx, cy, C * ks * wb / sum);
-      if (wa) turnGroup(gA, cx, cy, -C * ks * wa / sum);
-    }
-  }
-
   // ── solid bodies (js/letter-bodies.js) ──
   //   w.bodyTick(solver, state, dt, gravity, forces, torques) is ONE tick of this world with the bodies in it:
   //   each substep also runs one substep of the body solver, and then bodies and particles, bodies and solid
@@ -344,6 +302,7 @@ export function createLetterWorld(opt = {}) {
   //   w.bodyCat = what bodies are to particles and solid links (a particle whose mask has it, or a link
   //   whose edge.cat has it, touches them; the scenery always does). w.bodyContact = the solver's own
   //   contact test between two convex outlines (convexContact; whoever brings the solver sets it).
+  w.bodyPasses = null; let skips = null; // skips: this tick's solver slots of the bodies in bodyPasses
   w.bodyContact = null; w.bodyFrame = null; w.bodyMass = opt.bodyMass ?? 20; w.bodyCat = opt.bodyCat ?? STATIC;
   let bodySolver = null, bX, bY, bPX, bPY, bA, bPA, bW, bI, bH = null;
   let bpP = [], bpH = new Int32Array(64), bpN = 0;                                  // particle–hull pairs of this tick
@@ -379,8 +338,8 @@ export function createLetterWorld(opt = {}) {
       const X = T[0] * wx + T[2] * wy + T[4], Y = T[1] * wx + T[3] * wy + T[5];
       // how far it can get in a tick: its speed now, its turn, and a fall from rest
       const reach = (hbound[h] + hrad[h] + (Math.hypot(bX[i] - bPX[i], bY[i] - bPY[i]) + Math.abs(bA[i] - bPA[i]) * (Math.hypot(hcx[h], hcy[h]) + hbound[h])) * n) * U + 4;
-      const still = bW[i] === 0 && bX[i] === bPX[i] && bY[i] === bPY[i];
-      if (ps.length) {
+      const still = bW[i] === 0 && bX[i] === bPX[i] && bY[i] === bPY[i], passes = skips !== null && skips.has(i);
+      if (ps.length && !passes) {
         const R = reach + cell, gx0 = Math.floor((X - R) / cell), gx1 = Math.floor((X + R) / cell), gy0 = Math.floor((Y - R) / cell), gy1 = Math.floor((Y + R) / cell);
         const test = p => {
           if (!(p.mask & cat) || (still && !(p.w > 0) && !p.held && !p.pin)) return;
@@ -402,7 +361,7 @@ export function createLetterWorld(opt = {}) {
         beA.push(A); beB.push(B); beR[beN] = r; beH[beN++] = h;
       };
       if (bW[i] > 0) for (const g of segs) seg(g.A, g.B, g.r, 0);
-      for (const e of w.edges) {
+      if (!passes) for (const e of w.edges) {
         if (!(e.cat & cat)) continue;
         const A = e.link.a, B = e.link.b;
         if (still && !free(A) && !free(B)) continue;
@@ -513,6 +472,7 @@ export function createLetterWorld(opt = {}) {
     const n = Math.max(1, w.substeps | 0);
     solver.begin(state, dt, gravity, forces, torques, n);
     bX = solver.x; bY = solver.y; bPX = solver.px; bPY = solver.py; bA = solver.angle; bPA = solver.pangle; bW = solver.invMass; bI = solver.invInertia; bH = solver.hulls;
+    skips = w.bodyPasses?.size ? new Set([...w.bodyPasses].map(id => solver.index(id))) : null;
     if (!w.particles.length && !w.segs.length && !w.floors.length && !w.bounds) { for (let s = 0; s < n; s++) solver.substep(); } // bodies alone: their solver, nothing added
     else { gatherBodyPairs(n); bodySolver = solver; asleep = false; quiet = 0; stepAwake(); bodySolver = null; }
     solver.end();
@@ -527,7 +487,7 @@ export function createLetterWorld(opt = {}) {
   w.sleep = opt.sleep ?? true;
   w.asleep = () => asleep;
   w.wake = () => { asleep = false; quiet = 0; };
-  const sig = () => `${w.particles.length}|${w.links.length}|${w.tris.length}|${w.groups.length}|${w.edges.length}|${w.segs.length}|${w.floors.length}|${w.angles.length}|${w.angles.map(c => c.offset + ',' + c.min + ',' + c.max).join(';')}|${w.gravity}|${w.substeps}`;
+  const sig = () => `${w.particles.length}|${w.links.length}|${w.tris.length}|${w.groups.length}|${w.edges.length}|${w.segs.length}|${w.floors.length}|${w.gravity}|${w.substeps}`;
   const mediumKey = m => (m ? `${m.drag ?? ''},${m.gravity ?? ''},${m.fx ?? ''},${m.fy ?? ''}` : '');
   function stillAsleep() {
     if (!w.sleep || sig() !== sleepSig) return false;
@@ -576,7 +536,6 @@ export function createLetterWorld(opt = {}) {
       for (let it = 0; it < w.iterations; it++) solveLinks();
       solveTris();
       solveGroups();
-      if (w.angles.length) solveAngles(n);
       collide();
       if (bodySolver) { bodySolver.substep(); bodyContacts(); }
     }

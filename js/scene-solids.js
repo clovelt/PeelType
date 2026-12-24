@@ -52,14 +52,28 @@
 //                      boils): step again although nothing has moved.
 //   solids.settle()    the scene has watched that nothing goes anywhere (a letter squeezed under a body can
 //                      tremble for ever): rest from now, if every solid is frozen, until something changes.
-//   solids.remove(s);  solids.list;  solids.awake() (a solid is not frozen);  solids.asleep()
+//   solids.add({ …, passes: true })   it goes through the other solids, the letters and the solid links; it still
+//     rests on the scenery (segments, floors, the screen's edges).
+//
+//   Joints, the solver's own, with the numbers a draw scene's joints become (js/body-physics.js):
+//   const j = solids.pin(a, at, b, bAt, { softness, damping, bend });
+//       a's point now at page px `at` is held to b's point at `bAt`; b = null: to the world at `bAt`.
+//       Two pinned solids do not touch each other. softness: the slider 0 (rigid) … 1; damping 0.2.
+//       bend: { min, max, aTurn, bTurn, softness, damping }, between two solids: (turn of b + bTurn) −
+//       (turn of a + aTurn), degrees, + = clockwise on screen, kept within [min, max] (turns are counted
+//       from the pose the solids were added in).
+//     j.a, j.b;  j.gap() px between the two points;  j.angle() degrees (with bend)
+//   solids.apart([s, …])   a collision set: these pass through each other.
+//
+//   solids.remove(s) (and its joints);  solids.list;  solids.awake() (a solid is not frozen);  solids.asleep()
 //   const snap = solids.snapshot();  solids.restore(snap)   all solids: shape, place, absolute angle,
-//                      velocity, material, data. restore replaces what is there.
+//                      velocity, material, data (not joints or sets). restore replaces what is there.
 //
 // Units: the solver works in metres, seconds, y up; the page is px, ticks, y down:
 //   x_m = x_px / S, y_m = −y_px / S (S = pxPerMetre); angle_solver = −angle_page; v_m/s = v_px/tick / (S·dt);
 //   kg = mass / world.bodyMass; N = force / world.bodyMass / (S·dt²); per-second drag = −ln(kept a tick) / dt.
 import { createBodyHost } from './body-host.js';
+import { softnessToCompliance } from './body-physics.js';
 import { polygonShape } from './body-shapes.js';
 
 const DEG = Math.PI / 180;
@@ -100,7 +114,8 @@ export function createSceneSolids(world, opt = {}) {
   // the solver is told the substep length before the first body, or it would rescale start velocities
   solver.step(host.physics.build({ entities: {} }, {}), dt, 0, undefined, undefined, substeps());
 
-  const list = [];
+  const list = [], joints = [];
+  let jointed = 0;
   let serial = 0, ghosts = 0, pulls = [], quiet = 0, rest = null;
   const stir = () => { quiet = 0; rest = null; world.wake(); };
   const driftKept = keep => -Math.log(Math.min(1, Math.max(1e-6, keep))) / dt;
@@ -166,6 +181,7 @@ export function createSceneSolids(world, opt = {}) {
     solver.sync(host.physics.build(host.scene, host.settings)); // its slot in the solver, so its speed can be set now
     place(s);
     setVelocity(s, o.vx ?? 0, o.vy ?? 0, o.spin ?? 0);
+    if (o.passes) { setGhost(s, true); (world.bodyPasses ||= new Set()).add(id); }
     if (o.frozen) freeze(s);
     stir();
     return s;
@@ -194,6 +210,43 @@ export function createSceneSolids(world, opt = {}) {
   function remove(s) {
     const i = list.indexOf(s); if (i < 0) return;
     list.splice(i, 1); delete entities()[s.id]; pulls = pulls.filter(p => p.s !== s); stir();
+    world.bodyPasses?.delete(s.id);
+    for (let k = joints.length - 1; k >= 0; k--) if (joints[k].a === s || joints[k].b === s) { delete entities()[joints[k].id]; joints.splice(k, 1); }
+  }
+  // a joint is an entity of the host's scene, as in a draw scene: its physics reads it every tick
+  function pin(a, at, b, bAt, { softness = 0, damping = 0.2, bend = null } = {}) {
+    const id = 'j' + (++jointed), give = v => softnessToCompliance(Number.isFinite(v) ? v : 0);
+    const metres = (x, y) => ({ x: x / S, y: -y / S });
+    const own = (s, q) => { const l = s.toLocal(q.x, q.y); return metres(l.x, l.y); };
+    const pa = own(a, at), pb = b ? own(b, bAt) : null, la = a.toLocal(at.x, at.y), lb = b ? b.toLocal(bAt.x, bAt.y) : null;
+    const limited = b && bend;
+    const components = {
+      pinJoint: {
+        parts: [
+          { body: a.id, at: pa, angle: limited ? -bend.aTurn : 0 },
+          b ? { body: b.id, at: pb, angle: limited ? -bend.bTurn : 0 } : { at: metres(bAt.x, bAt.y), angle: 0 }
+        ],
+        softness: give(softness), damping
+      }
+    };
+    // (the solver turns the other way round, so the range changes sign and ends)
+    if (limited) components.bend = { limit: true, min: -bend.max, max: -bend.min, offset: 0, softness: give(bend.softness), damping: bend.damping ?? 0.2 };
+    entities()[id] = { id, components };
+    const j = {
+      id, a, b,
+      gap: () => { const p = a.toPage(la.x, la.y), q = b ? b.toPage(lb.x, lb.y) : bAt; return Math.hypot(p.x - q.x, p.y - q.y); },
+      angle: () => (limited ? (b.angle + bend.bTurn * DEG - a.angle - bend.aTurn * DEG) / DEG : 0)
+    };
+    joints.push(j);
+    stir();
+    return j;
+  }
+  // a set's members pass through each other (a collisionGroup, as in a draw scene)
+  function apart(members) {
+    const id = 'g' + (++jointed);
+    entities()[id] = { id, components: { collisionGroup: { name: '' } } };
+    for (const s of members) entities()[s.id].components.collision.groups.push(id);
+    stir();
   }
   function pull(s, local, x, y, force, o) { thaw(s); pulls.push({ s, local, x, y, force, straight: o?.straight }); }
 
@@ -267,7 +320,7 @@ export function createSceneSolids(world, opt = {}) {
   }
 
   return {
-    add, remove, pull, tick, snapshot, restore, awake, host, pxPerMetre: S,
+    add, remove, pull, pin, apart, tick, snapshot, restore, awake, host, pxPerMetre: S,
     wake: () => { rest = null; quiet = 0; },
     settle: () => { if (!awake() && !pulls.length) restNow(); },
     asleep: () => !awake() && (resting() || world.asleep()),

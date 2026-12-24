@@ -9,7 +9,7 @@
   <script>
     // (Before the stylesheet: an inline script waits for pending CSS.)
     // Cache-busting for every JS module and the stylesheet: bump the number after editing anything in js/ or css/.
-    var PEELTYPE_MAIN = './js/main.js?v=439';
+    var PEELTYPE_MAIN = './js/main.js?v=440';
     // ?noLoader: no loading screen, just the empty page until the scene is ready (the cover stays,
     // or the half-built interface would show). Decided here, before anything paints: the script
     // next to the loading screen waits for the stylesheet. Kept for the tab, because switching
@@ -1006,7 +1006,7 @@
       </details>
       <details class="editor-section" open id="uxObjectsSection" hidden>
         <summary data-help="What stands in the scene and where it sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed.">Objects</summary>
-        <div class="editor-section-body"><div id="uxWorldRoot"></div><div id="uxDrawRoot"></div></div>
+        <div class="editor-section-body"><div id="objectsEditorRoot"></div><div id="uxWorldRoot"></div><div id="uxDrawRoot"></div></div>
       </details>
       <details class="editor-section" open>
         <summary data-help="The page and how the paragraphs come in: background, spacing, step-by-step reveal, the camera.">Page</summary>
@@ -1182,7 +1182,7 @@
       <details class="editor-section" open data-special>
         <summary data-help="A page for solid objects with joints, motors and controls. Empty until you open a scene file from the draw editor (its scene.json, or one of its pictures) or place objects on it.">Object scene</summary>
         <div class="editor-section-body">
-          <div id="objectsEditorRoot"></div>
+          <div id="objectsAddEditorRoot"></div>
         </div>
       </details>
       <details class="editor-section" open data-special>

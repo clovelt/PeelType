@@ -129,7 +129,41 @@ const UXI = {
   heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
-  mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>'
+  mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
+  // the parts of an object scene and what is done with them (js/draw-edit.js)
+  circle: '<circle cx="12" cy="12" r="8.5"/>',
+  box: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+  capsule: '<rect x="2.5" y="7.5" width="19" height="9" rx="4.5"/>',
+  polygon: '<path d="m12 3 8.5 6.5L17 20H7L3.5 9.500z"/>',
+  line: '<path d="M5.5 18.5 18.5 5.5"/><circle cx="4" cy="20" r="1.8"/><circle cx="20" cy="4" r="1.8"/>',
+  point: '<circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  pin: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3.500a8.5 8.5 0 0 1 8.5 8.500M12 20.500A8.5 8.5 0 0 1 3.5 12"/>',
+  rope: '<path d="M4 4c0 8 7 3 8 8s8 0 8 8"/>',
+  rod: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h9"/>',
+  motor: '<circle cx="12" cy="12" r="2"/><path d="M19.5 9A8 8 0 1 0 20 12"/><path d="M20 4v5h-5"/>',
+  force: '<path d="M4 20 19 5M10 5h9v9"/>',
+  sensor: '<circle cx="12" cy="12" r="2"/><path d="M7.8 16.200a6 6 0 0 1 0-8.400M16.2 7.800a6 6 0 0 1 0 8.400M4.9 19.100a10 10 0 0 1 0-14.200M19.1 4.900a10 10 0 0 1 0 14.2"/>',
+  weight: '<circle cx="12" cy="5" r="2.5"/><path d="M7 9h10l3 12H4z"/>',
+  wire: '<circle cx="5" cy="6" r="2.5"/><path d="M7.5 6H12a3 3 0 0 1 3 3v6a3 3 0 0 0 3 3h3"/><path d="m18 15 3 3-3 3"/>',
+  wireOff: '<circle cx="5" cy="6" r="2.5"/><path d="M7.5 6H12a3 3 0 0 1 3 3v3M14 16l6 6M20 16l-6 6"/>',
+  copyPlus: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M15 12v6M12 15h6"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  selectAll: '<path d="M4 7V5a1 1 0 0 1 1-1h2M11 4h2M17 4h2a1 1 0 0 1 1 1v2M20 11v2M20 17v2a1 1 0 0 1-1 1h-2M13 20h-2M7 20H5a1 1 0 0 1-1-1v-2M4 13v-2"/><rect x="8.5" y="8.5" width="7" height="7"/>',
+  toFront: '<path d="M4 3h16M12 21V8M6.5 13.5 12 8l5.5 5.5"/>',
+  forward: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  backward: '<path d="M12 4v15M6 13l6 6 6-6"/>',
+  toBack: '<path d="M4 21h16M12 3v13M6.5 10.5 12 16l5.5-5.5"/>',
+  apart: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M14 10l5-5M15 5h4v4M10 14l-5 5M9 19H5v-4"/>',
+  folder: '<path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8L9.5 4H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/>',
+  cornerAdd: '<path d="M4 20 12 6l8 14"/><circle cx="12" cy="6" r="2"/><path d="M12 13v6M9 16h6"/>',
+  cornerOff: '<path d="M4 20 12 6l8 14"/><circle cx="12" cy="6" r="2"/><path d="M9 16h6"/>',
+  // the Objects panel (js/draw-inspector.js, js/objects-editor.js)
+  angle: '<path d="M20 20H4L16 5"/><path d="M12.5 20a8.500 8.500 0 0 0-3.200-6.600"/>',
+  onLine: '<path d="M2 12h7M15 12h7"/><circle cx="12" cy="12" r="3"/>',
+  friction: '<rect x="6" y="5" width="12" height="9" rx="1"/><path d="M2 18l3-3 3 3 3-3 3 3 3-3 3 3 2-2"/>',
+  impact: '<circle cx="9" cy="9" r="5.500"/><path d="M3 21h18M17 12l3-2M18 16h3M15 8l1-3"/>',
+  deform: '<path d="M4 8c5-5 11 5 16 0v8c-5 5-11-5-16 0z"/>',
+  press: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/>',
+  code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>'
 };
 function uxIcon(name, cls = '') {
   return `<svg class="ux-ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UXI[name] || UXI.dot}</svg>`;
@@ -975,8 +1009,8 @@ const UX_SHORTCUTS = [
   { id: 'toolSelect', keys: 'v', group: 'Tools', label: 'Select tool', run: () => state.uxSetTool?.('select') },
   { id: 'toolPlay', keys: 'p', group: 'Tools', label: 'Play tool (use the scene as a reader)', run: () => state.uxSetTool?.('play') },
   { id: 'toolPlace', keys: 'shift+o', group: 'Tools', label: 'Place tool (the object library, in games)', run: () => state.uxSetTool?.('place') },
-  { id: 'toolDraw', keys: 'd', group: 'Tools', label: 'Draw tool (ink lines on the page)', run: () => state.uxSetTool?.('draw') },
-  { id: 'toolErase', keys: 'shift+e', group: 'Tools', label: 'Erase tool (remove drawn lines)', run: () => state.uxSetTool?.('erase') },
+  { id: 'toolDraw', keys: 'd', group: 'Tools', label: 'Draw tool (parts in the Objects scene, ink lines elsewhere)', run: () => state.uxSetTool?.('draw') },
+  { id: 'toolErase', keys: 'shift+e', group: 'Tools', label: 'Erase tool (what was drawn by hand)', run: () => state.uxSetTool?.('erase') },
   // editor
   { id: 'tabScene', keys: '1', group: 'Editor', label: 'Scene tab', run: tab('scene') },
   { id: 'tabObjects', keys: '2', group: 'Editor', label: 'Objects tab', run: tab('objects') },

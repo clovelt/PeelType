@@ -7,14 +7,14 @@
 // A copy of a scene (his `instance`) is one part here: it is picked, moved and turned whole, its parts drawn in
 // its place (js/draw-scenes.js). Entered, its scene's own parts are what these tools work on.
 
-import { patchMany, patchSetAsset, patchRemoveAsset, applyAssets, freshId } from './draw-edits.js';
+import { patchMany, patchSetAsset, patchRemoveAsset, patchRestore, patchState, applyAssets, freshId } from './draw-edits.js';
 import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush } from './draw-pen.js';
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame } from './body-shapes.js';
-import { DRAW_COMPONENTS } from './draw-components.js';
+import { DRAW_COMPONENTS, DRAW_GROUPS, entityWord } from './draw-components.js';
 import { topOf, replaceParts, sceneHolds, assetsElsewhere } from './draw-scenes.js';
-import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel } from './draw-wire.js';
+import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel, canAdd, addComponent } from './draw-wire.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DEG = Math.PI / 180, RAD = 180 / Math.PI;
@@ -24,13 +24,63 @@ const CORNERED = { polygon: 3, line: 2, rope: 2 }; // components with a list of 
 const ENDS = { link: ['a', 'b'], angle: ['p', 'a', 'b'], pointOnLine: ['p', 'a', 'b'] }; // joints between other parts, and their ends
 const END_MOVES = { link: 'Move link end', angle: 'Move angle end', pointOnLine: 'Move line end' };
 const LOOSE = '~end'; // the stand-in part an end being dragged hangs on, in a preview only
-const PEN_ON = ['draw-on', 'erase']; // armed on the drawing of the one part chosen
-const PEN = ['drawing', ...PEN_ON];
-const KINDS = ['drawing', ...PEN_ON, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
+const PEN = ['drawing', 'draw-on', 'erase']; // drawing by hand: a new part, on the one drawing chosen, faces away
+const KINDS = [...PEN, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
 const ADD_NAMES = {
   circle: 'Add circle', box: 'Add box', capsule: 'Add capsule', polygon: 'Add polygon', line: 'Add line',
   point: 'Add point', pin: 'Add pin', link: 'Add link', rope: 'Add rope'
 };
+
+/* ---------- the words and icons of the menus ---------- */
+
+// what the empty page's Add offers: [kind, label, icon, help]
+const ADDS = [
+  ['Shapes', [
+    ['drawing', 'Drawing', 'pencil', 'Takes the Draw tool: what you draw next is a part.'],
+    ['circle', 'Circle', 'circle', 'Puts a round solid here.'],
+    ['box', 'Box', 'box', 'Puts a rectangle here.'],
+    ['capsule', 'Capsule', 'capsule', 'Puts a bar with round ends here.'],
+    ['polygon', 'Polygon', 'polygon', 'A solid with corners of your own: the first is here, click the others.'],
+    ['line', 'Line', 'line', 'A floor or a wall: it starts here, click its other corners.'],
+    ['point', 'Point', 'point', 'Puts a place with nothing on it yet here.']
+  ]],
+  ['Joints and ropes', [
+    ['pin', 'Pin joint', 'pin', 'Then click the spot where two parts meet.'],
+    ['link', 'Link', 'rod', 'Then click the two parts it keeps at a distance.'],
+    ['rope', 'Rope', 'rope', 'It starts here, click its other corners.']
+  ]]
+];
+const GROUP_ICONS = {
+  shapes: 'shapes', bodies: 'weight', joints: 'pin', drives: 'motor', input: 'hand', forces: 'force',
+  sensors: 'sensor', graphics: 'palette', sound: 'volume', structure: 'layers', transforms: 'move'
+};
+const COMPONENT_ICONS = { // the panel's own (js/draw-inspector.js)
+  transform: 'move', drawing: 'curve', graphic: 'eye', filled: 'palette', ropeLine: 'brush',
+  circle: 'circle', box: 'box', capsule: 'capsule', polygon: 'polygon', line: 'line', rope: 'rope',
+  dynamicBody: 'weight', worldFriction: 'friction', collision: 'impact', collisionGroup: 'folder', boundary: 'dashed',
+  pinJoint: 'pin', link: 'rod', angle: 'angle', pointOnLine: 'onLine', bend: 'angle', deformable: 'deform',
+  motor: 'motor', linkDrive: 'motor', linkFriction: 'friction', lerpToTarget: 'target', copyPosition: 'copy', follow: 'video',
+  inputMapping: 'sliders', onPress: 'press', draggable: 'hand', followsMouse: 'mouse', avoidsPointer: 'pointer', instantiator: 'copyPlus', restart: 'restart',
+  force: 'force', forceSource: 'force', forceOnPress: 'force', sensor: 'sensor',
+  soundPlayer: 'volume', collisionSound: 'bell', group: 'shapes', instance: 'layers', viewport: 'camera'
+};
+// what a component does, for those whose own catalogue entry does not say it
+const COMPONENT_HELP = {
+  circle: 'Makes it collide as a disc.', box: 'Makes it collide as a rectangle.', capsule: 'Makes it collide as a bar with round ends.',
+  polygon: 'Makes it collide as a shape with corners.', line: 'Makes it collide along a run of straight segments.',
+  collisionGroup: 'Names a set of layers that other parts can collide with.', dynamicBody: 'Makes it move: it falls, is pushed and bounces.',
+  rope: 'Makes it a rope that bends and hangs.', pinJoint: 'Holds two parts together at one spot.', link: 'Keeps two parts at a distance.',
+  angle: 'Keeps the angle that three parts make.', pointOnLine: 'Keeps one part on the line between two others.',
+  bend: 'Makes the pin spring back to an angle.', deformable: 'Makes the drawing bend with the parts it is tied to.',
+  lerpToTarget: 'Makes it glide toward another part.', copyPosition: 'Makes it stay where another part is.',
+  inputMapping: 'Changes a value of this part while a button is pressed or a sensor notices something.',
+  restart: 'Starts the scene over when the button or sensor wired to it says so.', force: 'Lets this part be pushed by a force.',
+  forceSource: 'Pushes a part, all the time.', graphic: 'Says how it is drawn: its order, how solid, its tint.', drawing: 'Shows a drawing of the file on it.',
+  ropeLine: 'Draws the rope.', soundPlayer: 'Plays a sound of the scene from here.', group: 'Joins several parts into one body.',
+  instance: 'Shows a copy of another scene here.', viewport: 'Makes it the frame the page looks through.',
+  nestedDemo: 'A sample part of the draw engine, for trying values.', transform: 'Gives it a place, a turn and a size.'
+};
+const componentIcon = name => COMPONENT_ICONS[name] || GROUP_ICONS[DRAW_COMPONENTS[name].group] || 'plus';
 
 /* ---------- numbers and geometry ---------- */
 
@@ -233,6 +283,8 @@ export function createDrawEdit({ host, game, api }) {
   let nodes = new Map();         // id → { g, hit, line, cls }
   let gesture = null, armedKind = null, penId = null, shape = null, picking = null, lastDown = null;
   let nudge = null, raf = 0, lifted = null; // the wire whose end is being dragged (its handle's key)
+  let carry = null;              // a wire that follows the pointer to the part clicked next: { from, end, start, pull }
+  let hold = null, heldAt = -1e9; // a finger resting on the page, and when one last opened a menu
 
   /* ----- data ----- */
 
@@ -614,8 +666,8 @@ export function createDrawEdit({ host, game, api }) {
     const next = [...new Set(ids || [])].filter(id => !data || data.ents[id] || pending.has(id));
     const changed = next.join('\n') !== selected.join('\n');
     selected = next;
-    leavePen();
     if (data) markSelection();
+    aimPen(changed);
     if (changed && !quiet) api.onSelect(selection());
   }
   // drops what is no longer there (but keeps what was just written and has not appeared yet)
@@ -624,8 +676,8 @@ export function createDrawEdit({ host, game, api }) {
     const next = selected.filter(id => data.ents[id] || pending.has(id));
     const changed = next.length !== selected.length;
     selected = next;
-    leavePen();
     markSelection();
+    aimPen(changed);
     if (changed) api.onSelect(selection());
   }
 
@@ -836,10 +888,9 @@ export function createDrawEdit({ host, game, api }) {
     }
     return ids.find(takesWire) ?? ids[0] ?? null;
   }
-  // a wire from `from` pulled out of its dot, or (end) an existing one taken by its working end
-  function dragWire(e, h) {
-    const seen = data, from = h.from, end = h.kind === 'wire-end' ? h : null, start = end ? end.start : h.p;
-    let marked = null, over = null;
+  // what the page shows while a wire's end is on its way: the parts that can take it, the one under it, the line
+  function wirePull(from, end, start, ownToo = false) {
+    let seen = data, marked = null, over = null;
     const clear = () => {
       for (const node of marked || []) node.g.classList.remove('dx-picked');
       over?.g.classList.remove('dx-picked', 'dx-over');
@@ -848,15 +899,16 @@ export function createDrawEdit({ host, game, api }) {
       showDraft(null);
       if (data) drawHandles();
     };
-    begin(e, {
+    return {
+      clear,
       move(q, ev) {
-        if (data !== seen) return;
+        if (data !== seen) { seen = data; marked = over = null; } // the page was drawn again
         if (!marked) {
           marked = [...nodes].filter(([id]) => id !== end?.to && takesWire(id)).map(([, node]) => node);
           for (const node of marked) node.g.classList.add('dx-picked');
           if (end) { lifted = end.key; drawHandles(); }
         }
-        const id = wireTarget(q, ev), node = id && id !== end?.to && (id !== from || takesWire(id)) ? nodes.get(id) : null;
+        const id = wireTarget(q, ev), node = id && id !== end?.to && (id !== from || ownToo || takesWire(id)) ? nodes.get(id) : null;
         if (node !== over) {
           over?.g.classList.remove('dx-over');
           if (over && !marked.includes(over)) over.g.classList.remove('dx-picked');
@@ -864,24 +916,70 @@ export function createDrawEdit({ host, game, api }) {
           over?.g.classList.add('dx-picked', 'dx-over');
         }
         showDraft(pathOf([start, q]) + ringD(q, 4.5));
-      },
+      }
+    };
+  }
+  // a wire from `from` pulled out of its dot, or (end) an existing one taken by its working end
+  function dragWire(e, h) {
+    const seen = data, from = h.from, end = h.kind === 'wire-end' ? h : null, start = end ? end.start : h.p;
+    const pull = wirePull(from, end, start);
+    begin(e, {
+      move(q, ev) { if (data === seen) pull.move(q, ev); },
       up(q, ev, went) {
-        clear();
+        pull.clear();
         if (went && readScene() && sync() && data.ents === seen.ents) dropWire(q, ev, from, end, start);
       },
-      cancel: clear
+      cancel: pull.clear
     });
   }
-  function dropWire(q, ev, from, end, start) {
+  // the same without holding a button down (from a menu): the next click says which part
+  function carryWire(from, end = null) {
+    endGesture(); flushNudge(); disarm(); endPick(null); endCarry();
+    if (!active || !sync()) return;
+    const place = placeOf(from), start = end ? end.start : place && wireDot(place).p;
+    if (!start) return;
+    carry = { from, end, start, pull: wirePull(from, end, start, true) };
+    root.classList.add('dx-carry');
+    api.onArm('wire');
+  }
+  function endCarry(tell = true) {
+    const c = carry;
+    if (!c) return;
+    carry = null;
+    c.pull.clear();
+    root.classList.remove('dx-carry');
+    if (tell) api.onArm(null);
+  }
+  function dropCarry(e) {
+    const { from, end, start } = carry;
+    e.preventDefault(); e.stopPropagation();
+    if (e.button !== 0) return; // (the right button gives it up: menuAt)
+    const q = localPx(e);
+    endCarry();
+    if (sync()) dropWire(q, e, from, end, start, true);
+  }
+  // a wire under a point: the line of one that shows
+  function wireAt(px, reach) {
+    let best = null, least = reach;
+    for (const h of allHandles().list) {
+      if (h.kind !== 'wire-end') continue;
+      const { d } = onSegment(px, h.start, h.p);
+      if (d < least) { least = d; best = h; }
+    }
+    return best;
+  }
+  // meant: a click after choosing it in a menu, so its own part is no slip of the hand, and a miss changes nothing
+  function dropWire(q, ev, from, end, start, meant = false) {
     const sceneId = data.sceneId, to = wireTarget(q, ev);
     if (!to) {
-      if (end && data.ents[end.to]) write({ [end.to]: unwired(data.ents[end.to].components, end.field) }, T('Remove wire'));
+      if (meant) return;
+      if (end && data.ents[end.to]) removeWire(end);
       return;
     }
     if (to === end?.to) return;
     const C = data.ents[to].components, fields = wireFields(C);
     // back on its own part: only for one that takes a wire, and not by a slip of the hand beside the dot
-    if (to === from && (!fields.length || dist(q, start) < 12)) return;
+    if (to === from && !meant && (!fields.length || dist(q, start) < 12)) return;
     const connect = make => {
       flushNudge(); endGesture();
       if (!active || !sync() || data.sceneId !== sceneId || !data.ents[to] || !comps(from)) return;
@@ -891,12 +989,16 @@ export function createDrawEdit({ host, game, api }) {
       write(changes, end ? T('Move wire') : T('Wire'));
     };
     if (fields.length === 1) return connect(now => wired(now, fields[0], from));
-    const item = (label, name, make) => ({ label, raw: true, help: WIRE_TAKERS[name], run: () => connect(make) });
+    const item = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: () => connect(make) });
     const items = fields.length
       ? fields.map(field => item(wireLabel(C, field, T), field.name, now => wired(now, field, from)))
       : wireOffers(C).map(name => item(T(DRAW_COMPONENTS[name].title), name, now => addWired(now, name, from)));
     if (!items.length) return;
     api.menu(ev.clientX, ev.clientY, [{ head: fields.length ? 'Wire it to' : 'Add and wire' }, ...items]);
+  }
+
+  function removeWire(w) {
+    if (sync() && data.ents[w.to]) write({ [w.to]: unwired(data.ents[w.to].components, w.field) }, T('Remove wire'));
   }
 
   /* ----- delete, duplicate ----- */
@@ -935,15 +1037,19 @@ export function createDrawEdit({ host, game, api }) {
     if (!sync()) return;
     const going = new Set(ids.filter(id => data.ents[id]));
     if (!going.size) return;
-    const gone = { has: id => within(going, id) }; // a copy's parts go with it
     const changes = {};
+    takeOut(going, changes);
+    write(changes, counted(as, going.size), []);
+  }
+  // adds to `changes` what taking these parts out changes: they go, and what hangs on them lets go
+  function takeOut(going, changes) {
+    const gone = { has: id => within(going, id) }; // a copy's parts go with it
     for (const id of going) changes[id] = null;
     for (const [id, e] of Object.entries(data.ents)) {
       if (going.has(id)) continue;
-      const next = unhooked(e.components, gone);
-      if (next !== e.components) changes[id] = next;
+      const now = changes[id] || e.components, next = unhooked(now, gone);
+      if (next !== now) changes[id] = next;
     }
-    write(changes, counted(as, going.size), []);
   }
   const counted = ([one, many], n) => (n === 1 ? T(one) : T(many).replace('{n}', n));
 
@@ -1025,7 +1131,8 @@ export function createDrawEdit({ host, game, api }) {
     }
     return out;
   }
-  function paste() {
+  // spot: where on the screen the middle of what is pasted goes (none: a little to one side)
+  function paste(spot = null) {
     flushNudge(); endGesture();
     if (!sync() || !canPaste()) return;
     const same = clipboard.sceneId === data.sceneId, src = {};
@@ -1039,8 +1146,18 @@ export function createDrawEdit({ host, game, api }) {
     const list = Object.keys(src);
     if (!list.length) return;
     const n = clipboard.pastes + 1, drawings = pastedDrawings(src);
-    const c = copies(list, offset(20 * n), src); // each paste lands further off
-    if (write(c.changes, counted(['Paste part', 'Paste {n} parts'], list.length), c.ids, drawings)) keepClipboard({ ...clipboard, pastes: n });
+    const middle = spot && middleOf(src);
+    const c = copies(list, middle ? sub(toWorld(spot), toWorld(middle)) : offset(20 * n), src); // each paste lands further off
+    if (write(c.changes, counted(['Paste part', 'Paste {n} parts'], list.length), c.ids, drawings)) keepClipboard({ ...clipboard, pastes: middle ? clipboard.pastes : n });
+  }
+  // the middle of parts that may not be on the page, on screen
+  function middleOf(src) {
+    const pts = Object.entries(src).flatMap(([id, C]) => {
+      const b = describeParts(id, C, src)?.bounds, at = C.pinJoint ? pinPoint(C, src) : C.transform?.pos || C.instance?.at;
+      return b ? [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y1 }] : at ? [screen(pt(at))] : [];
+    });
+    const b = boundsOf(pts);
+    return b && { x: b.cx, y: b.cy };
   }
 
   /* ----- order, selecting all, stepping ----- */
@@ -1292,71 +1409,103 @@ export function createDrawEdit({ host, game, api }) {
     } else if (C.collision && !collidersOf(C).length && !C.line) C.polygon = { points: ring };
     write({ [id]: C }, T('Draw'), null, { [name]: asset });
   }
-  // takes faces out of the drawing, and the collider's contours that are exactly theirs; the last face takes
-  // the part with it
-  function eraseFaces(id, gone) {
-    const C0 = data.ents[id]?.components;
-    if (!C0?.drawing || !gone.size) return;
-    const faces = facesOfAsset(data.assets[C0.drawing.asset]);
-    if (faces.every(x => gone.has(`${x.l}.${x.f}`))) return remove([id], ['Erase', 'Erase']);
-    const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
-    asset.content.layers.forEach((layer, l) => { layer.faces = (layer.faces || []).filter((_, f) => !gone.has(`${l}.${f}`)); });
-    if (C.polygon?.points) {
-      const comp = C.polygon, rings = contoursOf('polygon', comp).map(([a, b]) => comp.points.slice(a, b));
-      for (const x of faces) {
-        if (!gone.has(`${x.l}.${x.f}`)) continue;
-        const own = colliderFromFace(x.face), at = rings.findIndex(r => sameRing(r.map(p => inFrame(comp, pt(p))), own));
-        if (at >= 0) rings.splice(at, 1);
+  // takes faces out of drawings, and the collider's contours that are exactly theirs; a drawing's last face takes
+  // the part with it. gone: { part's id → the faces' keys }
+  function eraseFaces(gone) {
+    const changes = {}, drawn = {}, going = new Set();
+    for (const [id, keys] of gone) {
+      const C0 = data.ents[id]?.components;
+      if (!C0?.drawing) continue;
+      const faces = facesOfAsset(data.assets[C0.drawing.asset]);
+      if (faces.every(x => keys.has(`${x.l}.${x.f}`))) { going.add(id); continue; }
+      const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
+      asset.content.layers.forEach((layer, l) => { layer.faces = (layer.faces || []).filter((_, f) => !keys.has(`${l}.${f}`)); });
+      if (C.polygon?.points) {
+        const comp = C.polygon, rings = contoursOf('polygon', comp).map(([a, b]) => comp.points.slice(a, b));
+        for (const x of faces) {
+          if (!keys.has(`${x.l}.${x.f}`)) continue;
+          const own = colliderFromFace(x.face), at = rings.findIndex(r => sameRing(r.map(p => inFrame(comp, pt(p))), own));
+          if (at >= 0) rings.splice(at, 1);
+        }
+        if (!rings.length) delete C.polygon;
+        else if (rings.flat().length !== comp.points.length) {
+          const starts = [];
+          rings.reduce((n, r, i) => { if (i) starts.push(n); return n + r.length; }, 0);
+          comp.points = rings.flat();
+          if (starts.length) comp.starts = starts; else delete comp.starts;
+        }
       }
-      if (!rings.length) delete C.polygon;
-      else if (rings.flat().length !== comp.points.length) {
-        const starts = [];
-        rings.reduce((n, r, i) => { if (i) starts.push(n); return n + r.length; }, 0);
-        comp.points = rings.flat();
-        if (starts.length) comp.starts = starts; else delete comp.starts;
-      }
+      changes[id] = C;
+      drawn[name] = asset;
     }
-    write({ [id]: C }, T('Erase'), null, { [name]: asset });
+    if (going.size) takeOut(going, changes);
+    write(changes, T('Erase'), null, drawn);
   }
-  // the face under a screen point, the topmost first; a thin line is caught from a little way off
-  function faceAt(C, px, reach) {
-    const m = partMat(C), list = facesOfAsset(data.assets[C.drawing.asset]);
+  // every face on the page as it is on screen, the topmost first (kept while the page stays as it was read)
+  let faceCache = null;
+  function facesPx() {
+    if (faceCache?.data === data) return faceCache.list;
+    const parts = Object.entries(data.ents).map(([id, e], i) => ({ id, i, C: e.components })).filter(x => x.C.drawing)
+      .sort((a, b) => orderOf(b.C) - orderOf(a.C) || b.i - a.i);
+    const list = parts.flatMap(({ id, C }) => {
+      const m = partMat(C), hidden = C.graphic?.visible === false;
+      return facesOfAsset(data.assets[C.drawing.asset]).reverse().map(x => {
+        const rings = faceContours(x.face).map(r => r.map(p => apply(m, p)));
+        return { id, l: x.l, f: x.f, face: x.face, key: `${x.l}.${x.f}`, hidden, rings, box: boundsOf(rings.flat()) };
+      });
+    });
+    faceCache = { data, list };
+    return list;
+  }
+  // the face under a screen point, the topmost first; a thin line is caught from a little way off.
+  // only: the one part whose faces count
+  function faceAt(px, reach, only = null) {
     let near = null, least = reach;
-    for (let i = list.length - 1; i >= 0; i--) {
-      const x = list[i], rings = faceContours(x.face).map(r => r.map(p => apply(m, p)));
+    for (const x of facesPx()) {
+      if (!x.box || (only ? x.id !== only : x.hidden)) continue;
+      if (px.x < x.box.x0 - reach || px.x > x.box.x1 + reach || px.y < x.box.y0 - reach || px.y > x.box.y1 + reach) continue;
       let wind = 0, d = Infinity;
-      for (const r of rings) {
+      for (const r of x.rings) {
         for (let j = 0; j < r.length; j++) {
           const a = r[j], b = r[(j + 1) % r.length];
           if ((a.y > px.y) !== (b.y > px.y) && px.x < (b.x - a.x) * (px.y - a.y) / (b.y - a.y) + a.x) wind += b.y > a.y ? 1 : -1;
           d = Math.min(d, onSegment(px, a, b).d);
         }
       }
-      if (wind) return { x, rings };
-      if (d < least) { least = d; near = { x, rings }; }
+      if (wind) return x;
+      if (d < least) { least = d; near = x; }
     }
     return near;
   }
-  // a click takes the face under it, a drag every face it crosses
+  const facesD = list => list.flatMap(x => x.rings).map(r => pathOf(r, true)).join('') || null;
+  const oneDrawing = () => (selected.length === 1 && data?.ents[selected[0]]?.components.drawing ? selected[0] : null);
+  // a click takes the face under it, a drag every face it crosses: of the chosen drawing when it begins on that
+  // one, else of any
   function eraseDown(e) {
     if (gesture) return;
-    const id = penId, C = data.ents[id]?.components, reach = e.pointerType === 'mouse' ? 6 : 14;
-    if (!C?.drawing) return;
-    const gone = new Map();
+    const reach = e.pointerType === 'mouse' ? 6 : 14, own = oneDrawing(), gone = new Map();
     let last = localPx(e);
+    const start = last, only = own && faceAt(last, reach, own) ? own : null;
     const sweep = q => {
       const n = Math.max(1, Math.ceil(dist(last, q) / 4));
       for (let i = 0; i <= n; i++) {
-        const hit = faceAt(C, add(last, mul(sub(q, last), i / n)), reach);
-        if (hit) gone.set(`${hit.x.l}.${hit.x.f}`, hit.rings);
+        const hit = faceAt(add(last, mul(sub(q, last), i / n)), reach, only);
+        if (hit) gone.set(`${hit.id} ${hit.key}`, hit);
       }
       last = q;
-      showDraft([...gone.values()].flat().map(r => pathOf(r, true)).join('') || null);
+      showDraft(facesD([...gone.values()]));
     };
     sweep(last);
     begin(e, {
       move(q) { sweep(q); },
-      up(q) { sweep(q); showDraft(null); if (sync()) eraseFaces(id, gone); },
+      up(q) {
+        sweep(q); showDraft(null);
+        if (!sync()) return;
+        if (!gone.size) { if (bodiesAt(start).length) api.note?.('Erase takes away what is drawn by hand. To take a whole part away, right-click it and choose Delete.'); return; }
+        const parts = new Map();
+        for (const x of gone.values()) parts.set(x.id, (parts.get(x.id) || new Set()).add(x.key));
+        eraseFaces(parts);
+      },
       cancel() { showDraft(null); }
     });
   }
@@ -1370,9 +1519,14 @@ export function createDrawEdit({ host, game, api }) {
     face.color = [...color];
     write({ [id]: C }, T('Face colour'), null, { [name]: asset });
   }
-  // drawing on a part ends when that part is no longer the one chosen
-  function leavePen() {
-    if (PEN_ON.includes(armedKind) && (selected.length !== 1 || selected[0] !== penId)) disarm();
+  // drawing by hand goes onto the one drawing chosen, else it makes a new part: told again when the choice changes
+  function aimPen(changed) {
+    if (armedKind !== 'drawing' && armedKind !== 'draw-on') return;
+    const id = oneDrawing(), on = changed || (armedKind === 'draw-on' && penId !== id) ? Boolean(id) : armedKind === 'draw-on';
+    penId = on ? id : null;
+    if (on === (armedKind === 'draw-on')) return;
+    armedKind = on ? 'draw-on' : 'drawing';
+    api.onArm(armedKind);
   }
 
   function createDown(e) {
@@ -1380,10 +1534,10 @@ export function createDrawEdit({ host, game, api }) {
     if (kind === 'erase') return eraseDown(e);
     if (PEN.includes(kind)) return penDown(e);
     if (kind === 'point') return finish({ transform: at(toWorld(px)) }, kind);
-    if (kind === 'pin') { if (makePin(px, bodiesAt(px))) disarm(); return; }
+    if (kind === 'pin') { if (makePin(px, bodiesAt(px))) disarm(); else api.note?.('A pin needs a part under it: click on one, or where two overlap.'); return; }
     if (kind === 'link') {
       const id = linkable(px);
-      if (!id) return;
+      if (!id) { api.note?.('A link goes from one part to another: click on a part.'); return; }
       if (!shape) {
         shape = { a: id, pts: [screen(pt(comps(id).transform.pos))] };
         nodes.get(topOf(id))?.g.classList.add('dx-picked');
@@ -1398,7 +1552,24 @@ export function createDrawEdit({ host, game, api }) {
       if (kind === 'polygon' && shape.pts.length >= 3 && dist(px, shape.pts[0]) < 8) return finishRun();
       if (double && shape.pts.length >= CORNERED[kind]) return finishRun();
       if (!shape.pts.length || dist(px, shape.pts[shape.pts.length - 1]) >= DRAG_PX) shape.pts.push(px);
-      return runPreview(px);
+      runPreview(px);
+      // a drag lays the next corner where it ends; a first one is a whole line or rope (Shift: level or upright)
+      // (one begun from the page's menu has its first corner already: a drag then lays a line of its own instead)
+      const seed = kind !== 'polygon' && shape.seed && shape.pts.length === 2 ? shape.pts[0] : null;
+      const first = shape.pts.length === 1 || Boolean(seed);
+      shape.seed = false;
+      const end = (q, ev) => (!ev?.shiftKey ? q : Math.abs(q.x - px.x) >= Math.abs(q.y - px.y) ? { x: q.x, y: px.y } : { x: px.x, y: q.y });
+      return begin(e, {
+        move(q, ev) {
+          if (seed && shape) shape.pts = dist(q, px) < 12 ? [seed, px] : [px];
+          runPreview(end(q, ev));
+        },
+        up(q, ev, went) {
+          if (!went || !shape || dist(q, px) < 12) return;
+          shape.pts.push(end(q, ev));
+          if (first && kind !== 'polygon') finishRun(); else runPreview();
+        }
+      });
     }
     begin(e, {
       move(q) { showDraft(ringsPx(sizedShape(kind, px, q)).map(r => pathOf(r.pts, r.closed)).join('')); },
@@ -1414,7 +1585,7 @@ export function createDrawEdit({ host, game, api }) {
     shape = null;
     lastDown = null;
     showDraft(null);
-    root.classList.remove('dx-armed');
+    root.classList.remove('dx-armed', 'dx-pen', 'dx-eraser');
     for (const node of nodes.values()) node.g.classList.remove('dx-picked');
     if (data) drawHandles();
     if (tell) api.onArm(null);
@@ -1424,12 +1595,16 @@ export function createDrawEdit({ host, game, api }) {
     flushNudge();
     disarm(false);
     endPick(null);
+    endCarry(false);
     if (!kind || !KINDS.includes(kind) || !active) return;
-    if (PEN_ON.includes(kind) && !(sync() && selected.length === 1 && data.ents[selected[0]]?.components.drawing)) return api.onArm(null);
-    armedKind = kind;
-    if (PEN_ON.includes(kind)) penId = selected[0];
+    const there = sync(), on = kind === 'draw-on' && there ? oneDrawing() : null;
+    armedKind = kind === 'draw-on' && !on ? 'drawing' : kind;
+    penId = on;
     root.classList.add('dx-armed');
-    if (sync()) drawHandles();
+    root.classList.toggle('dx-pen', armedKind === 'drawing' || armedKind === 'draw-on');
+    root.classList.toggle('dx-eraser', armedKind === 'erase');
+    if (there) drawHandles();
+    if (armedKind !== kind) api.onArm(armedKind);
   }
 
   /* ----- picking a part for someone else ----- */
@@ -1442,7 +1617,9 @@ export function createDrawEdit({ host, game, api }) {
     p.done(id);
   }
   function pickPart(filter, done) {
+    api.wake?.(); // these tools are off while the scene plays
     disarm();
+    endCarry();
     endPick(null);
     picking = { filter, done };
     root.classList.add('dx-picking');
@@ -1552,6 +1729,15 @@ export function createDrawEdit({ host, game, api }) {
   // A press on the empty page starts a marquee (with a mouse or a pen: a finger there scrolls). It is left to
   // go on to the page, where a plain click does what it did. api.empty: false where the page has its own thing.
   function onNear(e) {
+    watchHold(e);
+    if (active && carry && !root.contains(e.target) && host.contains(e.target)) return dropCarry(e);
+    // a press that opens a wire's menu: the page below must not let go of the part the wire shows with
+    const asks = e.button === 2 || (e.button === 0 && e.ctrlKey), reach = e.pointerType === 'touch' ? 14 : asks ? 6 : 0;
+    if (reach && active && !armedKind && !picking && host.contains(e.target) && !e.target.closest?.('.dx-part, .dx-handle') && sync() && (asks || !nearHandle(e)) && wireAt(localPx(e), reach)) {
+      if (asks) e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!active || armedKind || e.button !== 0 || root.contains(e.target) || !host.contains(e.target) || !sync()) return;
     const key = e.pointerType === 'mouse' ? null : nearHandle(e);
     if (!key) {
@@ -1571,6 +1757,7 @@ export function createDrawEdit({ host, game, api }) {
   }
   function onDown(e) {
     if (!active || !sync()) return;
+    if (carry) return dropCarry(e);
     if (armedKind) {
       if (e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
@@ -1639,58 +1826,203 @@ export function createDrawEdit({ host, game, api }) {
     drag(e, [id], q => reshaped(id, h, add(q, grab)), h.kind === 'corner' ? T('Move corner') : T('Resize'));
   }
 
-  // the preview of an unfinished shape follows the pointer
+  // the preview of an unfinished shape follows the pointer; Erase shows the face a click would take
   function onHover(e) {
-    if (!active || !armedKind || !shape || gesture) return;
-    runPreview(localPx(e));
+    if (!active || gesture || !data) return;
+    if (armedKind === 'erase' && e.pointerType === 'mouse') { const x = faceAt(localPx(e), 6); showDraft(x && facesD([x])); }
+    else if (armedKind && shape) runPreview(localPx(e));
   }
+  const onCarry = e => { if (carry && data) carry.pull.move(localPx(e), e); };
 
+  /* ----- menus: the right button, or a finger that rests ----- */
+
+  // a finger held still on a part, a dot, a wire or the empty page opens what the right button would
+  const HOLD_MS = 500, HOLD_SLOP = 8, HELD_MS = 1200;
+  function dropHold() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) window.removeEventListener(type, hold.off, true);
+    hold = null;
+  }
+  function watchHold(e) {
+    dropHold();
+    if (!active || armedKind || carry || picking || e.pointerType !== 'touch' || !e.isPrimary || !host.contains(e.target)) return;
+    const { clientX, clientY, target, pointerId } = e;
+    const off = ev => { if (ev.type !== 'pointermove' || ev.pointerId !== pointerId || Math.hypot(ev.clientX - clientX, ev.clientY - clientY) > HOLD_SLOP) dropHold(); };
+    hold = { off, timer: setTimeout(() => {
+      dropHold();
+      if (!active || !sync()) return;
+      endGesture();
+      lastDown = null;
+      if (menuAt({ clientX, clientY, target, pointerType: 'touch' })) heldAt = performance.now();
+    }, HOLD_MS) };
+    for (const type of ['pointermove', 'pointerup', 'pointercancel']) window.addEventListener(type, off, true);
+  }
+  // (some browsers send a contextmenu for the same held finger: one menu is enough)
   function onContext(e) {
-    if (!active || !sync()) return;
-    if (armedKind) { e.preventDefault(); return; }
-    const handle = e.target.closest?.('.dx-handle'), part = e.target.closest?.('.dx-part');
-    if (!handle && !part) return;
+    if (!active || !host.contains(e.target)) return;
+    const again = performance.now() - heldAt < HELD_MS;
+    if (!again) { dropHold(); endGesture(); if (!sync() || !menuAt(e)) return; }
     e.preventDefault(); e.stopPropagation();
+  }
+  // opens the menu of what is under the pointer; false when that is not ours (an object placed on the page)
+  function menuAt(e) {
+    const px = localPx(e), reach = e.pointerType === 'touch' ? 14 : 6;
+    let target = e.target;
     flushNudge();
-    if (handle) {
-      const h = selected.length === 1 && handlesOf(selected[0]).list.find(x => x.key === handle.dataset.key);
-      if (!h || h.kind !== 'corner') return;
-      const id = selected[0];
-      api.menu(e.clientX, e.clientY, [{ label: T('Remove corner'), help: T('Takes this corner away, while enough are left'), run: () => removeCorner(id, h.name, h.index) }]);
-      return;
+    if (carry) { endCarry(); return true; }
+    if (armedKind && shape) {
+      const enough = (shape.pts?.length || 0) >= (CORNERED[armedKind] || Infinity);
+      api.menu(e.clientX, e.clientY, [
+        ...(CORNERED[armedKind] ? [entry('Finish it', 'check', 'Makes the part from the corners clicked so far.', () => finishRun(), { disabled: !enough, keys: key('enter') })] : []),
+        entry('Cancel', 'x', 'Drops what was begun.', () => disarm(), { keys: key('escape') })
+      ]);
+      return true;
     }
-    const id = part.dataset.id;
-    if (!selected.includes(id)) select([id]);
-    const ids = [...selected];
-    const key = combo => api.keyLabel?.(combo) || '';
+    if (armedKind) { // the tool in hand covers the page: look under it
+      endGesture();
+      root.classList.remove('dx-armed');
+      target = document.elementFromPoint(e.clientX, e.clientY) || target;
+      root.classList.add('dx-armed');
+      if (!PEN.includes(armedKind)) disarm();
+    }
+    const at = [e.clientX, e.clientY];
+    const dot = target.closest?.('.dx-handle')?.dataset.key ?? (e.pointerType === 'touch' ? nearHandle(e) : null), h = dot && allHandles().list.find(x => x.key === dot);
+    if (h?.kind === 'wire-end') return wireMenu(h, ...at);
+    if (h?.kind === 'corner' && h.name) return cornerMenu(h, px, ...at);
+    if (h && selected.length) return partMenu(px, ...at);
+    const w = wireAt(px, reach);
+    if (w) return wireMenu(w, ...at);
+    const id = target.closest?.('.dx-part')?.dataset.id;
+    if (id && data.ents[id]) {
+      if (!selected.includes(id)) select([id]);
+      return partMenu(px, ...at);
+    }
+    if (api.empty && !api.empty({ clientX: e.clientX, clientY: e.clientY, target })) return false;
+    return pageMenu(px, ...at);
+  }
+  const key = combo => api.keyLabel?.(combo) || '';
+  const entry = (label, icon, help, run, more) => ({ label: T(label), icon, help: T(help), run, ...more });
+  // a menu's entry runs later than it was read: only while the part is still there
+  const later = (id, run) => () => { if (active && sync() && data.ents[id]) run(); };
+
+  function cornerMenu(h, px, x, y) {
+    const id = selected[0], run = contoursOf(h.name, data.ents[id].components[h.name]).find(([a, b]) => h.index >= a && h.index < b);
+    return partMenu(px, x, y, [entry('Remove corner', 'cornerOff', 'Takes this corner away, while enough are left', () => removeCorner(id, h.name, h.index), { disabled: !run || run[1] - run[0] <= CORNERED[h.name] }), '-']);
+  }
+  function wireMenu(w, x, y) {
+    const C = data.ents[w.to].components;
+    api.menu(x, y, [
+      { head: `${T('Wire')} · ${wireLabel(C, w.field, T)}`, raw: true },
+      entry('Connect it to another part', 'wire', 'Then click the part this wire should work.', () => carryWire(w.from, w)),
+      entry('Remove wire', 'trash', 'Takes the wire away; both parts stay.', () => removeWire(w))
+    ]);
+    return true;
+  }
+  // puts one of ADDS at a point of the screen: at once, or with its first corner there
+  function addAt(kind, px) {
+    if (!active || !sync()) return;
+    if (kind === 'point') return finish({ transform: at(toWorld(px)) }, kind);
+    if (SOLIDS.includes(kind) && kind !== 'polygon') return finish(sizedShape(kind, px, px), kind);
+    arm(kind);
+    api.onArm(kind);
+    if (CORNERED[kind] && armedKind === kind) { shape = { pts: [px], seed: true }; runPreview(px); }
+  }
+  function pageMenu(px, x, y) {
+    const extra = api.page?.() || [];
+    api.menu(x, y, [
+      entry('Paste', 'clipboard', 'Puts what was copied here', () => paste(px), { disabled: !canPaste(), keys: key('mod+v') }),
+      '-',
+      { ...entry('Add', 'plus', 'Puts a new part here'), items: ADDS.flatMap(([head, kinds], i) => [...(i ? ['-'] : []), { head }, ...kinds.map(([kind, label, icon, help]) => entry(label, icon, help, () => addAt(kind, px)))]) },
+      entry('Draw here', 'pencil', 'Takes the Draw tool: drag on the page, and what you draw is a new part.', () => addAt('drawing', px), { keys: api.toolKey?.('draw') }),
+      entry('Select all', 'selectAll', 'Selects every part on the page', () => { if (sync()) select(selectable()); }, { disabled: !selectable().length, keys: key('mod+a') }),
+      ...(data.nested && api.leave ? ['-', entry('Back out of this scene', 'arrowLeft', 'Goes back to the page this scene is on', () => api.leave(), { keys: key('escape') })] : []),
+      ...(extra.length ? ['-', ...extra] : [])
+    ]);
+    return true;
+  }
+  // the chosen parts' menu. px: where on the page it was opened (null: from the panel's list)
+  // first: entries for the very thing under the pointer, above the part's own
+  function partMenu(px, x, y, first = []) {
+    const ids = [...selected].filter(id => data.ents[id]);
+    if (!ids.length) return false;
+    const id = ids.length === 1 ? ids[0] : null, C = id && data.ents[id].components;
     const items = [
-      { label: T('Duplicate'), help: T('Makes a copy beside it'), keys: key('mod+d'), run: () => duplicate(ids) },
-      { label: T('Copy'), help: T('Keeps a copy of it, ready to paste'), keys: key('mod+c'), run: () => copyParts(ids) },
-      { label: T('Cut'), help: T('Takes it off the page and keeps it, ready to paste'), keys: key('mod+x'), run: () => cut(ids) },
-      { label: T('Paste'), help: T('Puts what was copied a little to one side'), keys: key('mod+v'), disabled: !canPaste(), run: () => paste() },
-      { label: T('Delete'), help: T('Takes it off the page'), keys: key('delete'), run: () => remove(ids) }
+      ...first,
+      { head: id ? T(entityWord(C)) : T('{n} parts').replace('{n}', ids.length), raw: true },
+      entry('Duplicate', 'copyPlus', 'Makes a copy beside it', () => duplicate(ids), { keys: key('mod+d') }),
+      entry('Copy', 'copy', 'Keeps a copy of it, ready to paste', () => copyParts(ids), { keys: key('mod+c') }),
+      entry('Cut', 'scissors', 'Takes it off the page and keeps it, ready to paste', () => cut(ids), { keys: key('mod+x') }),
+      entry('Paste', 'clipboard', 'Puts what was copied a little to one side', () => paste(), { disabled: !canPaste(), keys: key('mod+v') }),
+      entry('Delete', 'trash', 'Takes it off the page', () => remove(ids), { keys: key('delete') })
     ];
-    if (ids.some(i => data.ents[i] && isDrawn(data.ents[i].components))) {
-      items.push('-', ...[
-        ['front', 'Draws it over everything else', 'mod+shift+]'], ['forward', 'Draws it one place nearer the front', 'mod+]'],
-        ['backward', 'Draws it one place nearer the back', 'mod+['], ['back', 'Draws it under everything else', 'mod+shift+[']
-      ].map(([how, help, combo]) => ({ label: T(ORDER_NAMES[how]), help: T(help), keys: key(combo), disabled: !Object.keys(reordered(ids, how)).length, run: () => reorder(ids, how) })));
-    }
+    const own = id ? ownEntries(id, C, px, x, y, Boolean(first.length)) : [];
+    if (own.length) items.push('-', ...own);
+    const more = [];
+    if (ids.some(i => isDrawn(data.ents[i].components))) more.push({ ...entry('Order', 'layers', 'What is drawn over what'), items: [
+      ['front', 'toFront', 'Draws it over everything else', 'mod+shift+]'], ['forward', 'forward', 'Draws it one place nearer the front', 'mod+]'],
+      ['backward', 'backward', 'Draws it one place nearer the back', 'mod+['], ['back', 'toBack', 'Draws it under everything else', 'mod+shift+[']
+    ].map(([how, icon, help, combo]) => entry(ORDER_NAMES[how], icon, help, () => reorder(ids, how), { keys: key(combo), disabled: !Object.keys(reordered(ids, how)).length })) });
     if (api.make) {
-      items.push('-');
-      if (ids.length === 1 && data.scenes[data.ents[id]?.components.instance?.scene]) items.push(
-        { label: T('Edit its scene'), help: T('Goes into the scene this is a copy of: what changes there shows on every copy'), run: () => api.enter(id) },
-        { label: T('Take it apart'), help: T('Puts plain copies of its scene’s parts in its place, each on its own'), run: () => api.apart(id) });
-      items.push({ label: T('Make a scene of these'), help: T('Moves them into a new scene and puts one copy of it where they were'), run: () => api.make(ids) });
+      if (id && data.scenes[C.instance?.scene]) more.push(
+        entry('Edit its scene', 'pencil', 'Goes into the scene this is a copy of: what changes there shows on every copy', () => api.enter(id)),
+        entry('Take it apart', 'apart', 'Puts plain copies of its scene’s parts in its place, each on its own', () => api.apart(id)));
+      more.push(entry('Make a scene of these', 'archive', 'Moves them into a new scene and puts one copy of it where they were', () => api.make(ids)));
     }
-    const under = pinnable(id);
-    if (ids.length === 1 && under) {
-      items.push('-', {
-        label: T('Pin to what is under it'), help: T('Joins it at its middle to the body below'),
-        run: () => { if (!active || !sync() || !data.ents[id]) return; const u = pinnable(id); if (u) makePin(u.px, u.pair); }
-      });
+    if (id && patchState(data.patch, id, data.fileEntities) === 'edited') more.push(entry('Back to the file’s own', 'undo', 'Forget every change made to this part and use what the file says.',
+      later(id, () => { const s = readScene(); api.write(s.sceneId, patchRestore(s.patch, id), T('Back to the file’s own')); sync(); })));
+    if (more.length) items.push('-', ...more);
+    api.menu(x, y, items);
+    return true;
+  }
+  // what only this part can do: draw on it, its colour, its wires, a pin, a corner, a new component
+  function ownEntries(id, C, px, x, y, onCorner) {
+    const out = [];
+    if (C.drawing) out.push(
+      entry('Draw on it', 'pencil', 'Each stroke on the page adds a face to this drawing.', later(id, () => { select([id]); api.onArm('draw-on'); })),
+      entry('Erase', 'eraser', 'Click a face on the page, or drag across faces, to take them away.', later(id, () => { select([id]); api.onArm('erase'); })));
+    const paint = colourOf(id, C, px);
+    if (paint && api.pickColour) out.push(entry('Colour…', 'palette', C.drawing ? 'The colour this face is filled with, in the original look.' : 'The colour it is filled with, in the original look.',
+      () => api.pickColour(x, y, paint.color, c => { if (active && sync() && data.ents[id]) paint.set(c); })));
+    if (isSource(C)) {
+      const connect = make => later(id, () => write({ [id]: make(data.ents[id].components) }, T('Wire')));
+      const mine = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: connect(make) });
+      const here = [...wireFields(C).map(f => mine(wireLabel(C, f, T), f.name, now => wired(now, f, id))), ...wireOffers(C).map(n => mine(T(DRAW_COMPONENTS[n].title), n, now => addWired(now, n, id)))];
+      out.push({ ...entry('Wire', 'wire', 'What pressing it, or something entering it, works'), items: [
+        entry('To a part on the page', 'wire', 'Then click the part it should work.', later(id, () => carryWire(id))),
+        ...(here.length ? ['-', { head: 'On this part' }, ...here] : [])
+      ] });
     }
-    api.menu(e.clientX, e.clientY, items);
+    const spot = px && isSolid(C) ? bodiesAt(px) : [], self = spot.find(b => b.id === id);
+    const under = !self && pinnable(id);
+    if (self) out.push(entry('Pin it here', 'pin', 'Joins it at this spot to the part under it, or to the page when there is none.',
+      later(id, () => makePin(px, [self, ...bodiesAt(px).filter(b => b.id !== id)]))));
+    else if (under) out.push(entry('Pin to what is under it', 'pin', 'Joins it at its middle to the body below', later(id, () => { const u = pinnable(id); if (u) makePin(u.px, u.pair); })));
+    const edge = px && !onCorner && C.transform ? edgeAt(C, px) : null;
+    if (edge) out.push(entry('Add a corner here', 'cornerAdd', 'Puts one more corner on this edge, to drag', later(id, () => addCorner(id, edge))));
+    const groups = DRAW_GROUPS.map(g => ({ g, names: Object.keys(DRAW_COMPONENTS).filter(n => DRAW_COMPONENTS[n].group === g.id && canAdd(n, C)) })).filter(x => x.names.length);
+    out.push({ ...entry('Add to it', 'plus', 'Gives this part something new: a motor, a button, a sound… What it needs comes with it.'), items: groups.map(({ g, names }) => ({
+      ...entry(g.title, GROUP_ICONS[g.id] || 'plus', 'What can be added of this kind'),
+      items: names.map(n => entry(DRAW_COMPONENTS[n].title, componentIcon(n), DRAW_COMPONENTS[n].help || COMPONENT_HELP[n], later(id, () => {
+        const next = structuredClone(data.ents[id].components);
+        addComponent(next, n);
+        write({ [id]: next }, `${T('Add')} · ${T(DRAW_COMPONENTS[n].title)}`);
+      })))
+    })) });
+    return out;
+  }
+  // the colour of a part at a point: { color, set(color) } (of a drawing, the face there, or its only one)
+  function colourOf(id, C, px) {
+    if (C.drawing) {
+      const faces = facesPx().filter(x => x.id === id), x = faces.length === 1 ? faces[0] : px && faceAt(px, 8, id);
+      return x ? { color: x.face.color, set: c => recolor(id, x.l, x.f, c) } : null;
+    }
+    const name = C.filled ? 'filled' : C.ropeLine ? 'ropeLine' : null;
+    return name && { color: C[name].color, set(c) {
+      const next = structuredClone(data.ents[id].components);
+      next[name].color = c;
+      write({ [id]: next }, T('Colour'));
+    } };
   }
   // the body under this body's middle, if any: { px, pair: [this, that] }
   function pinnable(id) {
@@ -1723,13 +2055,14 @@ export function createDrawEdit({ host, game, api }) {
     const mod = e.ctrlKey || e.metaKey, k = String(e.key).toLowerCase();
     if (e.key === 'Escape') {
       if (gesture) return () => { endGesture(); if (armedKind) disarm(); };
+      if (carry) return () => endCarry();
       if (armedKind) return () => disarm();
       if (picking) return () => endPick(null);
       if (selected.length) return () => select([]);
       return data?.nested && api.leave ? () => api.leave() : null;
     }
     if (e.key === 'Enter' && armedKind && CORNERED[armedKind]) return () => finishRun();
-    if (armedKind || !data) return null;
+    if (armedKind || carry || !data) return null;
     const plain = mod && !e.altKey && !e.shiftKey; // Ctrl/Cmd alone
     if (plain && k === 'a') return selectable().length ? () => { flushNudge(); endGesture(); select(selectable()); } : null;
     if (plain && k === 'v') return canPaste() ? () => paste() : null;
@@ -1776,7 +2109,9 @@ export function createDrawEdit({ host, game, api }) {
   root.addEventListener('pointerdown', onDown);
   window.addEventListener('pointerdown', onNear, true);
   root.addEventListener('pointermove', onHover);
-  root.addEventListener('contextmenu', onContext);
+  root.addEventListener('pointerleave', () => { if (armedKind === 'erase' && !gesture) showDraft(null); });
+  window.addEventListener('pointermove', onCarry, true);
+  window.addEventListener('contextmenu', onContext, true);
   // a click on the overlay is not a click on what lies under it
   for (const type of ['click', 'dblclick', 'mousedown']) root.addEventListener(type, e => e.stopPropagation());
   window.addEventListener('keydown', onKey, true);
@@ -1788,7 +2123,7 @@ export function createDrawEdit({ host, game, api }) {
 
   function setActive(on) {
     if (dead || Boolean(on) === active) return;
-    if (!on) { flushNudge(); endGesture(); disarm(); endPick(null); }
+    if (!on) { flushNudge(); endGesture(); dropHold(); endCarry(); disarm(); endPick(null); }
     active = Boolean(on);
     root.style.display = active ? '' : 'none';
     if (active) sync(true);
@@ -1803,7 +2138,7 @@ export function createDrawEdit({ host, game, api }) {
       if (active) sync(); // the same scene and selection, on another copy
       return;
     }
-    flushNudge(); endGesture(); disarm();
+    flushNudge(); endGesture(); endCarry(); disarm();
     select([]);
     scopeId = sceneId;
     scopePath = path;
@@ -1819,7 +2154,16 @@ export function createDrawEdit({ host, game, api }) {
     select,
     selection,
     arm,
-    armed: () => armedKind,
+    armed: () => (carry ? 'wire' : armedKind),
+    // ends an outline being clicked out (a line, a rope, a polygon); false when it has too few corners yet
+    finish: () => { if (!armedKind || !shape || shape.pts.length < CORNERED[armedKind]) return false; finishRun(); return true; },
+    // the menu of a part (or of the chosen ones, when it is one of them) at a point of the window
+    openMenu(id, x, y) {
+      if (!active || !sync() || !data.ents[id]) return false;
+      endGesture(); endCarry();
+      if (!selected.includes(id)) select([id]);
+      return partMenu(null, x, y);
+    },
     takesKey,
     pickPart,
     // for the panel's own buttons: the same care the Delete key takes (a pin on a deleted body stays where it was)
@@ -1833,6 +2177,9 @@ export function createDrawEdit({ host, game, api }) {
       dead = true; active = false;
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onNear, true);
+      window.removeEventListener('pointermove', onCarry, true);
+      window.removeEventListener('contextmenu', onContext, true);
+      dropHold();
       cancelAnimationFrame(raf);
       sizes?.disconnect();
       root.remove();

@@ -2456,6 +2456,8 @@ async function openDrawFile(file) {
   if (!store.isDrawFile(json) || !preset) return false;
   const key = await store.saveDrawFile(json, file.name);
   scriptAsks.clear(); // a file opened again is asked about again
+  // a link's own file (?draw=…) would be read again over the one just chosen: it leaves the address
+  { const q = new URLSearchParams(window.location.search); if (q.has('draw')) { q.delete('draw'); const rest = q.toString(); history.replaceState(history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`); } }
   const current = localStorage.getItem('tirita.scene') || 'default';
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
   config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is

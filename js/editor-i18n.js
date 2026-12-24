@@ -2569,6 +2569,23 @@ Each stroke on the page adds a face to this drawing. ⟶ Cada trazo en la págin
 Click a face on the page, or drag across faces, to take them away. ⟶ Haz clic en una cara de la página, o arrastra sobre varias, para quitarlas.
 The colour this face is filled with, in the original look. ⟶ El color del relleno de esta cara, en el aspecto original.
 Face # ⟶ Cara #
+Faces ⟶ Caras
+Change colour ⟶ Cambiar el color
+Click to show or hide its values. ⟶ Haz clic para mostrar u ocultar sus valores.
+Show its values ⟶ Mostrar sus valores
+Hide its values ⟶ Ocultar sus valores
+# parts selected. Select one alone to see its values. ⟶ # piezas elegidas. Elige una sola para ver sus valores.
+The sounds a part of this scene can play. ⟶ Los sonidos que puede tocar una pieza de esta escena.
+Scene settings ⟶ Ajustes de la escena
+What holds for the whole scene. ⟶ Lo que vale para toda la escena.
+Ink look ⟶ Aspecto de tinta
+On: the page’s ink, each shape as one line. Off: the file’s own colours, fills and background. ⟶ Activado: la tinta de la página, cada forma como una sola línea. Desactivado: los colores, rellenos y fondo propios del archivo.
+Everything that can be done with this scene, the removal of the object scene too. ⟶ Todo lo que se puede hacer con esta escena, incluido quitar la escena de objetos.
+Remove the object scene ⟶ Quitar la escena de objetos
+Open a scene file ⟶ Abrir una escena
+Add a part ⟶ Añadir una pieza
+Opens this scene on the page. ⟶ Abre esta escena en la página.
+You can also drop a scene file, or a picture with a scene inside, on the page. ⟶ También puedes soltar en la página un archivo de escena, o una imagen que lleve una dentro.
 Face colour ⟶ Color de la cara
 Wire ⟶ Conectar
 Move wire ⟶ Mover el cable
@@ -2595,6 +2612,103 @@ Rename scene ⟶ Renombrar escena
 Inside a scene ⟶ Dentro de una escena
 Back out ⟶ Salir
 Leaves this scene for the one that holds the copy. Escape does the same with nothing chosen. ⟶ Sale de esta escena a la que contiene la copia. Escape hace lo mismo si no hay nada elegido.
+Draw tool (parts in the Objects scene, ink lines elsewhere) ⟶ Herramienta Dibujar (piezas en la escena de objetos, líneas de tinta en las demás)
+Erase tool (what was drawn by hand) ⟶ Herramienta Borrar (lo dibujado a mano)
+Drag on the page: what you draw becomes a part that falls and collides. End where you began for a filled shape. With a drawing chosen, you draw on it. ⟶ Arrastra sobre la página: lo que dibujas es una pieza que cae y choca. Acaba donde empezaste para hacer una forma rellena. Con un dibujo elegido, dibujas sobre él.
+Click what is drawn by hand, or drag across it, to take those faces away. The last face takes the part with it. ⟶ Haz clic en lo dibujado a mano, o arrastra por encima, para quitar esas caras. La última cara se lleva la pieza.
+Click the page, or drag to size it. ⟶ Haz clic en la página, o arrastra para darle tamaño.
+Click each corner; click the first one again to close it. ⟶ Haz clic en cada esquina; vuelve a la primera para cerrarla.
+Drag from end to end, or click each corner and then finish. ⟶ Arrastra de punta a punta, o haz clic en cada esquina y termina.
+Click the page. ⟶ Haz clic en la página.
+Click where two parts overlap, or on one part to pin it to the page. ⟶ Haz clic donde se solapan dos piezas, o en una sola para clavarla a la página.
+Click one part, then the other. ⟶ Haz clic en una pieza y luego en la otra.
+Click the part it should work. ⟶ Haz clic en la pieza que debe accionar.
+Show colours ⟶ Mostrar los colores
+On: the page is shown in its own colours. Off: everything is drawn in the page’s ink. ⟶ Activado: la página se ve con sus propios colores. Desactivado: todo se dibuja con la tinta de la página.
+Draw on the chosen drawing ⟶ Dibujar sobre el dibujo elegido
+On: strokes go onto the drawing that is chosen. Off: each stroke makes a new part. ⟶ Activado: los trazos van al dibujo elegido. Desactivado: cada trazo hace una pieza nueva.
+Puts this down and goes back to Select. ⟶ Suelta esto y vuelve a Seleccionar.
+Click at least three corners first. ⟶ Haz clic antes en tres esquinas como mínimo.
+Click at least two corners first. ⟶ Haz clic antes en dos esquinas como mínimo.
+The page is in the Ink look, so colours do not show. Right-click the page → Look → Original to see them. ⟶ La página está en aspecto Tinta y los colores no se ven. Clic derecho en la página → Aspecto → Original para verlos.
+The file’s own colours, fills and background. ⟶ Los colores, rellenos y fondo del propio archivo.
+Everything in the page’s ink, each shape as one line. ⟶ Todo con la tinta de la página, cada forma en una sola línea.
+Open a scene file… ⟶ Abrir una escena…
+Lets the scene run. Select puts every part back where it starts. ⟶ Pone la escena en marcha. Seleccionar devuelve cada pieza a su sitio de partida.
+Edit the parts ⟶ Editar las piezas
+Stops the scene and takes the Select tool: every part is back where it starts, to pick and move. ⟶ Para la escena y toma la herramienta Seleccionar: cada pieza vuelve a su sitio de partida, para elegirla y moverla.
+Takes the Draw tool: what you draw next is a part. ⟶ Toma la herramienta Dibujar: lo próximo que dibujes es una pieza.
+Puts a round solid here. ⟶ Pone aquí un sólido redondo.
+Puts a rectangle here. ⟶ Pone aquí un rectángulo.
+Puts a bar with round ends here. ⟶ Pone aquí una barra de puntas redondas.
+A solid with corners of your own: the first is here, click the others. ⟶ Un sólido con las esquinas que tú quieras: la primera va aquí, haz clic en las demás.
+A floor or a wall: it starts here, click its other corners. ⟶ Un suelo o una pared: empieza aquí, haz clic en sus otras esquinas.
+Puts a place with nothing on it yet here. ⟶ Pone aquí un punto, aún sin nada.
+Then click the spot where two parts meet. ⟶ Después haz clic donde se juntan dos piezas.
+Then click the two parts it keeps at a distance. ⟶ Después haz clic en las dos piezas que mantiene a distancia.
+It starts here, click its other corners. ⟶ Empieza aquí, haz clic en sus otras esquinas.
+Makes it collide as a disc. ⟶ Hace que choque como un disco.
+Makes it collide as a rectangle. ⟶ Hace que choque como un rectángulo.
+Makes it collide as a bar with round ends. ⟶ Hace que choque como una barra de puntas redondas.
+Makes it collide as a shape with corners. ⟶ Hace que choque como una forma con esquinas.
+Makes it collide along a run of straight segments. ⟶ Hace que choque a lo largo de varios tramos rectos.
+Names a set of layers that other parts can collide with. ⟶ Da nombre a un grupo de capas con las que pueden chocar otras piezas.
+Makes it move: it falls, is pushed and bounces. ⟶ Hace que se mueva: cae, la empujan y rebota.
+Makes it a rope that bends and hangs. ⟶ La convierte en una cuerda que se dobla y cuelga.
+Holds two parts together at one spot. ⟶ Une dos piezas en un punto.
+Keeps two parts at a distance. ⟶ Mantiene dos piezas a distancia.
+Keeps the angle that three parts make. ⟶ Mantiene el ángulo que forman tres piezas.
+Keeps one part on the line between two others. ⟶ Mantiene una pieza en la línea que une otras dos.
+Makes the pin spring back to an angle. ⟶ Hace que el pasador vuelva a un ángulo como un muelle.
+Makes the drawing bend with the parts it is tied to. ⟶ Hace que el dibujo se doble con las piezas a las que está atado.
+Makes it glide toward another part. ⟶ Hace que se deslice hacia otra pieza.
+Makes it stay where another part is. ⟶ Hace que se quede donde está otra pieza.
+Changes a value of this part while a button is pressed or a sensor notices something. ⟶ Cambia un valor de esta pieza mientras se pulsa un botón o un sensor nota algo.
+Starts the scene over when the button or sensor wired to it says so. ⟶ Vuelve a empezar la escena cuando lo dice el botón o el sensor conectado a ella.
+Lets this part be pushed by a force. ⟶ Permite que una fuerza empuje esta pieza.
+Pushes a part, all the time. ⟶ Empuja una pieza todo el tiempo.
+Says how it is drawn: its order, how solid, its tint. ⟶ Dice cómo se dibuja: su orden, su opacidad y su tinte.
+Shows a drawing of the file on it. ⟶ Muestra en ella un dibujo del archivo.
+Draws the rope. ⟶ Dibuja la cuerda.
+Plays a sound of the scene from here. ⟶ Hace sonar desde aquí un sonido de la escena.
+Joins several parts into one body. ⟶ Une varias piezas en un solo cuerpo.
+Shows a copy of another scene here. ⟶ Muestra aquí una copia de otra escena.
+Makes it the frame the page looks through. ⟶ La convierte en el marco por el que se ve la página.
+A sample part of the draw engine, for trying values. ⟶ Una pieza de muestra del motor de dibujo, para probar valores.
+Gives it a place, a turn and a size. ⟶ Le da un lugar, un giro y un tamaño.
+Erase takes away what is drawn by hand. To take a whole part away, right-click it and choose Delete. ⟶ Borrar quita lo dibujado a mano. Para quitar una pieza entera, haz clic derecho en ella y elige Borrar.
+A pin needs a part under it: click on one, or where two overlap. ⟶ Un pasador necesita una pieza debajo: haz clic en una, o donde se solapan dos.
+A link goes from one part to another: click on a part. ⟶ Una barra va de una pieza a otra: haz clic en una pieza.
+Finish it ⟶ Terminar
+Makes the part from the corners clicked so far. ⟶ Hace la pieza con las esquinas marcadas hasta ahora.
+Drops what was begun. ⟶ Abandona lo empezado.
+Connect it to another part ⟶ Conectarlo a otra pieza
+Then click the part this wire should work. ⟶ Después haz clic en la pieza que debe accionar este cable.
+Takes the wire away; both parts stay. ⟶ Quita el cable; las dos piezas se quedan.
+Puts what was copied here ⟶ Pega aquí lo copiado
+Puts a new part here ⟶ Pone aquí una pieza nueva
+Draw here ⟶ Dibujar aquí
+Takes the Draw tool: drag on the page, and what you draw is a new part. ⟶ Toma la herramienta Dibujar: arrastra sobre la página, y lo que dibujes es una pieza nueva.
+Select all ⟶ Seleccionar todo
+Selects every part on the page ⟶ Selecciona todas las piezas de la página
+Back out of this scene ⟶ Salir de esta escena
+Goes back to the page this scene is on ⟶ Vuelve a la página donde está esta escena
+{n} parts ⟶ {n} piezas
+Order ⟶ Orden
+What is drawn over what ⟶ Qué se dibuja encima de qué
+Colour… ⟶ Color…
+The colour it is filled with, in the original look. ⟶ El color de su relleno, en el aspecto original.
+What pressing it, or something entering it, works ⟶ Lo que acciona cuando se pulsa, o cuando algo entra en ella
+To a part on the page ⟶ A una pieza de la página
+Then click the part it should work. ⟶ Después haz clic en la pieza que debe accionar.
+On this part ⟶ En esta pieza
+Pin it here ⟶ Poner un pasador aquí
+Joins it at this spot to the part under it, or to the page when there is none. ⟶ La une en este punto a la pieza de debajo, o a la página si no hay ninguna.
+Add a corner here ⟶ Añadir una esquina aquí
+Puts one more corner on this edge, to drag ⟶ Pone una esquina más en este borde, para arrastrarla
+Add to it ⟶ Añadirle
+Gives this part something new: a motor, a button, a sound… What it needs comes with it. ⟶ Le da a esta pieza algo nuevo: un motor, un botón, un sonido… Lo que necesita viene incluido.
+What can be added of this kind ⟶ Lo que se le puede añadir de este tipo
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

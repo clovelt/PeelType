@@ -6,6 +6,7 @@ import { simulateTangledLines, applyTangledConstraints } from './tangled-lines.j
 import { getForceFieldAcceleration } from './force-fields.js';
 import { renderEffects, simulateEffects } from './effects.js';
 import { createLetterCanvas } from './letter-canvas.js';
+import { createLetterWorld } from './letter-world.js';
 
 function getBlockConfig(blockIdx) { return state.pieceConfig?.blocks?.[blockIdx] || state.activeBlocks?.[blockIdx] || {}; }
 
@@ -300,6 +301,145 @@ const letterCanvas = state.letterCanvas = createLetterCanvas(state);
 const SETTLE_FRAMES = 30;
 const JITTER_PX = 0.03, JITTER_RAD = 0.0005; // smaller moves are not written (under a quarter of a device pixel at 3×) // frames a letter must stay put before it leaves its transform (see placeLetterEl)
 
+// One pass of the cross-block constraints (after the chain links of each pass).
+function solveCrossBlocks() {
+  for (const constraint of state.crossBlockConstraints) {
+    const a = state.letters[constraint.aIdx], b = state.letters[constraint.bIdx];
+    if (!a || !b || a.deleted || b.deleted) continue;
+    const aFrozen = frozenMemo(constraint.aIdx);
+    const bFrozen = frozenMemo(constraint.bIdx);
+    if (aFrozen && bFrozen) continue;
+    if (a.locked && b.locked) continue;
+    const aCenter = state.getLetterConstraintCenter(constraint.aIdx, centerA);
+    const bCenter = state.getLetterConstraintCenter(constraint.bIdx, centerB);
+    const ax = aCenter.x, ay = aCenter.y;
+    const bx = bCenter.x, by = bCenter.y;
+    const dx = bx - ax, dy = by - ay;
+    const dist = Math.hypot(dx, dy) || 0.001;
+    if (dist > constraint.rest + constraint.unlockThreshold) {
+      if (a.starterIdle && (!b.starterIdle || state.isDragged(constraint.bIdx))) state.wakeStarterIdleSegment(constraint.aIdx);
+      if (b.starterIdle && (!a.starterIdle || state.isDragged(constraint.aIdx))) state.wakeStarterIdleSegment(constraint.bIdx);
+    }
+    const diff = (dist - constraint.rest) / dist * constraint.stiffness;
+    const aFixed = a.locked || aFrozen || state.isDragged(constraint.aIdx);
+    const bFixed = b.locked || bFrozen || state.isDragged(constraint.bIdx);
+    if (aFixed && !bFixed) {
+      b.x -= dx * diff; b.y -= dy * diff;
+    } else if (!aFixed && bFixed) {
+      a.x += dx * diff; a.y += dy * diff;
+    } else if (!aFixed && !bFixed) {
+      a.x += dx * diff * 0.5; a.y += dy * diff * 0.5;
+      b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
+    }
+  }
+}
+
+// The chain links of this tick (indices into linkList), asked after the letters have moved.
+function listLinks() {
+  // links that stay idle for the whole tick (no rest length, a deleted end, both ends frozen) are left out
+  // once here instead of being skipped again in every pass; after a big peel most of the range is deleted
+  let linkCount = 0;
+  state.forEachFrameConstraint((i) => {
+    if (state.restLengths[i] === null) return;
+    const a = state.letters[i], b = state.letters[i + 1];
+    if (a.deleted || b.deleted) return;
+    if (frozenMemo(i) && frozenMemo(i + 1)) return;
+    if (linkCount >= linkList.length) { const grown = new Int32Array(linkList.length * 2 + 256); grown.set(linkList); linkList = grown; }
+    linkList[linkCount++] = i;
+  });
+  return linkCount;
+}
+
+// ── Test switch (?letters=new): the text's letters in the shared letter world (js/letter-world.js) ─────────
+// The same tick as above: the loose letters are particles (one step, TICK_DAMPING, gravity), the chain links are
+// the world's links, solved EFFECTIVE_ITERATIONS times in the same order, each holding a letter by its middle
+// (holdAt). A particle has the letter's own x, y, px, py; the letters are written back before anything else reads
+// them. What is not a letter on a link stays in this file: letter motions, force fields and speeds over 80 are
+// worked out here and the world leaves those particles where they are; cross-block constraints, ties and tangles
+// run between the passes; contacts, the screen's edges and the floor after them.
+let textW = null;
+const textBody = [], textLink = []; // per letter index, made once
+let textNow = [], textMoved = 0, textTick = 0; // this tick's particles; how many of the first ones moved
+const holdText = (p, out) => { out.x = p.x + p.ax + p.hw; out.y = p.y + p.ay + p.by + p.hh; return out; }; // getLetterConstraintCenter's sums, in its order
+
+function textParticle(i) {
+  let p = textBody[i];
+  if (!p) { p = textBody[i] = textW.add(0, 0, { r: 0, friction: 0, mask: 0 }); textW.particles.pop(); p.idx = i; p.used = 0; p.ax = p.ay = p.by = p.hw = p.hh = 0; }
+  if (p.used !== textTick) { p.used = textTick; p.w = 1; p.drag = null; p.gs = 1; textNow.push(p); }
+  return p;
+}
+// this tick's links, and every particle read afresh from its letter (ties, tangles and the rest write the letters)
+function hookTextLinks(linkCount) {
+  const links = textW.links;
+  links.length = 0;
+  for (let k = 0; k < linkCount; k++) {
+    const i = linkList[k];
+    const a = state.letters[i], b = state.letters[i + 1];
+    if (a.deleted || b.deleted) continue;
+    const aFrozen = frozenMemo(i);
+    const bFrozen = frozenMemo(i + 1);
+    if ((aFrozen && a.locked) || (bFrozen && b.locked)) continue;
+    if (a.locked && b.locked) continue;
+    const pa = textParticle(i), pb = textParticle(i + 1);
+    pa.w = a.locked || aFrozen || state.isDragged(i) ? 0 : 1;
+    pb.w = b.locked || bFrozen || state.isDragged(i + 1) ? 0 : 1;
+    const l = textLink[i] || (textLink[i] = { a: pa, b: pb, rest: 0, k: 1, breakAt: Infinity, broken: false, tag: null, edge: null, force: 0 });
+    l.rest = state.restLengths[i];
+    links.push(l);
+  }
+  for (const p of textNow) {
+    const i = p.idx, l = state.letters[i];
+    p.x = p.px = l.x; p.y = p.py = l.y;
+    p.hw = l.w / 2; p.hh = getLetterLineHeight(l) / 2; p.ay = state.getLetterRenderOffsetY(i);
+    if (l.locked) { const o = state.getLetterVisualOffset(i, { includeInline: false }); p.ax = o.x; p.by = o.y; } else p.ax = p.by = 0;
+  }
+}
+const writeTextLetters = () => { for (const p of textNow) if (p.w) { const l = state.letters[p.idx]; l.x = p.x; l.y = p.y; } };
+
+function stepTextWorld() {
+  textW ||= Object.assign(createLetterWorld({ substeps: 1, maxSpeed: Infinity, sleep: false, inOrder: true }), { holdAt: holdText }); // (inOrder: no contacts here, so no grid is built)
+  textTick++; state.textWorldTicks = textTick;
+  textW.gravity = state.gravityOn ? state.TICK_GRAVITY : 0;
+  textW.damping = state.TICK_DAMPING;
+  textW.iterations = state.EFFECTIVE_ITERATIONS;
+  textNow = textW.particles = [];
+  textW.links.length = 0;
+  state.forEachFrameLetter((i, l) => {
+    if (l.deleted || l.locked || state.isDragged(i) || state.isLetterFrozen(i)) return;
+    const vxRaw = l.x - l.px;
+    const vyRaw = l.y - l.py;
+    const speed = Math.hypot(vxRaw, vyRaw);
+    const fieldForce = l.starterIdle ? null : getForceFieldAcceleration(i, l, { FORCE_FIELDS: state.FORCE_FIELDS, textBlocks: state.textBlocks, getRenderedY: state.getRenderedY, LINE_HEIGHT: state.LINE_HEIGHT, cursorForcePointers: state.cursorForcePointers });
+    const p = textParticle(i);
+    if (speed > 80 || fieldForce || getMotionItemsForBlock(l.blockIdx).length) { // worked out here, as above
+      const vScale = speed > 80 ? 80 / speed : 1;
+      const motion = applyLetterMotion(i, l, { x: vxRaw * vScale * state.TICK_DAMPING, y: vyRaw * vScale * state.TICK_DAMPING }, fieldForce);
+      l.px = l.x;
+      l.py = l.y;
+      l.x += motion.x;
+      l.y += motion.y;
+      p.x = p.px = l.x; p.y = p.py = l.y; p.drag = 0; p.gs = 0; // the world leaves it there
+    } else {
+      p.x = l.x; p.y = l.y; p.px = l.px; p.py = l.py;
+    }
+  });
+  textMoved = textNow.length;
+
+  const extras = Boolean(state.crossBlockConstraints.length || state.ties?.length || state.tangledLines?.length);
+  const between = () => { writeTextLetters(); solveCrossBlocks(); applyTieConstraints(); applyTangledConstraints(); };
+  let linkCount = 0;
+  textW.pass = (w, it) => {
+    if (!it) { // the letters have just moved
+      for (let k = 0; k < textMoved; k++) { const p = textNow[k]; if (p.drag === 0) continue; const l = state.letters[p.idx]; l.x = p.x; l.y = p.y; l.px = p.px; l.py = p.py; }
+      beginFrozenMemo();
+      linkCount = listLinks();
+      hookTextLinks(linkCount);
+    } else if (extras) { between(); hookTextLinks(linkCount); }
+  };
+  textW.step();
+  if (extras) between(); else writeTextLetters();
+}
+
 export function simulate() {
   if (state.simulationPaused) return;
   // When the viewport floor moves (scroll), silently carry floor-resting letters with it.
@@ -414,6 +554,9 @@ export function simulate() {
     }
   }
 
+  // the test switch ?letters=new: the Verlet step and the links are done by the letter world (stepTextWorld)
+  const onWorld = state.testLetters === 'new' && state.EFFECTIVE_ITERATIONS >= 1;
+  if (onWorld) stepTextWorld(); else {
   // Verlet
   state.forEachFrameLetter((i, l) => {
     if (l.deleted || l.locked || state.isDragged(i) || state.isLetterFrozen(i)) return;
@@ -433,17 +576,7 @@ export function simulate() {
 
   // Distance constraints
   beginFrozenMemo();
-  // links that stay idle for the whole tick (no rest length, a deleted end, both ends frozen) are left out
-  // once here instead of being skipped again in every pass; after a big peel most of the range is deleted
-  let linkCount = 0;
-  state.forEachFrameConstraint((i) => {
-    if (state.restLengths[i] === null) return;
-    const a = state.letters[i], b = state.letters[i + 1];
-    if (a.deleted || b.deleted) return;
-    if (frozenMemo(i) && frozenMemo(i + 1)) return;
-    if (linkCount >= linkList.length) { const grown = new Int32Array(linkList.length * 2 + 256); grown.set(linkList); linkList = grown; }
-    linkList[linkCount++] = i;
-  });
+  const linkCount = listLinks();
   for (let iter = 0; iter < state.EFFECTIVE_ITERATIONS; iter++) {
     for (let k = 0; k < linkCount; k++) {
       const i = linkList[k];
@@ -471,37 +604,10 @@ export function simulate() {
         b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
       }
     }
-    for (const constraint of state.crossBlockConstraints) {
-      const a = state.letters[constraint.aIdx], b = state.letters[constraint.bIdx];
-      if (!a || !b || a.deleted || b.deleted) continue;
-      const aFrozen = frozenMemo(constraint.aIdx);
-      const bFrozen = frozenMemo(constraint.bIdx);
-      if (aFrozen && bFrozen) continue;
-      if (a.locked && b.locked) continue;
-      const aCenter = state.getLetterConstraintCenter(constraint.aIdx, centerA);
-      const bCenter = state.getLetterConstraintCenter(constraint.bIdx, centerB);
-      const ax = aCenter.x, ay = aCenter.y;
-      const bx = bCenter.x, by = bCenter.y;
-      const dx = bx - ax, dy = by - ay;
-      const dist = Math.hypot(dx, dy) || 0.001;
-      if (dist > constraint.rest + constraint.unlockThreshold) {
-        if (a.starterIdle && (!b.starterIdle || state.isDragged(constraint.bIdx))) state.wakeStarterIdleSegment(constraint.aIdx);
-        if (b.starterIdle && (!a.starterIdle || state.isDragged(constraint.aIdx))) state.wakeStarterIdleSegment(constraint.bIdx);
-      }
-      const diff = (dist - constraint.rest) / dist * constraint.stiffness;
-      const aFixed = a.locked || aFrozen || state.isDragged(constraint.aIdx);
-      const bFixed = b.locked || bFrozen || state.isDragged(constraint.bIdx);
-      if (aFixed && !bFixed) {
-        b.x -= dx * diff; b.y -= dy * diff;
-      } else if (!aFixed && bFixed) {
-        a.x += dx * diff; a.y += dy * diff;
-      } else if (!aFixed && !bFixed) {
-        a.x += dx * diff * 0.5; a.y += dy * diff * 0.5;
-        b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
-      }
-    }
+    solveCrossBlocks();
     applyTieConstraints();
     applyTangledConstraints();
+  }
   }
   applyCrossBlockIdleArcs();
   simulateTieRopes();

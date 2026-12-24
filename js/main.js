@@ -2264,6 +2264,7 @@ const testLetters = (() => {
     return sessionStorage.getItem('tirita.testLetters') === 'new' ? 'new' : 'old';
   } catch (_) { return asked === 'new' ? 'new' : 'old'; }
 })();
+state.testLetters = testLetters; // the text scenes' letters too (js/physics.js, stepTextWorld)
 let mastGame = null;
 function mountMast() {
   mastGame?.destroy(); mastGame = null; state.mastGame = null;

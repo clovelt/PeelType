@@ -60,6 +60,7 @@ export function createLetterWorld(opt = {}) {
     iterations: opt.iterations ?? 1, // passes over the links in each substep (a long taut string between two pins needs many)
     inOrder: opt.inOrder ?? false, // particle pairs met in the order they were added, not by the grid (a few hundred at most)
     samePlace: opt.samePlace ?? 1e-9, // two particles closer than this (distance squared, px²) have no direction apart: left as they are
+    holdAt: null, // (p, out) => out: where the links hold a particle, when that is not its own point (they move the particle by what that point needs)
     pass: null, // (w, it) => …, called before each pass over the links (it 0: the particles have just moved): a scene's own nudges and held ends
     between: null // (w) => …, called after every 8th pass over the links and after the last one: a scene's own solid shapes, which a taut line must not be pulled through
   };
@@ -258,11 +259,14 @@ export function createLetterWorld(opt = {}) {
   }
   // links, once per substep (XPBD-style small steps: k<1 is spread over the substeps); the force a
   // link carries is what it had to pull, per unit time², summed over the tick (for tearing)
+  const holdA = { x: 0, y: 0 }, holdB = { x: 0, y: 0 };
   function solveLinks() {
+    const at = w.holdAt;
     for (const l of w.links) {
       if (l.broken) continue;
       const a = l.a, b = l.b, wa = inv(a), wb = inv(b), s = wa + wb; if (!s) continue;
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6, C = d - l.rest;
+      const A = at ? at(a, holdA) : a, B = at ? at(b, holdB) : b;
+      const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-6, C = d - l.rest;
       const ks = l.k >= 1 ? 1 : 1 - Math.pow(1 - l.k, 1 / sub), lam = C * ks / s, c = lam / d;
       if (lam > 0) l.force += lam * sub; // tension (mass·px/tick², averaged over the tick)
       a.x += dx * c * wa; a.y += dy * c * wa; b.x -= dx * c * wb; b.y -= dy * c * wb;

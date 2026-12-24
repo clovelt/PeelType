@@ -58,7 +58,9 @@ export function createLetterWorld(opt = {}) {
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null,
-    ignoreOwners: true // an owner object may carry ignore: Set of other owners it passes through (both ways)
+    ignoreOwners: true, // an owner object may carry ignore: Set of other owners it passes through (both ways)
+    iterations: opt.iterations ?? 1, // passes over the links in each substep (a long taut string between two pins needs many)
+    inOrder: opt.inOrder ?? false // particle pairs met in the order they were added, not by the grid (a few hundred at most)
   };
 
   w.add = (x, y, o = {}) => {
@@ -222,7 +224,7 @@ export function createLetterWorld(opt = {}) {
     }
     // a grid of everything that touches anything
     cell = 8; for (const p of ps) if (p.r * 2 > cell) cell = p.r * 2;
-    buildGrid(ps);
+    if (!w.inOrder || w.edges.length) buildGrid(ps);
     // solid links (edges) against particles of other owners
     for (const e of w.edges) {
       const A = e.link.a, B = e.link.b, wa = inv(A), wb = inv(B), pad = cell + e.r;
@@ -235,6 +237,13 @@ export function createLetterWorld(opt = {}) {
           const p = ps[i]; if (!(p.mask & e.cat) || p.owner === e.owner || p === A || p === B || p.owner?.ignore?.has(e.owner) || e.owner?.ignore?.has(p.owner)) continue; segContact(p, A, B, p.r + e.r, wa, wb);
         }
       }
+    }
+    if (w.inOrder) {
+      for (let n = 0; n < ps.length; n++) {
+        const p = ps[n]; if (!p.cat) continue;
+        for (let m = n + 1; m < ps.length; m++) { const q = ps[m], R = p.r + q.r, dx = q.x - p.x; if (q.cat && dx <= R && dx >= -R && q.y - p.y <= R && p.y - q.y <= R) pair(p, q); } // far apart: not even asked
+      }
+      return;
     }
     // particle against particle: its own cell (each pair once) and the four cells ahead
     for (let n = 0; n < ps.length; n++) {
@@ -564,7 +573,7 @@ export function createLetterWorld(opt = {}) {
           p.x += cx; p.y += cy;
         }
       }
-      solveLinks();
+      for (let it = 0; it < w.iterations; it++) solveLinks();
       solveTris();
       solveGroups();
       if (w.angles.length) solveAngles(n);

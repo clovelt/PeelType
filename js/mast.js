@@ -21,6 +21,7 @@ import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
 import { catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, keepApart, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
+import { createLetterWorld } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -65,6 +66,8 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createMastGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
+  const onWorld = hooks.letters === 'new'; // the line's letters in the shared letter world (a test switch: ?letters=new)
+  let world = null;
   const cfg = normalizeMastConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   const INK = rgbArr(hooks.ink || '#4a4a4a'), INK_S = `rgb(${INK.join(',')})`;
@@ -92,6 +95,16 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   }
 
   const measure = (text, px) => measureGlyphs(g, text, font(px));
+
+  // The same line as particles and links of the letter world, set to do what the loop of letter-string.js does:
+  // one step a tick, the links solved ITER times in order, letters 0.55 F apart, met in order, no friction between them.
+  // The particles stand in for the string's nodes (x, y, px, py, pin, held), so the rest of the game is the same.
+  function worldString(line) {
+    world = createLetterWorld({ gravity: 0.15 * cfg.gravity * U, damping: DAMP, substeps: 1, iterations: ITER, maxSpeed: 40, sleep: false, inOrder: true });
+    line.nodes = line.nodes.map((p, i) => world.add(p.x, p.y, { r: F * 0.55 / 2, friction: 0, cat: 2, mask: 2, owner: line, idx: i }));
+    line.rest.forEach((rest, i) => world.link(line.nodes[i], line.nodes[i + 1], { rest }));
+    return line;
+  }
 
   // ── Build: the mast on the hill, and the line from it to the next mast, off the page ──
   function makeMast(x) {
@@ -123,6 +136,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     if (!cfg.text) { wire = null; return; }
     const P = [mast.tie, end], S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
     const line = makeString(m.glyphs, rest, P[0], P[1]); // the poem, a string of letters (js/letter-string.js)
+    if (onWorld) worldString(line);
     line.nodes[0].pin = { ...P[0] }; line.nodes[line.nodes.length - 1].pin = { ...P[1] };
     wire = { ...line, mid: 0, P, S };
     for (let k = 0; k < 400; k++) step(); // let it settle before it shows
@@ -131,8 +145,11 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   // ── Physics ──
   function step() {
     if (!wire) return;
-    stepString(wire, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: ITER });
-    keepApart(wire, F * 0.55); // letters keep their volume
+    if (world) world.step();
+    else {
+      stepString(wire, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: ITER });
+      keepApart(wire, F * 0.55); // letters keep their volume
+    }
     // the hill is the ground (letters rest on it, half a letter up)
     const lift = F * 0.32;
     for (const p of wire.nodes) {
@@ -320,9 +337,10 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     restart: () => { W = 0; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
-      W, H, F, ripped, ringing: Boolean(ringing), pull: pull(),
+      W, H, F, ripped, ringing: Boolean(ringing), pull: pull(), letters: world ? 'new' : 'old',
       P: wire?.P, mid: wire?.mid, n: wire?.nodes.length, lettered: wire ? [0, wire.nodes.length - 1] : null,
       nodes: wire ? wire.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
+      at: wire ? wire.nodes.map(p => [p.x, p.y]) : [], // unrounded, for recorded comparisons
       mast: mast && { base: mast.base, top: mast.top }
     })
   };

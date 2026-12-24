@@ -8,7 +8,8 @@
 // its place (js/draw-scenes.js). Entered, its scene's own parts are what these tools work on.
 
 import { patchMany, patchSetAsset, patchRemoveAsset, patchRestore, patchState, applyAssets, freshId } from './draw-edits.js';
-import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush } from './draw-pen.js';
+import { strokeShape, strokeOutline, simplify, simplifyRing, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush, keepBrush, readEraser, keepEraser } from './draw-pen.js';
+import { unite, subtract, windOf, areaOfShape } from './draw-cut.js';
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame, polygonShape, chainShape, boxShape, capsuleShape, discShape, combineShapes } from './body-shapes.js';
@@ -44,7 +45,8 @@ const STOPS = {
 const SIGNS = { lockPosition: 'M-3.500 0h7M0-3.500v7', lockRotation: 'M3.300-1.200a3.500 3.500 0 1 0 .2 1.600M3.600-3.800v2.700h-2.700', set: 'M.6 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0M4 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0', cross: 'M-12 0h24M0-12v24' };
 const WALLS = { bottom: ['Bottom wall', 'toBack'], top: ['Top wall', 'toFront'], left: ['Left wall', 'arrowLeft'], right: ['Right wall', 'arrowRight'] };
 const PEN = ['drawing', 'draw-on', 'erase']; // drawing by hand: a new part, on the one drawing chosen, faces away
-const KINDS = [...PEN, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
+const HAND = [...PEN, 'fill', 'pick']; // the tools worked by hand over the drawings (right-clicking keeps them)
+const KINDS = [...HAND, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
 const ADD_NAMES = {
   circle: 'Add circle', box: 'Add box', capsule: 'Add capsule', polygon: 'Add polygon', line: 'Add line',
   point: 'Add point', pin: 'Add pin', link: 'Add link', rope: 'Add rope'
@@ -2479,13 +2481,7 @@ export function createDrawEdit({ host, game, api }) {
     if (!asset.content.layers.length) asset.content.layers.push({ id: uid('layer'), faces: [] });
     const layer = asset.content.layers[asset.content.layers.length - 1];
     (layer.faces = layer.faces || []).push(face);
-    // one more contour of the collider. A part that runs into nothing, or collides as some other shape, stays so
-    const ring = colliderFromFace(face);
-    if (C.polygon) {
-      const n = (C.polygon.points || []).length;
-      C.polygon.points = [...(C.polygon.points || []), ...ring.map(p => rpt(outFrame(C.polygon, p)))];
-      if (n) C.polygon.starts = [...(C.polygon.starts || []), n];
-    } else if (C.collision && !collidersOf(C).length && !C.line) C.polygon = { points: ring };
+    addContour(C, face);
     write({ [id]: C }, T('Draw'), null, { [name]: asset });
   }
   // takes faces out of drawings, and the collider's contours that are exactly theirs; a drawing's last face takes
@@ -2558,13 +2554,116 @@ export function createDrawEdit({ host, game, api }) {
   }
   const facesD = list => list.flatMap(x => x.rings).map(r => pathOf(r, true)).join('') || null;
   const oneDrawing = () => (selected.length === 1 && data?.ents[selected[0]]?.components.drawing && !stuck(selected[0]) ? selected[0] : null);
-  // a click takes the face under it, a drag every face it crosses: of the chosen drawing when it begins on that
-  // one, else of any
+  /* ----- rubbing out part of a shape (js/draw-cut.js) ----- */
+
+  const scaleIn = m => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; // screen px to the unit
+  // the collider's contours, and back
+  const contourList = comp => (comp?.points?.length ? contoursOf('polygon', comp).map(([a, b]) => comp.points.slice(a, b)) : []);
+  function putContours(comp, rings) {
+    const starts = [];
+    rings.reduce((n, r, i) => { if (i) starts.push(n); return n + r.length; }, 0);
+    comp.points = rings.flat();
+    if (starts.length) comp.starts = starts; else delete comp.starts;
+  }
+  const outlineOf = face => colliderFromFace(face);
+  const inPart = (comp, ring) => ring.map(p => inFrame(comp, pt(p)));
+  const toComp = (comp, ring) => ring.map(p => rpt(outFrame(comp, p)));
+  // a brush line's middle line, for a piece of it: kept only where the piece is still the line at its full
+  // width (the ink look draws it in place of the outline, so a notch must not be hidden by it)
+  function spineFor(face, piece, gone, k) {
+    const spine = face.spine;
+    if (!(spine?.length > 1)) return null;
+    const toSpine = p => spine.reduce((d, a, i) => (i ? Math.min(d, onSegment(p, spine[i - 1], a).d) : d), Infinity);
+    const wide = faceContours(face).flat().map(toSpine).sort((a, b) => a - b), half = wide[wide.length >> 1] || 1 / k;
+    const step = Math.max(half / 2, 1 / k), dense = [spine[0]];
+    for (let i = 1; i < spine.length; i++) {
+      const n = Math.max(1, Math.ceil(dist(spine[i - 1], spine[i]) / step));
+      for (let j = 1; j <= n; j++) dense.push(add(spine[i - 1], mul(sub(spine[i], spine[i - 1]), j / n)));
+    }
+    const runs = [[]];
+    for (const p of dense) {
+      if (!windOf(gone, p) && windOf(piece, p)) runs[runs.length - 1].push(p);
+      else if (runs[runs.length - 1].length) runs.push([]);
+    }
+    const full = runs.filter(r => r.length > 1);
+    // a line that goes right round: its two ends are one run
+    if (full.length > 1 && dist(dense[0], dense[dense.length - 1]) < half && full[0][0] === dense[0] && full.at(-1).at(-1) === dense[dense.length - 1]) full[0] = [...full.pop(), ...full[0]];
+    const length = r => r.reduce((s, p, i) => (i ? s + dist(r[i - 1], p) : 0), 0);
+    const run = full.sort((a, b) => length(b) - length(a))[0];
+    if (!run) return null;
+    const far = p => run.reduce((d, a, i) => (i ? Math.min(d, onSegment(p, run[i - 1], a).d) : d), Infinity);
+    if (piece[0].some(p => far(p) > half * 1.7 + 2 / k)) return null;
+    for (let i = 1; i + 1 < run.length; i++) {
+      if (dist(run[i], run[0]) < half * 2 || dist(run[i], run[run.length - 1]) < half * 2) continue;
+      const d = sub(run[i + 1], run[i - 1]), l = Math.hypot(d.x, d.y) || 1, n = { x: -d.y / l * half * 0.6, y: d.x / l * half * 0.6 };
+      if (!windOf(piece, add(run[i], n)) || !windOf(piece, sub(run[i], n))) return null;
+    }
+    return simplify(run, 0.45 / k);
+  }
+  // what is left of one face once `gone` is rubbed out of it: its pieces as faces, or null when it was not reached
+  function rubbedFace(face, gone, goneBox, k) {
+    const rings = faceContours(face);
+    if (!rings.length) return null;
+    const b = penBounds(rings.flat());
+    if (b.x1 < goneBox.x0 || b.x0 > goneBox.x1 || b.y1 < goneBox.y0 || b.y0 > goneBox.y1) return null;
+    const left = subtract(rings, gone, { minArea: (3 / k) ** 2, minWidth: 0.8 / k });
+    if (areaOfShape(unite(rings)) - areaOfShape(left) < (0.7 / k) ** 2) return null;
+    return left.map((piece, i) => {
+      const made = faceFrom(piece, face.color, i ? uid('face') : face.id, undefined, spineFor(face, piece, gone, k));
+      const out = { ...face, ...made };
+      if (!made.spine) delete out.spine;
+      return out;
+    });
+  }
+  // the eraser, as wide as it is, along a line of screen points: only: the one part to rub
+  function rubOut(line, only) {
+    const changes = {}, drawn = {}, going = new Set(), width = readEraser().width;
+    for (const [id, e] of Object.entries(data.ents)) {
+      const C0 = e.components;
+      if (!C0.drawing || stuck(id) || C0.graphic?.visible === false || (only && id !== only)) continue;
+      const m = partMat(C0), k = scaleIn(m), path = line.map(q => toLocal(C0, q));
+      const gone = strokeOutline(path, width / k, 0.4 / k);
+      if (!gone.length) continue;
+      const goneBox = penBounds(gone.flat()), faces = facesOfAsset(data.assets[C0.drawing.asset]);
+      const left = new Map();
+      for (const x of faces) { const pieces = rubbedFace(x.face, gone, goneBox, k); if (pieces) left.set(`${x.l}.${x.f}`, pieces); }
+      if (!left.size) continue;
+      if (left.size === faces.length && [...left.values()].every(p => !p.length)) { going.add(id); continue; }
+      const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
+      asset.content.layers.forEach((layer, l) => { layer.faces = (layer.faces || []).flatMap((face, f) => left.get(`${l}.${f}`) || [face]); });
+      // the solid outline follows what is left: a face's own contour is made again from its pieces; a contour
+      // that was made by hand is rubbed like the faces are
+      if (C.polygon?.points) {
+        const comp = C.polygon, rings = contourList(comp), from = rings.map(() => null);
+        for (const x of faces) {
+          const own = outlineOf(x.face), at = rings.findIndex((r, i) => from[i] === null && sameRing(inPart(comp, r), own));
+          if (at >= 0) from[at] = `${x.l}.${x.f}`;
+        }
+        const next = rings.flatMap((r, i) => {
+          if (from[i] !== null) return left.has(from[i]) ? left.get(from[i]).map(outlineOf).filter(o => o.length >= 3).map(o => toComp(comp, o)) : [r];
+          const ring = inPart(comp, r), rest = subtract([ring], gone, { minArea: (3 / k) ** 2, minWidth: 0.8 / k });
+          if (areaOfShape(unite([ring])) - areaOfShape(rest) < (0.7 / k) ** 2) return [r];
+          return rest.map(piece => outlineOf(faceFrom(piece, [0, 0, 0, 1], ''))).filter(o => o.length >= 3).map(o => toComp(comp, o));
+        });
+        if (!next.length) delete C.polygon;
+        else if (JSON.stringify(next) !== JSON.stringify(rings)) putContours(comp, next);
+      }
+      changes[id] = C;
+      drawn[name] = asset;
+    }
+    if (going.size) takeOut(going, changes);
+    return write(changes, T('Erase'), null, drawn);
+  }
+
+  // a click takes the face under it. A drag rubs out what it passes over, or (the eraser's "whole shapes") takes
+  // every face it crosses: of the chosen drawing when it begins on that one, else of any
   function eraseDown(e) {
     if (gesture) return;
     const reach = e.pointerType === 'mouse' ? 6 : 14, own = oneDrawing(), gone = new Map();
-    let last = localPx(e);
+    let last = localPx(e), far = 0;
     const start = last, only = own && faceAt(last, reach, own) ? own : null;
+    const rubber = readEraser(), line = [start], still = e.pointerType === 'mouse' ? DRAG_PX : 10;
+    const note = () => { if (bodiesAt(start).length) api.note?.('Erase takes away what is drawn by hand. To take a whole part away, right-click it and choose Delete.'); };
     const sweep = q => {
       const n = Math.max(1, Math.ceil(dist(last, q) / 4));
       for (let i = 0; i <= n; i++) {
@@ -2575,19 +2674,302 @@ export function createDrawEdit({ host, game, api }) {
       showDraft(facesD([...gone.values()]));
     };
     sweep(last);
+    const take = () => {
+      if (!gone.size) return note();
+      const parts = new Map();
+      for (const x of gone.values()) parts.set(x.id, (parts.get(x.id) || new Set()).add(x.key));
+      eraseFaces(parts);
+    };
     begin(e, {
-      move(q) { sweep(q); },
-      up(q) {
-        sweep(q); showDraft(null);
-        if (!sync()) return;
-        if (!gone.size) { if (bodiesAt(start).length) api.note?.('Erase takes away what is drawn by hand. To take a whole part away, right-click it and choose Delete.'); return; }
-        const parts = new Map();
-        for (const x of gone.values()) parts.set(x.id, (parts.get(x.id) || new Set()).add(x.key));
-        eraseFaces(parts);
+      move(q, ev) {
+        far = Math.max(far, dist(start, q));
+        if (rubber.whole) return sweep(q);
+        for (const c of ev?.getCoalescedEvents?.() || []) if (ev.pointerId !== undefined) line.push(localPx(c));
+        line.push(q);
+        if (far >= still) showSwath(line, rubber.width);
       },
-      cancel() { showDraft(null); }
+      up(q, ev, went) {
+        if (rubber.whole) sweep(q);
+        showDraft(null); showSwath(null);
+        if (!sync()) return;
+        if (rubber.whole || !went || Math.max(far, dist(start, q)) < still) return take();
+        line.push(q);
+        if (!rubOut(line, only)) note();
+      },
+      cancel() { showDraft(null); showSwath(null); }
     });
   }
+  // where the eraser has been, as wide as it is
+  let swath = null;
+  function showSwath(line, width) {
+    if (!line) { swath?.remove(); swath = null; return; }
+    showDraft(null);
+    if (!swath?.isConnected) { swath = el('path', 'dx-rub'); draftLayer.appendChild(swath); }
+    swath.style.strokeWidth = `${width}px`;
+    swath.setAttribute('d', pathOf(line.length > 1 ? line : [line[0], add(line[0], { x: 0.1, y: 0 })]));
+  }
+
+  /* ----- what is drawn at a point; filling and picking a colour ----- */
+
+  // the topmost thing that shows a colour at a point: { id, kind: 'face' | 'solid', color, l, f }
+  function colourAt(px, reach) {
+    const seen = Object.entries(data.all).map(([id, e], i) => ({ id, i, C: e.components }))
+      .filter(x => isDrawn(x.C) && !hidden(x.id) && x.C.graphic.visible !== false && x.C.transform)
+      .sort((a, b) => orderOf(b.C) - orderOf(a.C) || b.i - a.i);
+    let near = null, least = reach;
+    for (const { id, C } of seen) {
+      if (C.drawing) {
+        const m = partMat(C), tint = C.graphic.tint;
+        for (const x of facesOfAsset(data.assets[C.drawing.asset]).reverse()) {
+          const rings = faceContours(x.face).map(r => r.map(p => apply(m, p)));
+          const color = (x.face.color || [0, 0, 0, 1]).map((v, i) => (tint ? v * num(tint[i], 1) : v));
+          const hit = { id, kind: 'face', color, l: x.l, f: x.f };
+          if (windOf(rings, px)) return hit;
+          for (const r of rings) for (let j = 0; j < r.length; j++) { const d = onSegment(px, r[j], r[(j + 1) % r.length]).d; if (d < least) { least = d; near = hit; } }
+        }
+        continue;
+      }
+      const name = C.filled ? 'filled' : C.ropeLine ? 'ropeLine' : null;
+      if (!name) continue;
+      const hit = { id, kind: 'solid', color: C[name].color || [0.2, 0.2, 0.2, 1] };
+      if (C.rope) { if (alongLine(px, ropeRun(C).map(screen)).d <= Math.max(reach, 6)) return hit; continue; }
+      if (ringsPx(C, false).some(r => (r.closed ? inRing(px, r.pts) : alongLine(px, r.pts).d <= Math.max(reach, 6)))) return hit;
+    }
+    return near;
+  }
+  // the empty space closed in by one part's shapes that holds a point: { id, ring } (ring in the part's frame)
+  function holeAt(px) {
+    const parts = Object.entries(data.ents).map(([id, e], i) => ({ id, i, C: e.components }))
+      .filter(x => x.C.drawing && x.C.transform && !stuck(x.id) && x.C.graphic?.visible !== false)
+      .sort((a, b) => orderOf(b.C) - orderOf(a.C) || b.i - a.i);
+    for (const { id, C } of parts) {
+      const q = toLocal(C, px);
+      const faces = facesOfAsset(data.assets[C.drawing.asset]).map(x => faceContours(x.face)).filter(r => r.length);
+      if (!faces.length) continue;
+      const b = penBounds(faces.flat(2));
+      if (q.x < b.x0 || q.x > b.x1 || q.y < b.y0 || q.y > b.y1) continue;
+      // each face made plain first (outline one way round, holes the other), then all of them in one go
+      const all = unite(faces.flatMap(rings => unite(rings).flat()));
+      if (windOf(all.flat(), q)) continue; // on a shape, not in a space
+      const around = all.flatMap(s => s.slice(1)).filter(r => windOf([r], q))
+        .sort((a, c) => Math.abs(areaOfShape([[a]])) - Math.abs(areaOfShape([[c]])));
+      if (around.length) return { id, ring: [...around[0]].reverse() };
+    }
+    return null;
+  }
+  // one more contour of the collider. A part that runs into nothing, or collides as some other shape, stays so
+  function addContour(C, face) {
+    const ring = colliderFromFace(face);
+    if (ring.length < 3) return;
+    if (C.polygon) {
+      const n = (C.polygon.points || []).length;
+      C.polygon.points = [...(C.polygon.points || []), ...toComp(C.polygon, ring)];
+      if (n) C.polygon.starts = [...(C.polygon.starts || []), n];
+    } else if (C.collision && !collidersOf(C).length && !C.line) C.polygon = { points: ring };
+  }
+  // a new shape that fills an empty space, under the shapes round it
+  function fillHole({ id, ring }) {
+    const C0 = data.ents[id]?.components;
+    if (!C0?.drawing) return false;
+    const k = scaleIn(partMat(C0));
+    // a px under its walls, so no seam shows between
+    const grown = unite([ring], strokeOutline([...ring, ring[0]], 2 / k, 0.3 / k));
+    const outer = grown[0] && simplifyRing(grown[0][0], 0.45 / k);
+    if (!outer || outer.length < 3) return false;
+    const C = structuredClone(C0), { name, asset } = ownDrawing(id, C);
+    const face = faceFrom([outer], readBrush().color, uid('face'));
+    if (!asset.content.layers.length) asset.content.layers.push({ id: uid('layer'), faces: [] });
+    (asset.content.layers[0].faces ||= []).unshift(face);
+    addContour(C, face);
+    return write({ [id]: C }, T('Fill a shape'), null, { [name]: asset });
+  }
+  // the Fill tool: a drawn shape takes the brush colour; an empty space closed in by shapes is filled
+  function fillAt(px, reach) {
+    flushNudge();
+    if (!sync()) return;
+    let hit = colourAt(px, 0), hole = null;
+    if (!hit) { hole = holeAt(px); if (!hole) hit = colourAt(px, reach); }
+    if (hole) { if (fillHole(hole)) api.coloured?.(); return; }
+    if (!hit) return;
+    if (hit.kind !== 'face') return api.note?.('Fill colours what is drawn by hand. A box or a circle has its colour in its panel.');
+    if (!data.ents[hit.id]) return api.note?.('This shape is inside a copy. Go into the copy to change it.');
+    if (stuck(hit.id)) return api.note?.('This part is locked while editing.');
+    recolor(hit.id, hit.l, hit.f, readBrush().color);
+    api.coloured?.();
+  }
+  // the brush takes the colour at a point, read from the scene itself
+  function takeColour(color) {
+    keepBrush({ color: color.map(v => Math.max(0, Math.min(1, Math.round(num(v, 0) * 10000) / 10000))) });
+    api.brushed?.();
+  }
+  function pickAt(px, reach) {
+    if (!sync()) return;
+    const hit = colourAt(px, reach);
+    if (!hit) return api.note?.('No colour to pick there: click a drawn shape or a filled part.');
+    takeColour(hit.color);
+    api.picked?.(hit.color);
+  }
+  // Fill and Pick: the click is where the pointer is let go
+  function pointDown(e, run) {
+    if (gesture) return;
+    const reach = e.pointerType === 'mouse' ? 6 : 14, px = localPx(e);
+    begin(e, { move() {}, up(q) { run(dist(q, px) < 12 ? px : q, reach); } });
+  }
+
+  /* ----- merging ----- */
+
+  const MERGE_PLAIN = ['transform', 'drawing', 'graphic', 'polygon', 'box', 'capsule', 'circle', 'dynamicBody', 'collision'];
+  const sameColour = (a, b) => [0, 1, 2, 3].every(i => Math.abs(num(a?.[i], 1) - num(b?.[i], 1)) < 0.003);
+  const stable = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  const canMerge = ids => Boolean(data && ids.length && ids.every(id => data.ents[id]?.components.drawing && data.ents[id].components.transform));
+  // why these parts cannot become one without losing something, or null
+  function mergeRefusal(ids, base) {
+    const all = data.ents, B = all[base].components;
+    const full = (name, c) => stable(c === undefined ? null : { ...drawComponentDefault(name), ...c });
+    const solid = C => collidersOf(C).length > 0 || Boolean(C.line);
+    if (ids.length > 1 && (B.sensor || B.rope || B.line || B.instance)) return 'These cannot be merged: one of them is a sensor, a rope or a line.';
+    for (const id of ids) {
+      if (id === base) continue;
+      const C = all[id].components;
+      if (Object.keys(C).some(n => !MERGE_PLAIN.includes(n))) return 'Only one of them can have things of its own (a button, a sensor, a sound…). Nothing was merged.';
+      if (Boolean(C.dynamicBody) !== Boolean(B.dynamicBody)) return 'One of them moves and another stands still. Make them alike first.';
+      if (Boolean(C.collision) !== Boolean(B.collision) || solid(C) !== solid(B)) return 'One of them is solid and another is not. Make them alike first.';
+      const g = X => stable({ visible: X.graphic?.visible !== false, opacity: num(X.graphic?.opacity, 1), tint: X.graphic?.tint || [1, 1, 1, 1] });
+      if (full('dynamicBody', C.dynamicBody) !== full('dynamicBody', B.dynamicBody) || full('collision', C.collision) !== full('collision', B.collision) || g(C) !== g(B)
+        || num(C.polygon?.radius) !== num(B.polygon?.radius)) return 'They are not set up alike (weight, grip, layers or see-through). Make them alike first.';
+    }
+    const chosen = new Set(ids);
+    for (const [other, e] of Object.entries(all)) {
+      const C = e.components;
+      const pinned = (C.pinJoint?.parts || []).filter(p => chosen.has(p.body)).length;
+      const ends = Object.keys(ENDS).filter(n => C[n]).map(n => ENDS[n].filter(k => chosen.has(C[n][k])).length);
+      if (pinned > 1 || ends.some(n => n > 1)) return 'Two of them are joined to each other. Take that joint away first.';
+      for (const id of ids) {
+        if (id === base || id === other) continue;
+        const swapped = renameDrawEntities(Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, id: k }])), x => (x === id ? '~gone' : x))[other === id ? '~gone' : other];
+        // (joints by their ends, pushes and a camera's follow are carried over; anything else aimed at it cannot be)
+        if (Object.keys(C).some(n => !['pinJoint', 'link', 'forceSource', 'follow'].includes(n) && stable(swapped.components[n]) !== stable(C[n]))) return 'Something else in the scene is aimed at one of them, and it would be lost.';
+      }
+    }
+    for (const scene of Object.values(data.scenes)) for (const e of Object.values(scene?.entities || {})) {
+      const inst = e.components?.instance;
+      if (inst?.scene === data.scene && ids.some(id => id !== base && inst.overrides?.[id])) return 'A copy of this scene changes one of them, and that would be lost.';
+    }
+    return null;
+  }
+  // several drawn parts become one, and shapes of one colour that overlap become one shape
+  function merge(wanted) {
+    flushNudge(); endGesture();
+    if (!sync()) return false;
+    const ids = wanted.filter(id => data.ents[id]);
+    if (!canMerge(ids)) return false;
+    if (ids.some(stuck)) { api.note?.('A locked part is among them. Unlock it first.'); return false; }
+    const order = Object.keys(data.ents);
+    ids.sort((a, b) => orderOf(data.ents[a].components) - orderOf(data.ents[b].components) || order.indexOf(a) - order.indexOf(b));
+    const own = id => Object.keys(data.ents[id].components).some(n => !MERGE_PLAIN.includes(n));
+    const base = ids.find(own) ?? ids[ids.length - 1], B = data.ents[base].components;
+    const why = mergeRefusal(ids, base);
+    if (why) { api.note?.(why); return false; }
+    const back = matInvert(localMat(B)), into = id => matMul(back, localMat(data.ents[id].components));
+    const k = scaleIn(partMat(B)), layers = [], faces = [], rings = [];
+    let hasCollider = false;
+    for (const id of ids) {
+      const C = data.ents[id].components, m = id === base ? null : into(id), at = p => (m ? rpt(apply(m, p)) : p);
+      const mine = [];
+      for (const layer of data.assets[C.drawing.asset]?.content?.layers || []) {
+        const l = { ...structuredClone(layer), faces: [] };
+        if (layers.some(x => x.id === l.id)) l.id = uid('layer');
+        layers.push(l);
+        for (const face of layer.faces || []) {
+          const f = structuredClone(face);
+          if (faces.some(x => x.face.id === f.id)) f.id = uid('face');
+          if (m) { f.area.points = f.area.points.map(at); if (f.spine) f.spine = f.spine.map(at); }
+          const x = { face: f, layer: l, own: outlineOf(face), contours: [] };
+          faces.push(x); mine.push(x);
+        }
+      }
+      // its solid outlines, in the new frame; each face's own is noted
+      for (const name of collidersOf(C)) {
+        hasCollider = true;
+        for (const r of name === 'polygon' ? contourList(C.polygon).map(r => inPart(C.polygon, r)) : colliderRings(name, C[name]).map(x => x.pts)) {
+          const ring = { pts: r.map(at), used: true };
+          rings.push(ring);
+          const x = name === 'polygon' && mine.find(x => !x.contours.length && sameRing(r, x.own));
+          if (x) x.contours.push(ring);
+        }
+      }
+    }
+    // shapes of one colour that overlap become one, where the lowest of them was (what was drawn over stays over)
+    let joined = false;
+    const opts = { minArea: (2 / k) ** 2, minWidth: 0.5 / k };
+    const apart = (p, q) => p.x1 < q.x0 || p.x0 > q.x1 || p.y1 < q.y0 || p.y0 > q.y1;
+    const boxOfFace = x => (x.box ||= penBounds(x.face.area.points));
+    for (let i = 0; i < faces.length; i++) {
+      for (let j = i + 1; j < faces.length; j++) {
+        const a = faces[i], b = faces[j];
+        if (!sameColour(a.face.color, b.face.color) || apart(boxOfFace(a), boxOfFace(b))) continue;
+        const ra = faceContours(a.face), rb = faceContours(b.face), one = unite(ra), two = unite(rb), both = unite(ra, rb, opts);
+        if (areaOfShape(one) + areaOfShape(two) - areaOfShape(both) < (1 / k) ** 2 || both.length >= one.length + two.length) continue;
+        const pieces = both.map((piece, n) => ({ ...a.face, ...faceFrom(piece, a.face.color, n ? uid('face') : a.face.id), spine: undefined }));
+        for (const p of pieces) delete p.spine;
+        const had = a.contours.length || b.contours.length;
+        for (const r of [...a.contours, ...b.contours]) r.used = false;
+        const made = pieces.map(f => {
+          const x = { face: f, layer: a.layer, own: outlineOf(f), contours: [] };
+          if (had && x.own.length >= 3) { const ring = { pts: x.own, used: true }; rings.push(ring); x.contours.push(ring); }
+          return x;
+        });
+        faces.splice(j, 1);
+        faces.splice(i, 1, ...made);
+        joined = true;
+        j = i; // the grown shape is tried against all that follow
+      }
+    }
+    if (ids.length === 1 && !joined) { api.note?.('No shapes of one colour overlap here: there is nothing to merge.'); return false; }
+    for (const x of faces) x.layer.faces.push(x.face);
+    const changes = {}, C = structuredClone(B), { name, asset } = ownDrawing(base, C);
+    asset.content.layers = layers.filter(l => l.faces.length);
+    const kept = rings.filter(r => r.used);
+    if (hasCollider && kept.length) {
+      const comp = { ...(B.polygon || {}) };
+      delete comp.offset; delete comp.rotation;
+      putContours(comp, kept.map(r => r.pts.map(rpt)));
+      for (const n of SOLIDS) delete C[n];
+      C.polygon = comp;
+    }
+    if (C.graphic) C.graphic.order = Math.max(...ids.map(id => orderOf(data.ents[id].components)));
+    changes[base] = C;
+    for (const id of ids) if (id !== base) changes[id] = null;
+    carryJoints(changes, ids, base, into);
+    return write(changes, T('Merge shapes'), [base], { [name]: asset });
+  }
+  // what hung on the parts that went hangs on the one that stays, at the same places
+  function carryJoints(changes, ids, base, into) {
+    const B = data.ents[base].components, gone = new Set(ids.filter(id => id !== base)), turnOfPart = id => num(data.ents[id].components.transform.rotation);
+    const moveAt = (id, at) => rpt(apply(into(id), pt(at)));
+    for (const [other, e] of Object.entries(data.ents)) {
+      if (gone.has(other)) continue;
+      const C = structuredClone(changes[other] || e.components);
+      let changed = false;
+      for (const p of C.pinJoint?.parts || []) {
+        if (!gone.has(p.body)) continue;
+        if (p.at !== undefined || p.angle === undefined) p.at = moveAt(p.body, p.at);
+        p.angle = rd(wrap(num(p.angle) + turnOfPart(p.body) - turnOfPart(base)));
+        p.body = base; changed = true;
+      }
+      if (C.link) for (const end of ['a', 'b']) if (gone.has(C.link[end])) { C.link[`${end}At`] = moveAt(C.link[end], C.link[`${end}At`]); C.link[end] = base; changed = true; }
+      if (C.follow && gone.has(C.follow.target)) { C.follow.at = moveAt(C.follow.target, C.follow.at); C.follow.target = base; changed = true; }
+      const fs = C.forceSource;
+      if (fs && (gone.has(fs.target) || (fs.target === base && ids.length > 1))) {
+        const tail = forceTail(e.components.forceSource), now = changes[base], t = B.transform;
+        if (fs.space === 'local' && fs.force) fs.force = rpt(rot(pt(fs.force), turnOfPart(fs.target) - turnOfPart(base)));
+        fs.at = rpt(mul(sub(rot(sub(tail, pt(t.pos)), -num(t.rotation)), massCentre(now)), 1 / (scaleOf(now) || 1)));
+        fs.target = base; changed = true;
+      }
+      if (changed) changes[other] = C;
+    }
+  }
+
   // one face's colour, from the panel
   function recolor(id, l, f, color) {
     flushNudge(); endGesture();
@@ -2611,6 +2993,9 @@ export function createDrawEdit({ host, game, api }) {
   function createDown(e) {
     const px = localPx(e), kind = armedKind;
     if (kind === 'erase') return eraseDown(e);
+    // Alt (Option) with Draw or Fill: this one click picks a colour
+    if (kind === 'pick' || (e.altKey && (kind === 'fill' || kind === 'drawing' || kind === 'draw-on'))) return pointDown(e, pickAt);
+    if (kind === 'fill') return pointDown(e, fillAt);
     if (PEN.includes(kind)) return penDown(e);
     if (kind === 'point') return finish({ transform: at(toWorld(px)) }, kind);
     if (kind === 'pin') { if (makePin(px, bodiesAt(px))) disarm(); else api.note?.('A pin needs a part under it: click on one, or where two overlap.'); return; }
@@ -2664,7 +3049,7 @@ export function createDrawEdit({ host, game, api }) {
     shape = null;
     lastDown = null;
     showDraft(null);
-    root.classList.remove('dx-armed', 'dx-pen', 'dx-eraser');
+    root.classList.remove('dx-armed', 'dx-pen', 'dx-eraser', 'dx-fill', 'dx-pick');
     for (const node of nodes.values()) node.g.classList.remove('dx-picked');
     if (data) drawHandles();
     if (tell) api.onArm(null);
@@ -2682,6 +3067,7 @@ export function createDrawEdit({ host, game, api }) {
     root.classList.add('dx-armed');
     root.classList.toggle('dx-pen', armedKind === 'drawing' || armedKind === 'draw-on');
     root.classList.toggle('dx-eraser', armedKind === 'erase');
+    for (const k of ['fill', 'pick']) root.classList.toggle(`dx-${k}`, armedKind === k);
     if (there) drawHandles();
     if (armedKind !== kind) api.onArm(armedKind);
   }
@@ -3035,7 +3421,10 @@ export function createDrawEdit({ host, game, api }) {
   // the preview of an unfinished shape follows the pointer; Erase shows the face a click would take
   function onHover(e) {
     if (!active || gesture || !data) return;
-    if (armedKind === 'erase' && e.pointerType === 'mouse') { const x = faceAt(localPx(e), 6); showDraft(x && facesD([x])); }
+    if (armedKind === 'erase' && e.pointerType === 'mouse') {
+      const px = localPx(e), x = faceAt(px, 6), rubber = readEraser();
+      showDraft((x ? facesD([x]) || '' : '') + (rubber.whole ? '' : ringD(px, rubber.width / 2)) || null);
+    }
     else if (armedKind && shape) runPreview(localPx(e));
   }
   const onCarry = e => { if (carry && data) carry.pull.move(localPx(e), e); };
@@ -3090,7 +3479,7 @@ export function createDrawEdit({ host, game, api }) {
       root.classList.remove('dx-armed');
       target = document.elementFromPoint(e.clientX, e.clientY) || target;
       root.classList.add('dx-armed');
-      if (!PEN.includes(armedKind)) disarm();
+      if (!HAND.includes(armedKind)) disarm();
     }
     const at = [e.clientX, e.clientY];
     const dot = target.closest?.('.dx-handle')?.dataset.key ?? (e.pointerType === 'touch' ? nearHandle(e) : null), h = dot && allHandles().list.find(x => x.key === dot);
@@ -3108,6 +3497,12 @@ export function createDrawEdit({ host, game, api }) {
     if (api.empty && !api.empty({ clientX: e.clientX, clientY: e.clientY, target })) return false;
     return pageMenu(px, ...at);
   }
+  // with the eraser in hand: what a drag of it takes
+  const rubberEntry = () => {
+    const on = readEraser().whole;
+    return entry('Erase whole shapes', on ? 'check' : 'wholeOut', on ? 'On: a drag takes away every shape it crosses. Click to rub out only what the eraser passes over.' : 'Off: a drag rubs out only what it passes over. Click to take away every shape it crosses.',
+      () => { keepEraser({ whole: !on }); api.brushed?.(); });
+  };
   const key = combo => api.keyLabel?.(combo) || '';
   const entry = (label, icon, help, run, more) => ({ label: T(label), icon, help: T(help), run, ...more });
   // a menu's entry runs later than it was read: only while the part is still there
@@ -3137,11 +3532,19 @@ export function createDrawEdit({ host, game, api }) {
   }
   function pageMenu(px, x, y) {
     const extra = api.page?.() || [];
+    const hit = colourAt(px, 6), hole = !hit && holeAt(px);
     api.menu(x, y, [
+      ...(armedKind === 'erase' ? [rubberEntry(), '-'] : []),
+      ...(hole ? [entry('Fill this area', 'bucket', 'Makes a new shape of the brush colour in the empty space closed in here.', () => { if (active && sync() && fillHole(hole)) api.coloured?.(); })] : []),
+      ...(hit ? [entry('Pick this colour', 'pipette', 'The brush takes the colour that is here.', () => takeColour(hit.color))] : []),
+      ...(hole || hit ? ['-'] : []),
       entry('Paste', 'clipboard', 'Puts what was copied here', () => paste(px), { disabled: !canPaste(), keys: key('mod+v') }),
       '-',
       { ...entry('Add', 'plus', 'Puts a new part here'), items: ADDS.flatMap(([head, kinds], i) => [...(i ? ['-'] : []), { head }, ...kinds.map(([kind, label, icon, help]) => entry(label, icon, help, () => addAt(kind, px)))]) },
       entry('Draw here', 'pencil', 'Takes the Draw tool: drag on the page, and what you draw is a new part.', () => addAt('drawing', px), { keys: api.toolKey?.('draw') }),
+      entry('Erase', 'eraser', 'Takes the Erase tool: drag over drawn shapes to rub them out, or click one to take it whole.', () => api.onArm('erase'), { keys: api.toolKey?.('erase') }),
+      entry('Fill a shape', 'bucket', 'Takes the Fill tool: click a drawn shape, or an empty space closed in by shapes.', () => api.onArm('fill'), { keys: api.toolKey?.('fill') }),
+      entry('Pick a colour', 'pipette', 'Takes the Pick tool: click anything coloured to draw with its colour.', () => api.onArm('pick'), { keys: api.toolKey?.('pick') }),
       entry('Select all', 'selectAll', 'Selects every part on the page', () => { if (sync()) select(selectable()); }, { disabled: !selectable().length, keys: key('mod+a') }),
       ...(data.marks.hidden.size || data.marks.locked.size || api.zoomed?.() ? ['-'] : []),
       ...(data.marks.hidden.size ? [entry('Show all', 'eye', 'Shows every part hidden while editing.', () => api.showAll('hidden'))] : []),
@@ -3159,6 +3562,7 @@ export function createDrawEdit({ host, game, api }) {
     if (!ids.length) return false;
     const id = ids.length === 1 ? ids[0] : null, C = id && data.ents[id].components;
     const items = [
+      ...(armedKind === 'erase' ? [rubberEntry(), '-'] : []),
       ...first,
       { head: id ? T(entityWord(C)) : T('{n} parts').replace('{n}', ids.length), raw: true },
       entry('Duplicate', 'copyPlus', 'Makes a copy beside it', () => duplicate(ids), { keys: key('mod+d') }),
@@ -3168,6 +3572,7 @@ export function createDrawEdit({ host, game, api }) {
       entry('Delete', 'trash', 'Takes it off the page', () => remove(ids), { keys: key('delete') })
     ];
     const own = id ? ownEntries(id, C, px, x, y, Boolean(first.length)) : [];
+    if (canMerge(ids)) own.push(entry('Merge shapes', 'merge', ids.length > 1 ? 'Makes the chosen drawings one part; shapes of one colour that overlap become one shape.' : 'Shapes of one colour that overlap become one shape.', () => { if (active) merge(ids); }, { keys: api.toolKey?.('merge') }));
     if (own.length) items.push('-', ...own);
     const more = [];
     if (ids.some(i => isDrawn(data.ents[i].components))) more.push({ ...entry('Order', 'layers', 'What is drawn over what'), items: [
@@ -3202,17 +3607,22 @@ export function createDrawEdit({ host, game, api }) {
     const out = [];
     if (C.drawing) out.push(
       entry('Draw on it', 'pencil', 'Each stroke on the page adds a face to this drawing.', later(id, () => { select([id]); api.onArm('draw-on'); })),
-      entry('Erase', 'eraser', 'Click a face on the page, or drag across faces, to take them away.', later(id, () => { select([id]); api.onArm('erase'); })));
+      entry('Erase', 'eraser', 'Click a face to take it away, or drag to rub out what you pass over.', later(id, () => { select([id]); api.onArm('erase'); })));
+    const here = px && colourAt(px, 6);
+    if (C.drawing && here?.kind === 'face' && here.id === id) out.push(entry('Fill this shape', 'bucket', 'Gives the shape here the brush colour.', later(id, () => { recolor(id, here.l, here.f, readBrush().color); api.coloured?.(); })));
+    // (the space inside a ring can still count as the ring's own part)
+    if (C.drawing && px && !here && holeAt(px)?.id === id) out.push(entry('Fill this area', 'bucket', 'Makes a new shape of the brush colour in the empty space closed in here.', later(id, () => { const hole = holeAt(px); if (hole && fillHole(hole)) api.coloured?.(); })));
+    if (here && here.id === id) out.push(entry('Pick this colour', 'pipette', 'The brush takes the colour that is here.', () => takeColour(here.color)));
     const paint = colourOf(id, C, px);
     if (paint && api.pickColour) out.push(entry('Colour…', 'palette', C.drawing ? 'The colour this face is filled with, in the original look.' : 'The colour it is filled with, in the original look.',
       () => api.pickColour(x, y, paint.color, c => { if (active && sync() && data.ents[id]) paint.set(c); })));
     if (isSource(C)) {
       const connect = make => later(id, () => write({ [id]: make(data.ents[id].components) }, T('Wire')));
       const mine = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: connect(make) });
-      const here = [...wireFields(C).map(f => mine(wireLabel(C, f, T), f.name, now => wired(now, f, id))), ...wireOffers(C).map(n => mine(T(DRAW_COMPONENTS[n].title), n, now => addWired(now, n, id)))];
+      const onIt = [...wireFields(C).map(f => mine(wireLabel(C, f, T), f.name, now => wired(now, f, id))), ...wireOffers(C).map(n => mine(T(DRAW_COMPONENTS[n].title), n, now => addWired(now, n, id)))];
       out.push({ ...entry('Wire', 'wire', 'What pressing it, or something entering it, works'), items: [
         entry('To a part on the page', 'wire', 'Then click the part it should work.', later(id, () => carryWire(id))),
-        ...(here.length ? ['-', { head: 'On this part' }, ...here] : [])
+        ...(onIt.length ? ['-', { head: 'On this part' }, ...onIt] : [])
       ] });
     }
     if (drivesOf(C).some(d => asPressed(C, d))) out.push(
@@ -3450,6 +3860,8 @@ export function createDrawEdit({ host, game, api }) {
     remove: ids => remove(ids),
     duplicate: ids => duplicate(ids),
     recolor,
+    merge: ids => (active ? merge(ids) : false),
+    canMerge: ids => active && sync() && canMerge(ids) && !ids.some(stuck),
     destroy() {
       if (dead) return;
       endGesture();

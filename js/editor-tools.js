@@ -2691,11 +2691,13 @@ const UX_TOOLS = [
   { id: 'draw', icon: 'pencil', label: 'Draw', key: 'toolDraw', help: 'Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing.',
     parts: 'Drag on the page: what you draw becomes a part that falls and collides. End where you began for a filled shape. With a drawing chosen, you draw on it.' },
   { id: 'erase', icon: 'eraser', label: 'Erase', key: 'toolErase', help: 'Click a drawn line, or drag across lines, to remove them.',
-    parts: 'Click what is drawn by hand, or drag across it, to take those faces away. The last face takes the part with it.' }
+    parts: 'Drag over drawn shapes to rub out what you pass over; click one to take it away whole. The last shape takes the part with it.' },
+  { id: 'fill', icon: 'bucket', label: 'Fill a shape', key: 'toolFill', partsOnly: true, help: 'Click a drawn shape to give it the brush colour, or an empty space closed in by shapes to fill it.' },
+  { id: 'pick', icon: 'pipette', label: 'Pick a colour', key: 'toolPick', partsOnly: true, help: 'Click a drawn shape or a filled part to draw with its colour.' }
 ];
 // in a scene made of parts (the Objects scene) Draw and Erase work on the parts themselves (js/draw-edit.js);
 // the ink drawing keeps its own two buttons there, and has the page while neither of these is pressed ('ink')
-const UX_PART_TOOLS = { draw: ['drawing', 'draw-on'], erase: ['erase'] };
+const UX_PART_TOOLS = { draw: ['drawing', 'draw-on'], erase: ['erase'], fill: ['fill'], pick: ['pick'] };
 const uxHasParts = () => UX_DRAW_GAMES.some(k => pieceConfig?.[k]);
 const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand', 'zipper'].some(k => pieceConfig?.[k]);
 const uxToolbar = document.createElement('div');
@@ -2708,8 +2710,9 @@ function uxRenderToolbar() {
   uxToolbar.dataset.parts = parts;
   uxToolbar.setAttribute('aria-label', T('Tools'));
   uxToolbar.innerHTML = `<div class="ux-tb-grip" data-help="${esc(T('Drag to move the toolbar. Let go near an edge of the window to dock it there.'))}"></div>
-    ${UX_TOOLS.map(t => `<button type="button" class="ux-tb-tool" data-tool="${t.id}" aria-pressed="${state.uxTool === t.id}" aria-label="${esc(T(t.label))}" data-help-title="${esc(T(t.label))}${key(t.key) ? ` (${esc(key(t.key))})` : ''}" data-help="${esc(T((parts && t.parts) || t.help))}">${I(t.icon)}</button>`).join('')}
-    ${parts ? `<div class="ux-tb-sep"></div>
+    ${UX_TOOLS.filter(t => parts || !t.partsOnly).map(t => `<button type="button" class="ux-tb-tool" data-tool="${t.id}" aria-pressed="${state.uxTool === t.id}" aria-label="${esc(T(t.label))}" data-help-title="${esc(T(t.label))}${key(t.key) ? ` (${esc(key(t.key))})` : ''}" data-help="${esc(T((parts && t.parts) || t.help))}">${I(t.icon)}</button>`).join('')}
+    ${parts ? `<button type="button" class="ux-tb-act" data-act="merge"${uxDxMergeable() ? '' : ' disabled'} aria-label="${esc(T('Merge shapes'))}" data-help-title="${esc(T('Merge shapes'))}${key('mergeShapes') ? ` (${esc(key('mergeShapes'))})` : ''}" data-help="${esc(T('Choose drawn parts (Shift-click for several), then this makes them one part; shapes of one colour that overlap become one shape.'))}">${I('merge')}</button>
+    <div class="ux-tb-sep"></div>
     <button type="button" class="ux-tb-act" data-act="snap" aria-pressed="${uxDxSnapOn()}" aria-label="${esc(T('Snapping'))}" data-help-title="${esc(T('Snapping'))}${key('snap') ? ` (${esc(key('snap'))})` : ''}" data-help="${esc(T('A part you drag catches on the edges and middles of other parts and the middle of the page. Holding Ctrl (Cmd) while dragging does the opposite.'))}">${I('magnet')}</button>
     <button type="button" class="ux-tb-act" data-act="fit"${uxDx.on && uxDx.view && !uxDx.view.isFit() ? '' : ' disabled'} aria-label="${esc(T('Fit the page'))}" data-help-title="${esc(T('Fit the page'))}${key('fitPage') ? ` (${esc(key('fitPage'))})` : ''}" data-help="${esc(T('Puts the view back to the whole page. Ctrl (Cmd) with the wheel, or a pinch, zooms; hold Space and drag, or use two fingers, to move around.'))}">${I('fitPage')}</button>` : ''}
     <div class="ux-tb-sep"></div>
@@ -2728,6 +2731,14 @@ state.uxDxToggleSnap = () => {
   showToast(T(on ? 'Snapping on' : 'Snapping off'), 1600);
 };
 state.uxDxFitPage = () => uxDx.view?.fit();
+const uxDxChosen = () => (uxDx.on && uxDx.edit && uxDx.sel ? uxDx.sel.ids : []);
+const uxDxMergeable = () => { const ids = uxDxChosen(); return Boolean(ids.length && uxDx.edit.canMerge(ids)); };
+state.uxDxMerge = () => {
+  if (!uxHasParts()) return;
+  const ids = uxDxChosen();
+  if (uxDxMergeable()) uxDx.edit.merge(ids);
+  else showToast(T('Choose the drawn parts to merge first (Shift-click for several).'), 4000);
+};
 function uxSyncToolbarUndo() {
   for (const [act, id] of [['undo', 'editorUndo'], ['redo', 'editorRedo']]) {
     const b = uxToolbar.querySelector(`[data-act=${act}]`), src = document.getElementById(id);
@@ -2745,7 +2756,7 @@ function uxSetTool(tool) {
   const world = Boolean(uxWD && uxWorldGame());
   const worldScene = UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]); // mounted or not (a remount must not drop Place)
   const parts = uxHasParts(), onParts = parts && UX_PART_TOOLS[tool];
-  if (tool === 'ink' ? !parts || !UX_INK_TOOLS.includes(inkUi.tool) : !UX_TOOLS.some(t => t.id === tool) || (tool === 'place' && !worldScene)) tool = 'select';
+  if (tool === 'ink' ? !parts || !UX_INK_TOOLS.includes(inkUi.tool) : !UX_TOOLS.some(t => t.id === tool && (parts || !t.partsOnly)) || (tool === 'place' && !worldScene)) tool = 'select';
   if (uxToolbar.dataset.parts !== String(parts)) uxRenderToolbar(); // the tools say what they do in this scene
   const pb = uxToolbar.querySelector('[data-tool=place]');
   if (pb) pb.hidden = !worldScene;
@@ -2775,7 +2786,7 @@ function uxSetTool(tool) {
   if (ink || (tool !== 'ink' && UX_INK_TOOLS.includes(inkUi.tool))) { uxBaseSetInkTool(ink ? tool : 'off'); renderInkPanel(); }
 }
 // chosen by the person: Select also puts down something waiting to be placed
-state.uxSetTool = (tool) => { if (tool === 'select' && state.uxTool === 'select' && uxDx.armed) uxDxArm(null); uxSetTool(tool); };
+state.uxSetTool = (tool) => { if (!uxHasParts() && UX_TOOLS.some(t => t.id === tool && t.partsOnly)) return; if (tool === 'select' && state.uxTool === 'select' && uxDx.armed) uxDxArm(null); uxSetTool(tool); };
 // the ink panel's own Draw / Erase buttons move the toolbar too
 const UX_INK_TOOLS = ['draw', 'erase'];
 const uxBaseSetInkTool = setInkTool;
@@ -2807,7 +2818,8 @@ uxToolbar.addEventListener('click', (e) => {
   if (t) { state.uxSetTool(t.dataset.tool); return; }
   const a = e.target.closest('[data-act]');
   if (!a || a.disabled) return;
-  if (a.dataset.act === 'snap') state.uxDxToggleSnap();
+  if (a.dataset.act === 'merge') state.uxDxMerge();
+  else if (a.dataset.act === 'snap') state.uxDxToggleSnap();
   else if (a.dataset.act === 'fit') state.uxDxFitPage();
   else document.getElementById(a.dataset.act === 'undo' ? 'editorUndo' : 'editorRedo')?.click();
 });
@@ -2841,14 +2853,22 @@ const uxHexOf = (c) => `#${[0, 1, 2].map(i => Math.round(Math.max(0, Math.min(1,
 const uxHexTo = (hex) => [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) / 255 * 10000) / 10000);
 function uxRenderToolOpts() {
   const pen = uxDx.mods?.pen, on = editorIsOpen() && Boolean(uxDx.edit) && state.worldPlacing;
-  const draw = on && pen && UX_PART_TOOLS.draw.includes(uxDx.armed), wait = on && UX_ARMED[uxDx.armed];
+  const draw = on && pen && UX_PART_TOOLS.draw.includes(uxDx.armed), rub = on && pen && uxDx.armed === 'erase', paint = on && pen && (uxDx.armed === 'fill' || uxDx.armed === 'pick'), wait = on && UX_ARMED[uxDx.armed];
   const btn = (act, icon, label, help, more = '') => `<button type="button" data-opt="${act}" aria-label="${esc(T(label))}" data-help-title="${esc(T(label))}" data-help="${esc(T(help))}"${more}>${I(icon)}</button>`;
   let html = '';
-  if (draw) {
-    const W = pen.BRUSH_WIDTHS, colour = T('The colour of what is drawn next.'), width = T('How thick a line drawn next is, in pixels on the screen.'), real = !uxDxInk();
-    html = `<input type="color" data-brush="color" aria-label="${esc(T('Brush colour'))}" data-help-title="${esc(T('Brush colour'))}" data-help="${esc(colour)}">
+  const lookButton = () => btn('look', 'palette', 'Show colours', 'On: the page is shown in its own colours. Off: everything is drawn in the page’s ink.', ` aria-pressed="${!uxDxInk()}"`);
+  const colourField = (colour) => `<input type="color" data-brush="color" aria-label="${esc(T('Brush colour'))}" data-help-title="${esc(T('Brush colour'))}" data-help="${esc(colour)}">`;
+  if (rub) {
+    const W = pen.ERASER_WIDTHS, width = T('How wide the eraser is, in pixels on the screen.'), whole = pen.readEraser().whole;
+    html = `${btn('whole', 'wholeOut', 'Erase whole shapes', 'On: a drag takes away every shape it crosses. Off: a drag rubs out only what it passes over.', ` aria-pressed="${whole}"`)}
+      <span class="ux-to-width" data-help-title="${esc(T('Eraser width'))}" data-help="${esc(width)}"><input type="range" data-eraser="width" min="${W.min}" max="${W.max}" step="1" aria-label="${esc(T('Eraser width'))}"><output></output></span>`;
+  } else if (paint) {
+    html = `${colourField(T(uxDx.armed === 'fill' ? 'The colour a click fills with. Alt (Option) click picks it from the page.' : 'The colour last picked: what is drawn or filled next.'))}${lookButton()}`;
+  } else if (draw) {
+    const W = pen.BRUSH_WIDTHS, colour = T('The colour of what is drawn next. Alt (Option) click picks it from the page.'), width = T('How thick a line drawn next is, in pixels on the screen.');
+    html = `${colourField(colour)}
       <span class="ux-to-width" data-help-title="${esc(T('Brush width'))}" data-help="${esc(width)}"><input type="range" data-brush="width" min="${W.min}" max="${W.max}" step="1" aria-label="${esc(T('Brush width'))}"><output></output></span>
-      ${btn('look', 'palette', 'Show colours', 'On: the page is shown in its own colours. Off: everything is drawn in the page’s ink.', ` aria-pressed="${real}"`)}
+      ${lookButton()}
       ${uxDxDrawing() ? btn('on', 'layers', 'Draw on the chosen drawing', 'On: strokes go onto the drawing that is chosen. Off: each stroke makes a new part.', ` aria-pressed="${uxDx.armed === 'draw-on'}"`) : ''}`;
   } else if (wait) {
     const [icon, hint] = wait;
@@ -2856,13 +2876,15 @@ function uxRenderToolOpts() {
   }
   uxToolOpts.hidden = !html;
   if (uxToolOpts.dxHtml !== html) { uxToolOpts.dxHtml = html; uxToolOpts.innerHTML = html; }
-  if (draw) uxFillToolOpts();
+  if (draw || paint) uxFillToolOpts();
+  if (rub) { const w = uxToolOpts.querySelector('[data-eraser=width]'), now = pen.readEraser().width; w.value = now; uxToolOpts.querySelector('output').textContent = Math.round(now); }
   uxPlaceToolOpts();
 }
 function uxFillToolOpts() {
   const b = uxDx.mods.pen.readBrush(), c = uxToolOpts.querySelector('[data-brush=color]'), w = uxToolOpts.querySelector('[data-brush=width]');
-  if (!c || !w) return;
+  if (!c) return;
   if (document.activeElement !== c) c.value = uxHexOf(b.color);
+  if (!w) return;
   w.value = b.width;
   uxToolOpts.querySelector('output').textContent = Math.round(b.width);
 }
@@ -2874,10 +2896,12 @@ function uxPlaceToolOpts() {
   uxToolOpts.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 8, tool.top + tool.height / 2 - r.height / 2))}px`;
 }
 uxToolOpts.addEventListener('input', (e) => {
+  if (e.target.dataset.eraser) { uxDx.mods.pen.keepEraser({ width: Number(e.target.value) }); uxToolOpts.querySelector('output').textContent = Math.round(uxDx.mods.pen.readEraser().width); return; }
   const k = e.target.dataset.brush;
   if (!k) return;
   uxDx.mods.pen.keepBrush(k === 'color' ? { color: [...uxHexTo(e.target.value), 1] } : { width: Number(e.target.value) });
-  uxToolOpts.querySelector('output').textContent = Math.round(uxDx.mods.pen.readBrush().width);
+  const shown = uxToolOpts.querySelector('output');
+  if (shown) shown.textContent = Math.round(uxDx.mods.pen.readBrush().width);
 });
 uxToolOpts.addEventListener('change', (e) => { if (e.target.dataset.brush === 'color') { uxInkLookNote(); e.target.blur(); } uxDxRender(); }); // the panel shows the same brush
 for (const type of ['input', 'change']) document.addEventListener(type, (e) => { if (e.target.dataset?.brush && !uxToolOpts.contains(e.target) && !uxToolOpts.hidden && uxDx.mods?.pen) setTimeout(uxFillToolOpts, 0); });
@@ -2885,8 +2909,9 @@ uxToolOpts.addEventListener('click', (e) => {
   const act = e.target.closest('[data-opt]')?.dataset.opt;
   if (act === 'cancel') uxDxArm(null);
   else if (act === 'finish') { if (!uxDx.edit?.finish()) showToast(T(uxDx.armed === 'polygon' ? 'Click at least three corners first.' : 'Click at least two corners first.')); }
+  else if (act === 'whole') { uxDx.mods.pen.keepEraser({ whole: !uxDx.mods.pen.readEraser().whole }); uxRenderToolOpts(); }
   else if (act === 'on') uxDxArm(uxDx.armed === 'draw-on' ? 'drawing' : 'draw-on');
-  else if (act === 'look') uxDxLook(uxDxInk() ? 'original' : 'ink');
+  else if (act === 'look') { uxDxLook(uxDxInk() ? 'original' : 'ink'); uxRenderToolOpts(); }
 });
 // the look, from the page. The panel's own button says which one shows and changes it: a file named by the
 // address (?draw=…) plays in its own colours whatever the settings say, and moves into them at the first choice
@@ -3225,6 +3250,8 @@ function uxDxRender() {
   const g = uxDx.mods && uxDxGame(), sc = g && uxDxScene(g);
   if (!sc) { if (uxDrawRoot.firstChild) uxDrawRoot.innerHTML = ''; return; }
   if (!uxDrawRoot.firstChild) uxDrawRoot.innerHTML = '<div class="ux-dx-parts"></div>';
+  const mergeButton = uxToolbar.querySelector('[data-act=merge]');
+  if (mergeButton) mergeButton.disabled = !uxDxMergeable();
   const M = uxDx.mods, all = uxDxScenes(g), names = new Map();
   for (const it of uxWorldInstances(g.st.doc)) if (!names.has(it.inst.scene)) names.set(it.inst.scene, it.name);
   const scenes = [];
@@ -3297,7 +3324,8 @@ function uxDxSync() {
       onSelect: (sel) => uxDxSelect(sel, true),
       onArm: (kind) => { if (!uxDx.hush) uxDxArm(kind); },
       wake: () => { if (state.uxTool !== 'select') uxSetTool('select'); },
-      page: uxDxPageItems, pickColour: uxPickColour, toolKey: (tool) => keyOf(UX_TOOLS.find(t => t.id === tool)?.key)
+      page: uxDxPageItems, pickColour: uxPickColour, toolKey: (tool) => keyOf(tool === 'merge' ? 'mergeShapes' : UX_TOOLS.find(t => t.id === tool)?.key),
+      brushed: () => { uxDxRender(); uxRenderToolOpts(); }, coloured: uxInkLookNote
     } });
     // a click that reaches the object handles under the tools picked no part
     host.addEventListener('pointerdown', (e) => { if (uxDx.sel && !e.shiftKey && e.target.closest?.('.ux-world-layer') && !e.target.closest('.dx-edit')) uxDxSelect(null); }, true);

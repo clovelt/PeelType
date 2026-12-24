@@ -34,6 +34,26 @@ export function keepBrush(change) {
   try { sessionStorage.setItem(BRUSH_KEY, JSON.stringify(brush)); } catch (_) {}
 }
 
+/* ---------- the eraser, kept for the session ---------- */
+
+// width: px on screen; whole: a drag takes every whole shape it crosses (off: only what it passes over)
+export const ERASER_WIDTHS = { min: 4, max: 80, def: 18 };
+const ERASER_KEY = 'tirita.drawEraser';
+let eraser = null;
+const cleanEraser = e => ({ width: Number.isFinite(e?.width) ? Math.max(ERASER_WIDTHS.min, Math.min(ERASER_WIDTHS.max, e.width)) : ERASER_WIDTHS.def, whole: e?.whole === true });
+export function readEraser() {
+  if (!eraser) {
+    let kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem(ERASER_KEY)); } catch (_) {}
+    eraser = cleanEraser(kept);
+  }
+  return { ...eraser };
+}
+export function keepEraser(change) {
+  eraser = cleanEraser({ ...readEraser(), ...change });
+  try { sessionStorage.setItem(ERASER_KEY, JSON.stringify(eraser)); } catch (_) {}
+}
+
 /* ---------- measures ---------- */
 
 export const lengthOf = pts => { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; };

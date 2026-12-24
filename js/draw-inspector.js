@@ -221,7 +221,7 @@ const facesOfDrawing = (st) => (st.model.assets?.[st.comps.drawing?.asset]?.cont
 function penTools(st) {
   if (!st.api.onArm) return '';
   const { T } = st.api;
-  return [['draw-on', 'pencil', 'Draw on it', 'Each stroke on the page adds a face to this drawing.'], ['erase', 'eraser', 'Erase', 'Click a face on the page, or drag across faces, to take them away.']]
+  return [['draw-on', 'pencil', 'Draw on it', 'Each stroke on the page adds a face to this drawing.'], ['erase', 'eraser', 'Erase', 'Click a face to take it away, or drag to rub out what you pass over.']]
     .map(([kind, ico, label, help]) => iconButton(st.api, ico, `data-pen-do="${kind}" data-key="pen-${kind}" aria-pressed="false"`, T(label), T(help))).join('');
 }
 // the faces as swatches, and how solid the chosen one is

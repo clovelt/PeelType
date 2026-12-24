@@ -2726,6 +2726,52 @@ Shows a copy of another scene here. ⟶ Muestra aquí una copia de otra escena.
 Makes it the frame the page looks through. ⟶ La convierte en el marco por el que se ve la página.
 A sample part of the draw engine, for trying values. ⟶ Una pieza de muestra del motor de dibujo, para probar valores.
 Gives it a place, a turn and a size. ⟶ Le da un lugar, un giro y un tamaño.
+Fill a shape ⟶ Rellenar una forma
+Pick a colour ⟶ Coger un color
+Merge shapes ⟶ Unir formas
+Pick this colour ⟶ Coger este color
+Fill this shape ⟶ Rellenar esta forma
+Fill this area ⟶ Rellenar este hueco
+Erase whole shapes ⟶ Borrar formas enteras
+Eraser width ⟶ Ancho de la goma
+How wide the eraser is, in pixels on the screen. ⟶ Lo ancha que es la goma, en píxeles de la pantalla.
+On: a drag takes away every shape it crosses. Off: a drag rubs out only what it passes over. ⟶ Activado: al arrastrar se quitan las formas enteras que toca. Desactivado: se borra solo por donde pasa.
+On: a drag takes away every shape it crosses. Click to rub out only what the eraser passes over. ⟶ Activado: al arrastrar se quitan las formas enteras que toca. Haz clic para borrar solo por donde pasa la goma.
+Off: a drag rubs out only what it passes over. Click to take away every shape it crosses. ⟶ Desactivado: al arrastrar se borra solo por donde pasa. Haz clic para quitar las formas enteras que toque.
+Drag over drawn shapes to rub out what you pass over; click one to take it away whole. The last shape takes the part with it. ⟶ Arrastra sobre las formas dibujadas para borrar por donde pases; haz clic en una para quitarla entera. Con la última forma se va la pieza.
+Click a drawn shape to give it the brush colour, or an empty space closed in by shapes to fill it. ⟶ Haz clic en una forma dibujada para darle el color del pincel, o en un hueco cerrado por formas para rellenarlo.
+Click a drawn shape or a filled part to draw with its colour. ⟶ Haz clic en una forma dibujada o en una pieza rellena para dibujar con su color.
+Choose drawn parts (Shift-click for several), then this makes them one part; shapes of one colour that overlap become one shape. ⟶ Elige piezas dibujadas (Mayús y clic para varias) y esto las hace una sola; las formas del mismo color que se solapan quedan en una.
+Choose the drawn parts to merge first (Shift-click for several). ⟶ Elige primero las piezas dibujadas que quieres unir (Mayús y clic para varias).
+The colour a click fills with. Alt (Option) click picks it from the page. ⟶ El color con el que rellena un clic. Alt (Opción) y clic lo coge de la página.
+The colour last picked: what is drawn or filled next. ⟶ El último color cogido: con él se dibuja o rellena lo siguiente.
+The colour of what is drawn next. Alt (Option) click picks it from the page. ⟶ El color de lo próximo que se dibuje. Alt (Opción) y clic lo coge de la página.
+Makes a new shape of the brush colour in the empty space closed in here. ⟶ Crea una forma del color del pincel en el hueco cerrado que hay aquí.
+The brush takes the colour that is here. ⟶ El pincel coge el color que hay aquí.
+Gives the shape here the brush colour. ⟶ Da a la forma que hay aquí el color del pincel.
+Takes the Erase tool: drag over drawn shapes to rub them out, or click one to take it whole. ⟶ Coge la herramienta Borrar: arrastra sobre las formas para borrarlas, o haz clic en una para quitarla entera.
+Takes the Fill tool: click a drawn shape, or an empty space closed in by shapes. ⟶ Coge la herramienta Rellenar: haz clic en una forma dibujada o en un hueco cerrado por formas.
+Takes the Pick tool: click anything coloured to draw with its colour. ⟶ Coge el cuentagotas: haz clic en algo de color para dibujar con ese color.
+Click a face to take it away, or drag to rub out what you pass over. ⟶ Haz clic en una cara para quitarla, o arrastra para borrar por donde pases.
+Makes the chosen drawings one part; shapes of one colour that overlap become one shape. ⟶ Hace una sola pieza con los dibujos elegidos; las formas del mismo color que se solapan quedan en una.
+Shapes of one colour that overlap become one shape. ⟶ Las formas del mismo color que se solapan quedan en una.
+Fill colours what is drawn by hand. A box or a circle has its colour in its panel. ⟶ Rellenar colorea lo dibujado a mano. Una caja o un círculo tienen su color en su panel.
+This shape is inside a copy. Go into the copy to change it. ⟶ Esta forma está dentro de una copia. Entra en la copia para cambiarla.
+This part is locked while editing. ⟶ Esta pieza está bloqueada mientras editas.
+No colour to pick there: click a drawn shape or a filled part. ⟶ Ahí no hay color que coger: haz clic en una forma dibujada o en una pieza rellena.
+A locked part is among them. Unlock it first. ⟶ Hay una pieza bloqueada entre ellas. Desbloquéala primero.
+No shapes of one colour overlap here: there is nothing to merge. ⟶ Aquí no hay formas del mismo color que se solapen: no hay nada que unir.
+These cannot be merged: one of them is a sensor, a rope or a line. ⟶ No se pueden unir: una de ellas es un sensor, una cuerda o una línea.
+Only one of them can have things of its own (a button, a sensor, a sound…). Nothing was merged. ⟶ Solo una puede tener cosas propias (un botón, un sensor, un sonido…). No se ha unido nada.
+One of them moves and another stands still. Make them alike first. ⟶ Una se mueve y otra está quieta. Iguálalas primero.
+One of them is solid and another is not. Make them alike first. ⟶ Una es sólida y otra no. Iguálalas primero.
+They are not set up alike (weight, grip, layers or see-through). Make them alike first. ⟶ No están ajustadas igual (peso, agarre, capas o transparencia). Iguálalas primero.
+Two of them are joined to each other. Take that joint away first. ⟶ Dos de ellas están unidas entre sí. Quita antes esa unión.
+Something else in the scene is aimed at one of them, and it would be lost. ⟶ Otra cosa de la escena apunta a una de ellas, y se perdería.
+A copy of this scene changes one of them, and that would be lost. ⟶ Una copia de esta escena cambia una de ellas, y ese cambio se perdería.
+Fill tool (a drawn shape, or a space closed in) ⟶ Herramienta Rellenar (una forma dibujada o un hueco cerrado)
+Pick a colour tool (from the page) ⟶ Herramienta Cuentagotas (coge un color de la página)
+Merge shapes (the chosen drawn parts) ⟶ Unir formas (las piezas dibujadas elegidas)
 Erase takes away what is drawn by hand. To take a whole part away, right-click it and choose Delete. ⟶ Borrar quita lo dibujado a mano. Para quitar una pieza entera, haz clic derecho en ella y elige Borrar.
 A pin needs a part under it: click on one, or where two overlap. ⟶ Un pasador necesita una pieza debajo: haz clic en una, o donde se solapan dos.
 A link goes from one part to another: click on a part. ⟶ Una barra va de una pieza a otra: haz clic en una pieza.

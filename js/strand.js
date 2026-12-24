@@ -17,6 +17,7 @@ import { createTremble, gapeWeight } from './line-fx.js';
 import { inkLine as inkLineFx, strokeInk, catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, nearestNode, stretchBeyond, arcBetween, asideOf, keepApart } from './letter-string.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { createLetterWorld } from './letter-world.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -94,6 +95,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createStrandGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
+  const onWorld = hooks.letters === 'new'; // the strand's, the cord's and the dark's letters in the shared letter world (a test switch: ?letters=new)
   const cfg = normalizeStrandConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   let INK_S = `rgb(${rgbArr(hooks.ink || '#4a4a4a').join(',')})`;
@@ -117,6 +119,24 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   // letters laid from A to B, link rest = their advances (a string of letters, js/letter-string.js)
   function chainOf(text, A, B) { const m = measure(text, F); return makeString(m.glyphs, restsFor(m.glyphs, K), A, B); }
 
+  // A string as particles and links of the letter world, set to do what the loop of letter-string.js does: one step
+  // a tick, the links solved `iters` times in order, no friction. The particles stand in for the string's nodes
+  // (x, y, px, py, pin, held). Each string has its own world. apart: its letters keep that far from each other
+  // (met in order, two almost in the same place left alone, as keepApart); without it they pass through one
+  // another. heavy: extra weight on the last letter (the knob).
+  function worldString(line, { gmul = 1, iters, apart = 0, heavy = 0 }) {
+    const world = createLetterWorld({ gravity: 0.15 * cfg.gravity * U * gmul, damping: DAMP, substeps: 1, iterations: iters, maxSpeed: 40, sleep: false, inOrder: true, samePlace: 1e-6 });
+    const last = line.nodes.length - 1;
+    line.nodes = line.nodes.map((p, i) => world.add(p.x, p.y, { r: apart / 2, friction: 0, cat: apart ? 2 : 0, mask: apart ? 2 : 0, gravity: heavy && i === last ? heavy : 1, owner: apart ? line : null, idx: i }));
+    line.rest.forEach((rest, i) => world.link(line.nodes[i], line.nodes[i + 1], { rest }));
+    line.world = world;
+  }
+  // one tick of it; a pinned letter arrives where its pin is with no speed, as in the loop (it may be let go next)
+  function stepWorld(line) {
+    for (const p of line.nodes) if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; }
+    line.world.step();
+  }
+
   // the faces move toward each other: each by `offset` px (left one right, right one left)
   const SH = cfg.shape; // the drawing (editable with the Shape tool)
   const mouthL = () => { const p = toPx(SH.mouthL); return { x: p.x + offset, y: p.y }; };
@@ -135,6 +155,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     offset = offsetTarget = Math.max(0, (d - gap0) / 2);
     gapClose = Math.min(gap0, cfg.closeGap * U);
     strand = chainOf(cfg.text, mouthL(), mouthR());
+    if (onWorld) { worldString(strand, { gmul: 0.4, iters: 40 }); strand.world.between = () => hitFaces(strand); }
     strand.nodes[0].pin = mouthL(); strand.nodes[strand.nodes.length - 1].pin = mouthR();
     const settle = n => { sw = eaten(); swallowPins(); for (let k = 0; k < n; k++) stepChain(strand, 0.4, 40, 0.97); };
     settle(240);
@@ -158,6 +179,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     emit('close');
     const top = { x: toPx([CORD_X, 0]).x, y: -F * 0.5 };
     const c = chainOf(cfg.cordText, top, { x: top.x, y: top.y + 10 });
+    if (onWorld) { worldString(c, { iters: 30, heavy: 4 }); c.world.between = () => hitFaces(c); }
     // it starts rolled up above the page and falls in
     c.nodes.forEach((p, i) => { p.x = p.px = top.x + Math.sin(i * 0.7) * F * 0.3; p.y = p.py = top.y - i * F * 0.3; });
     c.nodes[0].pin = { ...top }; c.top = top;
@@ -238,7 +260,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     }
   }
   function stepChain(c, gmul, iters, damp, heavyEnd = 0) {
-    stepString(c, { gravity: 0.15 * cfg.gravity * U * gmul, damp, iters, heavyEnd, collide: hitFaces });
+    if (c.world) { c.world.damping = damp; stepWorld(c); } // (gravity, passes and the knob's weight were set with the world)
+    else stepString(c, { gravity: 0.15 * cfg.gravity * U * gmul, damp, iters, heavyEnd, collide: hitFaces });
     for (const p of c.nodes) { if (p.pin || p.held) continue; if (p.y > H - F * 0.4) { p.y = p.py = H - F * 0.4; } }
   }
   // how far the held point is from the straight line between the mouths (in letters)
@@ -332,6 +355,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     night.lines = spans.map(([from, to], k) => {
       const glyphs = all.slice(from, to), rest = restsFor(glyphs, K), L = rest.reduce((a, b) => a + b, 0), y = my + (k - (spans.length - 1) / 2) * F * 1.9;
       const s = makeString(glyphs, rest, { x: W / 2 - L / 2, y }, { x: W / 2 + L / 2, y });
+      if (onWorld) worldString(s, { iters: 30, apart: F * 0.6 });
       s.from = from; s.home = s.nodes.map(p => ({ x: p.x, y: p.y }));
       s.nodes.forEach((p, i) => { const o = was[from + i]; if (o) { p.x = p.px = o.x * kx; p.y = p.py = o.y * ky; } else p.pin = { ...s.home[i] }; });
       return s;
@@ -359,8 +383,11 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     if (ptr) peel(ptr.chain, ptr.node, ptr.at);
     for (const s of night.lines) {
       if (s.nodes.every(p => p.pin)) { for (const p of s.nodes) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; } continue; }
-      stepString(s, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: 30 });
-      keepApart(s, F * 0.6);
+      if (s.world) stepWorld(s);
+      else {
+        stepString(s, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: 30 });
+        keepApart(s, F * 0.6);
+      }
       const floor = H - F * 0.7, side = F * 0.5;
       for (const p of s.nodes) {
         if (p.pin || p.held) continue;
@@ -615,7 +642,9 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       cord: cord ? { n: cord.nodes.length, top: cord.top, end: cord.nodes[cord.nodes.length - 1], knob: cord.knob } : null,
       strand: strand ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
       night: night ? night.lines.map(s => ({ text: s.glyphs.map(q => q.ch).join(''), left: s.nodes.filter(p => p.pin).length, at: s.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) })) : null,
-      pull: cordPull(), aside: aside()
+      pull: cordPull(), aside: aside(), letters: strand?.world ? 'new' : 'old',
+      // unrounded, for recorded comparisons
+      at: strand ? strand.nodes.map(p => [p.x, p.y]) : [], cordAt: cord ? cord.nodes.map(p => [p.x, p.y]) : [], nightAt: night ? night.lines.map(s => s.nodes.map(p => [p.x, p.y])) : []
     })
   };
 }

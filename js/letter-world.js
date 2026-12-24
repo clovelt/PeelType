@@ -58,7 +58,9 @@ export function createLetterWorld(opt = {}) {
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null,
     iterations: opt.iterations ?? 1, // passes over the links in each substep (a long taut string between two pins needs many)
-    inOrder: opt.inOrder ?? false // particle pairs met in the order they were added, not by the grid (a few hundred at most)
+    inOrder: opt.inOrder ?? false, // particle pairs met in the order they were added, not by the grid (a few hundred at most)
+    samePlace: opt.samePlace ?? 1e-9, // two particles closer than this (distance squared, px²) have no direction apart: left as they are
+    between: null // (w) => …, called after every 8th pass over the links and after the last one: a scene's own solid shapes, which a taut line must not be pulled through
   };
 
   w.add = (x, y, o = {}) => {
@@ -188,7 +190,7 @@ export function createLetterWorld(opt = {}) {
   function pair(p, q) {
     if (!((p.mask & q.cat) || (q.mask & p.cat))) return;
     if (p.owner && p.owner === q.owner && Math.abs(p.idx - q.idx) <= Math.max(p.near, q.near)) return;
-    const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < 1e-9) return;
+    const dx = q.x - p.x, dy = q.y - p.y, R = p.r + q.r, d2 = dx * dx + dy * dy; if (d2 >= R * R || d2 < w.samePlace) return;
     const wp = inv(p), wq = inv(q), sum = wp + wq; if (!sum) return;
     const d = Math.sqrt(d2), lam = (R - d) / sum, nx = dx / d, ny = dy / d;
     p.x -= nx * lam * wp; p.y -= ny * lam * wp; q.x += nx * lam * wq; q.y += ny * lam * wq;
@@ -533,7 +535,7 @@ export function createLetterWorld(opt = {}) {
           p.x += cx; p.y += cy;
         }
       }
-      for (let it = 0; it < w.iterations; it++) solveLinks();
+      for (let it = 0; it < w.iterations; it++) { solveLinks(); if (w.between && (it % 8 === 7 || it === w.iterations - 1)) w.between(w); }
       solveTris();
       solveGroups();
       collide();

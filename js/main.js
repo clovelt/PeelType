@@ -2330,6 +2330,7 @@ function mountStrand() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   strandGame = createStrandGame(layer, cfg, {
+    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -2389,6 +2390,7 @@ function mountZipper() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   zipperGame = createZipperGame(layer, cfg, {
+    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),

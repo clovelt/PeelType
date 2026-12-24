@@ -12,6 +12,7 @@
 import { makeSfx } from './ingrown.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, arcBetween, keepApart } from './letter-string.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { createLetterWorld } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -19,7 +20,7 @@ const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const num = (v, d) => { const n = Number(v); return (v === '' || v === null || v === undefined || !Number.isFinite(n)) ? d : n; };
 const pick = (raw, key, lang) => (lang === 'en' && String(raw?.[key + 'En'] ?? '').trim() !== '' ? raw[key + 'En'] : raw?.[key]);
 const clean = v => String(v ?? '').replace(/\s+/g, ' ').trim();
-const TICK = 120, DAMP = 0.97;
+const TICK = 120, DAMP = 0.97, ITERS = 30;
 
 // measured from the sketch, in px of a 900-px-tall drawing
 const TOP = 130;                                                                 // where the line starts
@@ -50,6 +51,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeZipperConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
   const fontFamily = cfg.fontFamily || hooks.fontFamily || "'EB Garamond', Georgia, serif", BOLD = cfg.bold ?? Boolean(hooks.bold);
   let INK = hooks.ink || '#4a4a4a';
+  const onWorld = hooks.letters === 'new'; // the two lines' letters in the shared letter world (a test switch: ?letters=new)
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
@@ -96,6 +98,18 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
   const onSlider = q => { const s = slider(), c = Math.cos(ang), n = Math.sin(ang), dx = q.x - s.x, dy = q.y - s.y; return { x: Math.abs(dx * c + dy * n), y: Math.abs(-dx * n + dy * c) }; }; // how far from its middle, along its own sides
   const inSlider = p => { const q = onSlider(p); return q.x < SLIDER_W * U + F * 0.3 && q.y < SLIDER_H * U + F * 0.5; };
 
+  // A line as particles and links of the letter world, set to do what the loop of letter-string.js does: one step
+  // a tick, the links solved ITERS times in order, letters 0.6 F apart, met in order, no friction between them,
+  // and two almost in the same place (1e-6 px², as keepApart) left alone.
+  // The particles stand in for the string's nodes (x, y, px, py, pin, held). Each line has its own world, as
+  // the two never touch, and one that is all still on the zip is not stepped.
+  function worldString(line) {
+    const world = createLetterWorld({ gravity: 0.15 * cfg.gravity * U, damping: DAMP, substeps: 1, iterations: ITERS, maxSpeed: 40, sleep: false, inOrder: true, samePlace: 1e-6 });
+    line.nodes = line.nodes.map((p, i) => world.add(p.x, p.y, { r: F * 0.6 / 2, friction: 0, cat: 2, mask: 2, owner: line, idx: i }));
+    line.rest.forEach((rest, i) => world.link(line.nodes[i], line.nodes[i + 1], { rest }));
+    line.world = world;
+  }
+
   // ── Build ──
   function build(keep = null) { // keep: { z, open, loose } after a resize
     ptr = null; cv.style.cursor = '';
@@ -111,6 +125,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
       let rest = restsFor(glyphs); const own = rest.reduce((a, b) => a + b, 0) || 1; rest = rest.map(r => r * L / own); // both exactly as long
       const s = makeString(glyphs, rest, { x: 0, y: 0 }, { x: 0, y: L });
       s.dir = dir;
+      if (onWorld) worldString(s);
       s.nodes.forEach((p, i) => {
         const was = keep?.loose[k]?.[i], at = was || place(s.arc[i], dir);
         p.x = p.px = at.x; p.y = p.py = at.y; p.stuck = !was; p.vx = p.vy = 0; if (p.stuck) p.pin = { x: at.x, y: at.y };
@@ -231,8 +246,14 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
       });
       const loose = s.nodes.some(p => !p.stuck);
       if (!loose) { for (const p of s.nodes) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; } continue; }
-      stepString(s, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: 30 });
-      keepApart(s, F * 0.6);
+      if (s.world) {
+        // a pinned letter arrives where its pin is with no speed, as in the loop: if it comes off next, it starts still
+        for (const p of s.nodes) if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; }
+        s.world.step();
+      } else {
+        stepString(s, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: ITERS });
+        keepApart(s, F * 0.6);
+      }
       const floor = H - F * 0.7, edge = F * 0.5;
       for (const p of s.nodes) {
         if (p.pin || p.held) continue;
@@ -360,9 +381,10 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
     setInk(ink) { INK = ink; },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
-      W, H, F, U, L, z, open, off, vz: vz / U, tilt: ang * 180 / Math.PI, teeth: clicks, slider: built ? slider() : null, par: { x: parX, y: parY },
+      W, H, F, U, L, z, open, off, letters: sides[0]?.world ? 'new' : 'old', vz: vz / U, tilt: ang * 180 / Math.PI, teeth: clicks, slider: built ? slider() : null, par: { x: parX, y: parY },
       under: { n: under?.length || 0, px: under?.px, missing: under?.missing },
-      sides: sides.map(s => ({ left: s.nodes.filter(p => p.stuck).length, at: s.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) }))
+      sides: sides.map(s => ({ left: s.nodes.filter(p => p.stuck).length, at: s.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) })),
+      exact: sides.map(s => s.nodes.map(p => [p.x, p.y])) // unrounded, for recorded comparisons
     })
   };
 }

@@ -20,6 +20,8 @@ const UXI = {
   pause: '<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5v7M14 8.5v7"/>',
   droplet: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
   bug: '<path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
+  lockOpen: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.900-1"/>',
+  overlap: '<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
   italic: '<path d="M19 4h-9M14 20H5M15 4 9 20"/>',
@@ -255,7 +257,7 @@ const UX_TIP_DEMOS = {
   phone: () => '<div class="ux-td ux-td-phone"><i></i></div>',
   multi: () => '<div class="ux-td ux-td-multi"><i></i><i></i><i></i></div>'
 };
-let uxTipTimer = null, uxTipEl = null;
+let uxTipTimer = null, uxTipEl = null, uxTipAt = null;
 function uxHideTip() { clearTimeout(uxTipTimer); uxTip.hidden = true; uxTipEl = null; }
 function uxShowTip(el, src = el) {
   const text = src.getAttribute('data-help') || '';
@@ -265,7 +267,10 @@ function uxShowTip(el, src = el) {
   uxTip.innerHTML = `${demo}<span>${esc(T(text))}</span>${keys ? `<kbd>${esc(keys)}</kbd>` : ''}`;
   uxTip.classList.toggle('wide', text.length > 44 || !!demo);
   uxTip.hidden = false;
-  const r = el.getBoundingClientRect(), w = uxTip.offsetWidth, h = uxTip.offsetHeight;
+  const w = uxTip.offsetWidth, h = uxTip.offsetHeight;
+  let r = el.getBoundingClientRect();
+  // something on the page as long as an edge of it (a wall): the tip goes where the pointer is
+  if (uxTipAt && el.closest('.dx-edit') && Math.max(r.width, r.height) > 200) r = new DOMRect(uxTipAt.x, uxTipAt.y - 12, 0, 24);
   uxTip.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`;
   uxTip.style.top = `${r.bottom + 6 + h < innerHeight ? r.bottom + 6 : Math.max(6, r.top - h - 6)}px`;
 }
@@ -282,8 +287,9 @@ document.addEventListener('mouseover', (e) => {
   if (!el) { src = uxHelpOfField(e.target); el = src && e.target.closest('input, select, textarea, button'); }
   if (el === uxTipEl) return;
   uxHideTip();
-  if (!el || uxS.tips === 'off') return;
+  if (!el || uxS.tips === 'off' || (e.buttons && el.closest('.dx-edit'))) return; // no tip in the middle of a drag on the page
   uxTipEl = el;
+  uxTipAt = { x: e.clientX, y: e.clientY };
   uxTipTimer = setTimeout(() => { if (uxTipEl === el && el.isConnected) uxShowTip(el, src); }, uxS.tips === 'instant' ? 60 : 450);
 });
 document.addEventListener('pointerdown', uxHideTip, true);

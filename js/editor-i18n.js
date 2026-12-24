@@ -2709,6 +2709,60 @@ Puts one more corner on this edge, to drag ⟶ Pone una esquina más en este bor
 Add to it ⟶ Añadirle
 Gives this part something new: a motor, a button, a sound… What it needs comes with it. ⟶ Le da a esta pieza algo nuevo: un motor, un botón, un sonido… Lo que necesita viene incluido.
 What can be added of this kind ⟶ Lo que se le puede añadir de este tipo
+Drag to turn the whole range, as wide as it is. ⟶ Arrastra para girar todo el margen, sin cambiar su amplitud.
+How far it may bend one way: drag it to give more or less. Shift: steps of 15°. ⟶ Cuánto puede doblarse hacia un lado: arrástralo para dar más o menos. Mayús: pasos de 15°.
+How far it may bend the other way: drag it to give more or less. Shift: steps of 15°. ⟶ Cuánto puede doblarse hacia el otro lado: arrástralo para dar más o menos. Mayús: pasos de 15°.
+Which way the pin points out of this part: the bend is measured from it. Drag to turn it. Shift: steps of 15°. ⟶ Hacia dónde apunta el pasador desde esta pieza: el doblez se mide desde ahí. Arrastra para girarlo. Mayús: pasos de 15°.
+A part this pin holds. Drag it onto another part to hold that one, or onto the empty page to hold it to the page. ⟶ Una pieza que sujeta este pasador. Arrástralo a otra pieza para sujetar esa, o a la página vacía para sujetarlo a la página.
+This side is held to the page. Drag it onto a part to hold that one. ⟶ Este lado está sujeto a la página. Arrástralo a una pieza para sujetar esa.
+Hold it in place ⟶ Dejarla quieta en su sitio
+Let it move ⟶ Dejar que se mueva
+Stop it turning ⟶ Impedir que gire
+Let it turn ⟶ Dejar que gire
+It stays where it is while the scene plays; it can still turn. ⟶ Se queda donde está mientras corre la escena; aún puede girar.
+It moves again while the scene plays. ⟶ Vuelve a moverse mientras corre la escena.
+It keeps its angle while the scene plays; it can still move. ⟶ Conserva su ángulo mientras corre la escena; aún puede moverse.
+It turns again while the scene plays. ⟶ Vuelve a girar mientras corre la escena.
+It is free to move. Click to hold it in place. ⟶ Puede moverse. Haz clic para dejarla quieta en su sitio.
+It is held in place. Click to let it move. ⟶ Está quieta en su sitio. Haz clic para dejar que se mueva.
+It is free to turn. Click to stop it turning. ⟶ Puede girar. Haz clic para impedir que gire.
+It cannot turn. Click to let it turn. ⟶ No puede girar. Haz clic para dejar que gire.
+It is in a collision set: it passes through the parts marked with a dotted line. Click to choose its sets, or drag onto a part to add it. ⟶ Está en un conjunto de colisión: atraviesa las piezas marcadas con línea de puntos. Haz clic para elegir sus conjuntos, o arrastra hasta una pieza para añadirla.
+Drag onto another part to let the two pass through each other. Click to choose a set. ⟶ Arrastra hasta otra pieza para que las dos se atraviesen. Haz clic para elegir un conjunto.
+Parts in one set pass through each other and still collide with the rest ⟶ Las piezas de un mismo conjunto se atraviesan entre sí y siguen chocando con las demás
+Pass through another part ⟶ Atravesar otra pieza
+Then click the part it should pass through: both go into one set. ⟶ Después haz clic en la pieza que debe atravesar: las dos van a un mismo conjunto.
+Sets of this scene ⟶ Conjuntos de esta escena
+It is in this set. Click to take it out: it touches the others again. ⟶ Está en este conjunto. Haz clic para sacarla: vuelve a chocar con las demás.
+Puts it in this set: it passes through the others that are in it. ⟶ La pone en este conjunto: atraviesa las demás que están en él.
+Put both in ⟶ Poner las dos en
+The two pass through each other, and through all the others of this set. ⟶ Las dos se atraviesan, y atraviesan todas las demás de este conjunto.
+A new set ⟶ Un conjunto nuevo
+Only these two pass through each other. ⟶ Solo estas dos se atraviesan.
+That part has no collision: it passes through everything already. ⟶ Esa pieza no tiene colisión: ya lo atraviesa todo.
+Those two are in the same set: they pass through each other already. ⟶ Esas dos están en el mismo conjunto: ya se atraviesan.
+Add a part to it ⟶ Añadirle una pieza
+Then click the part that should be in this set. ⟶ Después haz clic en la pieza que debe estar en este conjunto.
+Hold the bend in a range ⟶ Limitar el doblez a un margen
+The two parts turn only so far against each other; drag the range on the page. ⟶ Las dos piezas solo giran hasta cierto punto una contra otra; arrastra el margen en la página.
+Let it bend freely ⟶ Dejar que se doble del todo
+The two parts turn all the way round; the range is kept for later. ⟶ Las dos piezas giran la vuelta entera; el margen se guarda para después.
+Walls ⟶ Paredes
+Which sides of the camera’s frame stop things ⟶ Qué lados del marco de la cámara detienen las cosas
+Bottom wall ⟶ Pared de abajo
+Top wall ⟶ Pared de arriba
+Left wall ⟶ Pared izquierda
+Right wall ⟶ Pared derecha
+It stops things. Click to take it away. ⟶ Detiene las cosas. Haz clic para quitarla.
+Things leave the page here. Click to put a wall. ⟶ Por aquí las cosas salen de la página. Haz clic para poner una pared.
+A wall: things stop here. Click to take it away. ⟶ Una pared: aquí se detienen las cosas. Haz clic para quitarla.
+No wall here: things leave the page. Click to put one. ⟶ Aquí no hay pared: las cosas salen de la página. Haz clic para poner una.
+Drag to change how much of the scene the camera shows. At the edge of the page, hold it there to go on growing. ⟶ Arrastra para cambiar cuánta escena muestra la cámara. En el borde de la página, mantenlo ahí para que siga creciendo.
+Drag to change how much of the scene the camera shows. It is fitted by its height: the sides follow the screen. ⟶ Arrastra para cambiar cuánta escena muestra la cámara. Se ajusta por su altura: los lados siguen a la pantalla.
+Drag to change how much of the scene the camera shows. It is fitted by its width: top and bottom follow the screen. ⟶ Arrastra para cambiar cuánta escena muestra la cámara. Se ajusta por su anchura: arriba y abajo siguen a la pantalla.
+Where in the frame the followed part is kept. Drag to move it. ⟶ En qué lugar del marco se mantiene la pieza seguida. Arrastra para moverlo.
+What the camera follows. Drag it to another spot of the part, or onto another part. ⟶ Lo que sigue la cámara. Arrástralo a otro punto de la pieza, o a otra pieza.
+The camera follows nothing yet. Drag this onto the part it should follow. ⟶ La cámara no sigue nada todavía. Arrástralo a la pieza que debe seguir.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

@@ -11,8 +11,8 @@ import { patchMany, patchSetAsset, patchRemoveAsset, patchRestore, patchState, a
 import { strokeShape, faceFrom, faceContours, colliderFromFace, sameRing, drawingAsset, boundsOf as penBounds, readBrush } from './draw-pen.js';
 import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
-import { shapeFrame } from './body-shapes.js';
-import { DRAW_COMPONENTS, DRAW_GROUPS, entityWord } from './draw-components.js';
+import { shapeFrame, polygonShape, chainShape, boxShape, capsuleShape, discShape, combineShapes } from './body-shapes.js';
+import { DRAW_COMPONENTS, DRAW_GROUPS, entityWord, propLabel } from './draw-components.js';
 import { topOf, replaceParts, sceneHolds, assetsElsewhere } from './draw-scenes.js';
 import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel, canAdd, addComponent } from './draw-wire.js';
 
@@ -24,6 +24,12 @@ const CORNERED = { polygon: 3, line: 2, rope: 2 }; // components with a list of 
 const ENDS = { link: ['a', 'b'], angle: ['p', 'a', 'b'], pointOnLine: ['p', 'a', 'b'] }; // joints between other parts, and their ends
 const END_MOVES = { link: 'Move link end', angle: 'Move angle end', pointOnLine: 'Move line end' };
 const LOOSE = '~end'; // the stand-in part an end being dragged hangs on, in a preview only
+// the handles of a pin, in px from it: where its bend's range is drawn, how far apart two dots stay, the sides' rays
+const ARC = 40, APART = 22, RAY = 62, RAY_FAR = 80;
+const SIDES = ['bottom', 'top', 'left', 'right'];
+// what a mark shows inside its ring: held in place, stopped turning, in a collision set, the camera's crosses
+const SIGNS = { lockPosition: 'M-3.500 0h7M0-3.500v7', lockRotation: 'M3.300-1.200a3.500 3.500 0 1 0 .2 1.600M3.600-3.800v2.700h-2.700', set: 'M.6 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0M4 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0', cross: 'M-12 0h24M0-12v24' };
+const WALLS = { bottom: ['Bottom wall', 'toBack'], top: ['Top wall', 'toFront'], left: ['Left wall', 'arrowLeft'], right: ['Right wall', 'arrowRight'] };
 const PEN = ['drawing', 'draw-on', 'erase']; // drawing by hand: a new part, on the one drawing chosen, faces away
 const KINDS = [...PEN, 'circle', 'box', 'capsule', 'polygon', 'line', 'point', 'pin', 'link', 'rope'];
 const ADD_NAMES = {
@@ -80,6 +86,13 @@ const COMPONENT_HELP = {
   instance: 'Shows a copy of another scene here.', viewport: 'Makes it the frame the page looks through.',
   nestedDemo: 'A sample part of the draw engine, for trying values.', transform: 'Gives it a place, a turn and a size.'
 };
+// the marks beside a body that switch what holds it: [value, while off, while on], each [menu, icon, help, on the mark]
+const LOCKS = [
+  ['lockPosition', ['Hold it in place', 'lock', 'It stays where it is while the scene plays; it can still turn.', 'It is free to move. Click to hold it in place.'],
+    ['Let it move', 'lockOpen', 'It moves again while the scene plays.', 'It is held in place. Click to let it move.']],
+  ['lockRotation', ['Stop it turning', 'lock', 'It keeps its angle while the scene plays; it can still move.', 'It is free to turn. Click to stop it turning.'],
+    ['Let it turn', 'lockOpen', 'It turns again while the scene plays.', 'It cannot turn. Click to let it turn.']]
+];
 const componentIcon = name => COMPONENT_ICONS[name] || GROUP_ICONS[DRAW_COMPONENTS[name].group] || 'plus';
 
 /* ---------- numbers and geometry ---------- */
@@ -248,6 +261,19 @@ function ropeRun(C) {
   return [corners[0], ...pose.map(seg => add(o, mul(pt(seg.pos), s))), corners[corners.length - 1]];
 }
 
+// where a body's mass is, in its own frame, its scale applied: made as the engine makes it (js/body-physics.js addBody)
+function massCentre(C) {
+  const s = scaleOf(C), names = ['line', 'polygon', 'box', 'capsule', 'circle'].filter(n => C[n] && (n !== 'line' || C.dynamicBody));
+  if (!names.length) return { x: 0, y: 0 };
+  return combineShapes(names.map(name => {
+    const c = C[name], f = shapeFrame(pt(c.offset), num(c.rotation)), frame = f && { ...f, x: f.x * s, y: f.y * s };
+    const skin = name === 'line' ? num(c.width, 0.008) / 2 : name === 'capsule' ? num(c.radius, 0.05) : name === 'circle' ? num(c.radius, 0.1) : num(c.radius);
+    const shape = name === 'line' ? chainShape(c.points || [], c.closed === true, s) : name === 'polygon' ? polygonShape(c.points || [], c.starts, s, frame)
+      : name === 'box' ? boxShape(num(c.width, 0.2) * s, num(c.height, 0.2) * s, frame) : name === 'capsule' ? capsuleShape(num(c.length, 0.1) * s, frame) : discShape(frame?.x ?? 0, frame?.y ?? 0);
+    return { shape, radius: Math.max(0, skin) * s };
+  })).com;
+}
+
 // is a part (or the copy it is inside) in a set of ids
 const within = (set, id) => set.has(id) || set.has(topOf(id));
 // what a joint or a force names: the ids of the other parts it hangs on
@@ -281,6 +307,7 @@ export function createDrawEdit({ host, game, api }) {
   let data = null;               // the scoped scene as last read: { sceneId, ents, toPx, inv, patch, assets, own, … }
   let selected = [], pending = new Set();
   let nodes = new Map();         // id → { g, hit, line, cls }
+  let mates = new Set();         // the parts in a collision set with the chosen one
   let gesture = null, armedKind = null, penId = null, shape = null, picking = null, lastDown = null;
   let nudge = null, raf = 0, lifted = null; // the wire whose end is being dragged (its handle's key)
   let carry = null;              // a wire that follows the pointer to the part clicked next: { from, end, start, pull }
@@ -372,6 +399,12 @@ export function createDrawEdit({ host, game, api }) {
     return at && collidersOf(B).length ? add(o, rot(mul(pt(at), scaleOf(B)), num(B.transform?.rotation))) : o;
   }
 
+  // where a force acts: on its body, measured from where the mass is and scaled with it; else a place on the page
+  function forceTail(fs, draft) {
+    const B = fs.target && comps(fs.target, draft);
+    return B ? add(pt(B.transform?.pos), rot(add(massCentre(B), mul(pt(fs.at), scaleOf(B))), num(B.transform?.rotation))) : pt(fs.at);
+  }
+
   /* ----- drawing ----- */
 
   // a copy of a scene: the outlines of all it shows, taken together
@@ -417,7 +450,7 @@ export function createDrawEdit({ host, game, api }) {
     if (C.viewport?.rect) return describeFrame(C);
     if (C.forceSource) {
       const fs = C.forceSource, B = fs.target && comps(fs.target, draft);
-      const at = B ? add(pt(B.transform?.pos), rot(pt(fs.at), num(B.transform?.rotation))) : pt(fs.at);
+      const at = forceTail(fs, draft);
       let f = pt(fs.force, { x: 0, y: 9.81 });
       if (B && fs.space === 'local') f = rot(f, num(B.transform?.rotation));
       const a = screen(at), dir = sub(screen(add(at, f)), a), angle = Math.atan2(dir.y, dir.x);
@@ -444,22 +477,31 @@ export function createDrawEdit({ host, game, api }) {
     if (C.transform) return { d: crossD(screen(pt(C.transform.pos)), 5) + ringD(screen(pt(C.transform.pos)), 7), solid: true, mark: true, cls: 'dx-point', size: 1 };
     return null;
   }
-  // the camera's frame (dashed), and the walls it switches on, where the view really puts them
+  const frameSize = C => ({ x: Math.max(num(C.viewport.rect.size?.x, 1), 0.01), y: Math.max(num(C.viewport.rect.size?.y, 1), 0.01) });
+  // a rectangle round the frame's middle, on screen: bottom left, bottom right, top right, top left
+  const frameBox = (C, w, h) => {
+    const c = pt(C.viewport.rect.center);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => screen({ x: c.x + x * w / 2, y: c.y + y * h / 2 }));
+  };
+  // the page as it shows: a layer taller than the window ends at the window's foot
+  const shownH = () => Math.max(1, Math.min(data.H, window.innerHeight));
+  // where the view really puts the four walls: { side: [point, point] } on screen
+  function wallLines(C) {
+    if (!C.boundary || !data.own) return {};
+    const { x: w, y: h } = frameSize(C), aspect = data.W / shownH(), v = C.viewport;
+    const mode = ['fit', 'fill', 'width', 'height'].includes(v.mode) ? v.mode : 'fit';
+    const bx = aspect / w, by = 1 / h;
+    const k = mode === 'width' ? bx : mode === 'height' ? by : mode === 'fill' ? Math.max(bx, by) : Math.min(bx, by);
+    // kept a pixel and a half inside the layer, so a wall at the screen's edge can be seen
+    const [bl, br, tr, tl] = frameBox(C, aspect / k, 1 / k).map(p => ({ x: Math.max(1.5, Math.min(data.W - 1.5, p.x)), y: Math.max(1.5, Math.min(data.H - 1.5, p.y)) }));
+    return { bottom: [bl, br], right: [br, tr], top: [tr, tl], left: [tl, bl] };
+  }
+  const wallOn = (C, side) => (C.boundary?.[side] ?? true) === true;
+  // the camera's frame (dashed), and the walls it switches on
   function describeFrame(C) {
-    const v = C.viewport, c = pt(v.rect.center), w = Math.max(num(v.rect.size?.x, 1), 0.01), h = Math.max(num(v.rect.size?.y, 1), 0.01);
-    const box = (bw, bh) => [screen({ x: c.x - bw / 2, y: c.y - bh / 2 }), screen({ x: c.x + bw / 2, y: c.y - bh / 2 }), screen({ x: c.x + bw / 2, y: c.y + bh / 2 }), screen({ x: c.x - bw / 2, y: c.y + bh / 2 })];
-    let walls = '';
-    if (C.boundary && data.own) {
-      const aspect = data.W / Math.max(1, Math.min(data.H, window.innerHeight));
-      const mode = ['fit', 'fill', 'width', 'height'].includes(v.mode) ? v.mode : 'fit';
-      const bx = aspect / w, by = 1 / h;
-      const k = mode === 'width' ? bx : mode === 'height' ? by : mode === 'fill' ? Math.max(bx, by) : Math.min(bx, by);
-      const [bl, br, tr, tl] = box(aspect / k, 1 / k);
-      // kept a pixel and a half inside the layer, so a wall at the screen's edge can be seen
-      const keep = p => ({ x: Math.max(1.5, Math.min(data.W - 1.5, p.x)), y: Math.max(1.5, Math.min(data.H - 1.5, p.y)) });
-      for (const [on, a, b] of [['bottom', bl, br], ['right', br, tr], ['top', tr, tl], ['left', tl, bl]]) if (C.boundary[on]) walls += pathOf([keep(a), keep(b)]);
-    }
-    return { d: pathOf(box(w, h), true), walls, solid: false, mark: true, cls: 'dx-frame', size: 1e12 };
+    const { x: w, y: h } = frameSize(C);
+    const walls = Object.entries(wallLines(C)).filter(([side]) => wallOn(C, side)).map(([, ends]) => pathOf(ends)).join('');
+    return { d: pathOf(frameBox(C, w, h), true), walls, solid: false, mark: true, cls: 'dx-frame', size: 1e12 };
   }
 
   function el(name, cls) { const n = document.createElementNS(SVG, name); n.setAttribute('class', cls); return n; }
@@ -472,7 +514,7 @@ export function createDrawEdit({ host, game, api }) {
     return node;
   }
   function paintNode(node, info) {
-    node.g.setAttribute('class', `dx-part ${info.solid ? 'dx-solid' : 'dx-open'}${info.mark || data.nested ? ' dx-mark' : ''}${info.cls ? ' ' + info.cls : ''}${selected.includes(node.g.dataset.id) ? ' dx-sel' : ''}`);
+    node.g.setAttribute('class', `dx-part ${info.solid ? 'dx-solid' : 'dx-open'}${info.mark || data.nested ? ' dx-mark' : ''}${info.cls ? ' ' + info.cls : ''}${selected.includes(node.g.dataset.id) ? ' dx-sel' : ''}${mates.has(node.g.dataset.id) ? ' dx-mate' : ''}`);
     node.hit.setAttribute('d', info.d + (info.walls || ''));
     node.line.setAttribute('d', info.d);
     if (info.walls !== undefined) {
@@ -498,21 +540,33 @@ export function createDrawEdit({ host, game, api }) {
     drawHandles();
   }
   // moves the existing nodes to show parts as they would be (a gesture's preview)
-  function preview(draft) {
+  // all: every part, because the page itself is drawn at another size
+  function preview(draft, all = false) {
+    tellPanel(draft);
     for (const [id, node] of nodes) {
       const C = data.ents[id].components;
-      if (!draft?.[id] && !(C.pinJoint || C.link || C.angle || C.pointOnLine || C.forceSource)) continue;
+      if (!all && !draft?.[id] && !(C.pinJoint || C.link || C.angle || C.pointOnLine || C.forceSource)) continue;
       const info = describe(id, draft);
       if (info) paintNode(node, info);
     }
     drawHandles(draft);
+  }
+  // the panel's numbers move with the drag: the chosen part as the preview has it (once a frame; null: as it is)
+  let told = null, telling = 0;
+  function tellPanel(draft) {
+    if (!api.draft) return;
+    const id = selected.length === 1 ? selected[0] : null;
+    told = id && draft?.[id] && !draft[LOOSE] ? { id, C: draft[id] } : { id, C: null };
+    telling ||= requestAnimationFrame(() => { telling = 0; if (!dead && told?.id) api.draft(told.id, told.C); });
   }
   function restore(ids) {
     for (const id of ids) { const node = nodes.get(id), info = node && describe(id); if (info) paintNode(node, info); }
     preview({});
   }
   function markSelection() {
-    for (const [id, node] of nodes) node.g.classList.toggle('dx-sel', selected.includes(id));
+    const one = selected.length === 1 && data.ents[selected[0]] ? selected[0] : null;
+    mates = new Set(one ? matesOf(one) : []);
+    for (const [id, node] of nodes) { node.g.classList.toggle('dx-sel', selected.includes(id)); node.g.classList.toggle('dx-mate', mates.has(id)); }
     drawHandles();
   }
 
@@ -525,13 +579,308 @@ export function createDrawEdit({ host, game, api }) {
       return w ? [{ key: `${name}-end-${k}`, name, kind: 'end', look: 'corner', index: k, p: screen(w) }] : [];
     });
   }
-  // the handles of the one selected part: { key, kind, name, index, p (px), look (kind, unless it borrows another's) }
+  /* a pin: which way it points out of each part it holds, which parts those are, and the range of its bend */
+
+  const unit = v => { const l = Math.hypot(v.x, v.y) || 1; return { x: v.x / l, y: v.y / l }; };
+  // a direction of the scene (degrees) from a point of it, r px long, on screen
+  const spoke = (w, deg, r) => { const c = screen(w); return add(c, mul(unit(sub(screen(add(w, rot({ x: 1, y: 0 }, deg))), c)), r)); };
+  // how far what a pin's side hangs on is turned: the page is not, a rope is as its run is there
+  function turnOf(part, draft) {
+    const B = part.body && comps(part.body, draft);
+    if (!B) return 0;
+    if (part.along === undefined || !B.rope) return num(B.transform?.rotation);
+    const run = ropeRun(B), v = sub(pointAlong(run, num(part.along) + 0.005), pointAlong(run, num(part.along) - 0.005));
+    return Math.atan2(v.y, v.x) * RAD;
+  }
+  const pointsTo = (part, draft) => turnOf(part, draft) + num(part.angle);
+  // The range as the engine reads it (js/body-physics.js addBend): how far the second body is turned against the
+  // first; held by one body to the page, how far the page is against that body, so the body's own side is what moves.
+  // Gives { limit, dir(value): where the moving side then points, sign } or null when nothing is held.
+  function bendOf(C, draft) {
+    const sides = pinParts(C), bodies = sides.filter(q => q.p.body);
+    if (!C.bend || sides.length < 2 || !bodies.length) return null;
+    const sign = bodies.length > 1 ? 1 : -1;
+    const from = pointsTo((sign > 0 ? bodies[0] : sides.find(q => !q.p.body)).p, draft);
+    return { limit: C.bend.limit !== false, sign, dir: v => from + sign * v };
+  }
+  function pinHandles(C, draft) {
+    const w = pinPoint(C, draft);
+    if (!w) return { list: [] };
+    const c = screen(w), list = [], sides = pinParts(C), at = (deg, r) => spoke(w, deg, r);
+    let d = '', dash = '';
+    const free = p => list.every(h => !h.p || dist(h.p, p) >= 20);
+    // the middle of what a side holds, on screen
+    const middle = q => { const B = q?.p.body && comps(q.p.body, draft); if (!B) return null; const b = boundsOf(B.rope ? ropeRun(B).map(screen) : ringsPx(B).flatMap(r => r.pts)); return b ? { x: b.cx, y: b.cy } : screen(pt(B.transform?.pos)); };
+    const bend = bendOf(C, draft);
+    // the range is shown where the held part itself goes: a line from the pin through its middle, as it is laid now
+    if (bend) {
+      const swings = sides.filter(q => q.p.body)[bend.sign > 0 ? 1 : 0], m = middle(swings), v = m && dist(m, c) > 4 ? sub(toWorld(m), w) : null, dir = bend.dir;
+      if (v) { const lean = Math.atan2(v.y, v.x) * RAD - pointsTo(swings.p, draft); bend.dir = value => dir(value) + lean; }
+    }
+    if (bend && !bend.limit) dash += ringD(c, ARC);
+    if (bend?.limit) {
+      const off = num(C.bend.offset), lo = num(C.bend.min) + off, hi = num(C.bend.max, 180) + off, span = Math.min(360, Math.max(0, hi - lo));
+      const px = v => v * DEG * ARC, wide = px(span), rest = px(360 - span);
+      const run = Array.from({ length: Math.ceil(span / 5) + 2 }, (_, k, all) => at(bend.dir(lo + span * k / (Math.ceil(span / 5) + 1)), ARC));
+      d += pathOf(run) + [lo, hi].map(v => pathOf([at(bend.dir(v), 6), at(bend.dir(v), ARC + 5)])).join('');
+      // the two ends keep apart where they meet, before a narrow range and behind a nearly whole one: the lines stay true
+      const pad = (wide < APART ? (APART - wide) / 2 : rest < APART ? (rest - APART) / 2 : 0) / ARC * RAD;
+      if (pad > 0) dash += pathOf(Array.from({ length: 7 }, (_, k) => at(bend.dir(lo - pad + (span + 2 * pad) * k / 6), ARC)));
+      if (wide > 2 * APART) list.push({ key: 'bend-arc', name: 'bend', kind: 'bend', look: 'arc', index: 'offset', line: run, p: null, help: 'Drag to turn the whole range, as wide as it is.' });
+      list.push(
+        { key: 'bend-offset', name: 'bend', kind: 'bend', index: 'offset', p: at(bend.dir((lo + hi) / 2), wide > 2 * APART ? ARC : ARC - 18), help: 'Drag to turn the whole range, as wide as it is.' },
+        { key: 'bend-min', name: 'bend', kind: 'bend', index: 'min', p: at(bend.dir(lo - pad), ARC), help: 'How far it may bend one way: drag it to give more or less. Shift: steps of 15°.' },
+        { key: 'bend-max', name: 'bend', kind: 'bend', index: 'max', p: at(bend.dir(hi + pad), ARC), help: 'How far it may bend the other way: drag it to give more or less. Shift: steps of 15°.' });
+    }
+    // where the pin points out of each part
+    const dirs = sides.map(q => pointsTo(q.p, draft)), close = dirs.length > 1 && Math.abs(wrap(dirs[0] - dirs[1])) < 15;
+    sides.forEach(({ i }, k) => {
+      const p = at(dirs[k], close && !k ? RAY_FAR : RAY);
+      d += pathOf([at(dirs[k], 6), p]);
+      list.push({ key: `pin-angle-${i}`, kind: 'ray', index: i, p, help: 'Which way the pin points out of this part: the bend is measured from it. Drag to turn it. Shift: steps of 15°.' });
+    });
+    // the parts it holds: a line to each, the page itself under the pin
+    const spots = [0, 1].map(k => middle(sides[k]));
+    [0, 1].forEach(k => {
+      const q = sides[k], held = spots[k], other = spots[1 - k];
+      const way = held && dist(held, c) > 4 ? unit(sub(held, c)) : other && dist(other, c) > 4 ? mul(unit(sub(other, c)), -1) : { x: k ? 0.6 : -0.6, y: 0.8 };
+      let r = held ? Math.min(150, Math.max(26, dist(held, c))) : 52, p = add(c, mul(way, r));
+      for (let n = 0; n < 8 && !free(p); n++) p = add(c, mul(way, r += 8));
+      dash += pathOf([add(c, mul(way, 6)), p]);
+      if (!held) dash += pathOf([{ x: p.x - 9, y: p.y + 8 }, { x: p.x + 9, y: p.y + 8 }]); // the ground: the page holds it
+      list.push({ key: `pin-part-${k}`, kind: 'side', look: 'wire', index: k, p, centre: c,
+        help: held ? 'A part this pin holds. Drag it onto another part to hold that one, or onto the empty page to hold it to the page.' : 'This side is held to the page. Drag it onto a part to hold that one.' });
+    });
+    return { list, d, dash };
+  }
+  // a range handle, or a ray, turned about the pin: `by` degrees on from where it was taken
+  function bent(id, h, by, step) {
+    const C = structuredClone(data.ents[id].components), snap = v => rd(step ? Math.round(v / 15) * 15 : v);
+    if (h.kind === 'ray') { const part = C.pinJoint.parts[h.index]; part.angle = rd(wrap(snap(num(part.angle) + by))); return { [id]: C }; }
+    const b = C.bend, v = snap(num(b[h.index], h.index === 'max' ? 180 : 0) + bendOf(C).sign * by);
+    b[h.index] = Math.max(h.index === 'max' ? num(b.min) : -180, Math.min(h.index === 'min' ? num(b.max, 180) : 180, v));
+    return { [id]: C };
+  }
+  function turnAbout(e, id, h) {
+    const o = pinPoint(data.ents[id].components), angle = q => { const v = sub(toWorld(q), o); return Math.atan2(v.y, v.x) * RAD; };
+    let last = angle(localPx(e)), by = 0; // (gathered, so a drag can go past half a turn)
+    drag(e, [id], (q, ev) => { const now = angle(q); by += wrap(now - last); last = now; return bent(id, h, by, ev.shiftKey); },
+      h.kind === 'ray' ? fieldName('pinJoint', 'parts[].angle') : fieldName('bend', h.index));
+  }
+  // the pin with one side holding another part (hit: { id, along? }), or the page (null); null for no change.
+  // It stays where it is and points the same way, so the bend is as it was
+  function heldBy(id, k, hit) {
+    const C = structuredClone(data.ents[id].components), sides = pinParts(C), side = sides[k], other = sides[1 - k];
+    if (hit ? hit.id === other?.p.body || hit.id === side?.p.body : !other?.p.body || (side && !side.p.body)) return null;
+    const w = pinPoint(C), dir = side ? pointsTo(side.p) : other ? pointsTo(other.p) : 0, first = () => pinParts(C).findIndex(q => q.p.body), was = first();
+    const B = hit && comps(hit.id), part = hit
+      ? { body: hit.id, at: rpt(mul(rot(sub(w, pt(B.transform.pos)), -num(B.transform.rotation)), 1 / (scaleOf(B) || 1))), ...(hit.along === undefined ? {} : { along: round(alongLine(w, ropeRun(B)).along, 1e-4) }) }
+      : { at: rpt(w) };
+    part.angle = rd(wrap(dir - turnOf(part)));
+    if (side) C.pinJoint.parts[side.i] = part; else C.pinJoint.parts.push(part);
+    // the range is measured from the first body: when that is now the other side, the same range reads the other way
+    if (C.bend && side && first() !== was) {
+      const { min, max, offset } = C.bend;
+      Object.assign(C.bend, { min: rd(-num(max, 180)) || 0, max: rd(-num(min)) || 0, offset: -num(offset) || 0 });
+    }
+    return { [id]: C };
+  }
+
+  /* marks: what holds a body, and its collision sets */
+
+  const fieldName = (name, path) => {
+    const said = T(propLabel(DRAW_COMPONENTS[name].props.find(p => p.path === path))); // as the panel names the step
+    return `${said.charAt(0).toUpperCase()}${said.slice(1)} · ${T(DRAW_COMPONENTS[name].title)}`;
+  };
+  function toggle(id, name, path) {
+    if (!sync() || !data.ents[id]?.components[name]) return;
+    const C = structuredClone(data.ents[id].components), p = DRAW_COMPONENTS[name].props.find(x => x.path === path);
+    C[name][path] = !(C[name][path] ?? p.def);
+    write({ [id]: C }, fieldName(name, path));
+  }
+  const setsIn = C => (C?.collision?.groups || []).filter(g => data.ents[g]?.components.collisionGroup);
+  const matesOf = id => {
+    const C = data.ents[id].components, sets = C.collisionGroup ? [id] : setsIn(C);
+    return sets.length ? Object.keys(data.ents).filter(x => x !== id && (data.ents[x].components.collision?.groups || []).some(g => sets.includes(g))) : [];
+  };
+  const allSets = () => Object.keys(data.ents).filter(x => data.ents[x].components.collisionGroup);
+  const setName = g => data.ents[g]?.components.collisionGroup?.name || `${T('Collision set')} ${allSets().indexOf(g) + 1}`;
+  const touchesThings = C => Boolean(C?.collision && (collidersOf(C).length || C.line || C.rope));
+  // puts parts into a set (null: a new one), or takes them out
+  function putInSet(ids, set, into = true) {
+    if (!sync()) return;
+    const changes = {}, g = set ?? freshId(data.ents, 'collision-set');
+    if (!set) changes[g] = { collisionGroup: { ...drawComponentDefault('collisionGroup'), name: `Set ${allSets().length + 1}` } };
+    for (const id of ids) {
+      if (!data.ents[id]?.components.collision) continue;
+      const C = structuredClone(data.ents[id].components), rest = (C.collision.groups || []).filter(x => x !== g);
+      C.collision.groups = into ? [...rest, g] : rest;
+      changes[id] = C;
+    }
+    write(changes, fieldName('collision', 'groups'));
+  }
+  // one part let through another: into the set one of them is in, a new one for two that are in none, and when
+  // there is more than one way the menu asks which
+  function passThrough(id, other, x, y) {
+    if (!sync() || !data.ents[id] || !data.ents[other] || id === other) return;
+    const A = data.ents[id].components, B = data.ents[other].components;
+    if (A.collisionGroup) return touchesThings(B) ? putInSet([other], id) : api.note?.('That part has no collision: it passes through everything already.');
+    if (!touchesThings(B)) return api.note?.('That part has no collision: it passes through everything already.');
+    const a = setsIn(A), b = setsIn(B), one = [...a, ...b];
+    if (a.some(g => b.includes(g))) return api.note?.('Those two are in the same set: they pass through each other already.');
+    if (one.length < 2) return putInSet([id, other], one[0] ?? null);
+    api.menu(x, y, [{ head: 'Put both in' }, ...one.map(g => ({ label: setName(g), raw: true, icon: 'overlap', help: 'The two pass through each other, and through all the others of this set.', run: () => putInSet([id, other], g) })),
+      entry('A new set', 'plus', 'Only these two pass through each other.', () => putInSet([id, other], null))]);
+  }
+  // what the Collision set menu of a part holds
+  function setItems(id) {
+    const mine = setsIn(data.ents[id].components), list = allSets();
+    return [
+      entry('Pass through another part', 'pointer', 'Then click the part it should pass through: both go into one set.', later(id, () => pickMate(id))),
+      ...(list.length ? ['-', { head: 'Sets of this scene' }] : []),
+      ...list.map(g => ({ label: setName(g), raw: true, icon: mine.includes(g) ? 'check' : 'overlap', help: mine.includes(g) ? 'It is in this set. Click to take it out: it touches the others again.' : 'Puts it in this set: it passes through the others that are in it.',
+        run: later(id, () => putInSet([id], g, !mine.includes(g))) }))
+    ];
+  }
+  function pickMate(id) {
+    let at = { x: 0, y: 0 };
+    const seen = e => { at = { x: e.clientX, y: e.clientY }; };
+    window.addEventListener('pointerdown', seen, true);
+    pickPart(e => e?.components.collision && e.id !== id, other => { window.removeEventListener('pointerdown', seen, true); if (other) setTimeout(() => { if (active) passThrough(id, topOf(other), at.x, at.y); }, 0); });
+  }
+  // the marks in a column beside a part's box: drawn where they do not meet the dots it has
+  function markHandles(id, C, box) {
+    const list = [], marks = [];
+    if (C.dynamicBody && !C.rope) for (const [prop, off, on] of LOCKS) {
+      const is = C.dynamicBody[prop] === true;
+      marks.push({ key: prop, kind: 'lock', index: prop, on: is, help: (is ? on : off)[3] });
+    }
+    if (touchesThings(C)) {
+      const n = setsIn(C).length;
+      marks.push({ key: 'set', kind: 'set', on: n > 0, help: n ? 'It is in a collision set: it passes through the parts marked with a dotted line. Click to choose its sets, or drag onto a part to add it.' : 'Drag onto another part to let the two pass through each other. Click to choose a set.' });
+    }
+    const right = box.x0 < 26 || (isSource(C) && !wireDot({ box }).stem), x = right ? box.x1 + 16 : box.x0 - 16;
+    const y = Math.max(12, Math.min(shownH() - 12 - 20 * (marks.length - 1), box.y0 + 8));
+    marks.forEach((m, i) => list.push({ ...m, look: 'mark', p: { x, y: y + 20 * i } }));
+    return list;
+  }
+
+  /* the camera: its size, its walls, what it follows */
+
+  const HOLDS = { w: [-1, 0], e: [1, 0], n: [0, 1], s: [0, -1], nw: [-1, 1], ne: [1, 1], sw: [-1, -1], se: [1, -1] };
+  const inPage = (p, m = 12) => ({ x: Math.max(m, Math.min(data.W - m, p.x)), y: Math.max(m, Math.min(shownH() - m, p.y)) });
+  const frameSpot = (C, at) => { const c = pt(C.viewport.rect.center), s = frameSize(C); return screen({ x: c.x + (at.x - 0.5) * s.x, y: c.y + (at.y - 0.5) * s.y }); };
+  function cameraHandles(C, draft) {
+    const list = [], c = pt(C.viewport.rect.center), s = frameSize(C);
+    let dash = '';
+    for (const [side, ends] of Object.entries(wallLines(C))) {
+      if (!wallOn(C, side)) dash += pathOf(ends);
+      list.push({ key: `wall-${side}`, kind: 'wall', look: 'wall', index: side, line: ends, p: null, help: wallOn(C, side) ? 'A wall: things stop here. Click to take it away.' : 'No wall here: things leave the page. Click to put one.' });
+    }
+    if (!C.viewport.rect) return { list, dash };
+    // a camera fitted by its height shows as much to the sides as the screen has room for, whatever its width says (and
+    // the other way round): only the edges that change something can be taken
+    const by = C.viewport.mode, only = by === 'height' ? 'x' : by === 'width' ? 'y' : '';
+    for (const [k, [x, y]] of Object.entries(HOLDS)) {
+      if (only && (only === 'x' ? x : y)) continue;
+      const true_ = screen({ x: c.x + x * s.x / 2, y: c.y + y * s.y / 2 });
+      list.push({ key: `frame-${k}`, kind: 'frame', look: `frame-${k}`, index: k, edge: true_, p: inPage(true_), help: only === 'x' ? 'Drag to change how much of the scene the camera shows. It is fitted by its height: the sides follow the screen.'
+          : only ? 'Drag to change how much of the scene the camera shows. It is fitted by its width: top and bottom follow the screen.'
+            : 'Drag to change how much of the scene the camera shows. At the edge of the page, hold it there to go on growing.' });
+    }
+    if (C.follow) {
+      const here = inPage(frameSpot(C, pt(C.follow.frameAt, { x: 0.5, y: 0.5 }))), B = C.follow.target && comps(C.follow.target, draft);
+      const there = B?.transform ? screen(add(pt(B.transform.pos), rot(mul(pt(C.follow.at), scaleOf(B)), num(B.transform.rotation)))) : { x: here.x + 30, y: here.y };
+      dash += pathOf([here, there]);
+      list.push({ key: 'follow-frame', kind: 'follow', look: 'mark', index: 'frameAt', on: false, p: here, help: 'Where in the frame the followed part is kept. Drag to move it.' },
+        { key: 'follow-at', kind: 'follow', look: 'mark', index: 'at', on: Boolean(B), p: there, help: B ? 'What the camera follows. Drag it to another spot of the part, or onto another part.' : 'The camera follows nothing yet. Drag this onto the part it should follow.' });
+    }
+    return { list, dash };
+  }
+  function setWall(id, side) { toggle(id, 'boundary', side); }
+  // The frame's size, by an edge or a corner; its middle stays. What a person cannot reach (the frame is often as
+  // large as the page) comes by holding at the page's edge: it goes on growing, and the page is shown smaller to fit it.
+  function sizeFrame(e, id, h) {
+    const seen = data, C0 = seen.ents[id].components, c = screen(pt(C0.viewport.rect.center)), px = localPx(e), size = frameSize(C0), [hx, hy] = HOLDS[h.index];
+    const grab = sub(h.edge, px), toPx = seen.toPx.slice(), half = { x: Math.abs(h.edge.x - c.x), y: Math.abs(h.edge.y - c.y) };
+    const canvases = [...host.querySelectorAll('canvas')].map(n => ({ n, transform: n.style.transform, origin: n.style.transformOrigin }));
+    const room = { x: data.W / 2 - 12, y: shownH() / 2 - 12 }, fits = (x, y) => Math.min(1, hx ? room.x / Math.max(x, 1) : 1, hy ? room.y / Math.max(y, 1) : 1), before = fits(half.x, half.y);
+    let last = null, q = px, grown = { x: 1, y: 1 }, frame = 0, zoom = 1;
+    const show = k => { // the page k times as large, about the frame's middle
+      if (k === zoom) return false;
+      zoom = k;
+      if (data === seen) { data.toPx = toPx.map((v, i) => (i < 4 ? v * k : (i === 4 ? c.x : c.y) * (1 - k) + v * k)); data.inv = matInvert(data.toPx); }
+      for (const { n, transform, origin } of canvases) {
+        const r = root.getBoundingClientRect(), b = n.offsetParent?.getBoundingClientRect() || r;
+        n.style.transformOrigin = k === 1 ? origin : `${c.x + r.left - b.left - n.offsetLeft}px ${c.y + r.top - b.top - n.offsetTop}px`;
+        n.style.transform = k === 1 ? transform : `scale(${k})`;
+      }
+      return true;
+    };
+    const edge = () => ({ x: hx && (hx < 0 ? q.x <= 8 : q.x >= data.W - 8), y: hy && (hy > 0 ? q.y <= 8 : q.y >= shownH() - 8) });
+    const make = () => {
+      const C = structuredClone(C0), to = {
+        x: hx ? Math.max(4, hx * (q.x + grab.x - c.x)) * grown.x : half.x, y: hy ? Math.max(4, -hy * (q.y + grab.y - c.y)) * grown.y : half.y };
+      if (hx) C.viewport.rect.size = { ...C.viewport.rect.size, y: size.y, x: Math.max(0.01, rm(size.x * to.x / Math.max(1e-6, half.x))) };
+      if (hy) C.viewport.rect.size = { ...C.viewport.rect.size, x: C.viewport.rect.size.x, y: Math.max(0.01, rm(size.y * to.y / Math.max(1e-6, half.y))) };
+      last = { [id]: C };
+      const all = show(Math.min(1, fits(to.x, to.y) / before));
+      preview(last, all || zoom < 1);
+    };
+    const grow = () => {
+      frame = 0;
+      const at = edge();
+      if (data !== seen || !(at.x || at.y)) return;
+      if (at.x) grown.x *= 1.006;
+      if (at.y) grown.y *= 1.006;
+      make();
+      frame = requestAnimationFrame(grow);
+    };
+    const end = () => { cancelAnimationFrame(frame); frame = 0; show(1); };
+    begin(e, {
+      move(to) { if (data !== seen) return; q = to; make(); if (!frame) frame = requestAnimationFrame(grow); },
+      up(_, ev, went) {
+        end();
+        if (!went || !last) return;
+        const now = readScene();
+        if (!(now && sync() && data.ents === seen.ents && write(last, fieldName('viewport', 'rect.size')))) preview({}, true);
+      },
+      cancel() { end(); if (data === seen) preview({}, true); }
+    });
+  }
+  // the camera's two crosses
+  const followable = q => {
+    const id = linkable(q);
+    if (id) return id;
+    const drawn = Object.keys(data.ents).filter(x => { const C = data.ents[x].components; return C.transform && C.drawing && ringsPx(C).some(r => inRing(q, r.pts)); });
+    return drawn.sort((a, b) => orderOf(data.ents[b].components) - orderOf(data.ents[a].components))[0] ?? null;
+  };
+  function followed(id, h, q, dropped) {
+    const C = structuredClone(data.ents[id].components), F = C.follow;
+    if (h.index === 'frameAt') {
+      const [bl, , tr] = frameBox(C, frameSize(C).x, frameSize(C).y), share = (v, a, b) => Math.max(0, Math.min(1, round((v - a) / ((b - a) || 1), 1e-4)));
+      F.frameAt = { x: share(q.x, bl.x, tr.x), y: share(q.y, bl.y, tr.y) };
+      return { [id]: C };
+    }
+    // over its own part (or over nothing) it is a spot on that part; over another it is on its way there
+    const over = followable(q), onto = over && over !== F.target && !bodiesAt(q).some(b => b.id === F.target) ? over : F.target && comps(F.target) ? F.target : null;
+    if (!onto) return dropped ? null : { [id]: Object.assign(C, { follow: { ...F, target: LOOSE, at: { x: 0, y: 0 } } }), [LOOSE]: { transform: { pos: toWorld(q) } } };
+    const B = comps(onto).transform;
+    F.target = onto;
+    F.at = rpt(mul(rot(sub(toWorld(q), pt(B.pos)), -num(B.rotation)), 1 / (scaleOf(comps(onto)) || 1)));
+    return { [id]: C };
+  }
+
+  // the handles of the one selected part: { key, kind, name, index, p (px), look (kind, unless it borrows another's) }.
+  // line: a handle that is a run of px points and no dot (p is then null); on: a mark that is switched on
   function handlesOf(id, draft) {
     const C = comps(id, draft);
-    if (!C || C.pinJoint) return { list: [] };
+    if (!C) return { list: [] };
+    if (C.pinJoint) return pinHandles(C, draft);
     const joint = Object.keys(ENDS).find(n => C[n]);
     if (joint) return { list: endHandles(joint, C[joint], draft) };
-    if (C.viewport || C.forceSource) return { list: [] };
+    if (C.viewport) return cameraHandles(C, draft);
+    if (C.forceSource) return { list: [] };
     if (C.instance && !C.transform) { // a copy is moved and turned, not resized
       const b = describeCopy(id, C, draft)?.bounds;
       if (!b) return { list: [] };
@@ -564,6 +913,8 @@ export function createDrawEdit({ host, game, api }) {
       if (!C[name]?.points) continue;
       C[name].points.forEach((p, i) => dot(name, 'corner', at(name === 'polygon' ? inFrame(C[name], pt(p)) : pt(p)), i));
     }
+    const ring = box || placeOf(id, draft)?.box;
+    if (ring) list.push(...markHandles(id, C, ring));
     return { list, box, stem };
   }
   /* ----- wires (js/draw-wire.js) ----- */
@@ -633,17 +984,25 @@ export function createDrawEdit({ host, game, api }) {
   let handleNodes = new Map(), handleSig = '';
   function drawHandles(draft) {
     const h = allHandles(draft);
-    const sig = h.list.length || h.box ? selected.join() + '|' + h.list.map(x => x.key).join() : '';
+    const sig = h.list.length || h.box ? selected.join() + '|' + h.list.map(x => x.key + (x.on ? '+' : '')).join() : '';
     if (sig !== handleSig || !draft) {
       handleSig = sig;
       handleNodes = new Map();
       const kids = [];
       if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
       if (h.list.some(x => x.kind.startsWith('wire'))) { const w = el('path', 'dx-wire'); handleNodes.set('wires', w); kids.push(w); }
+      for (const k of ['dash', 'd']) if (h[k] !== undefined) { const n = el('path', k === 'd' ? 'dx-rig' : 'dx-rig dx-rig-dash'); handleNodes.set(k, n); kids.push(n); }
       for (const x of h.list) {
-        const c = el('circle', `dx-handle dx-h-${x.look || x.kind}`);
-        c.setAttribute('r', '4.5');
+        const cls = `dx-handle dx-h-${x.look || x.kind}${x.on ? ' dx-on' : ''}`, mark = x.look === 'mark';
+        const c = el(x.line ? 'path' : mark ? 'g' : 'circle', cls);
+        if (mark) {
+          const ring = el('circle', 'dx-mark-ring'), sign = el('path', 'dx-mark-sign');
+          ring.setAttribute('r', '7.5');
+          sign.setAttribute('d', SIGNS[x.kind === 'follow' ? 'cross' : x.index || x.kind]);
+          c.append(ring, sign);
+        } else if (!x.line) c.setAttribute('r', '4.5');
         c.dataset.key = x.key;
+        if (x.help) c.dataset.help = x.help;
         handleNodes.set(x.key, c);
         kids.push(c);
       }
@@ -654,7 +1013,14 @@ export function createDrawEdit({ host, game, api }) {
       handleNodes.get('box').setAttribute('d', pathOf([{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }], true) + h.stem);
     }
     handleNodes.get('wires')?.setAttribute('d', h.wires);
-    for (const x of h.list) { const c = handleNodes.get(x.key); c.setAttribute('cx', f1(x.p.x)); c.setAttribute('cy', f1(x.p.y)); }
+    for (const k of ['dash', 'd']) handleNodes.get(k)?.setAttribute('d', h[k] || '');
+    for (const x of h.list) {
+      const c = handleNodes.get(x.key);
+      if (x.help && c.dataset.help !== x.help) c.dataset.help = x.help;
+      if (x.line) c.setAttribute('d', pathOf(x.line));
+      else if (x.look === 'mark') c.setAttribute('transform', `translate(${f1(x.p.x)} ${f1(x.p.y)})`);
+      else { c.setAttribute('cx', f1(x.p.x)); c.setAttribute('cy', f1(x.p.y)); }
+    }
   }
 
   /* ----- selection ----- */
@@ -1026,7 +1392,7 @@ export function createDrawEdit({ host, game, api }) {
     if (fs?.target && gone.has(fs.target) && comps(fs.target)) {
       const B = comps(fs.target).transform;
       out = structuredClone(C);
-      out.forceSource.at = rpt(add(pt(B?.pos), rot(pt(fs.at), num(B?.rotation))));
+      out.forceSource.at = rpt(forceTail(fs));
       if (fs.space === 'local' && fs.force) out.forceSource.force = rpt(rot(pt(fs.force), num(B?.rotation)));
       delete out.forceSource.target;
     }
@@ -1686,6 +2052,29 @@ export function createDrawEdit({ host, game, api }) {
     });
   }
 
+  // a line pulled from a handle onto a part: find(point) names the part it would land on; click: a press that never moved
+  function pullTo(e, start, find, drop, click) {
+    const seen = data;
+    let over = null;
+    const mark = id => {
+      const node = id ? nodes.get(topOf(id)) : null;
+      if (node === over) return;
+      over?.g.classList.remove('dx-picked', 'dx-over');
+      over = node;
+      over?.g.classList.add('dx-picked', 'dx-over');
+    };
+    const clear = () => { mark(null); showDraft(null); };
+    begin(e, {
+      move(q) { if (data !== seen) return; mark(find(q)); showDraft(pathOf([start, q]) + ringD(q, 4.5)); },
+      up(q, ev, went) {
+        clear();
+        if (!went || dist(q, localPx(e)) < 12) return click?.();
+        if (readScene() && sync() && data.ents === seen.ents) drop(q, ev);
+      },
+      cancel: clear
+    });
+  }
+
   // moving the chosen parts: Shift keeps to the horizontal or the vertical, Alt drags copies and leaves them
   // click: what a press that never moved does
   function dragParts(e, ids, name, click) {
@@ -1722,7 +2111,8 @@ export function createDrawEdit({ host, game, api }) {
     if (e.pointerType === 'mouse' || picking || !selected.length || !data) return null;
     const q = localPx(e);
     let best = null, least = TOUCH_REACH;
-    for (const h of allHandles().list) { const d = dist(h.p, q); if (d < least) { least = d; best = h.key; } }
+    // (a line is meant only where no dot is as near)
+    for (const h of allHandles().list) { const d = h.p ? dist(h.p, q) : alongLine(q, h.line).d + 5; if (d < least) { least = d; best = h.key; } }
     return best;
   }
   // (a touch that misses the overlay altogether never reaches onDown: it is caught on its way to the page)
@@ -1807,8 +2197,24 @@ export function createDrawEdit({ host, game, api }) {
     if (h.kind === 'wire' || h.kind === 'wire-end') return dragWire(e, h);
     if (!data.ents[id]) return;
     const C = data.ents[id].components, px = localPx(e);
+    // (a finger never taps quite still)
+    const tap = run => begin(e, { move() {}, up(q) { if (dist(q, px) < 12) run(); } });
+    if (h.kind === 'lock') return tap(() => toggle(id, 'dynamicBody', h.index));
+    if (h.kind === 'wall' && e.pointerType === 'touch') return tap(() => setWall(id, h.index));
+    if (h.kind === 'wall') return dragParts(e, [id], T('Move'), () => setWall(id, h.index));
+    if (h.kind === 'bend' || h.kind === 'ray') return turnAbout(e, id, h);
+    if (h.kind === 'frame') return sizeFrame(e, id, h);
+    if (h.kind === 'side') {
+      const other = pinParts(C)[1 - h.index]?.p.body, find = q => bodiesAt(q).find(b => b.id !== other) || null;
+      return pullTo(e, h.centre, q => find(q)?.id, q => { const next = heldBy(id, h.index, find(q)); if (next) write(next, fieldName('pinJoint', 'parts[].body')); });
+    }
+    if (h.kind === 'set') {
+      const find = q => bodiesAt(q).map(b => b.id).find(x => x !== id && data.ents[x]) || null, x = e.clientX, y = e.clientY;
+      return pullTo(e, h.p, find, (q, ev) => { const to = find(q); if (to) passThrough(id, to, ev.clientX, ev.clientY); }, () => api.menu(x, y, [{ head: 'Collision set' }, ...setItems(id)]));
+    }
     // the dot keeps its place under the pointer, however far off its middle it was taken
     const grab = sub(h.p, px);
+    if (h.kind === 'follow') return drag(e, [id], q => followed(id, h, add(q, grab)), h.index === 'at' ? fieldName('follow', 'target') : fieldName('follow', 'frameAt'), q => followed(id, h, add(q, grab), true));
     if (h.kind === 'end') return drag(e, [id], q => looseEnd(id, h, add(q, grab)), T(END_MOVES[h.name]), q => droppedEnd(id, h, add(q, grab)));
     if (h.kind === 'turn') {
       const o = screen(pt(C.transform ? C.transform.pos : C.instance.at)), was = num((C.transform || C.instance).rotation);
@@ -2000,6 +2406,19 @@ export function createDrawEdit({ host, game, api }) {
     else if (under) out.push(entry('Pin to what is under it', 'pin', 'Joins it at its middle to the body below', later(id, () => { const u = pinnable(id); if (u) makePin(u.px, u.pair); })));
     const edge = px && !onCorner && C.transform ? edgeAt(C, px) : null;
     if (edge) out.push(entry('Add a corner here', 'cornerAdd', 'Puts one more corner on this edge, to drag', later(id, () => addCorner(id, edge))));
+    if (C.dynamicBody && !C.rope) for (const [prop, off, on] of LOCKS) {
+      const [label, icon, help] = C.dynamicBody[prop] === true ? on : off;
+      out.push(entry(label, icon, help, later(id, () => toggle(id, 'dynamicBody', prop))));
+    }
+    if (bendOf(C)) out.push(C.bend.limit === false
+      ? entry('Hold the bend in a range', 'angle', 'The two parts turn only so far against each other; drag the range on the page.', later(id, () => toggle(id, 'bend', 'limit')))
+      : entry('Let it bend freely', 'angle', 'The two parts turn all the way round; the range is kept for later.', later(id, () => toggle(id, 'bend', 'limit'))));
+    if (touchesThings(C) && C.transform) out.push({ ...entry('Collision set', 'overlap', 'Parts in one set pass through each other and still collide with the rest'), items: setItems(id) });
+    if (C.collisionGroup) out.push(entry('Add a part to it', 'pointer', 'Then click the part that should be in this set.', later(id, () => pickMate(id))));
+    if (C.boundary) out.push({ ...entry('Walls', 'dashed', 'Which sides of the camera’s frame stop things'), items: SIDES.map(side => {
+      const on = wallOn(C, side);
+      return entry(WALLS[side][0], on ? 'check' : WALLS[side][1], on ? 'It stops things. Click to take it away.' : 'Things leave the page here. Click to put a wall.', later(id, () => setWall(id, side)));
+    }) });
     const groups = DRAW_GROUPS.map(g => ({ g, names: Object.keys(DRAW_COMPONENTS).filter(n => DRAW_COMPONENTS[n].group === g.id && canAdd(n, C)) })).filter(x => x.names.length);
     out.push({ ...entry('Add to it', 'plus', 'Gives this part something new: a motor, a button, a sound… What it needs comes with it.'), items: groups.map(({ g, names }) => ({
       ...entry(g.title, GROUP_ICONS[g.id] || 'plus', 'What can be added of this kind'),

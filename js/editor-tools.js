@@ -3215,6 +3215,8 @@ function uxDxSync() {
       T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake, note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last
       write: (key, patch, name) => { flushLiveUndoStep(); uxDxWrite(key, patch, name); },
+      // while a handle is dragged the panel's numbers follow it
+      draft: (id, components) => uxDx.mods.insp.previewDrawInspector(uxDrawRoot?.querySelector('[data-insp]'), id, components),
       // where a marquee may start: not on a placed object or its handles (those are dragged)
       empty: (e) => !e.target.closest?.('[data-h]') && !uxWorldHit(e),
       onSelect: (sel) => uxDxSelect(sel, true),

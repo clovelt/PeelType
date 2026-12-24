@@ -3871,6 +3871,26 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 .dx-edit .dx-wire { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
 .dx-edit .dx-h-wire { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; cursor: crosshair; }
 .dx-edit .dx-picked.dx-over > .dx-line { stroke-width: 2.5px; }
+/* what a pin or the camera shows besides its dots: solid for the values, dashed for what they hang on */
+.dx-edit .dx-rig { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
+.dx-edit .dx-rig-dash { stroke-dasharray: 2 3; }
+/* handles that are a line: a wall of the frame, the arc of a bend */
+.dx-edit :is(.dx-h-wall, .dx-h-arc) { fill: none; stroke: var(--ux-accent, #1f6f52); stroke-opacity: 0; stroke-width: 16px; pointer-events: stroke; }
+.dx-edit .dx-h-arc { cursor: grab; }
+@media (hover: hover) { .dx-edit:not(.dx-dragging) :is(.dx-h-wall, .dx-h-arc):hover { stroke-opacity: .18; } }
+.dx-edit :is(.dx-h-bend, .dx-h-ray) { cursor: grab; }
+.dx-edit :is(.dx-h-frame-w, .dx-h-frame-e) { cursor: ew-resize; }
+.dx-edit :is(.dx-h-frame-n, .dx-h-frame-s) { cursor: ns-resize; }
+.dx-edit :is(.dx-h-frame-nw, .dx-h-frame-se) { cursor: nwse-resize; }
+.dx-edit :is(.dx-h-frame-ne, .dx-h-frame-sw) { cursor: nesw-resize; }
+/* a mark that switches something: open while off, filled while on */
+.dx-edit .dx-mark-ring { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; }
+.dx-edit .dx-mark-sign { stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; }
+.dx-edit .dx-on > .dx-mark-ring { fill: var(--ux-accent, #1f6f52); stroke: #fff; stroke-width: 1px; }
+.dx-edit .dx-on > .dx-mark-sign { stroke: #fff; }
+/* the others of the chosen part's collision set */
+.dx-edit .dx-mate { color: var(--ux-accent, #1f6f52); }
+.dx-edit .dx-mate > .dx-line { opacity: 1; stroke-dasharray: 2 3; }
 .dx-edit .dx-draft .dx-line { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
 
 /* a create tool takes the whole page */

@@ -315,9 +315,9 @@ export const DRAW_UNITS = {
 };
 
 // ---- names ----
-// which component names a part, the most telling first: a body with a polygon is a "Polygon", not a "Point"
-const WORD_ORDER = ['motor', 'pinJoint', 'link', 'angle', 'pointOnLine', 'viewport', 'collisionGroup', 'group', 'instance',
-  'rope', 'polygon', 'box', 'circle', 'capsule', 'line', 'drawing', 'instantiator', 'forceSource', 'restart', 'transform'];
+// which component names a part, the most telling first: a part that carries a drawing is a "Drawing", whatever shape it collides as
+const WORD_ORDER = ['motor', 'pinJoint', 'link', 'angle', 'pointOnLine', 'viewport', 'collisionGroup', 'group', 'instance', 'drawing',
+  'rope', 'polygon', 'box', 'circle', 'capsule', 'line', 'instantiator', 'forceSource', 'restart', 'transform'];
 
 export function entityWord(components) {
   const has = components || {};

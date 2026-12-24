@@ -59,8 +59,8 @@ const ICONS = {
   soundPlayer: 'volume', collisionSound: 'bell', group: 'shapes', instance: 'layers', viewport: 'camera'
 };
 // what a part is, for its icon: what it does (a button, a sensor) before the shape it has
-const KIND_ORDER = ['motor', 'pinJoint', 'link', 'angle', 'pointOnLine', 'viewport', 'collisionGroup', 'group', 'instance', 'sensor', 'onPress',
-  'rope', 'polygon', 'box', 'circle', 'capsule', 'line', 'drawing', 'instantiator', 'forceSource', 'restart', 'soundPlayer'];
+const KIND_ORDER = ['motor', 'pinJoint', 'link', 'angle', 'pointOnLine', 'viewport', 'collisionGroup', 'group', 'instance', 'sensor', 'onPress', 'drawing',
+  'rope', 'polygon', 'box', 'circle', 'capsule', 'line', 'instantiator', 'forceSource', 'restart', 'soundPlayer'];
 const partIcon = (components) => ICONS[KIND_ORDER.find((n) => Object.hasOwn(components || {}, n))] || (Object.hasOwn(components || {}, 'transform') ? 'point' : 'dot');
 const icon = (api, name) => api.icon?.(name) || '';
 // a button that shows an icon: its words are there for a screen reader, the search box and the right-click menu
@@ -750,6 +750,16 @@ export function renderDrawInspector(root, model, api) {
     if (focused) [...root.querySelectorAll('[data-key]')].find((el) => el.dataset.key === focused)?.focus({ preventScroll: true });
   } else sync(st);
   api.numbers?.();
+}
+
+// The values of the part shown while it is dragged on the page: only what the fields say moves, nothing is kept.
+// components null: as the part is.
+export function previewDrawInspector(root, id, components) {
+  const st = root && inspectors.get(root);
+  if (!st?.model || st.model.id !== id || !st.comps) return;
+  const real = st.comps;
+  st.comps = components || real;
+  try { sync(st); } finally { st.comps = real; }
 }
 
 // ---- the list of parts ----

@@ -2192,6 +2192,7 @@ function mountIngrown() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   ingrownGame = createIngrownGame(layer, cfg, {
+    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -2230,6 +2231,7 @@ function mountTapeworm() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   tapewormGame = createTapewormGame(layer, cfg, {
+    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),

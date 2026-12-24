@@ -21,6 +21,7 @@
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { createLetterWorld } from './letter-world.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -107,6 +108,7 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createTapewormGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
+  const onWorld = hooks.letters === 'new'; // the tapeworm's, the hairs' and the loose pieces' letters in the shared letter world (a test switch: ?letters=new)
   let cfg = normalizeTapewormConfig(rawConfig || {}, lang);
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
@@ -321,6 +323,29 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     if (pa) { b.x -= dx * k; b.y -= dy * k; } else if (pb) { a.x += dx * k; a.y += dy * k; }
     else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; b.x -= dx * k * 0.5; b.y -= dy * k * 0.5; }
   }
+  // A strand (the tapeworm, a hair, a loose piece) as particles and links of the letter world, set to do what
+  // integrate() and link() do here: one step a tick, the links solved ITER times in order, no friction. Its nodes
+  // become the particles (the same objects: x, y, px, py, pin, held). Each strand has its own world, so they are
+  // stepped one after another as before; it is made again if the strand gets other letters. Contacts between loose
+  // pieces, the floor, the hole and the body stay in this file.
+  function worldOf(c, gmul) {
+    if (c.world && c.worldNodes === c.nodes) return c.world;
+    const world = createLetterWorld({ gravity: 0.15 * cfg.gravity * gmul, damping: DAMP, substeps: 1, iterations: ITER, maxSpeed: 40, sleep: false, inOrder: true }); // (inOrder: no contacts here, so no grid is built)
+    for (const p of c.nodes) { const q = world.add(p.x, p.y, { r: 0, friction: 0, mask: 0 }); world.particles[world.particles.length - 1] = Object.assign(p, { ...q, ...p }); }
+    c.rest.forEach((rest, i) => world.link(c.nodes[i], c.nodes[i + 1], { rest }));
+    c.worldNodes = c.nodes;
+    return (c.world = world);
+  }
+  // one tick of it. moved(): the letters have just moved, the links are not solved yet. each(): before each pass.
+  function stepWorld(c, gmul, moved, each) {
+    const world = worldOf(c, gmul);
+    for (const p of c.nodes) if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; }
+    world.pass = (_, it) => {
+      if (!it) { for (const p of c.nodes) if (p.held && !p.pin) { p.x = p.held.x; p.y = p.held.y; } moved?.(); } // (held: exactly at the hand)
+      each?.();
+    };
+    world.step();
+  }
   // The hole: a hand-drawn ellipse in the floor under the crack (straight strokes, fixed seed).
   // Its middle line is the floor; what passes over it falls in, and what is inside shows only
   // through the opening, fading into the dark, and is gone past its front lip.
@@ -454,7 +479,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         if (d > worm.out || i === 0) p.pin = { x: ex, y: ey - Math.max(0, d - worm.out) };
         else if (p.pin) { p.pin = null; p.px = p.x + fr(-0.4, 0.4); p.py = p.y - F * 0.13; } // just came out, still moving down (and a touch sideways, so it sways)
       }
-      integrate(worm, 1);
+      if (!onWorld) integrate(worm, 1);
       // it wriggles on its own: a wave running down what is out, more the more hairs have been
       // plucked. Touched or held, it is startled (agit): it squirms harder and faster, the more so
       // the faster it is dragged, and calms down over a couple of seconds.
@@ -465,15 +490,20 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       } else { worm.lastHeld = null; worm.agit = (worm.agit || 0) * 0.996; }
       const ag = worm.agit || 0, m = clamp(plucked / collapseAfter());
       worm.ph = (worm.ph || 0) + (3.6 + 6 * ag) / TICK;
-      if (m > 0 || ag > 0.01) {
+      const wriggle = () => {
+        if (!(m > 0 || ag > 0.01)) return;
         const lam = F * (1.6 - 0.4 * Math.min(1, ag)), amp = F * 0.002 * ((0.15 + 0.85 * m) + 2.2 * ag);
         for (let i = 1; i < nn; i++) {
           const p = worm.nodes[i]; if (p.pin || p.held) continue;
           const u = worm.out - worm.dOut[i], taper = clamp(u / (F * 2.5));
           p.x += amp * taper * (Math.sin(worm.ph - u / lam) + 0.4 * Math.sin(worm.ph * 1.7 + u / (lam * 0.7) + 1.1));
         }
+      };
+      if (onWorld) stepWorld(worm, 1, wriggle);
+      else {
+        wriggle();
+        for (let it = 0; it < ITER; it++) for (let i = 0; i < nn - 1; i++) link(worm.nodes[i], worm.nodes[i + 1], worm.rest[i]);
       }
-      for (let it = 0; it < ITER; it++) for (let i = 0; i < nn - 1; i++) link(worm.nodes[i], worm.nodes[i + 1], worm.rest[i]);
       // what is out stays out: it can't swing back up into the body
       for (let i = 0; i < nn; i++) {
         const p = worm.nodes[i]; if (p.pin || p.held) continue;
@@ -494,7 +524,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       if (!h.rooted) continue;
       const R = curve.nodes[h.rootIdx], gr = h.grow < 1 ? (h.grow = Math.min(1, h.grow + 1 / (0.9 * TICK))) : 1;
       const ge = gr * gr * (3 - 2 * gr); // growing in, eased
-      integrate(h, h.g);
+      if (!onWorld) integrate(h, h.g);
       // its rest pose sways about the root: very slightly on its own, a quick wiggle when hovered
       const ht = tickNo / TICK, ph = h.idx * 1.7;
       h.hov = (h.hov || 0) * 0.993;
@@ -503,18 +533,29 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
         const a = sway * (0.35 + 0.65 * i / Math.max(1, h.nodes.length - 1)), ca = Math.cos(a), sa = Math.sin(a);
         return { x: R.x + (h.off[i].x * ca - h.off[i].y * sa) * ge, y: R.y + (h.off[i].x * sa + h.off[i].y * ca) * ge };
       };
-      if (!h.nodes.some(p => p.held)) h.nodes.forEach((p, i) => { // spring back towards its rest pose
-        const k = gr < 1 ? 0.3 : 0.06, q = restAt(i);
-        p.x += (q.x - p.x) * k; p.y += (q.y - p.y) * k;
-      });
+      const springBack = () => {
+        if (!h.nodes.some(p => p.held)) h.nodes.forEach((p, i) => { // spring back towards its rest pose
+          const k = gr < 1 ? 0.3 : 0.06, q = restAt(i);
+          p.x += (q.x - p.x) * k; p.y += (q.y - p.y) * k;
+        });
+      };
       // the hair is held in the skin by its first letter (the end nearest the line): that letter stays
       // put, and pulling the rest stretches the hair until it comes out
       const r0p = restAt(0);
-      for (let it = 0; it < ITER; it++) {
+      const holdRoot = () => {
         const p0 = h.nodes[0];
         if (!p0.held) { p0.x = r0p.x; p0.y = r0p.y; }
         else { p0.x = r0p.x + (p0.held.x - r0p.x) * 0.45; p0.y = r0p.y + (p0.held.y - r0p.y) * 0.45; } // held by its root letter: the skin gives a little
-        for (let i = 0; i < h.nodes.length - 1; i++) link(h.nodes[i], h.nodes[i + 1], h.rest[i] * ge);
+      };
+      if (onWorld) {
+        worldOf(h, h.g).links.forEach((l, i) => { l.rest = h.rest[i] * ge; });
+        stepWorld(h, h.g, springBack, holdRoot);
+      } else {
+        springBack();
+        for (let it = 0; it < ITER; it++) {
+          holdRoot();
+          for (let i = 0; i < h.nodes.length - 1; i++) link(h.nodes[i], h.nodes[i + 1], h.rest[i] * ge);
+        }
       }
       // dragged far enough from where it rests, in any direction: it comes out. Held near its
       // root it comes out after a short tug; held by the far end, the hair bends first
@@ -537,8 +578,14 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       // loose letters ease back upright, like PeelType's peeled letters
       if (s.delay === undefined) for (let i = 0; i < s.nodes.length; i++) { const p = s.nodes[i]; if (p.a === undefined) p.a = alongAngle(s, i); else if (p.a) p.a = Math.abs(p.a) < 1e-3 ? 0 : wrapA(p.a) * ANGLE_EASE; }
       if (!s.nodes.some(p => p.held) && s.still > TICK) continue; // resting
-      const m = integrate(s, 1);
-      for (let it = 0; it < ITER; it++) for (let i = 0; i < s.nodes.length - 1; i++) link(s.nodes[i], s.nodes[i + 1], s.rest[i]);
+      let m = 0;
+      if (onWorld) {
+        for (const p of s.nodes) if (!p.pin && !p.held) m += Math.hypot((p.x - p.px) * DAMP, (p.y - p.py) * DAMP); // how fast it was moving, as integrate() tells
+        stepWorld(s, 1);
+      } else {
+        m = integrate(s, 1);
+        for (let it = 0; it < ITER; it++) for (let i = 0; i < s.nodes.length - 1; i++) link(s.nodes[i], s.nodes[i + 1], s.rest[i]);
+      }
       collide(s); bounds(s);
       s.still = !s.nodes.some(p => p.held) && m < 0.02 * s.nodes.length ? (s.still || 0) + 1 : 0;
     }
@@ -980,6 +1027,9 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     setEditTool(tool) { editTool = ['curve', 'hairs', 'anchor'].includes(tool) ? tool : 'off'; editDrag = null; if (ptr) { ptr.node.held = null; ptr = null; } build(); },
     get editTool() { return editTool; },
     select(i) { editSel = i; },
-    debug: () => ({ W, H, F, stage, plucked, fail: fail && { t: +fail.t.toFixed(2), snow: fail.snow }, samples: Object.keys(samples), pull: wormPull(), gape, trem: cheeks.map(c => c.level), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
+    debug: () => ({ letters: onWorld ? 'new' : 'old',
+      // unrounded, for recorded comparisons
+      at: { worm: worm ? worm.nodes.map(p => [p.x, p.y]) : [], hairs: hairs.map(h => h.nodes.map(p => [p.x, p.y])), strands: strands.map(s => s.nodes.map(p => [p.x, p.y])), curve: curve ? curve.nodes.map(p => [p.x, p.y]) : [] },
+      W, H, F, stage, plucked, fail: fail && { t: +fail.t.toFixed(2), snow: fail.snow }, samples: Object.keys(samples), pull: wormPull(), gape, trem: cheeks.map(c => c.level), crackIdx, lineDev: Math.max(...curve.nodes.map((p, i) => Math.hypot(p.x - curvePts[i].x, p.y - curvePts[i].y))), collapsed, collapseAfter: collapseAfter(), hairs: hairs.map(h => ({ text: h.glyphs.map(q => q.ch).join(''), root: curvePts[h.rootIdx], tip: h.nodes[h.nodes.length - 1], first: { x: h.nodes[0].x, y: h.nodes[0].y } })), worm: worm && { out: worm.out, len: worm.len, target: worm.target, text: worm.glyphs.map(q => q.ch).join(''), n: worm.glyphs.length, top: worm.nodes[0], bottom: worm.nodes[worm.nodes.length - 1] }, strands: strands.length, pieces: strands.map(s => s.glyphs.map(q => q.ch).join("") + " " + Math.round(s.nodes[0].x) + ">" + Math.round(s.nodes[s.nodes.length - 1].x)), curveN: curvePts.length })
   };
 }

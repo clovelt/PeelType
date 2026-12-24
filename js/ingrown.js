@@ -37,6 +37,7 @@
 // one full-bleed canvas and its rAF loop, and sleeps while off-screen.
 
 import { createGlyphAtlas } from './glyph-atlas.js';
+import { createLetterWorld } from './letter-world.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -205,6 +206,7 @@ function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } cat
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeIngrownConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
+  const onWorld = hooks.letters === 'new'; // the letters that are out, in the shared letter world (a test switch: ?letters=new)
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   let INK, PALE, INK_S, PALE_S, duo = false; // duo: a colour scheme, two colours only (no reds; the pale lines are ink thinned with paper)
@@ -561,6 +563,35 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     for (const r of rounds.values()) { bottom = Math.max(bottom, r.y1); if (x >= r.x0 - 2 && x <= r.x1 + 2 && r.y1 >= y - F) best = Math.min(best, r.y1); }
     return (best === Infinity ? (bottom === -Infinity ? H : bottom) : best) - 6;
   }
+  // what holds a chain, after each pass over its links: the pores it goes into and the hand
+  function hold(c) {
+    const i0 = c.i0 || 0, N = c.n, nodes = c.nodes, gl = c.glyphs;
+    if (c.pore && N > i0) anchorTo(nodes[N - 1], c.pore.x, c.pore.y, K * Math.max(0, c.pore.s - gl[N - 1].sc));
+    if (c.poreA && N > i0) anchorTo(nodes[i0], c.poreA.x, c.poreA.y, K * Math.max(0, gl[i0].sc - c.poreA.s));
+    if (c.grip) pinGrip(c);
+  }
+  // A chain as particles and links of the letter world, set to do what tickChain's own loop does: one step a
+  // tick, the links solved ITER times in order, hold() after each pass, no friction. Its nodes become the
+  // particles (the same objects). Each chain has its own world, so they are stepped one after another as before;
+  // it is made again when letters come out or leave. Contacts, the floor and the walls stay in this file.
+  function worldOf(c) {
+    const i0 = c.i0 || 0, ps = c.world?.particles;
+    let same = ps && ps.length === c.n - i0;
+    for (let i = i0; same && i < c.n; i++) same = ps[i - i0] === c.nodes[i];
+    if (same) return c.world;
+    const world = createLetterWorld({ damping: DAMP, substeps: 1, iterations: ITER, maxSpeed: 40, sleep: false, inOrder: true }); // (inOrder: no contacts here, so no grid is built)
+    for (let i = i0; i < c.n; i++) { const p = c.nodes[i], q = world.add(p.x, p.y, { r: 0, friction: 0, mask: 0 }); world.particles[world.particles.length - 1] = Object.assign(p, { ...q, ...p }); }
+    for (let i = i0; i < c.n - 1; i++) world.link(c.nodes[i], c.nodes[i + 1], { rest: 0 }); // (the rests are set each tick: they follow the letter size)
+    return (c.world = world);
+  }
+  function stepWorld(c, gravity) {
+    const world = worldOf(c), i0 = c.i0 || 0, gl = c.glyphs;
+    world.gravity = gravity;
+    world.links.forEach((l, j) => { l.rest = K * (gl[i0 + j + 1].sc - gl[i0 + j].sc); });
+    world.pass = (_, it) => { if (it) hold(c); };
+    world.step();
+    hold(c);
+  }
   let wallL = 0, wallR = 1;
   function tickChain(c) {
     const i0 = c.i0 || 0, N = c.n, nodes = c.nodes, gl = c.glyphs, gr = c.stiff ? 0 : 0.15 * cfg.gravity * (c.bridge ? 0.15 : 1); // a curve held by two pores keeps its shape
@@ -568,16 +599,17 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     for (let i = i0; i < N; i++) {
       const p = nodes[i];
       let vx = (p.x - p.px) * DAMP, vy = (p.y - p.py) * DAMP; const sp = Math.hypot(vx, vy);
-      if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
-      p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gr;
+      if (!onWorld) { // (the letter world moves them itself, in stepWorld)
+        if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
+        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gr;
+      }
       if (p.a) p.a = Math.abs(p.a) < 1e-3 ? 0 : wrapA(p.a) * ANGLE_EASE;
       motion += sp;
     }
-    for (let it = 0; it < ITER; it++) {
+    if (onWorld) stepWorld(c, gr);
+    else for (let it = 0; it < ITER; it++) {
       for (let i = i0; i < N - 1; i++) link(nodes[i], nodes[i + 1], K * (gl[i + 1].sc - gl[i].sc));
-      if (c.pore && N > i0) anchorTo(nodes[N - 1], c.pore.x, c.pore.y, K * Math.max(0, c.pore.s - gl[N - 1].sc));
-      if (c.poreA && N > i0) anchorTo(nodes[i0], c.poreA.x, c.poreA.y, K * Math.max(0, gl[i0].sc - c.poreA.s));
-      if (c.grip) pinGrip(c);
+      hold(c);
     }
     if (!c.stiff) collide(c);
     const p0 = nodes[i0];
@@ -1233,6 +1265,9 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     get editTool() { return editTool; },
     select(lineIdx) { editSel = lineIdx; },
     showPatch(idx) { if (!(idx >= 0)) return; previewPatch = idx; restart(idx); },
-    debug: () => ({ level, W, H, F, S, pain, stun, finished, cam: { ...cam }, panning: !!pan, rounds: [...rounds.keys()], strands: strands.map(s => ({ text: s.text, n: s.n, grip: !!s.grip, maxY: Math.max(...s.nodes.map(p => p.y)) })), hairs: hairs.map(h => ({ round: h.round, type: h.type, state: h.state, ext: h.ext, sA: h.sA, L: h.L, text: h.text, cover: h.cover, hole: { x: h.hole.x, y: h.hole.y }, holeA: h.holeA ? { x: h.holeA.x, y: h.holeA.y } : null, bridge: !!h.bridge, surface: !!h.surface, snags: h.snags.slice(), n: h.n, i0: h.i0 || 0, appear: h.appear })) })
+    debug: () => ({ letters: onWorld ? 'new' : 'old',
+      // unrounded, for recorded comparisons
+      at: { hairs: hairs.map(h => h.nodes.slice(h.i0 || 0, h.n).map(p => [p.x, p.y])), strands: strands.map(s => s.nodes.map(p => [p.x, p.y])) },
+      level, W, H, F, S, pain, stun, finished, cam: { ...cam }, panning: !!pan, rounds: [...rounds.keys()], strands: strands.map(s => ({ text: s.text, n: s.n, grip: !!s.grip, maxY: Math.max(...s.nodes.map(p => p.y)) })), hairs: hairs.map(h => ({ round: h.round, type: h.type, state: h.state, ext: h.ext, sA: h.sA, L: h.L, text: h.text, cover: h.cover, hole: { x: h.hole.x, y: h.hole.y }, holeA: h.holeA ? { x: h.holeA.x, y: h.holeA.y } : null, bridge: !!h.bridge, surface: !!h.surface, snags: h.snags.slice(), n: h.n, i0: h.i0 || 0, appear: h.appear })) })
   };
 }

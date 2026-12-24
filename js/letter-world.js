@@ -60,6 +60,7 @@ export function createLetterWorld(opt = {}) {
     iterations: opt.iterations ?? 1, // passes over the links in each substep (a long taut string between two pins needs many)
     inOrder: opt.inOrder ?? false, // particle pairs met in the order they were added, not by the grid (a few hundred at most)
     samePlace: opt.samePlace ?? 1e-9, // two particles closer than this (distance squared, px²) have no direction apart: left as they are
+    pass: null, // (w, it) => …, called before each pass over the links (it 0: the particles have just moved): a scene's own nudges and held ends
     between: null // (w) => …, called after every 8th pass over the links and after the last one: a scene's own solid shapes, which a taut line must not be pulled through
   };
 
@@ -535,7 +536,7 @@ export function createLetterWorld(opt = {}) {
           p.x += cx; p.y += cy;
         }
       }
-      for (let it = 0; it < w.iterations; it++) { solveLinks(); if (w.between && (it % 8 === 7 || it === w.iterations - 1)) w.between(w); }
+      for (let it = 0; it < w.iterations; it++) { if (w.pass) w.pass(w, it); solveLinks(); if (w.between && (it % 8 === 7 || it === w.iterations - 1)) w.between(w); }
       solveTris();
       solveGroups();
       collide();

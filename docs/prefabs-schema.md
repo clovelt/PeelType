@@ -426,7 +426,7 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
 3. and 4. are in §8b, "Runtime rules".
 5. No change needed. `LAYOUTS` shrinks as step 4 moves each piece.
 
-**Found in step 4 (Spaghetti):** the whole kitchen now comes from `js/pasta-world.js`, and `LAYOUTS` is gone. Each piece was committed on its own (69d6654 pot + water, 604f94d faucet, ff68e87 plate, caaea9c packet, 0421596 counters). After each one, the 40 seeded shots were identical to the references taken before the port.
+**Found in step 4 (Spaghetti):** the whole kitchen now comes from `js/pasta-world.js`, and `LAYOUTS` is gone. Each piece was committed on its own (6d37859 pot + water, ef097f5 faucet, a8179d8 plate, d482b8b packet, 6e84360 counters). After each one, the 40 seeded shots were identical to the references taken before the port.
 
 6. **Ellipse strokes.** The plate is drawn as one ellipse, so its drawing has `{ "ellipse": [cx, cy, rx, ry] }` as a stroke. `validateWorld` rejects it ("needs 2+ points"). Proposal: a stroke is either `points` or `ellipse`.
 7. **`floor {}`** (new component): a counter is a floor across the whole screen at the entity's height. It isn't drawn. The counters are instances of a `counter` scene. Two of them exist only on the upright phone, written as `layouts.wide.hidden` + `layouts.low.hidden`. An instance-level `hidden: true` with `layouts.tall.hidden: false` would read better.

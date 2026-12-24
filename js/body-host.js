@@ -82,6 +82,19 @@ function shapePath(c) {
   return p;
 }
 
+// a circle's, box's or capsule's path is the same until one of its numbers changes: kept with those numbers
+// (a polygon or a line is built each time: looking through its points costs what building it does)
+const shapes = new WeakMap();
+function keptShape(c) {
+  const s = c.circle || c.box || c.capsule;
+  if (!s) return shapePath(c);
+  const kind = c.circle ? 0 : c.box ? 1 : 2, a = kind === 0 ? s.radius : kind === 1 ? s.width : s.length, b = kind === 0 ? 0 : kind === 1 ? s.height : s.radius;
+  const r = s.rotation, x = s.offset?.x, y = s.offset?.y;
+  let k = shapes.get(s);
+  if (!k || k.kind !== kind || k.a !== a || k.b !== b || k.r !== r || k.x !== x || k.y !== y) shapes.set(s, k = { kind, a, b, r, x, y, path: shapePath(c) });
+  return k.path;
+}
+
 // ── sound: his player. A sound is a clip, or an audio event: one of a few clips (never the same twice
 // running), its own volume (dB) and rate, each with a little chance. At most 32 at once. ──
 const GAIN_FLOOR = -60, VOICES = 32, GLIDE = 0.02;
@@ -195,7 +208,11 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   const sound = makeSound(audio, id => assets[id]);
 
   // parts whose drawing bends (his `deformable`, js/body-deform.js); how, unless the scene says, is his way
-  const deformer = createDeformer({ stateOf: sc => physics.build(sc, settings), assetOf: id => assets[id] });
+  // (the solver state a pin's or a link's place is read from: the scene does not change while it is drawn, so
+  // one frame builds it once for all its bending parts; outside a frame it is built each time it is asked)
+  let drawing = null; // { state } while draw() runs
+  const stateNow = sc => (drawing && sc === scene ? (drawing.state ||= physics.build(sc, settings)) : physics.build(sc, settings));
+  const deformer = createDeformer({ stateOf: stateNow, assetOf: id => assets[id] });
   const bendOf = (sc, id) => deformer.bend(sc, id, settings.anchorWeights);
   const systems = createSystems({
     inkAt: (sc, id, p) => pointOnInk(sc, id, p, ref => assets[ref], bendOf(sc, id)),
@@ -269,6 +286,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
 
   // ── one tick: his systems in his order, physics among them ──
   function tick(dt = 1 / 60, pointers = []) {
+    drawing = null;
     if (pending) return lastResult;
     frame(); // pointers are read through the frame as it is before the tick
     sound.sync();
@@ -334,6 +352,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
     const base = [dpr * toPx[0], dpr * toPx[1], dpr * toPx[2], dpr * toPx[3], dpr * toPx[4], dpr * toPx[5]];
     g.save();
     g.lineJoin = 'round'; g.lineCap = 'round';
+    drawing = { state: null };
     for (const id of drawOrder()) {
       const c = scene.entities[id]?.components, gr = c?.graphic;
       if (!c || gr.visible === false) continue;
@@ -351,7 +370,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
         }
       }
       if (c.filled && !c.drawing) { // a plain shape drawn as it collides
-        const path = shapePath(c);
+        const path = keptShape(c);
         if (path) {
           g.globalAlpha = look === 'ink' ? alpha : 1;
           if (look === 'ink') { g.strokeStyle = ink; g.lineWidth = lineWidth * dpr / scale; g.stroke(path); }
@@ -381,6 +400,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       }
       g.globalAlpha = 1;
     }
+    drawing = null;
     g.restore();
   }
 

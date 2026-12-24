@@ -48,14 +48,22 @@ const readPath = (data, path) => {
   }
   return node;
 };
+// (a path is split once: the same few are written every tick)
+const split = new Map();
+const keysOf = path => {
+  let keys = split.get(path);
+  if (!keys) { if (split.size > 4000) split.clear(); split.set(path, keys = path.split('.')); }
+  return keys;
+};
 const writePath = (data, path, value) => {
-  const keys = path.split('.'), last = keys.pop();
+  const keys = keysOf(path), last = keys.length - 1;
   let node = data;
-  keys.forEach((key, i) => {
-    if (typeof node[key] !== 'object' || !node[key]) node[key] = /^\d+$/.test(keys[i + 1] ?? last) ? [] : {};
+  for (let i = 0; i < last; i++) {
+    const key = keys[i];
+    if (typeof node[key] !== 'object' || !node[key]) node[key] = /^\d+$/.test(keys[i + 1]) ? [] : {};
     node = node[key];
-  });
-  node[last] = value;
+  }
+  node[keys[last]] = value;
 };
 // his writes are checked against the prop's kind; a number that is not finite is not written
 const valid = v => {

@@ -1228,6 +1228,8 @@ export function createBodySolver() {
     }
   };
 
+  let movingStart = new Int32Array(0), movingSorted = new Int32Array(0); // the grid's buckets without the fixed hulls (findPairs)
+
   // ---------------------------------------------------------------------------------------------------------
   // begin 4: broadphase (hashed grid) into body-body contact pairs and sensor pairs
   // ---------------------------------------------------------------------------------------------------------
@@ -1308,14 +1310,30 @@ export function createBodySolver() {
       start += size;
     }
     for (let i = 0; i < count; i++) sorted[bucketCursor[bucketOf[i]]++] = i;
+    // a hull that never moves can only pair with one that does: for it, the same buckets with the moving hulls
+    // alone (in the same order), so that many fixed hulls are not tried against each other
+    let fixed = 0;
+    for (let i = 0; i < count; i++) fixed += hullStill[i];
+    const split = fixed > 32;
+    if (split) {
+      if (movingStart.length < buckets + 1) movingStart = new Int32Array(buckets + 1);
+      if (movingSorted.length < count) movingSorted = new Int32Array(count);
+      let m = 0;
+      for (let b = 0; b < buckets; b++) {
+        movingStart[b] = m;
+        for (let k = bucketStart[b], end = bucketStart[b + 1]; k < end; k++) if (hullStill[sorted[k]] === 0) movingSorted[m++] = sorted[k];
+      }
+      movingStart[buckets] = m;
+    }
     for (let i = 0; i < count; i++) {
       const bodyA = hullBody[i], gx = cellX[i], gy = cellY[i], swept = sweep[i], radius = hullRadius[i];
       const reach = broadReach[i], ax = worldCx[i], ay = worldCy[i], still = hullStill[i] === 1;
+      const from = split && still ? movingStart : bucketStart, list = split && still ? movingSorted : sorted;
       for (let ny = gy - 1; ny <= gy + 1; ny++) {
         for (let nx = gx - 1; nx <= gx + 1; nx++) {
           const bucket = (nx * 73856093 ^ ny * 19349663) & mask;
-          for (let k = bucketStart[bucket], end = bucketStart[bucket + 1]; k < end; k++) {
-            const j = sorted[k];
+          for (let k = from[bucket], end = from[bucket + 1]; k < end; k++) {
+            const j = list[k];
             if (j <= i || cellX[j] !== nx || cellY[j] !== ny) continue;
             // two hulls that never move and sense nothing: no pair, whatever the distance
             if (still && hullStill[j] === 1) continue;

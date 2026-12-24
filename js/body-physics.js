@@ -162,9 +162,21 @@ const cutRope = (points, segment) => {
   return { length, segments };
 };
 
+// a rope is asked for its cut several times a tick, and it is the same cut until its points or its piece change:
+// kept with the points it was made from, compared number by number (a point written in place is noticed).
+// Nothing writes into the segments of a cut.
+const cuts = new WeakMap();
+const keptCut = (points, segment) => {
+  let kept = cuts.get(points);
+  if (kept && kept.segment === segment && samePoints(kept.of, points)) return kept.cut;
+  kept = { segment, of: keepPoints(points), cut: cutRope(points, segment) };
+  cuts.set(points, kept);
+  return kept.cut;
+};
+
 // the rest layout, and where the segments are now (the saved pose, when it still has as many)
 const ropeLayout = (rope) => {
-  const { length, segments } = cutRope(rope.points ?? [], rope.segment ?? 0);
+  const { length, segments } = rope.points ? keptCut(rope.points, rope.segment ?? 0) : cutRope([], rope.segment ?? 0);
   const pose = rope.pose ?? [], posed = pose.length === segments.length && pose.length > 0;
   return { length, rest: segments, segments: posed ? pose : segments, posed };
 };

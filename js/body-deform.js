@@ -207,12 +207,14 @@ const ringsOf = area => {
 const facesOf = content => (content?.layers || []).flatMap(l => l?.faces || []).filter(f => f?.area?.points);
 const areasOf = content => facesOf(content).map(f => f.area);
 
-// a face's outline bent: its rings, cut short and moved
-export const bendArea = (area, map) => ringsOf(area).filter(r => r.length).map(ring => {
-  const run = subdivide([...ring, ring[0]], MAX_SEGMENT, map);
+// a face's rings cut short, where they rest; and bent: those points moved
+const cutArea = area => ringsOf(area).filter(r => r.length).map(ring => {
+  const run = subdivide([...ring, ring[0]], MAX_SEGMENT);
   run.pop();
   return run;
 });
+const movedRings = (cut, map) => cut.map(run => run.map(p => map(p)));
+export const bendArea = (area, map) => movedRings(cutArea(area), map);
 
 /* ---------- the diffusion weights: each anchor's share, spread through the ink ---------- */
 
@@ -1031,6 +1033,7 @@ function cholesky(pattern) {
   const solve = (rhs, out) => {
     const m = rhs.length / n;
     if (m !== wide) { wide = m; x = new Float64Array(n * m); }
+    if (m === 2) { solveTwo(rhs, out, x); return; }
     for (let j = 0; j < n; j++) for (let c = 0; c < m; c++) x[j * m + c] = rhs[perm[j] * m + c];
     for (let j = 0; j < n; j++) {
       const base = j * m, d = value[lowerAt[j]];
@@ -1050,6 +1053,29 @@ function cholesky(pattern) {
       for (let c = 0; c < m; c++) x[base + c] /= d;
     }
     for (let j = 0; j < n; j++) for (let c = 0; c < m; c++) out[perm[j] * m + c] = x[j * m + c];
+  };
+  // the same, with x and y written out (the only case the bending asks for): the same sums in the same order
+  const solveTwo = (rhs, out, x) => {
+    for (let j = 0; j < n; j++) { const p = perm[j] * 2; x[j * 2] = rhs[p]; x[j * 2 + 1] = rhs[p + 1]; }
+    for (let j = 0; j < n; j++) {
+      const base = j * 2, first = lowerAt[j], end = lowerAt[j + 1], d = value[first];
+      const a = x[base] / d, b = x[base + 1] / d;
+      x[base] = a; x[base + 1] = b;
+      for (let q = first + 1; q < end; q++) {
+        const to = row[q] * 2, v = value[q];
+        x[to] -= v * a; x[to + 1] -= v * b;
+      }
+    }
+    for (let j = n - 1; j >= 0; j--) {
+      const base = j * 2, first = lowerAt[j], end = lowerAt[j + 1], d = value[first];
+      let a = x[base], b = x[base + 1];
+      for (let q = first + 1; q < end; q++) {
+        const from = row[q] * 2, v = value[q];
+        a -= v * x[from]; b -= v * x[from + 1];
+      }
+      x[base] = a / d; x[base + 1] = b / d;
+    }
+    for (let j = 0; j < n; j++) { const p = perm[j] * 2; out[p] = x[j * 2]; out[p + 1] = x[j * 2 + 1]; }
   };
   return { factor, solve };
 }
@@ -1170,7 +1196,7 @@ function prepare({ points, triangles }) {
   return {
     n, points, triangles, inverse, cot, rowAt, column, base,
     factorisation: cholesky({ n, at: rowAt, column }), grid: bucket(points, triangles),
-    factorKey: '', b: new Float64Array(n * 2), before: new Float64Array(n * 2), copies: new Map(),
+    factorKey: '', b: new Float64Array(n * 2), before: new Float64Array(n * 2), copies: new Map(), found: new WeakMap(),
   };
 }
 
@@ -1274,7 +1300,8 @@ export function arapMap(made, handles, id) {
   const map = p => {
     solve();
     if (broken) return p;
-    const spot = spotOf(mesh, p.x, p.y);
+    let spot = mesh.found.get(p); // (the same point object comes back every frame: js/body-deform.js keeps the cut outlines)
+    if (spot === undefined) mesh.found.set(p, spot = spotOf(mesh, p.x, p.y) || null);
     if (!spot) return p;
     const i = mesh.triangles[spot.t * 3], j = mesh.triangles[spot.t * 3 + 1], k = mesh.triangles[spot.t * 3 + 2];
     return { x: spot.a * now[i * 2] + spot.b * now[j * 2] + spot.c * now[k * 2], y: spot.a * now[i * 2 + 1] + spot.b * now[j * 2 + 1] + spot.c * now[k * 2 + 1] };
@@ -1288,7 +1315,7 @@ export function arapMap(made, handles, id) {
 const drawings = new WeakMap();
 const keptFor = content => {
   let kept = drawings.get(content);
-  if (!kept || kept.layers !== content.layers) { kept = { layers: content.layers, fields: new Map(), mesh: undefined }; drawings.set(content, kept); }
+  if (!kept || kept.layers !== content.layers) { kept = { layers: content.layers, fields: new Map(), mesh: undefined, cut: undefined }; drawings.set(content, kept); }
   return kept;
 };
 
@@ -1339,7 +1366,9 @@ export function createDeformer({ stateOf, assetOf, keep = true }) {
     const old = parts.get(id);
     if (keep && old && old.content === content && old.layers === content.layers && old.key === key && old.settled) return old;
     const warp = deformMap(content, plan.handles, weights, id);
-    const faces = facesOf(content).map(f => ({ rings: bendArea(f.area, warp.map), color: f.color || [0, 0, 0, 1] }));
+    // (the cut outlines are the same every frame: kept with the drawing; a warp never writes into them)
+    const cut = keptFor(content).cut ||= facesOf(content).map(f => ({ rings: cutArea(f.area), color: f.color || [0, 0, 0, 1] }));
+    const faces = cut.map(f => ({ rings: movedRings(f.rings, warp.map), color: f.color }));
     const next = { faces, key, content, layers: content.layers, settled: warp.settled, version: (old?.version || 0) + 1 };
     parts.set(id, next);
     return next;

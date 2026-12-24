@@ -108,7 +108,7 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createTapewormGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
-  const onWorld = hooks.letters === 'new'; // the tapeworm's, the hairs' and the loose pieces' letters in the shared letter world (a test switch: ?letters=new)
+  const onWorld = hooks.letters === 'new'; // the tapeworm's, the hairs' and the loose pieces' letters in the shared letter world (?letters=old in the link: this file's own older loop)
   let cfg = normalizeTapewormConfig(rawConfig || {}, lang);
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");

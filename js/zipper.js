@@ -51,7 +51,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeZipperConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
   const fontFamily = cfg.fontFamily || hooks.fontFamily || "'EB Garamond', Georgia, serif", BOLD = cfg.bold ?? Boolean(hooks.bold);
   let INK = hooks.ink || '#4a4a4a';
-  const onWorld = hooks.letters === 'new'; // the two lines' letters in the shared letter world (a test switch: ?letters=new)
+  const onWorld = hooks.letters === 'new'; // the two lines' letters in the shared letter world (?letters=old in the link: this file's own older loop)
   const sfx = makeSfx(cfg.sound, () => (hooks.isMuted ? hooks.isMuted() : false));
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';

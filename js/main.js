@@ -2260,14 +2260,15 @@ function mountTapeworm() {
 }
 state.remountTapeworm = mountTapeworm;
 // The telephone mast (js/mast.js): a hill, a mast, and its wire made of text. Same layer approach.
-// Test switch: ?letters=new in the link runs its line on the shared letter world (js/letter-world.js). It stays
-// on for the tab (changing scenes reloads the page without the link's parameters) until ?letters=old.
+// The loose letters of every scene move in the shared letter world (js/letter-world.js). ?letters=old in the link
+// goes back to each scene's own older loop, to compare the two; it stays for the tab (changing scenes reloads the
+// page without the link's parameters) until ?letters=new.
 const testLetters = (() => {
   const asked = new URLSearchParams(window.location.search).get('letters');
   try {
     if (asked === 'new' || asked === 'old') sessionStorage.setItem('tirita.testLetters', asked);
-    return sessionStorage.getItem('tirita.testLetters') === 'new' ? 'new' : 'old';
-  } catch (_) { return asked === 'new' ? 'new' : 'old'; }
+    return sessionStorage.getItem('tirita.testLetters') === 'old' ? 'old' : 'new';
+  } catch (_) { return asked === 'old' ? 'old' : 'new'; }
 })();
 state.testLetters = testLetters; // the text scenes' letters too (js/physics.js, stepTextWorld)
 let mastGame = null;
@@ -3944,7 +3945,7 @@ function updateDebugStats(now, frameMs, cpuMs, renderMs, steps) {
     ? Math.round(debugStats.looseVisible / dynamicLetterLimit * 100)
     : 0;
   const heapStr = debugStats.memoryMb !== null ? ` · ${debugStats.memoryMb}mb` : '';
-  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}${testLetters === 'new' ? ' · new letters' : ''}`;
+  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}${testLetters === 'old' ? ' · old letters' : ''}`;
 }
 
 const blockGizmos = [];

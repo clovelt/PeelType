@@ -66,7 +66,7 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createMastGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
-  const onWorld = hooks.letters === 'new'; // the line's letters in the shared letter world (a test switch: ?letters=new)
+  const onWorld = hooks.letters === 'new'; // the line's letters in the shared letter world (?letters=old in the link: this file's own older loop)
   let world = null;
   const cfg = normalizeMastConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");

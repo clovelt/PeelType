@@ -206,7 +206,7 @@ function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } cat
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeIngrownConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
-  const onWorld = hooks.letters === 'new'; // the letters that are out, in the shared letter world (a test switch: ?letters=new)
+  const onWorld = hooks.letters === 'new'; // the letters that are out, in the shared letter world (?letters=old in the link: this file's own older loop)
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   let INK, PALE, INK_S, PALE_S, duo = false; // duo: a colour scheme, two colours only (no reds; the pale lines are ink thinned with paper)

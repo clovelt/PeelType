@@ -350,7 +350,7 @@ function listLinks() {
   return linkCount;
 }
 
-// ── Test switch (?letters=new): the text's letters in the shared letter world (js/letter-world.js) ─────────
+// ── The text's letters in the shared letter world (js/letter-world.js); ?letters=old: the loop further down ──
 // The same tick as above: the loose letters are particles (one step, TICK_DAMPING, gravity), the chain links are
 // the world's links, solved EFFECTIVE_ITERATIONS times in the same order, each holding a letter by its middle
 // (holdAt). A particle has the letter's own x, y, px, py; the letters are written back before anything else reads
@@ -555,7 +555,7 @@ export function simulate() {
     }
   }
 
-  // the test switch ?letters=new: the Verlet step and the links are done by the letter world (stepTextWorld)
+  // the Verlet step and the links are done by the letter world (stepTextWorld); with ?letters=old, by the loop below
   const onWorld = state.testLetters === 'new' && state.EFFECTIVE_ITERATIONS >= 1;
   if (onWorld) stepTextWorld(); else {
   // Verlet

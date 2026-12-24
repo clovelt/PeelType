@@ -95,7 +95,7 @@ export function normalizeStrandConfig(raw = {}, lang = 'es') {
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createStrandGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
-  const onWorld = hooks.letters === 'new'; // the strand's, the cord's and the dark's letters in the shared letter world (a test switch: ?letters=new)
+  const onWorld = hooks.letters === 'new'; // the strand's, the cord's and the dark's letters in the shared letter world (?letters=old in the link: this file's own older loop)
   const cfg = normalizeStrandConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   let INK_S = `rgb(${rgbArr(hooks.ink || '#4a4a4a').join(',')})`;

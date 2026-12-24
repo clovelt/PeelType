@@ -227,15 +227,20 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       if (h.back < 0 ? X > h.edge + R : X < h.edge - R) continue;
       if (Y < h.y0 - R || Y > h.y1 + R) continue;
       const r = Math.min(R, Math.hypot(x - m.x, Y - m.y) * 0.45); // the corner of the mouth is narrower than a letter
-      let bd = Infinity, bx = 0, by = 0, inside = false;
-      for (let i = 1; i < h.line.length; i++) {
-        const a = h.line[i - 1], b = h.line[i], ex = b.x - a.x, ey = b.y - a.y, t = clamp(((X - a.x) * ex + (Y - a.y) * ey) / (ex * ex + ey * ey || 1));
-        const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(X - qx, Y - qy);
-        if (d < bd) { bd = d; bx = qx; by = qy; }
-      }
+      let bx = 0, by = 0, inside = false;
       for (let i = 0, j = h.poly.length - 1; i < h.poly.length; j = i++) {
         const a = h.poly[i], b = h.poly[j];
         if ((a.y > Y) !== (b.y > Y) && X < (b.x - a.x) * (Y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      // the nearest place on the face's line: inside at any distance, outside only one nearer than r counts, and a
+      // piece of line wholly further off along x or y than the best so far (with room for rounding) can't be it
+      let bd = inside ? Infinity : r;
+      for (let i = 1; i < h.line.length; i++) {
+        const a = h.line[i - 1], b = h.line[i], lim = bd + 1e-6;
+        if ((a.x - X > lim && b.x - X > lim) || (X - a.x > lim && X - b.x > lim) || (a.y - Y > lim && b.y - Y > lim) || (Y - a.y > lim && Y - b.y > lim)) continue;
+        const ex = b.x - a.x, ey = b.y - a.y, t = clamp(((X - a.x) * ex + (Y - a.y) * ey) / (ex * ex + ey * ey || 1));
+        const qx = a.x + ex * t, qy = a.y + ey * t, d = Math.hypot(X - qx, Y - qy);
+        if (d < bd) { bd = d; bx = qx; by = qy; }
       }
       if (!inside && bd >= r) continue;
       let nx = X - bx, ny = Y - by; const l = Math.hypot(nx, ny);

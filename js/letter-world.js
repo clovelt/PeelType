@@ -141,18 +141,17 @@ export function createLetterWorld(opt = {}) {
   function segContact(p, A, B, r, wa, wb) {
     const ex = B.x - A.x, ey = B.y - A.y, L2 = ex * ex + ey * ey; if (L2 < 1e-9) return;
     const t = ((p.x - A.x) * ex + (p.y - A.y) * ey) / L2;
-    const Ln = Math.sqrt(L2), nx = -ey / Ln, ny = ex / Ln;
-    const sNow = (p.x - A.x) * nx + (p.y - A.y) * ny;
-    const Apx = A.px ?? A.x, Apy = A.py ?? A.y, Bpx = B.px ?? B.x, Bpy = B.py ?? B.y;
-    const fx = Bpx - Apx, fy = Bpy - Apy, Fl = Math.hypot(fx, fy) || Ln, mx = -fy / Fl, my = fx / Fl;
-    const sPrev = (p.px - Apx) * mx + (p.py - Apy) * my, tPrev = ((p.px - Apx) * fx + (p.py - Apy) * fy) / (Fl * Fl);
-    const wp = inv(p);
-    if (t >= 0 && t <= 1) {
+    if (t >= 0 && t <= 1) { // beside it (past an end it is only a point, and none of this is needed)
+      const Ln = Math.sqrt(L2), nx = -ey / Ln, ny = ex / Ln;
+      const sNow = (p.x - A.x) * nx + (p.y - A.y) * ny;
+      const Apx = A.px ?? A.x, Apy = A.py ?? A.y, Bpx = B.px ?? B.x, Bpy = B.py ?? B.y;
+      const fx = Bpx - Apx, fy = Bpy - Apy, Fl = Math.hypot(fx, fy) || Ln, mx = -fy / Fl, my = fx / Fl;
+      const sPrev = (p.px - Apx) * mx + (p.py - Apy) * my, tPrev = ((p.px - Apx) * fx + (p.py - Apy) * fy) / (Fl * Fl);
       let side, depth;
       if (sNow * sPrev < 0 && tPrev > -0.1 && tPrev < 1.1) { side = Math.sign(sPrev); depth = r + Math.abs(sNow); } // went through: back to its side
       else if (Math.abs(sNow) < r) { side = Math.sign(sNow) || Math.sign(sPrev) || 1; depth = r - Math.abs(sNow); }
       else return;
-      const ta = 1 - t, sum = wp + wa * ta * ta + wb * t * t; if (sum <= 0) return;
+      const wp = inv(p), ta = 1 - t, sum = wp + wa * ta * ta + wb * t * t; if (sum <= 0) return;
       const lam = depth / sum, Nx = nx * side, Ny = ny * side;
       p.x += Nx * lam * wp; p.y += Ny * lam * wp;
       if (wa) { A.x -= Nx * lam * wa * ta; A.y -= Ny * lam * wa * ta; }
@@ -162,7 +161,7 @@ export function createLetterWorld(opt = {}) {
     }
     const C = t < 0 ? A : B, wc = t < 0 ? wa : wb, dx = p.x - C.x, dy = p.y - C.y, d = Math.hypot(dx, dy);
     if (d >= r || d < 1e-6) return;
-    const sum = wp + wc; if (sum <= 0) return;
+    const wp = inv(p), sum = wp + wc; if (sum <= 0) return;
     const lam = (r - d) / sum;
     p.x += dx / d * lam * wp; p.y += dy / d * lam * wp;
     if (wc) { C.x -= dx / d * lam * wc; C.y -= dy / d * lam * wc; }
@@ -260,6 +259,9 @@ export function createLetterWorld(opt = {}) {
   // links, once per substep (XPBD-style small steps: k<1 is spread over the substeps); the force a
   // link carries is what it had to pull, per unit time², summed over the tick (for tearing)
   const holdA = { x: 0, y: 0 }, holdB = { x: 0, y: 0 };
+  // a soft link's share of one substep: the power is costly and runs of links have the same k, so the last one is kept
+  let lastK = NaN, lastSub = 0, lastShare = 0;
+  const share = k => { if (k !== lastK || sub !== lastSub) { lastK = k; lastSub = sub; lastShare = 1 - Math.pow(1 - k, 1 / sub); } return lastShare; };
   function solveLinks() {
     const at = w.holdAt;
     for (const l of w.links) {
@@ -267,7 +269,7 @@ export function createLetterWorld(opt = {}) {
       const a = l.a, b = l.b, wa = inv(a), wb = inv(b), s = wa + wb; if (!s) continue;
       const A = at ? at(a, holdA) : a, B = at ? at(b, holdB) : b;
       const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-6, C = d - l.rest;
-      const ks = l.k >= 1 ? 1 : 1 - Math.pow(1 - l.k, 1 / sub), lam = C * ks / s, c = lam / d;
+      const ks = l.k >= 1 ? 1 : share(l.k), lam = C * ks / s, c = lam / d;
       if (lam > 0) l.force += lam * sub; // tension (mass·px/tick², averaged over the tick)
       a.x += dx * c * wa; a.y += dy * c * wa; b.x -= dx * c * wb; b.y -= dy * c * wb;
     }

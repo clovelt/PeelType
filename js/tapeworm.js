@@ -955,11 +955,25 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
   // ── Loop ──
   // Area height: cfg.height, or (0) one screen, or taller if the whole tapeworm (its text plus
   // every hair's words) would not hang free below the crack.
-  function fitHeight(w, vh) {
-    const bh = Math.min(vh, w * 0.8), f = cfg.fontSize * Math.max(0.6, 1.15 * bh / 900); // as in resize()
+  // The longest tapeworm in px at letter size f. resize() asks every frame and measuring all the text is not free,
+  // so it is kept until something it is made of changes; while a font is loading it is measured every time.
+  let fit = null, fontsLoaded = 0;
+  const onFonts = () => { fontsLoaded++; };
+  document.fonts?.addEventListener?.('loadingdone', onFonts);
+  function longest(f) {
+    const fonts = document.fonts, settled = fonts?.status !== 'loading';
+    const from = [f, window.devicePixelRatio, fontsLoaded, fonts?.size, cfg.bold, cfg.addPlucked, cfg.stages.length];
+    for (const st of cfg.stages) from.push(st.text);
+    for (const h of cfg.hairs) from.push(h.text);
+    if (settled && fit && fit.from.length === from.length && from.every((v, i) => v === fit.from[i])) return fit.len;
     let len = 0;
     for (const st of cfg.stages) { let l = measure(st.text, f).L; if (cfg.addPlucked) for (const h of cfg.hairs) if (h.text) l += measure(h.text + ' ', f).L; len = Math.max(len, l); }
-    const top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
+    fit = settled ? { from, len } : null;
+    return len;
+  }
+  function fitHeight(w, vh) {
+    const bh = Math.min(vh, w * 0.8), f = cfg.fontSize * Math.max(0.6, 1.15 * bh / 900); // as in resize()
+    const len = longest(f), top = Math.max(0, (vh - bh) * 0.25) + Math.max(...cfg.curve.map(p => p[1])) * bh;
     return Math.ceil(top + KWt * len + f * 3);
   }
   function resize() {
@@ -1016,7 +1030,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
     io.observe(host);
   }
   raf = requestAnimationFrame(frame);
-  function destroy() { if (!alive) return; alive = false; window.removeEventListener('pointermove', onParMove); if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; window.removeEventListener('pointermove', onParMove); document.fonts?.removeEventListener?.('loadingdone', onFonts); if (raf) cancelAnimationFrame(raf); io?.disconnect(); sfx.close(); cv.remove(); }
 
   return {
     destroy,

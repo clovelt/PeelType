@@ -208,7 +208,7 @@ export function strokePoints(stroke, n = 48) {
   return (Array.isArray(stroke?.points) ? stroke.points : []).map(p => pt(p));
 }
 
-// ── Draw scenes: a scene made in the draw editor, kept in his own layout ──
+// ── Draw scenes: a scene made in the draw editor, kept in its own layout ──
 // scene.draw = { version, root, scenes: { id: { entities: { id: { id, components } } } }, settings,
 //   box: [x0, y0, x1, y1] (the part of his world the prefab shows), unit (sketch units per metre), view: { mode, background } }
 // His world is metres with y up and angles counter-clockwise. drawFrame maps it into the scene's sketch

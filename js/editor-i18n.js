@@ -1543,11 +1543,11 @@ The texts this part writes. The eye shows a text on the object, so it can be cha
 This part is made of nothing in particular. ⟶ Esta parte no está hecha de nada en particular.
 Remove this part ⟶ Quitar esta parte
 Take this part out of the prefab (and whatever shows it on the object). ⟶ Saca esta parte del prefab (y lo que la muestra en el objeto).
-Import a draw scene… ⟶ Importar una escena del editor draw…
-A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here. ⟶ Un scene.json del motor draw, o uno de sus PNG con la escena dentro. Se une a tus objetos tal cual, para colocarlo en una escena de objetos; sus scripts no se ejecutan. También puedes soltar el archivo aquí.
+Import a draw scene… ⟶ Importar una escena draw…
+A scene.json from the draw editor, or one of its PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here. ⟶ Un scene.json del editor draw, o uno de sus PNG con la escena dentro. Se une a tus objetos tal cual, para colocarlo en una escena de objetos; sus scripts no se ejecutan. También puedes soltar el archivo aquí.
 Imported ⟶ Importado
 That image has no scene inside. ⟶ Esa imagen no lleva ninguna escena dentro.
-That file is not a scene from the draw engine. ⟶ Ese archivo no es una escena del motor de dibujo.
+That file is not a scene from the draw editor. ⟶ Ese archivo no es una escena del editor draw.
 What the import left out or changed (in English, from the importer). ⟶ Lo que la importación dejó fuera o cambió (en inglés, del importador).
 Forget the change made on this object. ⟶ Olvida el cambio hecho en este objeto.
 One per line. ⟶ Uno por línea.

@@ -1,4 +1,4 @@
-// body-physics.js — the physics system of the "draw" engine (used with his permission),
+// body-physics.js — the physics system of the "draw" engine (used with its author's permission),
 // as a readable port: it turns a scene into the flat state his solver steps, and writes the result back.
 //
 // Scene (his live layout, after upgrade and instance unfolding): { entities: { id: { id, components } } }.

@@ -1,5 +1,5 @@
 // Rigid bodies for letter-world: a port of the solver of the "draw" physics engine,
-// used with his permission. It keeps his algorithm and his order of floating-point work, so it gives the
+// used with its author's permission. It keeps his algorithm and his order of floating-point work, so it gives the
 // same numbers as the original. Do not reorder sums or products here without running the solver tests.
 //
 // STATE (read at every tick, written back at its end):

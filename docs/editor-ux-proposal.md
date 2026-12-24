@@ -45,7 +45,7 @@ El editor abre en la pestaña que tiene sentido: Objetos en un juego, Texto en u
 2. **Colocar**: el objeto se copia en la escena (`from: { library, scene, rev }`) y queda seleccionado con sus tiradores.
 3. **Guardar como prefab**: clic derecho en un objeto. Se guarda en tu biblioteca con sus cambios.
 4. **Editor de prefab**: doble clic en un objeto. Se abre él solo en la página: dibujas su forma (Dibujar), eliges su material, escribes sus textos y marcas qué expone. Volver aplica el cambio a la escena.
-5. **Importar del editor draw**: en Exportar › Importar, un archivo del editor draw se convierte en una escena con sus objetos (`js/draw-import.js`).
+5. **Importar escenas draw**: en Exportar › Importar, un archivo del editor draw se convierte en una escena con sus objetos (`js/draw-import.js`).
 
 ## Orden de construcción
 
@@ -55,6 +55,6 @@ El editor abre en la pestaña que tiene sentido: Objetos en un juego, Texto en u
 4. Dibujar y Borrar con perfect-freehand. Primero en ilustraciones de párrafo; en juegos cuando el juego sepa dibujar objetos de dibujo sueltos (se lo pido a Espaguetis).
 5. La biblioteca y Guardar como prefab.
 6. El editor de prefab.
-7. Importar del editor draw.
+7. Importar escenas draw.
 
 Cada parte se prueba en el navegador sin interfaz (escritorio y móvil, español e inglés) y se sube por separado.

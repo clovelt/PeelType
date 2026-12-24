@@ -2,8 +2,8 @@
 
 The format agreed in `docs/prefabs-proposal.md`, step 2. Written for the sessions that build on it
 (Spaghetti: the kitchen and the body/liquid components; Editor UX: the editor side). The shape is
-the draw editor's scene document (read from his saved `scene.json` files and his engine bundle;
-we have his permission to remix). Where a component means the same thing as his, it has his name and
+the draw editor's scene document (read from its saved `scene.json` files and its engine bundle;
+we have its author's permission to remix). Where a component means the same thing as his, it has his name and
 his props. What his engine has no equivalent for (liquid, film, strands, tearing, text, heat) are our
 own components.
 
@@ -30,12 +30,12 @@ of this document: change the schema where the port shows it is wrong, and note t
 | **Paths** | An entity inside an instance is named by the path from the outside: `stove/knob`, `kitchen/stove/knob`. The separator is `/`. |
 | **Units** | **Sketch units.** The root scene's `stage.sketch` says how big its drawing is (Spaghetti: 2025 × 1073, today's `pasta.js` sketch pixels). Every position, length and radius in the document is in these units. The stage maps them to the screen (§3). Pixels are never stored. |
 | **Axes** | x to the right, y **down**, the same as the canvas and PeelType's blocks. |
-| **Angles** | **Degrees**, as in the draw editor's `pinJoint`/`bend` and PeelType's block `angle`. The engine converts. |
-| **Points** | `[x, y]` pairs in arrays (compact, as in `pasta.js`). Single points in props may also be `{x, y}` (the draw editor's form); readers accept both. |
+| **Angles** | **Degrees**, as in the draw engine's `pinJoint`/`bend` and PeelType's block `angle`. The engine converts. |
+| **Points** | `[x, y]` pairs in arrays (compact, as in `pasta.js`). Single points in props may also be `{x, y}` (the draw engine's form); readers accept both. |
 | **Texts** | Wherever the user sees text: `{ "es": …, "en": … }`, or a plain string used for both. A list is an array, or one string with a line per item. The game picks with today's `pick(raw, key, lang)` rule. |
 | **Numbers** | Real JSON numbers, never strings. Every number has a default and a clamp range in the code that reads it (`normalize…`); a missing or invalid value falls back to the default. |
 | **Geometry is local** | Every point, zone or radius inside a component (`heater.zone`, `source.at`, `control.r`, stroke points) is in its entity's own frame. The game maps it with the entity's resolved matrix: `matApply(e.m, x, y)`. So instance placement, rotation and per-layout scale reach it without numbers copied by hand. |
-| **Order** | `order` (draw order, larger draws later) on `drawing` and `instance`, as in the draw editor's files. |
+| **Order** | `order` (draw order, larger draws later) on `drawing` and `instance`, as in draw scene files. |
 
 ## 2. The document
 
@@ -48,11 +48,11 @@ of this document: change the schema where the port shows it is wrong, and note t
   "root": "kitchen",            // the scene that is the page
   "scenes":  { "<id>": Scene },  // the page and every prefab it uses
   "assets":  { "<id>": Asset },  // drawings and materials (sounds later)
-  "settings": {}                // reserved, as in the draw editor's document
+  "settings": {}                // reserved, as in the draw document
 }
 ```
 
-The draw editor's top-level keys are `id, name, updatedAt, version, scenes, root, assets, sounds, audioEvents,
+The draw document's top-level keys are `id, name, updatedAt, version, scenes, root, assets, sounds, audioEvents,
 settings, scripts…`. We keep the same keys for the same things and add `format` and `rev`.
 
 **Where it lives:** `pieceConfig.world`, scene-level like `pieceConfig.tapeworm`. A page's document
@@ -115,7 +115,7 @@ How sketch units reach the screen, and which layout a screen gets. These are tod
 
 An entity is whatever its components say. There is no `kind` field.
 
-### 4.1 Components with the draw editor's names and meaning
+### 4.1 Components with the draw engine's names and meaning
 
 | Component | Props | Notes |
 |---|---|---|
@@ -124,7 +124,7 @@ An entity is whatever its components say. There is no `kind` field.
 | `instance` | `scene`, `at {x,y}`, `rotation`, `scale`, `order`, `overrides`, `layouts` | §4.3. `scale` and `layouts` are ours. |
 | `pinJoint` | `parts: [{body, at, angle}, {body, at, angle}]`, `softness`, `damping`, `turnFriction`, `slideFriction` | Two bodies pinned at a point each. Reserved until a prefab needs one; no kitchen object does today. |
 | `bend` | `joint`, `a`, `b`, `limit`, `min`, `max`, `offset`, `mode`, `softness`, `damping` | Angle limit and spring on a pinJoint. Reserved, as above. |
-| `inputMapping` | `drives: [{component, prop, off, on, travel, speed}]` | Read only when importing the draw editor's files. Ours is `control` (§4.2). |
+| `inputMapping` | `drives: [{component, prop, off, on, travel, speed}]` | Read only when importing draw scene files. Ours is `control` (§4.2). |
 | `polygonCollider`, `physicsBody`, `collision`, `group`, `collisionGroup`, `boundary`, `viewport`, `collisionSound` | as in his files | Accepted on import only. The importer turns them into our bodies and material overrides (§9). |
 
 ### 4.2 Our components
@@ -136,7 +136,7 @@ something come from the material (§5.2). No setting lives in two places.
 | Component | Props | Built as |
 |---|---|---|
 | `material` | `asset`, `overrides {field: value}` | Which material this entity is made of. Every body component reads its numbers from here. |
-| `rigidShell` | `stroke` (index into its drawing) or `points` (its own closed outline, when the collider isn't the drawing: the draw editor's bodies), `solid: "both" | "none"` (`none`: passes through other bodies, still rests on floors: the draw editor's bodies without a collision), `fixed` (doesn't move), `lockRotation`, `layer` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
+| `rigidShell` | `stroke` (index into its drawing) or `points` (its own closed outline, when the collider isn't the drawing: draw-scene bodies), `solid: "both" | "none"` (`none`: passes through other bodies, still rests on floors: draw-scene bodies without a collision), `fixed` (doesn't move), `lockRotation`, `layer` | A letter-world group with `k = 1` and `edge` links: pot and plate. Solid both ways, so contents push the container and the container pushes back. |
 | `softFilm` | `length`, `height` (the smallest box, sketch units), `anchor: "left" \| "centre"` (where the entity's origin sits on its bottom edge), `solidEdges: ["top","bottom","ends"]` | A triangle mesh that keeps its area: the packet's film. It grows to fit its strands and the strip's letters, which is why it's a box, not a stroke. |
 | `strand` | `text` (slot), `count`, `state: "raw"` | A rod of letters, one strand per text line: spaghetti. Stiffness, snap and cooking come from the material. |
 | `tearSeam` | `between: [entityA, entityB]`, `along` (stroke index), `text` (slot) | A strip stitched to both sides; it tears with the material's `tear`/`toughness`: the packet's easy-rip strip. |
@@ -144,7 +144,7 @@ something come from the material (§5.2). No setting lives in two places.
 | `liquid` | `container` (entity), `text`, `surfaceText`, `bubbleText` (slots), `fillLetters`, `fullAt`, `cols`, `spread`, `heatTime`, `boilAt`; boil and surface: `boilOver`, `bubbleGrow`, `bubblePop`, `bubbleRise`, `bubbleRate`, `bubbleRoom`, `steam`, `steamLife`, `waves`, `waveSpeed`, `spillSpeed` | The text-water height field inside the container's shape, in the container's frame. Output props: `level`, `temp`, `boiling`. Flow, slosh and viscosity come from its material. |
 | `heater` | `zone: [x0, x1, y]` (local), `heat` (0–1, input) | Heats whatever `container` sits in its zone (an overlap test each tick). Proximity, not a connection. The burner shares a frame with the pot's resting place (§10, the hob), so a layout that narrows the pot narrows the zone too. |
 | `source` | `at {x,y}` (the spout), `emits: "liquid" \| "letters"`, `text` (slot), `rate` (input, 0–1), `flow`, `streamSpeed` (how fast a full-open stream falls, × flow), `drips` | The faucet's stream. Drips, clumps or a stream already follow `rate`. |
-| `control` | `kind: "dial" \| "lever" \| "slider" \| "press"` (press: 1 while held, eased at `speed`; `range` is what it drives from 0 to 1, from the draw editor's input mappings), `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), lever: `hub {x,y}`, `w`, `h` (the box around the hub the hand grabs), `squeeze: { stroke, points: [i…], by }` (those points of that stroke move toward the hub by `by × value`); `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
+| `control` | `kind: "dial" \| "lever" \| "slider" \| "press"` (press: 1 while held, eased at `speed`; `range` is what it drives from 0 to 1, from the draw engine's input mappings), `r` (dial), `steps` (number, or derived from `texts`), `texts` (slot: one text per step), `clicks` (detents over the full turn, the sound; default = `steps`. The knob has 3 texts and 12 clicks), lever: `hub {x,y}`, `w`, `h` (the box around the hub the hand grabs), `squeeze: { stroke, points: [i…], by }` (those points of that stroke move toward the hub by `by × value`); `value` (output, 0–1) | Turned or dragged by the hand; its value goes out through connections. The knob is a `dial` whose ring is its step texts. |
 | `cookable` | `time` (s at full boil), `from: "raw"`, `to: "cooked"` | Swaps the strand's text list and material state when cooked. Output prop: `done` (0–1). |
 | `floor` | (none) | A one-way floor across the whole screen at the entity's height, not drawn: a counter. |
 | `text` | `slots: { "<name>": Text \| [Text] }` | The entity's texts. Other components refer to them by slot name (`"text": "raw"`). Letters made from them are real letters in the world. |
@@ -171,7 +171,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
         "low":  { "scale": { "x": 0.74, "y": 0.9 } },
         "tall": { "at": { "x": 1115, "y": 964 }, "hidden": false }
       },
-      "overrides": {                        // the draw editor's form: path → component → props (merged per component)
+      "overrides": {                        // the draw engine's form: path → component → props (merged per component)
         "knob": { "control": { "r": 38 } }
       }
     }
@@ -182,7 +182,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
 - **Layouts:** `layouts.<name>` takes `at`, `rotation`, `scale`, `order` and `hidden`, and may also take `overrides`, merged over the instance's own. Layout names are the stage's (`wide`, `tall`, `low`). There is no per-layout copy of a scene.
 - **Hidden:** `instance.hidden` is the default for every layout, and `layouts.<name>.hidden` overrides it. A counter that only exists on upright phones is `hidden: true` with `layouts.tall.hidden: false`.
 - **Overrides:** keyed by path inside the instance, any depth (`"stove/knob"` from two levels up). Any prop of any inner component can be overridden. Only exposed props appear in the instance's panel (§7).
-- **Merge order** for an inner entity's component: prefab value → overrides of the instance nearest the entity → overrides further out → the current layout's overrides at each level. The draw editor merges the same way (`Object.assign` per component, outer last).
+- **Merge order** for an inner entity's component: prefab value → overrides of the instance nearest the entity → overrides further out → the current layout's overrides at each level. The draw engine merges the same way (`Object.assign` per component, outer last).
 
 ## 5. Assets
 
@@ -203,7 +203,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
 - Each stroke is one single ink line, drawn with the stage's line width in the scene's ink. There are no colours, no fills and no widths per stroke. That's the house style; another weight would need a request from the user first.
 - Points are in the prefab's local sketch units.
 - Components refer to strokes by index (`"stroke": 0`).
-- The draw editor's drawings are `content.layers[].faces[]`: filled RGBA polygons. The importer turns each face's outline into a closed stroke and drops the colour.
+- Draw-scene drawings are `content.layers[].faces[]`: filled RGBA polygons. The importer turns each face's outline into a closed stroke and drops the colour.
 
 ### 5.2 `material`
 
@@ -222,7 +222,7 @@ the scene panel). Materials keep `hand`, the multiplier for how many hands an ob
 
 ## 6. Connections
 
-The draw editor's form, unchanged, plus an optional `map`:
+The draw engine's form, unchanged, plus an optional `map`:
 
 ```jsonc
 "connections": [
@@ -251,7 +251,7 @@ What an instance shows outward: its panel, and what outer connections may reach.
 ]
 ```
 
-- The draw editor's `exposed` lists entities (bodies, links, angles). Ours lists props, because what the user sets is a value or a text, not a body.
+- The draw engine's `exposed` lists entities (bodies, links, angles). Ours lists props, because what the user sets is a value or a text, not a body.
 - Every entry needs a `label` and a one-sentence `help`, the same as every editor field (`data-help`).
 - Right-click on an exposed field removes the override, so it shows the prefab's value again.
 
@@ -417,7 +417,7 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
 4. Test hooks every ported scene should keep: `pause()`, `step(n)` (n fixed ticks, then one draw), `set({...})` for control values, `resume()`.
 5. Until the rest of the kitchen moves, `LAYOUTS` in pasta.js still holds the counters, plate, packet and the pot's phone scale; only the layout spans moved to `stage.layouts`.
 
-**How the schema takes these (Objects, after step 3):**
+**How the schema takes these (after step 3):**
 
 1. `control.clicks` is in the `control` row (§4.2).
 2. **The hob:** the pot's resting place and the burner share one frame. In the kitchen it's an instance `hob` at the pot's middle and the burner's height (`at: {x: 942, y: 840}`), with `layouts.tall.scale: {x: 0.82, y: 1}`. The burner is inside it with `zone: [-282, 298, 0]`, and the pot moves in with step 4. The reader then gives `[660, 1240, 840]` on wide and low and `[710.76, 1186.36, 840]` on tall: today's numbers, with no override copied by hand (checked against `pastaWorldDoc`).
@@ -439,7 +439,7 @@ Step 3 is done (js/pasta-world.js; pasta.js reads the stage, the knob and the bu
 14. **Scale isn't always exact in floats:** 292 × (215/292) = 214.99999999999997, and no double gives exactly 215. The plate on the phone held sideways is still pixel-identical, but where a size must come out exact, an override of the size is safer than a scale.
 15. **Test noise:** at 390×844@3, two shots (knob at 9, boil) sometimes come out with 1–4 pixels differing by 1 brightness level. It's the browser's raster, not the simulation (the later shots match again). The shot script retries a size once before counting it as a difference.
 
-**How the schema takes 6–15 (Objects, after step 4):**
+**How the schema takes 6–15 (after step 4):**
 
 - 6. Ellipse strokes are in §5.1. The reader validates them and samples them with `strokePoints`. Your real document now validates clean.
 - 7. `floor` is in the components table. Instance-level `hidden` with layout exceptions is in the reader and in §4.3: write the extra counters as `hidden: true` plus `layouts.tall.hidden: false`.

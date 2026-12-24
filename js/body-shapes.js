@@ -1,5 +1,5 @@
 // body-shapes.js — collider outlines into convex pieces, centre of mass, area and inertia. A readable
-// port of the shape functions of the "draw" engine (used with his permission),
+// port of the shape functions of the "draw" engine (used with its author's permission),
 // kept numerically identical to his. The triangulation is earcut (mapbox/earcut, ISC), no-holes path.
 // Pure functions: no DOM, no imports.
 //

@@ -2117,7 +2117,7 @@ function uxLibRender() {
   uxLibPop.innerHTML = `<div class="ux-lib-top"><span data-help="${esc(T('Objects you can put in this scene: the game’s own and the ones you saved.'))}">${esc(T('Library'))}</span><button type="button" class="ux-lib-x" aria-label="${esc(T('Close'))}" data-help="${esc(T('Close the library (Esc).'))}">${I('x')}</button></div>
     ${shelf('In this game', 'The objects this game is made of. A new one starts as the game has it.', entries.filter(e => e.shelf === 'game'), 'This game has no objects to place.')}
     ${shelf('Mine', 'Objects you saved: right-click an object on the page and choose Save as prefab. Right-click one here to rename or delete it.', entries.filter(e => e.shelf === 'mine'), 'Nothing saved yet. Right-click an object on the page → Save as prefab.')}
-    <button type="button" class="ux-lib-import" data-act="import" data-help="${esc(T('A scene.json from the draw engine, or one of his PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here.'))}">${I('upload')}<span>${esc(T('Import a draw scene…'))}</span></button>
+    <button type="button" class="ux-lib-import" data-act="import" data-help="${esc(T('A scene.json from the draw editor, or one of its PNGs with the scene inside. It joins your objects as it is, to place in an object scene; its scripts are not run. You can also drop the file here.'))}">${I('upload')}<span>${esc(T('Import a draw scene…'))}</span></button>
     <div class="ux-lib-foot">${esc(uxLib.note || T(uxLib.armed ? 'Click the page to place it. Esc to stop.' : 'Pick an object.'))}${uxLib.notes?.length ? `<ul class="ux-lib-notes" data-help="${esc(T('What the import left out or changed (in English, from the importer).'))}">${uxLib.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>`;
   uxLibPop.hidden = false;
   const r = uxToolbar.getBoundingClientRect(), w = uxLibPop.offsetWidth || 260;
@@ -2299,7 +2299,7 @@ async function uxLibImport(file) {
     got = await store.loadDraw({ store: stored, name: file.name }, { height: UX_IMPORT_HEIGHT });
   } catch (e) { why = String(e?.message || ''); if (why !== 'no-scene' && why !== 'not-scene') console.warn('scene import:', e); }
   const doc = got?.doc;
-  if (!doc || (uxWD.validateWorld(doc) || []).length) { uxLib.note = T(why === 'no-scene' ? 'That image has no scene inside.' : 'That file is not a scene from the draw engine.'); uxLib.notes = got?.notes || []; uxLibRender(); return; }
+  if (!doc || (uxWD.validateWorld(doc) || []).length) { uxLib.note = T(why === 'no-scene' ? 'That image has no scene inside.' : 'That file is not a scene from the draw editor.'); uxLib.notes = got?.notes || []; uxLibRender(); return; }
   const key = `m${Date.now().toString(36)}`, v = uxLibMine();
   const name = String(doc.name || file.name.replace(/\.[^.]+$/, '') || 'Imported');
   const scenes = structuredClone(doc.scenes);

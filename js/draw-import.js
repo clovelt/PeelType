@@ -1,4 +1,4 @@
-// draw-import.js — puts a scene file from the draw editor (we have his
+// draw-import.js — puts a scene file from the draw editor (we have its author's
 // permission to remix) into a PeelType prefab document (docs/prefabs-schema.md, §9).
 //
 //   const { doc, notes, unitsPerMetre } = importDrawDoc(drawJson, { height: 1000 });

@@ -1,5 +1,5 @@
 // body-deform.js — bending drawings. A readable port of the deformation of the "draw"
-// engine (his component `deformable`, used with his permission), checked against his build.
+// engine (its component `deformable`, used with its author's permission), checked against the original build.
 //
 // A part's picture is a drawing: filled faces in the part's own frame. A deformable part also has anchors:
 // `rest` (a spot on the picture), `pointId` (who holds that spot: a part, a pin joint, a link and one of its

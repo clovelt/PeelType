@@ -1,5 +1,5 @@
 // body-systems.js — everything the "draw" engine does each tick except physics
-// (used with his permission), rewritten readably and kept identical to his behaviour, one-tick lags
+// (used with its author's permission), rewritten readably and kept identical to his behaviour, one-tick lags
 // included. Pure functions on a version-46 scene ({ entities: { id: { id, components } } }, already
 // loaded: defaults filled, instances unfolded). No DOM, no Node.
 //

@@ -1,5 +1,5 @@
 // body-scripts.js — SCENE SCRIPTS: the code a scene file of the "draw" engine can
-// carry, run the way his engine runs it (used with his permission), rewritten readably.
+// carry, run the way that engine runs it (used with its author's permission), rewritten readably.
 //
 // A file keeps two things: `scripts` (by name, each { name, manifest: { props }, …its source }) and
 // `scriptBundle`, the text of ONE JavaScript module his editor built from them. Only the bundle runs: its

@@ -1,7 +1,7 @@
 // body-host.js — runs a page's draw scenes (scenes kept in the draw editor's own layout: js/world-doc.js,
 // drawFrame) inside a letter world, and draws them.
 //
-// The pieces are ports of the draw engine (with his permission), each checked against his
+// The pieces are ports of the draw engine (with its author's permission), each checked against the original
 // code: js/letter-bodies.js (the solver), js/body-physics.js (scene → bodies and joints, and back),
 // js/body-systems.js (controls, dragging, forces, sensors, sound…), js/body-shapes.js (collider shapes).
 // This file is the glue a scene needs:

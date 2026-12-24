@@ -405,7 +405,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
     const fixed = e.components.rigidShell?.fixed === true, solid = e.components.rigidShell?.solid !== 'none'; // 'none': passes through every other body (it still rests on floors and the screen's edges)
     // its physics: its own points, long sides split every two letters (an edge searches its bounding box for
-    // particles, so long edges cost a lot); past 40 nodes (the draw editor's drawings have up to hundreds of points) the
+    // particles, so long edges cost a lot); past 40 nodes (imported drawings have up to hundreds of points) the
     // outline is resampled evenly to 40 instead. The drawing keeps every point and rides the body.
     const path = closed ? [...pts, pts[0]] : pts.slice();
     for (let i = 0; i < path.length - 1; i++) { const A = path[i], B = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / (F * 2))); for (let j = 0; j < n; j++) nodes.push({ x: lerp(A.x, B.x, j / n), y: lerp(A.y, B.y, j / n) }); }
@@ -440,7 +440,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
     const mass = fixed ? 0 : (M.mass ?? 8) / (nodes.length + anchors.length); // fixed: it never moves (mass 0 = static)
-    // (parts held together by joints share one owner: they don't collide with each other, as in the draw editor's scenes)
+    // (parts held together by joints share one owner: they don't collide with each other, as in draw scenes)
     const own = owner || o;
     const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass, friction: M.friction ?? 0.4, cat: 0, mask: solid ? STATIC | HARD | SHELL | SOLID : STATIC, owner: own, hold: 0.95 }));
     const edge = solid ? { cat: HARD | SOLID, r: wallR, owner: own } : undefined;
@@ -451,7 +451,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     o.outline = pts.map(q => world.toLocal(o.g, q.x, q.y));
     return o;
   }
-  // Joints (imported from the draw editor's scenes): a pinJoint holds two bodies together at a point (or one body to the
+  // Joints (imported from draw scenes): a pinJoint holds two bodies together at a point (or one body to the
   // world: a static point); a bend keeps their angle within its range (w.angleLimit), with its softness.
   const jointK = soft => clamp(1 - (Number.isFinite(soft) ? soft : 0), 0.02, 1);
   function buildExtras(entities) {
@@ -464,7 +464,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (e.components.bend) bends.push({ e, b: e.components.bend });
       if (Array.isArray(e.components.collisionGroup?.members)) sets.push(e.components.collisionGroup.members.map(id => pathIn(e, id)));
     }
-    // Which parts don't collide (the draw editor's model): the members of a collision set (his "Set": objects that pass
+    // Which parts don't collide (the draw engine's model): the members of a collision set (his "Set": objects that pass
     // through each other), and two parts pinned directly together (our outlines are thick, so pinned parts
     // overlap at their pin). With letter-world's owner.ignore each body keeps its own owner and those pairs
     // ignore each other; an older letter-world falls back to one shared owner per joined chain.
@@ -511,7 +511,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
         world.link(fixedPt, ends[i], { k, rest: 0, tag: 'joint' }); extras.joints++;
       }
     }
-    // a bend: b's turn against a held within [min, max]. The draw editor's joint angle is θ = (rotB + partB.angle) −
+    // a bend: b's turn against a held within [min, max]. The draw engine's joint angle is θ = (rotB + partB.angle) −
     // (rotA + partA.angle) in the bend's own a → b order (a bend on the pin's own entity uses the pin's order);
     // the limit is measured from how they stand when built, so its range is shifted by θ at build (degrees →
     // radians, wrapped to ±180°)

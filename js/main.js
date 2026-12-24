@@ -2476,7 +2476,8 @@ async function openDrawFile(file) {
     if (linked && current === 'objects' && pieceConfig?.objects && state.undoStepNow) { const shown = structuredClone(pieceConfig); shown.objects = { ...shown.objects, source: { url: linked }, look: 'original' }; state.undoStepNow(JSON.stringify(shown)); }
     q.delete('draw'); const rest = q.toString(); history.replaceState(history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`); } }
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
-  config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is
+  const { world: _parts, stock: _mark, ...plain } = preset.config.objects; // the preset's own parts do not go onto a file
+  config.objects = { ...plain, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is
   // placements and edits belonged to the page that was open; the same file again keeps them (a scene whose
   // file is not in this browser, e.g. its JSON opened on another computer, gets its file back this way)
   const sameFile = current === 'objects' && pieceConfig?.objects?.source?.store === key;

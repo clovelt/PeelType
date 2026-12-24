@@ -6,7 +6,7 @@
 //   canSave(), onSave('json' | 'png'): "Save a copy"; icon(name): the editor's line icons
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 export function defaultObjectsConfig() {
-  return { rev: 1, look: 'ink', lineWidth: 1.2, sound: true, source: null };
+  return { rev: 1, look: 'ink', lineWidth: 1.2, sound: true, source: null, stock: 0 }; // stock 0: empty by choice, no preset replaces it
 }
 
 // the project's own menu (the look of the tools' right-click menus), under a button or at the pointer
@@ -96,11 +96,12 @@ export function renderObjectsEditor(root, cfg, api) {
   const link = linkedFile(), src = link ? { url: link } : cfg.source, fileName = src?.name || (src?.url ? String(src.url).split('/').slice(-2).join('/') : '');
   const local = Array.isArray(api.local) ? api.local : [], here = local.some(l => l.url === src?.url);
   const ink = !link && cfg.look === 'ink', sound = cfg.sound !== false;
+  const pageName = Object.keys(cfg.world?.scenes?.page?.draw?.patch?.entities || {}).length ? 'Page with parts' : 'Empty page';
   // an icon button; its words are for a screen reader, the search box and the right-click menu
   const button = (act, ico, label, help, extra = '') => `<button type="button" class="dx-i" data-ob="${act}" data-ico="${ico}" ${extra} data-help="${esc(help)}">${icon(ico)}<span class="dx-vh">${label}</span></button>`;
   const name = local.length
-    ? `<select data-ob-local aria-label="Scene file" data-help="${esc(FILE_HELP)}">${src && !here ? `<option value="" selected>${esc(fileName)}</option>` : ''}<option value="#empty" ${src ? '' : 'selected'}>Empty page</option><optgroup label="On this computer">${local.map(l => `<option value="${esc(l.url)}" ${src?.url === l.url ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</optgroup></select>`
-    : `<span class="ob-name${src ? ' dx-user' : ''}" data-help="${esc(FILE_HELP)}">${src ? esc(fileName) : 'Empty page'}</span>`;
+    ? `<select data-ob-local aria-label="Scene file" data-help="${esc(FILE_HELP)}">${src && !here ? `<option value="" selected>${esc(fileName)}</option>` : ''}<option value="#empty" ${src ? '' : 'selected'}>${pageName}</option><optgroup label="On this computer">${local.map(l => `<option value="${esc(l.url)}" ${src?.url === l.url ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</optgroup></select>`
+    : `<span class="ob-name${src ? ' dx-user' : ''}" data-help="${esc(FILE_HELP)}">${src ? esc(fileName) : pageName}</span>`;
   const focused = root.contains(document.activeElement) ? document.activeElement.dataset.k || document.activeElement.dataset.ob : null, caret = focused && document.activeElement.selectionStart;
   root.innerHTML = `
     <div class="ob-bar">
@@ -137,7 +138,7 @@ export function renderObjectsEditor(root, cfg, api) {
   }));
   const file = root.querySelector('[data-ob-file]');
   file.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) { settleLink(cfg, api); api.onOpen?.(f); } });
-  const close = () => { settleLink(cfg, api); cfg.source = null; delete cfg.world; changed(); };
+  const close = () => { settleLink(cfg, api); cfg.source = null; delete cfg.world; cfg.stock = 0; changed(); }; // empty by choice: it stays empty
   const openUrl = url => { settleLink(cfg, api); cfg.source = { url }; cfg.look = 'original'; delete cfg.world; changed(); };
   root.querySelector('[data-ob-local]')?.addEventListener('change', e => { const url = e.target.value; if (url === '#empty') { if (src) close(); } else if (url && url !== src?.url) openUrl(url); });
   root.querySelectorAll('[data-ob-url]').forEach(b => b.addEventListener('click', () => openUrl(b.dataset.obUrl)));
@@ -146,7 +147,7 @@ export function renderObjectsEditor(root, cfg, api) {
     const of = act => { const b = root.querySelector(`.ob-bar [data-ob="${act}"]`); if (!b || b.closest('[hidden]')) return []; const on = b.getAttribute('aria-pressed');
       return [{ icon: b.dataset.ico, label: b.textContent.trim(), help: b.dataset.help, attrs: on === null ? '' : `aria-checked="${on}"`, run: () => root.querySelector(`.ob-bar [data-ob="${act}"]`)?.click() }]; };
     const save = saveItems(api).filter(it => !it.head);
-    return [{ head: src ? fileName : 'Empty page', user: Boolean(src) }, ...of('open'), ...save, ...of('close'), '-', ...of('restart'), ...of('look'), ...of('sound'), ...of('scripts'), '-',
+    return [{ head: src ? fileName : pageName, user: Boolean(src) }, ...of('open'), ...save, ...of('close'), '-', ...of('restart'), ...of('look'), ...of('sound'), ...of('scripts'), '-',
       { icon: 'trash', label: 'Remove the object scene', help: 'Remove the object scene from this scene', run: () => api.onDisable?.() }];
   };
   root.querySelectorAll('[data-ob]').forEach(b => b.addEventListener('click', () => {

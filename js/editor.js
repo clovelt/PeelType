@@ -4474,7 +4474,7 @@ function loadScene(key, { fresh = false } = {}) {
   if (scene.config?.tapeworm?.rev && config.tapeworm?.rev !== scene.config.tapeworm.rev) { config.tapeworm = structuredClone(scene.config.tapeworm); config.style = structuredClone(scene.config.style); }
   if (scene.config?.mast?.rev && config.mast?.rev !== scene.config.mast.rev) { config.mast = structuredClone(scene.config.mast); config.style = structuredClone(scene.config.style); }
   if (scene.config?.pasta?.rev && config.pasta?.rev !== scene.config.pasta.rev) { config.pasta = structuredClone(scene.config.pasta); config.style = structuredClone(scene.config.style); }
-  if (scene.config?.objects?.rev && config.objects?.rev !== scene.config.objects.rev) { config.objects = structuredClone(scene.config.objects); config.style = structuredClone(scene.config.style); }
+  if (scene.config?.objects?.rev && config.objects?.rev !== scene.config.objects.rev && (!config.objects || scene.untouched?.(config.objects))) { config.objects = structuredClone(scene.config.objects); config.style = structuredClone(scene.config.style); }
   // (a whole-scene presetRev is handled by loadPieceConfig after the reload, which backs the old copy up to History)
   config.version = defaultPieceConfig.version;
   persistEditorPrefs();

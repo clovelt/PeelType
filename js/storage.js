@@ -152,12 +152,26 @@ export function applySceneQueryOverride(scenePresets) {
   if (params.has('reset')) clearLocaleSyncStores();
   const config = structuredClone(scenePresets[sceneKey].config);
   config.version = scenePresets[sceneKey].config.version;
+  // ?draw=empty: the Objects page with no parts on it (and it stays so: stock marks it as emptied by hand)
+  if (params.get('draw') === 'empty' && config.objects) { delete config.objects.world; config.objects.source = null; config.objects.stock = 0; }
   const configStr = JSON.stringify(config), existing = getStoredSceneConfigString(sceneKey);
   if (existing && existing !== configStr) backupToEditorHistory(existing);
   persistPieceConfig(configStr, sceneKey);
   try { sessionStorage.setItem(SCENE_LINK_APPLIED_KEY, sceneKey); } catch {}
   return sceneKey;
 }
+// A link that names a file for the Objects page (?draw=folder/scene.json) plays that file alone: a preset's
+// own parts, untouched, are not laid over it. Its old revision brings them back once the link is left. The
+// stored copy is written the same way, so that Undo never goes back to a page that was not on screen.
+function withoutStockParts(config, sceneKey, preset) {
+  const o = config.objects, linked = /\.(json|png)$/i.test(new URLSearchParams(window.location.search).get('draw') || '');
+  if (linked && o?.world && preset?.untouched?.(o)) {
+    delete o.world; delete o.stock; o.rev = 0;
+    persistPieceConfig(JSON.stringify(config), sceneKey);
+  }
+  return config;
+}
+
 // keeps a config in the editor's History list (Editor → History), so it can be restored
 export function backupToEditorHistory(configStr) {
   try {
@@ -468,7 +482,7 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
   consumeClearSceneStorageQuery(sceneKey);
   const stored = getStoredSceneConfigString(sceneKey) || (querySceneKey ? null : localStorage.getItem('tirita.pieceConfig'));
   let baseConfig = structuredClone(scenePresets[sceneKey]?.config || defaultPieceConfig);
-  if (!stored) return applyAttachmentSyncToConfig(baseConfig, locale);
+  if (!stored) return applyAttachmentSyncToConfig(withoutStockParts(baseConfig, sceneKey, scenePresets[sceneKey]), locale);
   try {
     const parsed = JSON.parse(stored);
     if (parsed?.id === 'tirita-poema') {
@@ -516,7 +530,9 @@ export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimiz
     if (baseConfig.tapeworm?.rev && merged.tapeworm?.rev !== baseConfig.tapeworm.rev) { merged.tapeworm = structuredClone(baseConfig.tapeworm); merged.style = structuredClone(baseConfig.style); }
     if (baseConfig.mast?.rev && merged.mast?.rev !== baseConfig.mast.rev) { merged.mast = structuredClone(baseConfig.mast); merged.style = structuredClone(baseConfig.style); }
     if (baseConfig.pasta?.rev && merged.pasta?.rev !== baseConfig.pasta.rev) { merged.pasta = structuredClone(baseConfig.pasta); merged.style = structuredClone(baseConfig.style); }
-    if (baseConfig.objects?.rev && merged.objects?.rev !== baseConfig.objects.rev) { merged.objects = structuredClone(baseConfig.objects); merged.style = structuredClone(baseConfig.style); }
+    // (the Objects page only while nobody has touched it: a person's own parts or file are never replaced)
+    if (baseConfig.objects?.rev && merged.objects?.rev !== baseConfig.objects.rev && (!merged.objects || scenePresets[sceneKey].untouched?.(merged.objects))) { merged.objects = structuredClone(baseConfig.objects); merged.style = structuredClone(baseConfig.style); }
+    withoutStockParts(merged, sceneKey, scenePresets[sceneKey]);
     if (isTirita) seedAttachmentSyncFromConfig(merged, locale);
     return applyAttachmentSyncToConfig(merged, locale);
   } catch {

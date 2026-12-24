@@ -1928,6 +1928,7 @@ Open a file ⟶ Abrir un archivo
 Choose a scene file from this computer: a scene.json from the draw editor, or one of its pictures (a PNG with the scene inside). ⟶ Elige un archivo de escena de este ordenador: un scene.json del editor draw, o una de sus imágenes (un PNG con la escena dentro).
 Close the file and go back to an empty page ⟶ Cierra el archivo y vuelve a una página vacía
 Empty page ⟶ Página vacía
+Page with parts ⟶ Página con piezas
 On this computer ⟶ En este ordenador
 Scene files kept beside the page on this computer. They are not part of the published site. ⟶ Archivos de escena guardados junto a la página en este ordenador. No forman parte del sitio publicado.
 Look ⟶ Aspecto

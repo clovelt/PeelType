@@ -223,6 +223,55 @@ const arcD = (c, a, b, r) => {
   return pathOf(pts);
 };
 
+/* ---------- drives: the values a press moves (js/body-systems.js inputMapping) ---------- */
+
+const getPath = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
+const setPath = (o, path, v) => { const keys = path.split('.'), last = keys.pop(); let x = o; for (const k of keys) x = x[k] ||= {}; x[last] = v; };
+const drivesOf = C => (Array.isArray(C?.inputMapping?.drives) ? C.inputMapping.drives : []);
+const drivenProp = d => DRAW_COMPONENTS[d?.component]?.props.find(p => p.path === d.prop) || null;
+// the drive's own two fields for what it moves: [at rest, while pressed]
+const DRIVE_ENDS = { number: ['off', 'on'], point: ['min', 'max'], color: ['from', 'to'] };
+// The value as it is stored is the drive's resting end: play writes the drive's end over it. So a change to one
+// is a change to the other: the value (a handle, the panel's field) moves the end, the end typed moves the value.
+export function followDrives(before, after) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  drivesOf(after).forEach((d, i) => {
+    const p = drivenProp(d), end = DRIVE_ENDS[p?.kind]?.[0];
+    if (!end || !before?.[d.component] || !after[d.component]) return;
+    const a = getPath(before[d.component], d.prop), b = getPath(after[d.component], d.prop), was = drivesOf(before)[i];
+    if (!same(a, b)) { if (b !== undefined) d[end] = structuredClone(b); }
+    else if (was && was.component === d.component && was.prop === d.prop && !same(was[end], d[end]) && d[end] !== undefined) setPath(after[d.component], d.prop, structuredClone(d[end]));
+  });
+  return after;
+}
+// what a driven value is while pressed (undefined: nothing to say)
+const onValue = d => {
+  const p = drivenProp(d);
+  if (!p) return undefined;
+  if (p.kind === 'boolean') return d.invert !== true;
+  return d[DRIVE_ENDS[p.kind]?.[1]];
+};
+// the part with a drive's value as it is while pressed (null: the drive moves nothing it has)
+function asPressed(C, d) {
+  const v = onValue(d);
+  if (v === undefined || !C[d.component]) return null;
+  const next = structuredClone(C);
+  setPath(next[d.component], d.prop, structuredClone(v));
+  return next;
+}
+// which handle sets each value that has one on the page ('@': no handle of its own, the part's place)
+const DRIVE_HANDLES = {
+  'transform.pos': '@pos', 'transform.rotation': 'turn', 'transform.scale': 'size', 'instance.at': '@at', 'instance.rotation': 'turn',
+  'circle.radius': 'circle-radius-', 'circle.offset': 'circle-offset', 'box.width': 'box-width-', 'box.height': 'box-height-', 'box.offset': 'box-offset', 'box.rotation': 'box-turn',
+  'capsule.length': 'capsule-length-', 'capsule.radius': 'capsule-radius-', 'capsule.offset': 'capsule-offset', 'capsule.rotation': 'capsule-turn',
+  'line.width': 'line-width', 'rope.radius': 'rope-radius', 'rope.segment': 'rope-segment', 'ropeLine.padding': 'ropeLine-padding',
+  'bend.offset': '@bend', 'bend.min': 'bend-min', 'bend.max': 'bend-max', 'motor.speed': 'motor-speed', 'linkDrive.speed': 'linkDrive-speed',
+  'link.min': 'link-min', 'link.max': 'link-max', 'pointOnLine.tMin': 'pointOnLine-tMin', 'pointOnLine.tMax': 'pointOnLine-tMax', 'angle.min': 'angle-min', 'angle.max': 'angle-max',
+  'avoidsPointer.radius': 'avoid-radius', 'avoidsPointer.center': 'avoid-center', 'instantiator.offset': 'spawn', 'copyPosition.from': 'copy-from', 'copyPosition.offset': 'copy-offset',
+  'lerpToTarget.t': 'lerp-t', 'forceSource.at': 'force-at', 'forceSource.force': 'force-head', 'forceOnPress.force': 'press-head',
+  'follow.at': 'follow-at', 'follow.frameAt': 'follow-frame', 'viewport.rect.size': 'frame-ne', 'viewport.rect.center': '@center'
+};
+
 /* ---------- reading a scene's parts ---------- */
 
 const collidersOf = C => SOLIDS.filter(n => C[n]);
@@ -321,6 +370,8 @@ export function createDrawEdit({ host, game, api }) {
   let nudge = null, raf = 0, lifted = null; // the wire whose end is being dragged (its handle's key)
   let carry = null;              // a wire that follows the pointer to the part clicked next: { from, end, start, pull }
   let hold = null, heldAt = -1e9; // a finger resting on the page, and when one last opened a menu
+  let showing = null;            // the part whose "on" state is held on the page (its id)
+  let worn = [];                 // what of the page's own scene wears a preview: [part, component, the real one]
 
   /* ----- data ----- */
 
@@ -338,9 +389,10 @@ export function createDrawEdit({ host, game, api }) {
       && data.toPx.every((v, i) => Math.abs(v - s.toPx[i]) < 1e-6) && data.W === host.clientWidth && data.H === host.clientHeight;
     if (!same) {
       const members = s.members || {};
-      data = { sceneId: s.sceneId, own: s.own, ents: s.entities, members, all: { ...s.entities, ...members }, nested: s.nested || null, scene: s.scene, scenes: s.scenes || {}, elsewhere: s.elsewhere ? assetsElsewhere(s) : new Set(), fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, fileAssets: s.fileAssets || {}, W: host.clientWidth, H: host.clientHeight };
+      data = { sceneId: s.sceneId, own: s.own, prefix: s.prefix || '', ents: s.entities, members, all: { ...s.entities, ...members }, nested: s.nested || null, scene: s.scene, scenes: s.scenes || {}, elsewhere: s.elsewhere ? assetsElsewhere(s) : new Set(), fileEntities: s.fileEntities, patch: s.patch, toPx: s.toPx.slice(), inv: matInvert(s.toPx), assets: s.assets || {}, fileAssets: s.fileAssets || {}, W: host.clientWidth, H: host.clientHeight };
       draw();
       prune();
+      if (showing) held();
     }
     return true;
   }
@@ -554,6 +606,7 @@ export function createDrawEdit({ host, game, api }) {
       if (info) paintNode(node, info);
     }
     drawHandles(draft);
+    wear(draft);
   }
   // the panel's numbers move with the drag: the chosen part as the preview has it (once a frame; null: as it is)
   let told = null, telling = 0;
@@ -568,6 +621,8 @@ export function createDrawEdit({ host, game, api }) {
     preview({});
   }
   function markSelection() {
+    // another part that the same press works (the next joint of the same kick) leaves it shown
+    if (showing && !(selected.length === 1 && (selected[0] === showing || sameWorked(selected[0], showing)))) { showing = null; held(); }
     const one = selected.length === 1 && data.ents[selected[0]] ? selected[0] : null;
     mates = new Set(one ? matesOf(one) : []);
     for (const [id, node] of nodes) { node.g.classList.toggle('dx-sel', selected.includes(id)); node.g.classList.toggle('dx-mate', mates.has(id)); }
@@ -636,21 +691,25 @@ export function createDrawEdit({ host, game, api }) {
     return d;
   }
 
+  // the middle of what a pin's side holds, on screen
+  const sideMiddle = (q, draft) => { const B = q?.p.body && comps(q.p.body, draft); if (!B) return null; const b = boundsOf(B.rope ? ropeRun(B).map(screen) : ringsPx(B).flatMap(r => r.pts)); return b ? { x: b.cx, y: b.cy } : screen(pt(B.transform?.pos)); };
+  // the range is shown where the held part itself goes: a line from the pin through its middle, as it is laid now
+  function leaned(C, draft) {
+    const bend = bendOf(C, draft), w = bend && pinPoint(C, draft);
+    if (!w) return null;
+    const swings = pinParts(C).filter(q => q.p.body)[bend.sign > 0 ? 1 : 0], m = sideMiddle(swings, draft), v = m && dist(m, screen(w)) > 4 ? sub(toWorld(m), w) : null, dir = bend.dir;
+    if (v) { const lean = Math.atan2(v.y, v.x) * RAD - pointsTo(swings.p, draft); bend.dir = value => dir(value) + lean; }
+    return bend;
+  }
   function pinHandles(C, draft) {
     const w = pinPoint(C, draft);
     if (!w) return { list: [] };
     const c = screen(w), list = [], sides = pinParts(C), at = (deg, r) => spoke(w, deg, r);
     let d = '', dash = '';
     const free = p => list.every(h => !h.p || dist(h.p, p) >= 20);
-    // the middle of what a side holds, on screen
-    const middle = q => { const B = q?.p.body && comps(q.p.body, draft); if (!B) return null; const b = boundsOf(B.rope ? ropeRun(B).map(screen) : ringsPx(B).flatMap(r => r.pts)); return b ? { x: b.cx, y: b.cy } : screen(pt(B.transform?.pos)); };
+    const middle = q => sideMiddle(q, draft);
     if (C.motor) d += spinHandle(selected[0], C, w, list);
-    const bend = bendOf(C, draft);
-    // the range is shown where the held part itself goes: a line from the pin through its middle, as it is laid now
-    if (bend) {
-      const swings = sides.filter(q => q.p.body)[bend.sign > 0 ? 1 : 0], m = middle(swings), v = m && dist(m, c) > 4 ? sub(toWorld(m), w) : null, dir = bend.dir;
-      if (v) { const lean = Math.atan2(v.y, v.x) * RAD - pointsTo(swings.p, draft); bend.dir = value => dir(value) + lean; }
-    }
+    const bend = leaned(C, draft);
     if (bend && !bend.limit) dash += ringD(c, ARC);
     if (bend?.limit) {
       const off = num(C.bend.offset), lo = num(C.bend.min) + off, hi = num(C.bend.max, 180) + off, arc = rangeArc(w, bend.dir, lo, hi);
@@ -712,6 +771,10 @@ export function createDrawEdit({ host, game, api }) {
     if (C.bend && side && first() !== was) {
       const { min, max, offset } = C.bend;
       Object.assign(C.bend, { min: rd(-num(max, 180)) || 0, max: rd(-num(min)) || 0, offset: -num(offset) || 0 });
+      for (const d of drivesOf(C)) if (d.component === 'bend' && ['offset', 'min', 'max'].includes(d.prop)) {
+        Object.assign(d, { off: -num(d.off) || 0, on: -num(d.on) || 0 });
+        if (d.prop !== 'offset') d.prop = d.prop === 'min' ? 'max' : 'min';
+      }
     }
     return { [id]: C };
   }
@@ -1014,6 +1077,7 @@ export function createDrawEdit({ host, game, api }) {
     if (C.forceSource) forceHandles(id, C, draft, out, isShaped(C) ? mid : null);
     if (C.forceOnPress) pressHandles(id, C, draft, out, mid);
     pointHandles(id, C, draft, out, mid);
+    if (C.deformable && C.drawing && C.transform) anchorHandles(id, C, draft, out, mid);
     // a part that is only a place: an arm to turn it by
     if (C.transform && !isShaped(C) && !C.instance) {
       const o = screen(pt(C.transform.pos)), p = screen(add(pt(C.transform.pos), rot({ x: 30 / ppm(), y: 0 }, num(C.transform.rotation) + 90)));
@@ -1021,6 +1085,291 @@ export function createDrawEdit({ host, game, api }) {
       out.list.push({ key: 'turn', kind: 'turn', p, help: 'Which way this place is turned: what is counted from it turns with it. Shift: steps of 15°.' });
     }
     return out;
+  }
+
+  /* bend anchors (his `deformable`, js/body-deform.js): where each grips the drawing, and what holds it there */
+
+  const anchorsOf = C => (Array.isArray(C.deformable?.anchors) ? C.deformable.anchors : []);
+  // where an anchor's holder is, as the engine reads it (holderPlace): a part's own place, a pin's or a link end's spot
+  function holderSpot(a, draft) {
+    const H = a.pointId && comps(a.pointId, draft);
+    if (!H) return null;
+    if (H.transform) return pt(H.transform.pos);
+    if (H.pinJoint) return pinPoint(H, draft);
+    const k = a.end === 'b' ? 'b' : a.end === 'a' ? 'a' : null;
+    return H.link && k ? endPoint(H.link[k], H.link[`${k}At`], draft) : null;
+  }
+  // what could hold an anchor at a spot of the screen: a link's end, a pin, a place, else the topmost body
+  function holderAt(q, self) {
+    for (const [id, e] of Object.entries(data.ents)) {
+      const L = e.components.link;
+      if (L) for (const end of ['a', 'b']) { const w = endPoint(L[end], L[`${end}At`]); if (w && !e.components.transform && dist(screen(w), q) <= 10) return { id, end }; }
+    }
+    const pin = Object.keys(data.ents).find(id => { const C = data.ents[id].components; if (!C.pinJoint) return false; const w = pinPoint(C); return w && dist(screen(w), q) <= 14; });
+    if (pin) return { id: pin };
+    const point = linkable(q);
+    if (point && point !== self && data.ents[point]?.components.transform) return { id: point };
+    const body = bodiesAt(q).find(b => b.id !== self && data.ents[b.id]?.components.transform);
+    return body ? { id: body.id } : null;
+  }
+  function anchorHandles(id, C, draft, out, mid) {
+    const m = partMat(C);
+    anchorsOf(C).forEach((a, i) => {
+      const rest = pt(a.rest), target = pt(a.target, rest), p = apply(m, rest), holder = holderSpot(a, draft), to = holder ? screen(holder) : apply(m, target);
+      out.dash += beside({ key: `anchor-${i}`, kind: 'anchor', index: i, step: fieldName('deformable', 'anchors[].rest'),
+        help: 'Where this anchor grips the drawing: drag it over the picture. Right-click to remove it. Shift: steps of 5 cm.',
+        drag: press => (q, ev) => change(id, 'deformable', D => {
+          const spot = toLocal(data.ents[id].components, add(p, sub(q, press))), at = { x: rm(stepped(spot.x, 0.05, ev)) || 0, y: rm(stepped(spot.y, 0.05, ev)) || 0 };
+          const one = D.anchors[i];
+          if (dist(target, rest) < 1e-6) one.target = { ...at }; // (held by nothing, it stays put: no bend of its own)
+          one.rest = at;
+        }) }, p, mid, out.list);
+      if (dist(p, to) > 3) out.dash += pathOf([p, to]);
+      out.dash += beside({ key: `hold-${i}`, kind: 'hold', look: 'wire', index: i,
+        help: holder ? 'What holds this anchor. Drag it onto another part, a pin or a link’s end; onto the empty page to leave it where you put it.'
+          : 'Nothing holds this anchor: that spot of the drawing goes here. Drag it onto the part, pin or link’s end that should hold it.' }, to, mid, out.list);
+    });
+  }
+  // the ring pulled onto what should hold the anchor: the drawing bends as it will while it is still in the hand
+  function holdDrag(e, id, h) {
+    const seen = data, was = data.ents[id].components, from = localPx(e), rest = apply(partMat(was), pt(anchorsOf(was)[h.index].rest));
+    let last = null, over = null;
+    const mark = x => {
+      const node = x ? nodes.get(topOf(x)) : null;
+      if (node === over) return;
+      over?.g.classList.remove('dx-picked', 'dx-over');
+      over = node;
+      over?.g.classList.add('dx-picked', 'dx-over');
+    };
+    const make = q => {
+      const on = holderAt(q, id);
+      mark(on?.id);
+      return change(id, 'deformable', D => {
+        const a = D.anchors[h.index];
+        delete a.pointId; delete a.end;
+        if (on) Object.assign(a, { pointId: on.id }, on.end ? { end: on.end } : {});
+        else a.target = rpt(toLocal(was, q));
+      });
+    };
+    const clear = () => { mark(null); showDraft(null); };
+    begin(e, {
+      move(q) { if (data !== seen) return; last = make(q); preview(last); showDraft(pathOf([rest, q]) + ringD(q, 4.5)); },
+      up(q, ev, went) {
+        clear();
+        if (!went || !last || dist(q, from) < DRAG_PX) return restore([id]);
+        if (!(readScene() && sync() && data.ents === seen.ents && write(last, fieldName('deformable', 'anchors[].pointId')))) restore([id]);
+      },
+      cancel() { clear(); if (data === seen) restore([id]); }
+    });
+  }
+  function addAnchor(id, px) {
+    write(change(id, 'deformable', (D, C) => {
+      const at = rpt(toLocal(data.ents[id].components, px)), used = new Set(anchorsOf(C).map(a => a.id));
+      let n = 1;
+      while (used.has(`a${n}`)) n++;
+      D.anchors = [...anchorsOf(C), { id: `a${n}`, rest: at, target: { ...at } }];
+    }), `${T('Add')} · ${T('Anchor')}`);
+  }
+  const removeAnchor = (id, i) => write(change(id, 'deformable', D => { D.anchors.splice(i, 1); }), `${T('Remove')} · ${T('Anchor')}`);
+
+  /* drives: where a driven value goes while pressed, shown as a second ring of its own handle */
+
+  // the part with some components of its own for a moment, so a handle's own sums can be run on them
+  function asIf(id, C, fn) {
+    const e = data.ents[id], was = e.components;
+    e.components = C;
+    try { return fn(); } finally { e.components = was; }
+  }
+  // what play can move: a body, and not one held where it is (the ground a foot is pinned to stays)
+  const free = id => { const b = data.ents[id]?.components.dynamicBody; return Boolean(b) && b.lockPosition !== true; };
+  // the bodies that turn with a pin's side: what hangs from it by other pins. held: the page, or a part that
+  // cannot move, holds one of them
+  function limb(start, skip) {
+    const set = new Set(free(start) ? [start] : []), queue = [start];
+    let held = !free(start);
+    while (queue.length) {
+      const at = queue.shift();
+      for (const [pin, e] of Object.entries(data.ents)) {
+        if (pin === skip || !e.components.pinJoint) continue;
+        const sides = pinParts(e.components), bodies = sides.map(q => q.p.body).filter(Boolean);
+        if (!bodies.includes(at)) continue;
+        if (sides.length > bodies.length) held = true;
+        for (const b of bodies) {
+          if (!free(b)) held = true;
+          else if (!set.has(b)) { set.add(b); queue.push(b); }
+        }
+      }
+    }
+    return { set, held };
+  }
+  // which side of a bend is seen to move: the one the page does not hold, else the smaller
+  function moving(id, C) {
+    const bodies = pinParts(C).map(q => q.p.body).filter(Boolean);
+    if (bodies.length < 2) return { k: 0, set: limb(bodies[0], id).set };
+    if (!bodies.every(free)) { const k = free(bodies[1]) ? 1 : 0; return { k, set: limb(bodies[k], id).set }; }
+    const two = bodies.map(b => limb(b, id));
+    if (two[0].set.has(bodies[1])) return { k: 1, set: new Set([bodies[1]]) }; // they are tied round another way: only the one
+    const area = l => [...l.set].reduce((sum, b) => { const box = boundsOf(ringsPx(data.ents[b].components).flatMap(r => r.pts)); return sum + (box ? (box.x1 - box.x0) * (box.y1 - box.y0) : 0); }, 0);
+    const k = two[0].held !== two[1].held ? (two[0].held ? 1 : 0) : area(two[0]) < area(two[1]) ? 0 : 1;
+    return { k, set: two[k].set };
+  }
+  // a bend's offset (or an end of its range) as C has it, seen on the page: how far the moving side turns from
+  // where it is drawn. null: nothing to turn
+  function swing(id, C, draft) {
+    const sides = pinParts(C), bodies = sides.filter(q => q.p.body), bend = bendOf(C, draft), w = bend && pinPoint(C, draft);
+    if (!w || C.bend.limit === false) return null;
+    const mine = bodies[bend.sign > 0 ? 1 : 0], other = bend.sign > 0 ? bodies[0] : sides.find(q => !q.p.body);
+    const now = wrap(bend.sign * (pointsTo(mine.p, draft) - pointsTo(other.p, draft)));
+    const to = (num(C.bend.min) + num(C.bend.max, 180)) / 2 + num(C.bend.offset);
+    const { k, set } = moving(id, C);
+    // `side` +1: the side the range is shown on is the one that moves; -1: the other one is, against it
+    const side = bodies.length < 2 || k === 1 ? 1 : -1;
+    return { w, set, side, sign: bend.sign, turn: bend.sign * side * wrap(to - now), seen: bodies.length < 2 ? bodies[0] : bodies[k] };
+  }
+  // parts turned about a spot of the scene: { id: components }
+  function turnedAbout(set, w, by, draft) {
+    const out = {};
+    for (const b of set) {
+      const C = structuredClone(comps(b, draft));
+      if (!C.transform) continue;
+      C.transform.pos = add(w, rot(sub(pt(C.transform.pos), w), by));
+      C.transform.rotation = num(C.transform.rotation) + by;
+      out[b] = C;
+    }
+    return out;
+  }
+  const sourcesOf = id => new Set(drivesOf(data.ents[id]?.components).map(d => d.source || ''));
+  const sameWorked = (a, b) => { const of = sourcesOf(b); return [...sourcesOf(a)].some(x => of.has(x)); };
+  const BEND_DRIVES = ['offset', 'min', 'max'];
+  // the page as it is while what works this part's drives is held: every drive of the scene on those same
+  // buttons or sensors, one after another (a limb turned by one carries the joints further out with it)
+  function pressedScene(id, draft) {
+    const sources = new Set(drivesOf(comps(id, draft)).map(d => d.source || ''));
+    let map = { ...draft };
+    for (const x of Object.keys(data.ents)) for (const d of drivesOf(comps(x, map))) {
+      if (!sources.has(d.source || '')) continue;
+      const C = comps(x, map), next = asPressed(C, d);
+      if (!next) continue;
+      map = { ...map, [x]: next };
+      if (d.component !== 'bend' || !BEND_DRIVES.includes(d.prop)) continue;
+      const s = swing(x, next, map);
+      if (s) map = { ...map, ...turnedAbout(s.set, s.w, s.turn, map) };
+    }
+    return map;
+  }
+  // the page's own scene wears a preview (nothing moves while it is being edited): what a press would change,
+  // or anchors on their way, so the drawing is bent by the engine's own code. Undone before anything else
+  function wear(draft) {
+    for (const [e, name, was] of worn.splice(0).reverse()) e.components[name] = was;
+    if (!active || !data?.own || data.nested) return;
+    const chosen = selected.length === 1 ? selected[0] : null, bending = chosen && draft?.[chosen]?.deformable ? chosen : null;
+    const map = showing ? pressedScene(showing, draft || {}) : bending ? { [bending]: draft[bending] } : null;
+    const live = map && api.live?.();
+    if (!live) return;
+    for (const [id, C] of Object.entries(map)) {
+      const e = live.entities[data.prefix + id], real = data.ents[id]?.components;
+      if (!e || !real) continue;
+      for (const name of Object.keys(C)) {
+        if (!e.components[name] || JSON.stringify(C[name]) === JSON.stringify(real[name])) continue;
+        worn.push([e, name, e.components[name]]);
+        e.components[name] = structuredClone(C[name]);
+      }
+    }
+  }
+  // the outlines go where the preview has the parts
+  function held() {
+    wear();
+    const map = showing ? pressedScene(showing, {}) : {};
+    for (const [id, node] of nodes) { const info = describe(id, map); if (info) paintNode(node, info); }
+  }
+  function show(id) {
+    if (showing === id) return;
+    showing = id;
+    held();
+    drawHandles();
+  }
+
+  const GHOST_HELP = 'Where this goes while pressed (or while its wire is on): drag the dashed ring. The solid handle is where it rests.';
+  function ghostHandles(id, C, draft, h) {
+    let ghost = '';
+    const list = [...h.list], mid = C.transform ? screen(pt(C.transform.pos)) : null;
+    drivesOf(C).forEach((d, i) => {
+      const key = `${d.component}.${d.prop}`, which = DRIVE_HANDLES[key], kind = drivenProp(d)?.kind;
+      const next = which && (kind === 'number' || kind === 'point') && asPressed(C, d);
+      if (!next) return;
+      const base = { key: `on-${i}`, kind: 'ghost', ghost: true, drive: i, prop: key, which, help: GHOST_HELP };
+      if (which === '@bend') {
+        const s = swing(id, next, { ...draft, [id]: next });
+        if (!s) return;
+        const c = screen(s.w), m = sideMiddle(s.seen, draft);
+        if (!m) return;
+        const from = dist(m, c) > 4 ? Math.atan2(sub(toWorld(m), s.w).y, sub(toWorld(m), s.w).x) * RAD : pointsTo(s.seen.p, draft);
+        const r = Math.max(96, Math.min(150, dist(m, c))), at = deg => spoke(s.w, deg, r), n = Math.max(2, Math.ceil(Math.abs(s.turn) / 8));
+        const tip = at(from + s.turn);
+        if (Math.abs(s.turn) > 1) {
+          const run = Array.from({ length: n + 1 }, (_, k) => at(from + s.turn * k / n)), back = run[n - 1];
+          ghost += pathOf(run) + headD(tip, Math.atan2(tip.y - back.y, tip.x - back.x), 7);
+        }
+        ghost += pathOf([add(c, mul(unit(sub(tip, c)), 8)), tip]) + pathOf([c, at(from)]);
+        // (while the whole of it is shown on the page, the outline of this one joint's share would only mislead)
+        if (!showing) for (const [b, B] of Object.entries(turnedAbout(s.set, s.w, s.turn, draft))) ghost += describeParts(b, B, draft)?.d || '';
+        ghost += beside({ ...base, help: 'How far it bends while pressed (or while its wire is on): drag it round, past the start to bend the other way. Shift: steps of 15°.' }, tip, mid, list);
+        return;
+      }
+      let spot;
+      if (which[0] === '@') spot = screen(pt(getPath(next[d.component], d.prop)));
+      else {
+        const x = handlesOf(id, { ...draft, [id]: next }).list.find(y => y.key === which);
+        spot = x?.p;
+      }
+      if (!spot) return;
+      const was = which[0] === '@' ? screen(pt(getPath(C[d.component], d.prop))) : h.list.find(y => y.key === which)?.p;
+      if (was && dist(was, spot) > 3) ghost += pathOf([was, spot]);
+      const outline = describeParts(id, next, { ...draft, [id]: next })?.d;
+      if (outline && outline !== describeParts(id, C, draft)?.d) ghost += outline;
+      ghost += beside(base, spot, mid, list);
+    });
+    return { ...h, list, ghost };
+  }
+  // a ghost dragged: the handle's own sums on the part as it is while pressed; what comes out of them is the drive's
+  function ghostDrag(e, id, h) {
+    const real = data.ents[id].components, d = drivesOf(real)[h.drive], next = asPressed(real, d), px = localPx(e);
+    const kind = drivenProp(d).kind, end = DRIVE_ENDS[kind][1];
+    const driven = value => {
+      const C = structuredClone(real);
+      C.inputMapping.drives[h.drive][end] = value;
+      return { [id]: C };
+    };
+    const from = res => res?.[id] && getPath(res[id][d.component], d.prop);
+    const round_ = (q, o) => Math.atan2(o.y - q.y, q.x - o.x) * RAD;
+    let make;
+    if (h.which === '@bend') {
+      const s = swing(id, next, { [id]: next }), o = screen(s.w), was = num(d.on);
+      let last = round_(px, o), by = 0;
+      make = (q, ev) => { const now = round_(q, o); by += wrap(now - last); last = now; const v = was + s.sign * s.side * by; return driven(Math.max(-360, Math.min(360, rd(stepped(v, 15, ev)) || 0))); };
+    } else if (h.which[0] === '@') {
+      const was = pt(getPath(next[d.component], d.prop));
+      make = (q, ev) => { const v = add(was, sub(toWorld(q), toWorld(px))); return driven({ x: rm(stepped(v.x, 0.05, ev)) || 0, y: rm(stepped(v.y, 0.05, ev)) || 0 }); };
+    } else {
+      const x = asIf(id, next, () => handlesOf(id).list.find(y => y.key === h.which)), grab = sub(x.p, px);
+      let run;
+      if (h.which === 'force-at') run = q => forceMoved(id, add(q, grab), null);
+      else if (x.drag) run = asIf(id, next, () => x.drag(px));
+      else if (x.kind === 'bend') {
+        const o = screen(pinPoint(next));
+        let last = round_(px, o), by = 0;
+        run = (q, ev) => { const now = round_(q, o); by += wrap(now - last); last = now; return bent(id, x, by, ev.shiftKey); };
+      } else if (x.kind === 'follow') run = q => followed(id, x, add(q, grab));
+      else if (x.kind === 'turn') {
+        const o = screen(pt(next.transform ? next.transform.pos : next.instance.at)), was = num((next.transform || next.instance).rotation), a0 = round_(px, o);
+        run = (q, ev) => { const a = was + wrap(round_(q, o) - a0); return turned(id, ev.shiftKey ? Math.round(a / 15) * 15 : a); };
+      } else if (x.kind === 'size') {
+        const o = screen(pt(next.transform.pos)), far = Math.max(4, dist(o, px));
+        run = q => scaled(id, dist(o, q) / far);
+      } else run = q => reshaped(id, x, add(q, grab));
+      make = (q, ev) => { const v = from(asIf(id, next, () => run(q, ev))); return v === undefined ? { [id]: real } : driven(v); };
+    }
+    drag(e, [id], make, fieldName('inputMapping', `drives[].${end}`));
   }
 
   /* marks: what holds a body, and its collision sets */
@@ -1315,8 +1664,10 @@ export function createDrawEdit({ host, game, api }) {
   // every dot there is to take hold of, and the wires' lines
   function allHandles(draft) {
     const id = selected.length === 1 && data?.ents[selected[0]] ? selected[0] : null;
-    const h = id ? handlesOf(id, draft) : { list: [] };
     if (!data || PEN.includes(armedKind)) return { list: [], wires: '' };
+    let h = id ? handlesOf(id, draft) : { list: [] };
+    const C = id && comps(id, draft);
+    if (C && drivesOf(C).length) h = ghostHandles(id, C, draft, h);
     const w = wireHandles(draft);
     return { ...h, list: [...h.list, ...w.list], wires: w.d };
   }
@@ -1330,7 +1681,7 @@ export function createDrawEdit({ host, game, api }) {
       const kids = [];
       if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
       if (h.list.some(x => x.kind?.startsWith('wire'))) { const w = el('path', 'dx-wire'); handleNodes.set('wires', w); kids.push(w); }
-      for (const k of ['dash', 'd']) if (h[k] !== undefined) { const n = el('path', k === 'd' ? 'dx-rig' : 'dx-rig dx-rig-dash'); handleNodes.set(k, n); kids.push(n); }
+      for (const k of ['ghost', 'dash', 'd']) if (h[k] !== undefined) { const n = el('path', k === 'd' ? 'dx-rig' : k === 'dash' ? 'dx-rig dx-rig-dash' : 'dx-rig dx-ghost'); handleNodes.set(k, n); kids.push(n); }
       for (const x of h.list) {
         const cls = `dx-handle dx-h-${x.look || x.kind || 'value'}${x.on ? ' dx-on' : ''}${x.off ? ' dx-off' : ''}`, mark = x.look === 'mark';
         const c = el(x.line ? 'path' : mark ? 'g' : 'circle', cls);
@@ -1352,7 +1703,7 @@ export function createDrawEdit({ host, game, api }) {
       handleNodes.get('box').setAttribute('d', pathOf([{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }], true) + h.stem);
     }
     handleNodes.get('wires')?.setAttribute('d', h.wires);
-    for (const k of ['dash', 'd']) handleNodes.get(k)?.setAttribute('d', h[k] || '');
+    for (const k of ['ghost', 'dash', 'd']) handleNodes.get(k)?.setAttribute('d', h[k] || '');
     for (const x of h.list) {
       const c = handleNodes.get(x.key);
       if (x.help && c.dataset.help !== x.help) c.dataset.help = x.help;
@@ -1398,6 +1749,7 @@ export function createDrawEdit({ host, game, api }) {
     const drawn = Object.entries(assets).filter(([id, a]) => JSON.stringify(a) !== JSON.stringify(has[id]));
     if (!list.length && !drawn.length) return false;
     const clean = Object.fromEntries(list.map(([id, c]) => [id, c === null ? null : JSON.parse(JSON.stringify(c))]));
+    for (const [id, c] of Object.entries(clean)) if (c && s.entities[id]) followDrives(s.entities[id].components, c);
     if (list.some(([, c]) => c !== null && !finite(c))) { console.warn('draw-edit: a number is not finite, nothing written', changes); return false; }
     pending = new Set(Object.keys(clean).filter(id => clean[id] && !s.entities[id]));
     let patch = patchMany(s.patch, clean, s.fileEntities);
@@ -2536,6 +2888,8 @@ export function createDrawEdit({ host, game, api }) {
     if (h.kind === 'wire' || h.kind === 'wire-end') return dragWire(e, h);
     if (!data.ents[id]) return;
     const C = data.ents[id].components, px = localPx(e);
+    if (h.ghost) return ghostDrag(e, id, h);
+    if (h.kind === 'hold') return holdDrag(e, id, h);
     if (h.pull) return pullTo(e, h.pull.start, q => h.pull.find(q), h.pull.drop);
     if (h.drag) { // a value (see above): what it makes of the pointer is shown, and written when let go
       const make = h.drag(px);
@@ -2640,6 +2994,7 @@ export function createDrawEdit({ host, game, api }) {
     const dot = target.closest?.('.dx-handle')?.dataset.key ?? (e.pointerType === 'touch' ? nearHandle(e) : null), h = dot && allHandles().list.find(x => x.key === dot);
     if (h?.kind === 'wire-end') return wireMenu(h, ...at);
     if (h?.kind === 'corner' && h.name) return cornerMenu(h, px, ...at);
+    if (h?.kind === 'anchor' || h?.kind === 'hold') { const id = selected[0]; return partMenu(px, ...at, [entry('Remove this anchor', 'trash', 'The drawing is no longer gripped there.', later(id, () => removeAnchor(id, h.index))), '-']); }
     if (h && selected.length) return partMenu(px, ...at);
     const w = wireAt(px, reach);
     if (w) return wireMenu(w, ...at);
@@ -2743,6 +3098,10 @@ export function createDrawEdit({ host, game, api }) {
         ...(here.length ? ['-', { head: 'On this part' }, ...here] : [])
       ] });
     }
+    if (drivesOf(C).some(d => asPressed(C, d))) out.push(
+      entry('Show it on', 'eye', 'Shows, without playing, how things stand while its button is held or its wire is on.', later(id, () => show(id)), { disabled: Boolean(showing) }),
+      entry('Show it off', 'undo', 'Back to how it rests, as it is placed.', later(id, () => show(null)), { disabled: !showing }));
+    if (C.deformable && C.drawing && C.transform && px) out.push(entry('Add an anchor here', 'deform', 'One more spot where the drawing is gripped. Then drag its ring onto what should hold it.', later(id, () => addAnchor(id, px))));
     const spot = px && isSolid(C) ? bodiesAt(px) : [], self = spot.find(b => b.id === id);
     const under = !self && pinnable(id);
     if (self) out.push(entry('Pin it here', 'pin', 'Joins it at this spot to the part under it, or to the page when there is none.',
@@ -2848,6 +3207,7 @@ export function createDrawEdit({ host, game, api }) {
       if (carry) return () => endCarry();
       if (armedKind) return () => disarm();
       if (picking) return () => endPick(null);
+      if (showing) return () => show(null);
       if (selected.length) return () => select([]);
       return data?.nested && api.leave ? () => api.leave() : null;
     }
@@ -2913,8 +3273,9 @@ export function createDrawEdit({ host, game, api }) {
 
   function setActive(on) {
     if (dead || Boolean(on) === active) return;
-    if (!on) { flushNudge(); endGesture(); dropHold(); endCarry(); disarm(); endPick(null); }
+    if (!on) { flushNudge(); endGesture(); dropHold(); endCarry(); disarm(); endPick(null); showing = null; }
     active = Boolean(on);
+    if (!active) wear();
     root.style.display = active ? '' : 'none';
     if (active) sync(true);
   }
@@ -2964,7 +3325,8 @@ export function createDrawEdit({ host, game, api }) {
       if (dead) return;
       endGesture();
       if (nudge) clearTimeout(nudge.timer);
-      dead = true; active = false;
+      dead = true; active = false; showing = null;
+      wear();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onNear, true);
       window.removeEventListener('pointermove', onCarry, true);

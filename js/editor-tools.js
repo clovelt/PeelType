@@ -3190,7 +3190,7 @@ function uxDxRender() {
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
   M.insp.renderDrawInspector(uxDrawRoot.querySelector('[data-insp]'), id ? { sceneId, id, components: sc.entities[id].components, entities: { ...sc.entities, ...sc.members }, choices, sceneNames: Object.fromEntries(list.map(x => [x.id, x.plain])), assets, state: states[id] || '', armed: uxDx.armed } : null, {
     T, menu: uxOpenCtx, icon: I, numbers, count: sel.length, refresh: uxDxRender,
-    onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, components, now.fileEntities)),
+    onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, uxDx.mods.edit.followDrives((now.entities[id] || sc.entities[id]).components, components), now.fileEntities)),
     onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
     onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
     onEnter: () => uxDxEnter(id), onApart: () => uxDxApart(id), onRenameScene: uxDxRename,
@@ -3215,6 +3215,8 @@ function uxDxSync() {
       T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake, note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last
       write: (key, patch, name) => { flushLiveUndoStep(); uxDxWrite(key, patch, name); },
+      // the page's own running scene, still while it is edited: a preview is laid on it and taken off again
+      live: () => uxDxGame()?.inst.bodies?.().scene,
       // while a handle is dragged the panel's numbers follow it
       draft: (id, components) => uxDx.mods.insp.previewDrawInspector(uxDrawRoot?.querySelector('[data-insp]'), id, components),
       // where a marquee may start: not on a placed object or its handles (those are dragged)

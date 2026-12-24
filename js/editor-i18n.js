@@ -2808,6 +2808,19 @@ How thick the rope is for bumping into things: drag away from it for thicker. �
 How long each piece of the rope is: drag along it. Shorter pieces bend more smoothly. ⟶ Lo que mide cada tramo de la cuerda: arrastra a lo largo de ella. Los tramos cortos doblan con más suavidad.
 How much thicker the rope is drawn than it is: drag away from it for more. ⟶ Cuánto más gruesa se dibuja la cuerda de lo que es: arrastra alejándote de ella para más.
 Which way this place is turned: what is counted from it turns with it. Shift: steps of 15°. ⟶ Hacia dónde está girado este lugar: lo que se cuenta desde él gira con él. Mayús: pasos de 15°.
+Show it on ⟶ Verlo encendido
+Show it off ⟶ Verlo apagado
+Shows, without playing, how things stand while its button is held or its wire is on. ⟶ Muestra, sin jugar, cómo quedan las cosas mientras se aprieta su botón o su cable está activo.
+Back to how it rests, as it is placed. ⟶ Vuelve a como descansa, tal como está colocado.
+Where this goes while pressed (or while its wire is on): drag the dashed ring. The solid handle is where it rests. ⟶ Adónde va mientras se aprieta (o mientras su cable está activo): arrastra el aro discontinuo. El punto lleno es donde descansa.
+How far it bends while pressed (or while its wire is on): drag it round, past the start to bend the other way. Shift: steps of 15°. ⟶ Cuánto se dobla mientras se aprieta (o mientras su cable está activo): arrástralo en redondo; pasando del punto de partida se dobla al otro lado. Mayús: pasos de 15°.
+Where this anchor grips the drawing: drag it over the picture. Right-click to remove it. Shift: steps of 5 cm. ⟶ Por dónde agarra el dibujo esta ancla: arrástrala sobre la figura. Botón derecho para quitarla. Mayús: pasos de 5 cm.
+What holds this anchor. Drag it onto another part, a pin or a link’s end; onto the empty page to leave it where you put it. ⟶ Qué sujeta esta ancla. Arrástralo sobre otra pieza, un pasador o la punta de un enlace; sobre la página vacía para dejarla donde la pongas.
+Nothing holds this anchor: that spot of the drawing goes here. Drag it onto the part, pin or link’s end that should hold it. ⟶ Nada sujeta esta ancla: ese punto del dibujo va aquí. Arrástralo sobre la pieza, el pasador o la punta de enlace que deba sujetarla.
+Remove this anchor ⟶ Quitar esta ancla
+The drawing is no longer gripped there. ⟶ El dibujo deja de agarrarse ahí.
+Add an anchor here ⟶ Añadir un ancla aquí
+One more spot where the drawing is gripped. Then drag its ring onto what should hold it. ⟶ Un punto más por donde agarrar el dibujo. Luego arrastra su aro sobre lo que deba sujetarlo.
 Turn the other way ⟶ Girar al revés
 The motor turns as fast, the opposite way. ⟶ El motor gira igual de rápido, en sentido contrario.
 Push the other way ⟶ Empujar al revés

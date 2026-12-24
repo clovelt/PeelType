@@ -3874,6 +3874,9 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 /* what a pin or the camera shows besides its dots: solid for the values, dashed for what they hang on */
 .dx-edit .dx-rig { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
 .dx-edit .dx-rig-dash { stroke-dasharray: 2 3; }
+/* where a driven value goes while pressed: the same ink, dashed and hollow */
+.dx-edit .dx-ghost { stroke-dasharray: 6 4; }
+.dx-edit .dx-h-ghost { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; stroke-dasharray: 2.6 2.2; cursor: grab; }
 /* handles that are a line: a wall of the frame, the arc of a bend */
 .dx-edit :is(.dx-h-wall, .dx-h-arc) { fill: none; stroke: var(--ux-accent, #1f6f52); stroke-opacity: 0; stroke-width: 16px; pointer-events: stroke; }
 .dx-edit .dx-h-arc { cursor: grab; }

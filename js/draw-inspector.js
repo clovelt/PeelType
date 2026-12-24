@@ -7,6 +7,7 @@ import { isSource, isWireField, requiresOf, canAdd, addComponent } from './draw-
 import { makeSound } from './body-host.js';
 import { saveSound, loadSound, soundBytes } from './draw-store.js';
 import { readBrush, keepBrush, BRUSH_WIDTHS } from './draw-pen.js';
+import { ALIGNS, needs } from './draw-arrange.js';
 
 const TYPING_WAIT = 300;
 const openMore = new Set(); // component names whose "More" is open
@@ -416,7 +417,7 @@ function sceneTools(st, component) {
   const name = `<div class="editor-row dx-row dx-full"><label data-help="${esc(help)}">${esc(T('Scene name'))}</label><div class="dx-ctl"><input type="text" spellcheck="false" autocomplete="off" data-scene-name="${esc(sid)}" data-key="scene-name-${esc(component)}" aria-label="${esc(T('Scene name'))}" data-help="${esc(help)}"></div></div>`;
   if (component !== 'instance') return name;
   const tool = (act, ico, label, what) => `<button type="button" class="dx-small" data-ico="${ico}" data-scene="${act}" data-key="scene-${act}" data-help="${esc(T(what))}">${icon(st.api, ico)}<span>${esc(T(label))}</span></button>`;
-  return `${name}<div class="dx-bar dx-full">${tool('enter', 'folder', 'Edit its scene', 'Goes into the scene this is a copy of: what changes there shows on every copy')}${tool('apart', 'apart', 'Take it apart', 'Puts plain copies of its scene’s parts in its place, each on its own')}</div>`;
+  return `${name}<div class="dx-bar dx-full">${tool('enter', 'folder', 'Edit its scene', 'Goes into the scene this is a copy of: what changes there shows on every copy')}${tool('apart', 'apart', 'Ungroup', 'Puts plain copies of its scene’s parts in its place, each on its own')}</div>`;
 }
 function addSelect(st) {
   const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
@@ -945,7 +946,7 @@ function addItems(st) {
   return items;
 }
 function partsMenu(st, e) {
-  const { api, root } = st, { T } = api, row = e.target.closest('.dx-part'), sound = e.target.closest('.dx-snd'), group = e.target.closest('[data-sounds], [data-scene-group], [data-inside]');
+  const { api, root } = st, { T } = api, row = e.target.closest('.dx-prow')?.querySelector('.dx-part') || e.target.closest('.dx-part'), sound = e.target.closest('.dx-snd'), group = e.target.closest('[data-sounds], [data-scene-group], [data-inside]');
   if (row) {
     const id = row.dataset.id;
     if (!st.model.selected?.includes(id)) api.onSelect(id, false);
@@ -1021,6 +1022,9 @@ function listenParts(st) {
     const { T } = st.api;
     if (b.dataset.fold) { if (b.getAttribute('aria-disabled') !== 'true') { flushSetting(st); flushSound(st); setShut(b.dataset.fold, !shut.has(b.dataset.fold)); renderDrawParts(st.root, st.model, st.api); } }
     else if (b.dataset.snd) pressSound(st, b);
+    else if (b.dataset.mark) st.api.onMark([b.dataset.of], b.dataset.mark, b.getAttribute('aria-pressed') !== 'true');
+    else if (b.dataset.showall) st.api.onShowAll(b.dataset.showall);
+    else if (b.dataset.align) { if (b.getAttribute('aria-disabled') !== 'true') st.api.onAlign(b.dataset.align); }
     else if (b.dataset.id !== undefined) st.api.onSelect(b.dataset.id, e.shiftKey);
     else if (b.dataset.do === 'cancel') st.api.onArm(null);
     else if (b.dataset.do === 'leave') st.api.onLeave();
@@ -1062,15 +1066,25 @@ export function renderDrawParts(root, model, api) {
   const parts = Object.entries(model.entities || {});
   // nothing but the camera: the page is empty (the scene bar then shows how to begin)
   panel.classList.toggle('dx-empty', !at && !armed && parts.every(([, e]) => e.components?.viewport));
-  const make = !armed && api.onMake && model.selected?.length ? iconButton(api, 'layers', 'data-do="make" data-key="make"', T('Make a scene of these'), T('Moves them into a new scene and puts one copy of it where they were')) : '';
-  put(add, `<div class="dx-group-head"><span class="dx-section">${icon(api, 'list')}${esc(T('All parts'))}</span><span class="dx-id">${parts.length}</span><span class="dx-end">${make}<button type="button" class="dx-small dx-add" data-ico="plus" data-do="menu" data-key="menu" aria-haspopup="menu" data-help="${esc(T('Choose something to place on the page.'))}">${icon(api, 'plus')}<span>${esc(T('Add'))}</span></button></span></div>${armed ? `<div class="dx-armed" data-help="${esc(T(armed[2]))}">${icon(api, armed[3])}<span>${esc(T(model.armed === 'drawing' ? 'Drag on the page to draw:' : 'Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span>${iconButton(api, 'x', 'data-do="cancel" data-key="cancel"', T('Cancel'), T('Stop placing.'))}</div>` : ''}${model.armed === 'drawing' ? brushHtml(T) : ''}`);
+  const several = model.selected?.length > 1;
+  const make = !armed && api.onMake && model.selected?.length ? iconButton(api, 'layers', 'data-do="make" data-key="make"', T(several ? 'Group parts' : 'Make a scene of these'),
+    T(several ? 'Makes them one part, moved, turned and lined up whole (a new scene, with one copy of it where they were).' : 'Moves them into a new scene and puts one copy of it where they were')) : '';
+  // parts locked or hidden while editing: each row's two switches, and one button to bring all of them back
+  const marks = model.marks || { locked: new Set(), hidden: new Set() };
+  const all = [['hidden', 'eye', 'Show all', 'Shows every part hidden while editing.'], ['locked', 'lockOpen', 'Unlock all', 'Every locked part can be picked and dragged again.']]
+    .map(([kind, ico, label, help]) => (marks[kind].size && api.onShowAll ? iconButton(api, ico, `data-showall="${kind}" data-key="all-${kind}"`, T(label), T(help)) : '')).join('');
+  // several parts chosen: a row that lines them up
+  const lineUp = model.alignable > 1 && api.onAlign ? `<div class="dx-align">${ALIGNS.map(([how, label, ico, help]) => `${how === 'top' || how === 'across' ? '<i></i>' : ''}${iconButton(api, ico, `data-align="${how}" data-key="align-${how}"${model.alignable < needs(how) ? ' aria-disabled="true"' : ''}`, T(label), T(help))}`).join('')}</div>` : '';
+  put(add, `<div class="dx-group-head"><span class="dx-section">${icon(api, 'list')}${esc(T('All parts'))}</span><span class="dx-id">${parts.length}</span><span class="dx-end">${all}${make}<button type="button" class="dx-small dx-add" data-ico="plus" data-do="menu" data-key="menu" aria-haspopup="menu" data-help="${esc(T('Choose something to place on the page.'))}">${icon(api, 'plus')}<span>${esc(T('Add'))}</span></button></span></div>${armed ? `<div class="dx-armed" data-help="${esc(T(armed[2]))}">${icon(api, armed[3])}<span>${esc(T(model.armed === 'drawing' ? 'Drag on the page to draw:' : 'Click the page to place:'))} <b>${esc(T(armed[1]))}</b></span>${iconButton(api, 'x', 'data-do="cancel" data-key="cancel"', T('Cancel'), T('Stop placing.'))}</div>` : ''}${model.armed === 'drawing' ? brushHtml(T) : ''}${lineUp}`);
   fillBrush(add);
 
   const selected = new Set(model.selected || []);
   const rows = parts.map(([id, e]) => {
     const state = model.states?.[id];
     const set = e.components?.collisionGroup?.name;
-    return `<button type="button" class="dx-part${selected.has(id) ? ' on' : ''}" data-id="${esc(id)}" data-key="${esc(id)}" aria-pressed="${selected.has(id)}" data-help="${esc(T('Select this part. Shift-click to select several.'))}">${icon(api, partIcon(e.components))}<span class="dx-name">${esc(T(entityWord(e.components)))}</span><span class="dx-id">${esc(set || shortId(id))}</span><span class="dx-mark">${state === 'new' ? esc(T('new')) : state === 'edited' ? esc(T('edited')) : ''}</span></button>`;
+    const flag = (kind, on, offIcon, onIcon, offWords, onWords) => (api.onMark ? `<button type="button" class="dx-i" data-ico="${on ? onIcon : offIcon}" data-mark="${kind}" data-of="${esc(id)}" data-key="${kind}:${esc(id)}" aria-pressed="${on}" aria-label="${esc(T(on ? onWords[0] : offWords[0]))}" data-help="${esc(T(on ? onWords[1] : offWords[1]))}">${icon(api, on ? onIcon : offIcon)}</button>` : ''); // (no hidden words: one of these on every row would fill the panel’s text)
+    const locked = marks.locked.has(id), unseen = marks.hidden.has(id);
+    return `<div class="dx-prow${unseen ? ' dx-unseen' : ''}"><button type="button" class="dx-part${selected.has(id) ? ' on' : ''}" data-id="${esc(id)}" data-key="${esc(id)}" aria-pressed="${selected.has(id)}" data-help="${esc(T('Select this part. Shift-click to select several.'))}">${icon(api, partIcon(e.components))}<span class="dx-name">${esc(T(entityWord(e.components)))}</span><span class="dx-id">${esc(set || shortId(id))}</span><span class="dx-mark">${state === 'new' ? esc(T('new')) : state === 'edited' ? esc(T('edited')) : ''}</span></button>${flag('locked', locked, 'lockOpen', 'lock', ['Lock while editing', 'It cannot be picked or dragged on the page until you unlock it in the parts list. Play is not affected.'], ['Unlock', 'It can be picked and dragged on the page again.'])}${flag('hidden', unseen, 'eye', 'eyeOff', ['Hide while editing', 'It is not drawn while you edit. Play and saved copies still have it.'], ['Show', 'Draws it again while you edit.'])}</div>`;
   }).join('');
   const top = list.querySelector('.dx-scroll')?.scrollTop || 0;
   put(list, `${rows ? `<div class="dx-scroll">${rows}</div>` : `<em class="dx-none">${esc(T('No parts yet.'))}</em>`}`);

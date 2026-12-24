@@ -105,6 +105,15 @@ const UXI = {
   archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
   sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+  fitPage: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
+  alignLeft: '<path d="M4 3v18"/><rect x="7" y="6" width="13" height="4" rx="1"/><rect x="7" y="14" width="8" height="4" rx="1"/>',
+  alignCenter: '<path d="M12 3v3M12 10v4M12 18v3"/><rect x="4" y="6" width="16" height="4" rx="1"/><rect x="7" y="14" width="10" height="4" rx="1"/>',
+  alignRight: '<path d="M20 3v18"/><rect x="4" y="6" width="13" height="4" rx="1"/><rect x="9" y="14" width="8" height="4" rx="1"/>',
+  alignTop: '<path d="M3 4h18"/><rect x="6" y="7" width="4" height="13" rx="1"/><rect x="14" y="7" width="4" height="8" rx="1"/>',
+  alignMiddle: '<path d="M3 12h3M10 12h4M18 12h3"/><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="7" width="4" height="10" rx="1"/>',
+  alignBottom: '<path d="M3 20h18"/><rect x="6" y="4" width="4" height="13" rx="1"/><rect x="14" y="9" width="4" height="8" rx="1"/>',
+  distributeH: '<path d="M4 3v18M20 3v18"/><rect x="10" y="7" width="4" height="10" rx="1"/>',
+  distributeV: '<path d="M3 4h18M3 20h18"/><rect x="7" y="10" width="10" height="4" rx="1"/>',
   magnet: '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3z"/><path d="m5 8 4 4M12 15l4 4"/>',
   pointer: '<path d="M4.04 4.65a.5.5 0 0 1 .61-.61l15.6 5.53a.5.5 0 0 1 .03.93l-6.3 2.68a2 2 0 0 0-1.06 1.06l-2.68 6.3a.5.5 0 0 1-.93-.03z"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
@@ -1020,6 +1029,8 @@ const UX_SHORTCUTS = [
   { id: 'toolPlace', keys: 'shift+o', group: 'Tools', label: 'Place tool (the object library, in games)', run: () => state.uxSetTool?.('place') },
   { id: 'toolDraw', keys: 'd', group: 'Tools', label: 'Draw tool (parts in the Objects scene, ink lines elsewhere)', run: () => state.uxSetTool?.('draw') },
   { id: 'toolErase', keys: 'shift+e', group: 'Tools', label: 'Erase tool (what was drawn by hand)', run: () => state.uxSetTool?.('erase') },
+  { id: 'snap', keys: 'shift+s', group: 'Tools', label: 'Snapping on / off (parts in the Objects scene)', run: () => state.uxDxToggleSnap?.() },
+  { id: 'fitPage', keys: 'shift+1', group: 'Tools', label: 'Fit the page (after zooming the parts)', run: () => state.uxDxFitPage?.() },
   // editor
   { id: 'tabScene', keys: '1', group: 'Editor', label: 'Scene tab', run: tab('scene') },
   { id: 'tabObjects', keys: '2', group: 'Editor', label: 'Objects tab', run: tab('objects') },
@@ -1068,7 +1079,9 @@ const UX_SHORTCUTS = [
     ['mod+c', 'Copy parts'], ['mod+x', 'Cut parts'], ['mod+v', 'Paste parts'], ['mod+d', 'Duplicate parts'], ['delete', 'Delete parts'],
     ['arrows', 'Move 1 px'], ['shift+arrows', 'Move 10 px'], ['alt+arrows', 'Move a tenth of a px'],
     ['mod+]', 'Bring forward'], ['mod+[', 'Send backward'], ['mod+shift+]', 'Bring to front'], ['mod+shift+[', 'Send to back'],
-    ['shift+drag', 'Turn in 15 degree steps (on the turn handle)'], ['escape', 'Cancel a drag, or clear the selection']
+    ['shift+drag', 'Turn in 15 degree steps (on the turn handle)'], ['escape', 'Cancel a drag, or clear the selection'],
+    ['mod+g', 'Group parts'], ['mod+shift+g', 'Ungroup'], ['mod+drag', 'Drag with snapping the other way round'],
+    ['mod+wheel', 'Zoom the page at the pointer (or pinch)'], ['space+drag', 'Move the view (or two fingers)']
   ].map(([keys, label], i) => ({ id: `part${i}`, keys, group: 'Objects parts', label, builtin: true, info: true }))
 ];
 const UX_CODE_KEYS = { BracketLeft: '[', BracketRight: ']', Period: '.', Comma: ',', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=', Space: 'space' };
@@ -1085,7 +1098,7 @@ function uxComboOf(e) {
 function uxKeysOf(s) { return s.builtin ? s.keys : (uxS.keys?.[s.id] ?? s.keys); }
 function uxKeyLabel(combo) {
   if (!combo) return '—';
-  const names = { mod: isMac ? '⌘' : 'Ctrl', alt: isMac ? '⌥' : 'Alt', shift: '⇧', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: '↵', escape: 'Esc', backspace: '⌫', tab: 'Tab', click: T('click'), drag: uxS.lang === 'es' ? 'arrastrar' : 'drag', /* "drag" alone is the physics' air drag */ arrows: T('arrows'), space: 'Space', delete: 'Del' };
+  const names = { mod: isMac ? '⌘' : 'Ctrl', alt: isMac ? '⌥' : 'Alt', shift: '⇧', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: '↵', escape: 'Esc', backspace: '⌫', tab: 'Tab', click: T('click'), drag: uxS.lang === 'es' ? 'arrastrar' : 'drag', /* "drag" alone is the physics' air drag */ arrows: T('arrows'), wheel: T('wheel'), space: 'Space', delete: 'Del' };
   return combo.split('+').map(p => names[p] || (p.length === 1 ? p.toUpperCase() : p)).join(isMac ? '' : '+');
 }
 function uxShortcutFor(combo) { return combo ? UX_SHORTCUTS.find(s => !s.info && uxKeysOf(s) === combo) : null; }

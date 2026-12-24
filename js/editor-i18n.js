@@ -2606,6 +2606,56 @@ Make a scene ⟶ Hacer una escena
 The camera and the walls stay on the page: no scene was made. ⟶ La cámara y las paredes se quedan en la página: no se ha hecho ninguna escena.
 A joint or a wire runs between a chosen part and one that stays: no scene was made. ⟶ Una unión o un cable va de una pieza elegida a una que se queda: no se ha hecho ninguna escena.
 A scene cannot hold a copy of itself. ⟶ Una escena no puede contener una copia de sí misma.
+Ungroup ⟶ Desagrupar
+Align ⟶ Alinear
+Lines the chosen parts up, or spaces them evenly. ⟶ Pone en línea las piezas elegidas, o las reparte a distancias iguales.
+Align left ⟶ Alinear a la izquierda
+Align centre ⟶ Alinear al centro
+Align right ⟶ Alinear a la derecha
+Align top ⟶ Alinear arriba
+Align middle ⟶ Alinear en medio
+Align bottom ⟶ Alinear abajo
+Distribute across ⟶ Repartir a lo ancho
+Distribute down ⟶ Repartir a lo alto
+Moves the chosen parts so their left edges are on one line. ⟶ Mueve las piezas elegidas para que sus bordes izquierdos queden en una línea.
+Moves the chosen parts so their middles are one above another. ⟶ Mueve las piezas elegidas para que sus centros queden uno encima de otro.
+Moves the chosen parts so their right edges are on one line. ⟶ Mueve las piezas elegidas para que sus bordes derechos queden en una línea.
+Moves the chosen parts so their tops are level. ⟶ Mueve las piezas elegidas para que queden a la misma altura por arriba.
+Moves the chosen parts so their middles are level. ⟶ Mueve las piezas elegidas para que sus centros queden a la misma altura.
+Moves the chosen parts so their bottoms are level. ⟶ Mueve las piezas elegidas para que queden a la misma altura por abajo.
+Spaces the chosen parts evenly from left to right; the two at the ends stay. Needs three parts. ⟶ Reparte las piezas elegidas a huecos iguales de izquierda a derecha; las de los extremos no se mueven. Hacen falta tres.
+Spaces the chosen parts evenly from top to bottom; the two at the ends stay. Needs three parts. ⟶ Reparte las piezas elegidas a huecos iguales de arriba abajo; las de los extremos no se mueven. Hacen falta tres.
+Makes them one part, moved, turned and lined up whole (a new scene, with one copy of it where they were). ⟶ Las convierte en una sola pieza, que se mueve, gira y alinea entera (una escena nueva, con una copia donde estaban).
+Lock while editing ⟶ Bloquear al editar
+It cannot be picked or dragged on the page until you unlock it in the parts list. Play is not affected. ⟶ No se puede coger ni arrastrar en la página hasta que la desbloquees en la lista de piezas. Al jugar no cambia nada.
+Unlock ⟶ Desbloquear
+It can be picked and dragged on the page again. ⟶ Se puede coger y arrastrar en la página otra vez.
+Hide while editing ⟶ Ocultar al editar
+It is not drawn while you edit. Play and saved copies still have it. ⟶ No se dibuja mientras editas. Al jugar y en las copias guardadas sigue estando.
+Show ⟶ Mostrar
+Draws it again while you edit. ⟶ La vuelve a dibujar mientras editas.
+Show all ⟶ Mostrar todo
+Unlock all ⟶ Desbloquear todo
+Shows every part hidden while editing. ⟶ Muestra todas las piezas ocultas al editar.
+Every locked part can be picked and dragged again. ⟶ Todas las piezas bloqueadas se pueden coger y arrastrar otra vez.
+Fit the page ⟶ Ajustar la página
+Puts the view back: the whole page, at its own size. ⟶ Devuelve la vista a su sitio: la página entera, a su tamaño.
+Puts the view back to the whole page. Ctrl (Cmd) with the wheel, or a pinch, zooms; hold Space and drag, or use two fingers, to move around. ⟶ Devuelve la vista a la página entera. Ctrl (Cmd) con la rueda, o un pellizco, acerca o aleja; mantén Espacio y arrastra, o usa dos dedos, para moverte.
+Snapping ⟶ Imán
+A part you drag catches on the edges and middles of other parts and the middle of the page. Holding Ctrl (Cmd) while dragging does the opposite. ⟶ La pieza que arrastras se engancha a los bordes y centros de las demás y al centro de la página. Con Ctrl (Cmd) pulsado al arrastrar hace lo contrario.
+Snapping on ⟶ Imán activado
+Snapping off ⟶ Imán desactivado
+On: a dragged part catches on others. Click to turn it off. ⟶ Activado: la pieza arrastrada se engancha a otras. Pulsa para quitarlo.
+Off. Click to make a dragged part catch on others and on the middle of the page. ⟶ Desactivado. Pulsa para que la pieza arrastrada se enganche a otras y al centro de la página.
+Snapping on / off (parts in the Objects scene) ⟶ Imán sí / no (piezas de la escena de Objetos)
+Fit the page (after zooming the parts) ⟶ Ajustar la página (tras acercar las piezas)
+Group parts ⟶ Agrupar piezas
+Drag with snapping the other way round ⟶ Arrastrar con el imán al revés
+Zoom the page at the pointer (or pinch) ⟶ Acercar o alejar en el puntero (o pellizco)
+Move the view (or two fingers) ⟶ Mover la vista (o dos dedos)
+wheel ⟶ rueda
+The camera and the walls stay on the page: no group was made. ⟶ La cámara y las paredes se quedan en la página: no se ha hecho ningún grupo.
+A joint or a wire runs between a chosen part and one that stays: no group was made. ⟶ Una unión o un cable va de una pieza elegida a una que se queda: no se ha hecho ningún grupo.
 Scene name ⟶ Nombre de escena
 What this scene is called in the lists of scenes; every copy of it goes by this name. ⟶ Cómo se llama esta escena en las listas de escenas; todas sus copias llevan este nombre.
 Rename scene ⟶ Renombrar escena

@@ -347,15 +347,17 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   }
   // g: a 2D context whose transform is CSS px → device px (the caller's dpr scale). look: 'original' = his
   // colours and fills; 'ink' = the page's ink, one line round every face, nothing filled (house style).
-  function draw(g, { look = 'original', ink = '#4a4a4a', lineWidth = 1.2, dpr = 1 } = {}) {
+  // view: the editor's own zoom and pan over the page (a matrix in CSS px); hidden: ids it does not show while editing
+  function draw(g, { look = 'original', ink = '#4a4a4a', lineWidth = 1.2, dpr = 1, view = null, hidden = null } = {}) {
     frame();
-    const base = [dpr * toPx[0], dpr * toPx[1], dpr * toPx[2], dpr * toPx[3], dpr * toPx[4], dpr * toPx[5]];
+    const seen = view ? matMul(view, toPx) : toPx;
+    const base = [dpr * seen[0], dpr * seen[1], dpr * seen[2], dpr * seen[3], dpr * seen[4], dpr * seen[5]];
     g.save();
     g.lineJoin = 'round'; g.lineCap = 'round';
     drawing = { state: null };
     for (const id of drawOrder()) {
       const c = scene.entities[id]?.components, gr = c?.graphic;
-      if (!c || gr.visible === false) continue;
+      if (!c || gr.visible === false || hidden?.has(id)) continue;
       const alpha = num(gr.opacity, 1); if (alpha <= 0) continue;
       const t = c.transform, bend = c.deformable && c.drawing ? bendOf(scene, id) : undefined;
       // (anchors that agree on one move, turn and size move the whole picture instead of bending it)
@@ -421,10 +423,10 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
 
   // every draw scene on the page, for the editor: `toPx` maps that scene's own metres to CSS px, `prefix`
   // is what its entities' ids start with in the live scene
-  function itemList() {
+  function itemList(view = null) {
     frame();
-    const inv = matInvert(pageM);
-    return items.map((it, i) => ({ path: it.path, scenePath: it.scenePath || '', own: i === 0 && !it.scenePath, prefix: i === 0 ? '' : `${it.path}:`, toPx: matMul(toPx, matMul(inv, matMul(it.m, drawFrame(it.draw)))) }));
+    const inv = matInvert(pageM), seen = view ? matMul(view, toPx) : toPx;
+    return items.map((it, i) => ({ path: it.path, scenePath: it.scenePath || '', own: i === 0 && !it.scenePath, prefix: i === 0 ? '' : `${it.path}:`, toPx: matMul(seen, matMul(inv, matMul(it.m, drawFrame(it.draw)))) }));
   }
 
   return {

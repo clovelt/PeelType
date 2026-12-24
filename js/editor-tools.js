@@ -1525,7 +1525,7 @@ const uxW = { sel: null, drag: null, sig: '', raf: 0 };
 // the parts of a draw scene (further down): what is picked, which create tool is armed, which scene is edited
 // into: the copy of a scene that was entered ({ sceneId, path, stack: [instance ids] }), kept for the tab
 // (the editor's Undo loads the whole page again)
-const uxDx = { mods: null, wait: null, edit: null, host: null, sel: null, armed: null, scope: null,
+const uxDx = { view: null, on: false, mods: null, wait: null, edit: null, host: null, sel: null, armed: null, scope: null,
   into: (() => { try { return JSON.parse(sessionStorage.getItem('tirita.partsInside')); } catch { return null; } })() };
 const uxDrawRoot = document.getElementById('uxDrawRoot');
 state.worldEditLayout = null; // the screen being placed (null: whatever this screen is)
@@ -2709,12 +2709,25 @@ function uxRenderToolbar() {
   uxToolbar.setAttribute('aria-label', T('Tools'));
   uxToolbar.innerHTML = `<div class="ux-tb-grip" data-help="${esc(T('Drag to move the toolbar. Let go near an edge of the window to dock it there.'))}"></div>
     ${UX_TOOLS.map(t => `<button type="button" class="ux-tb-tool" data-tool="${t.id}" aria-pressed="${state.uxTool === t.id}" aria-label="${esc(T(t.label))}" data-help-title="${esc(T(t.label))}${key(t.key) ? ` (${esc(key(t.key))})` : ''}" data-help="${esc(T((parts && t.parts) || t.help))}">${I(t.icon)}</button>`).join('')}
+    ${parts ? `<div class="ux-tb-sep"></div>
+    <button type="button" class="ux-tb-act" data-act="snap" aria-pressed="${uxDxSnapOn()}" aria-label="${esc(T('Snapping'))}" data-help-title="${esc(T('Snapping'))}${key('snap') ? ` (${esc(key('snap'))})` : ''}" data-help="${esc(T('A part you drag catches on the edges and middles of other parts and the middle of the page. Holding Ctrl (Cmd) while dragging does the opposite.'))}">${I('magnet')}</button>
+    <button type="button" class="ux-tb-act" data-act="fit"${uxDx.on && uxDx.view && !uxDx.view.isFit() ? '' : ' disabled'} aria-label="${esc(T('Fit the page'))}" data-help-title="${esc(T('Fit the page'))}${key('fitPage') ? ` (${esc(key('fitPage'))})` : ''}" data-help="${esc(T('Puts the view back to the whole page. Ctrl (Cmd) with the wheel, or a pinch, zooms; hold Space and drag, or use two fingers, to move around.'))}">${I('fitPage')}</button>` : ''}
     <div class="ux-tb-sep"></div>
     <button type="button" class="ux-tb-act" data-act="undo" aria-label="${esc(T('Undo'))}" data-help-title="${esc(T('Undo'))} (${esc(key('undo'))})" data-help="${esc(T('Step back to the previous saved state.'))}">${I('undo')}</button>
     <button type="button" class="ux-tb-act" data-act="redo" aria-label="${esc(T('Redo'))}" data-help-title="${esc(T('Redo'))} (${esc(key('redo'))})" data-help="${esc(T('Step forward to the next saved state.'))}">${I('redo')}</button>`;
   uxSyncToolbarUndo();
   uxPlaceToolbar();
 }
+// snapping while parts are dragged (on unless turned off; kept in this browser)
+const UX_SNAP_KEY = 'tirita.partsSnap';
+function uxDxSnapOn() { try { return localStorage.getItem(UX_SNAP_KEY) !== '0'; } catch { return true; } }
+state.uxDxToggleSnap = () => {
+  const on = !uxDxSnapOn();
+  try { localStorage.setItem(UX_SNAP_KEY, on ? '1' : '0'); } catch {}
+  uxToolbar.querySelector('[data-act=snap]')?.setAttribute('aria-pressed', String(on));
+  showToast(T(on ? 'Snapping on' : 'Snapping off'), 1600);
+};
+state.uxDxFitPage = () => uxDx.view?.fit();
 function uxSyncToolbarUndo() {
   for (const [act, id] of [['undo', 'editorUndo'], ['redo', 'editorRedo']]) {
     const b = uxToolbar.querySelector(`[data-act=${act}]`), src = document.getElementById(id);
@@ -2793,7 +2806,10 @@ uxToolbar.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tool]');
   if (t) { state.uxSetTool(t.dataset.tool); return; }
   const a = e.target.closest('[data-act]');
-  if (a && !a.disabled) document.getElementById(a.dataset.act === 'undo' ? 'editorUndo' : 'editorRedo')?.click();
+  if (!a || a.disabled) return;
+  if (a.dataset.act === 'snap') state.uxDxToggleSnap();
+  else if (a.dataset.act === 'fit') state.uxDxFitPage();
+  else document.getElementById(a.dataset.act === 'undo' ? 'editorUndo' : 'editorRedo')?.click();
 });
 // where it stands: { dock: 'left' | 'right' | 'float', x, y } (CSS px), remembered
 const UX_TB_KEY = 'tirita.uxToolbar';
@@ -2986,8 +3002,8 @@ document.addEventListener('input', (e) => { // capture: before any panel reads t
 // js/draw-inspector.js shows every component's values. An edit is the scene's patch in
 // <game config>.world (js/draw-edits.js): one undo step, and the game takes it at once, without remounting.
 function uxDxLoad() {
-  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits', 'draw-scenes', 'draw-pen']
-    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits, scenes, pen]) => (uxDx.mods = { edit, insp, edits, scenes, pen, views: scenes.createSceneViews() })));
+  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits', 'draw-scenes', 'draw-pen', 'draw-marks', 'draw-view', 'draw-arrange']
+    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits, scenes, pen, marks, view, arrange]) => (uxDx.mods = { edit, insp, edits, scenes, pen, marks, view, arrange, views: scenes.createSceneViews() })));
 }
 function uxDxGame() {
   const g = uxWD ? uxWorldGame() : null;
@@ -3035,6 +3051,43 @@ function uxDxChange(key, name, change) {
   const g = uxDxGame(), sc = g && uxDxView(g, key);
   if (sc) uxDxWrite(key, change(sc, uxDx.mods.edits), name);
 }
+/* ----- locked and hidden while editing, and how the page is looked at ----- */
+// which file the page plays: what is locked or hidden, and the view, are remembered for it
+const uxDxFileKey = () => { const g = uxDxGame(), src = g && pieceConfig?.[g.key]?.source; return `${sceneKeyNow()}|${new URLSearchParams(location.search).get('draw') || src?.url || src?.store || ''}`; };
+const uxDxMarkKey = (sceneId) => `${uxDxFileKey()}|${sceneId}`;
+function uxDxMarks(view) {
+  const M = uxDx.mods?.marks;
+  return M && view ? { locked: M.getMarks(uxDxMarkKey(view.scene)).locked, hidden: M.seenFrom(view.scenes, view.scene, uxDxMarkKey, 'hidden') } : null;
+}
+// the view and the hidden parts go to the running page while the part tools are on, and come off with them
+function uxDxDress(g) {
+  if (!g || !uxDx.mods) return;
+  g.inst.setView?.(uxDx.on && uxDx.view ? uxDx.view.matrix() : null);
+  const hidden = new Set();
+  if (uxDx.on) for (const item of g.inst.editScenes() || []) for (const id of uxDx.mods.marks.seenFrom(item.scenes, item.root, uxDxMarkKey, 'hidden')) hidden.add(item.prefix + id);
+  g.inst.setHidden?.(hidden);
+  const fit = uxToolbar.querySelector('[data-act=fit]');
+  if (fit) fit.disabled = !uxDx.on || !uxDx.view || uxDx.view.isFit();
+}
+function uxDxMarked() {
+  uxDxDress(uxDxGame());
+  uxDx.edit?.refresh();
+  uxDxRender();
+}
+function uxDxMark(ids, kind, on) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  if (!sc) return;
+  uxDx.mods.marks.setMarks(uxDxMarkKey(sc.scene), ids, kind, on);
+  uxDxMarked();
+}
+function uxDxShowAll(kind) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  if (!sc) return;
+  // (every scene of the file: a part hidden inside a copy comes back too)
+  for (const sceneId of new Set([sc.scene, ...Object.keys(sc.scenes)])) uxDx.mods.marks.clearKind(uxDxMarkKey(sceneId), kind);
+  uxDxMarked();
+}
+
 /* ----- scenes inside a scene ----- */
 // into a copy's scene, or back out of it (`stack`: the copies entered, outermost first)
 function uxDxInto(stack, chosen = []) {
@@ -3066,17 +3119,23 @@ function uxDxMake(ids) {
   if (!sc) return;
   const M = uxDx.mods.scenes, sceneId = `scene-${[...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
   const made = M.makeScene(sc, ids, { sceneId, name: M.newSceneName(sc.scenes, T('Scene')) });
-  if (made.error === 'fixed') return showToast(T('The camera and the walls stay on the page: no scene was made.'), 5000);
-  if (made.error === 'crossing') return showToast(T('A joint or a wire runs between a chosen part and one that stays: no scene was made.'), 5000);
+  if (made.error === 'fixed') return showToast(T('The camera and the walls stay on the page: no group was made.'), 5000);
+  if (made.error === 'crossing') return showToast(T('A joint or a wire runs between a chosen part and one that stays: no group was made.'), 5000);
   if (made.error) return;
-  uxDxPut(sc.pageSceneId, made.patch, T('Make a scene'));
+  const inside = Object.keys(made.patch.scenes?.[sceneId]?.entities || {});
+  uxDx.mods.marks.copyMarks(uxDxMarkKey(sc.scene), uxDxMarkKey(sceneId), inside.map(x => [x, x]));
+  uxDx.mods.marks.forget(uxDxMarkKey(sc.scene), [made.id]);
+  uxDxPut(sc.pageSceneId, made.patch, T(ids.length > 1 ? 'Group parts' : 'Make a scene'));
   uxDxChoose([made.id]);
 }
 function uxDxApart(id) {
   const g = uxDxGame(), sc = g && uxDxScene(g);
   const done = sc && uxDx.mods.scenes.takeApart(sc, id);
   if (!done || done.error) return;
-  uxDxPut(sc.pageSceneId, done.patch, T('Take it apart'));
+  // (a part may come out under a new name: its lock and hidden state go with it, in the order takeApart made them)
+  const inner = sc.entities[id].components.instance.scene, from = Object.keys(sc.scenes[inner]?.entities || {}).filter(x => sc.members[`${id}/${x}`]);
+  uxDx.mods.marks.copyMarks(uxDxMarkKey(inner), uxDxMarkKey(sc.scene), from.map((x, i) => [x, done.ids[i]]));
+  uxDxPut(sc.pageSceneId, done.patch, T('Ungroup'));
   uxDxChoose(done.ids);
 }
 function uxDxRename(sceneId, name) {
@@ -3129,6 +3188,7 @@ function uxDxPageItems() {
       { label: 'Scene file (scene.json)', icon: 'download', help: 'Downloads the page’s own scene, with your changes, as a scene.json the draw editor reads.', run: () => save('json') },
       { label: 'Picture with the scene inside (PNG)', icon: 'image', help: 'Downloads a picture of the scene as it is now, which can be opened again as the scene itself.', run: () => save('png') }
     ] },
+    { label: 'Snapping', icon: uxDxSnapOn() ? 'check' : 'magnet', keys: keyOf('snap'), help: uxDxSnapOn() ? 'On: a dragged part catches on others. Click to turn it off.' : 'Off. Click to make a dragged part catch on others and on the middle of the page.', run: () => state.uxDxToggleSnap() },
     { label: 'Play', icon: 'play', keys: keyOf('toolPlay'), help: 'Lets the scene run. Select puts every part back where it starts.', run: () => uxSetTool('play') }
   ];
 }
@@ -3178,13 +3238,15 @@ function uxDxRender() {
   const sel = uxDx.sel?.sceneId === sc.sceneId ? uxDx.sel.ids.filter(id => sc.entities[id]) : [];
   const assets = M.edits.applyAssets(sc.fileAssets, sc.patch); // this scene's own, with what the editor changed
   const numbers = X.afterRefreshHooks?.find(h => h.name === 'uxPrepareNumberInputs'); // new number fields get their fill and their drag hint at once
-  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets }, {
+  const marks = uxDxMarks(sc), alignable = uxDx.on && sel.length > 1 && uxDx.edit ? uxDx.edit.alignable() : 0;
+  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets, marks, alignable }, {
     T, menu: uxOpenCtx, icon: I, numbers, refresh: uxDxRender, confirm: (message, label) => showConfirm(message, label, true),
     onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
     onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.into = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
     onLeave: uxDxLeave, onRenameScene: uxDxRename, onMake: () => uxDxMake(sel),
     onArm: uxDxArm, onMenu: uxDxMenu,
+    onMark: uxDxMark, onShowAll: uxDxShowAll, onAlign: (how) => { uxDx.edit?.setScope(sc.sceneId); uxDx.edit?.align(how); },
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
@@ -3205,14 +3267,25 @@ function uxDxSync() {
   const on = Boolean(host && state.worldPlacing && editorIsOpen() && (state.uxTool === 'select' || UX_PART_TOOLS[state.uxTool]));
   if (uxDx.armed === 'wire' && !uxDx.edit) uxDx.armed = null;
   uxDxAim();
+  uxDx.on = on;
   if (uxDx.edit && uxDx.host !== host) { try { uxDx.edit.destroy(); } catch {} uxDx.edit = null; uxDx.host = null; if (uxDx.armed === 'wire') uxDx.armed = null; }
   if (!g) { uxDx.sel = null; uxDx.armed = null; uxDxRender(); uxRenderToolOpts(); return; }
   if ((!editorIsOpen() || document.body.classList.contains('ui-hidden')) && !uxDx.edit) return; // nothing to show or pick with the editor shut or hidden
   if (!uxDx.mods) { uxDxLoad().then(uxDxSync).catch(e => console.warn('draw tools:', e)); return; }
+  // zoom and pan (js/draw-view.js): made before the tools, so that a pan is heard before they are
+  uxDx.view ||= uxDx.mods.view.createDrawView({
+    host: () => { const now = uxDxGame(); return now && document.querySelector(now.layer); },
+    on: () => uxDx.on && Boolean(uxDx.edit), key: uxDxFileKey,
+    changed: () => { uxDxDress(uxDxGame()); uxDx.edit?.refresh(); },
+    abort: () => uxDx.edit?.abort()
+  });
   if (host && !uxDx.edit) { // made with the game (the panel's Delete goes through them); on the page only with Select
     uxDx.host = host;
     uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => { const now = uxDxGame(); return now && { editScenes: () => uxDxScenes(now) }; }, api: {
-      T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake, note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
+      T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake,
+      marks: uxDxMarks, mark: uxDxMark, showAll: uxDxShowAll, snapping: uxDxSnapOn,
+      fresh: (view, ids) => uxDx.mods.marks.forget(uxDxMarkKey(view.scene), ids),
+      view: () => uxDx.view.matrix(), zoomed: () => !uxDx.view.isFit(), fitPage: () => uxDx.view.fit(), fitKey: () => keyOf('fitPage'), note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last
       write: (key, patch, name) => { flushLiveUndoStep(); uxDxWrite(key, patch, name); },
       // the page's own running scene, still while it is edited: a preview is laid on it and taken off again
@@ -3240,6 +3313,7 @@ function uxDxSync() {
       uxDx.scope = sc.sceneId; uxDx.edit.setScope(sc.sceneId, sc.path);
     }
   }
+  uxDxDress(g);
   if (uxDx.edit) {
     uxDx.hush = true; // put down here because the tools go off, not by the person
     uxDx.edit.setActive(on);

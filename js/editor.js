@@ -6,127 +6,9 @@ function persistEditorPrefs() {
   localStorage.setItem('tirita.utilityCollapsed', editorUtilityPanel?.classList.contains('collapsed') ? '1' : '0');
 }
 
-restorePeelState = function restorePeelState() {
-  if (new URLSearchParams(location.search).has('reset')) { clearPeelState(); return; }
-  try {
-    const raw = localStorage.getItem(getPeelStateKey());
-    if (!raw) return;
-    const savedState = JSON.parse(raw);
-    if (savedState?.v !== 1 || !savedState.blocks) return;
-    for (let blockIdx = 0; blockIdx < blockRanges.length; blockIdx++) {
-      if (!canPersistPeelStateForBlock(blockIdx)) continue;
-      const id = textBlocks[blockIdx]?.id;
-      if (!id || !savedState.blocks[id]) continue;
-      const saved = new Map(savedState.blocks[id].map(([ri, x, y, px, py]) => [ri, { x, y, px, py }]));
-      const range = blockRanges[blockIdx];
-      let restored = 0;
-      for (let i = range.start; i <= range.end; i++) {
-        const l = letters[i];
-        if (!l || !l.locked) continue;
-        const s = saved.get(l.readingIdx);
-        if (!s) continue;
-        l.locked = false;
-        l.unlockedAt = ++unlockClock; state.unlockClock = unlockClock;
-        l.yBaked = true;
-        l.starterIdle = false;
-        l.x = s.x; l.y = s.y; l.px = s.px; l.py = s.py;
-        restored++;
-      }
-      if (restored > 0) blockStartedFlags[blockIdx] = true;
-    }
-    hint.style.opacity = '0';
-  } catch (e) {}
-}
 
 // ─────────────────────────────────────────────────────────────────────────
 
-window.addEventListener('pointerup', (e) => {
-  cursorForcePointers.delete(e.pointerId);
-  if (endDrawTextPointer(e)) return;
-  if (endLineartAuthorPointer(e)) return;
-  if (tieNodeDrags?.has(e.pointerId)) {
-    tieNodeDrags.delete(e.pointerId);
-    container.style.cursor = '';
-    return;
-  }
-  if (tangledLineDrags?.has(e.pointerId)) {
-    tangledLineDrags.delete(e.pointerId);
-    container.style.cursor = '';
-    return;
-  }
-  const strokeDrag = peelStrokeDrags.get(e.pointerId);
-  if (strokeDrag) {
-    peelStrokeDrags.delete(e.pointerId);
-    container.style.cursor = '';
-    return;
-  }
-  const looseDrag = loosePartDrags.get(e.pointerId);
-  if (looseDrag) {
-    looseDrag.part.el.classList.remove('dragging');
-    looseDrag.part.sleeping = false;
-    loosePartDrags.delete(e.pointerId);
-    playDropSound();
-    return;
-  }
-  const propDrag = physicsPropDrags.get(e.pointerId);
-  if (propDrag) {
-    propDrag.prop.el.classList.remove('dragging');
-    physicsPropDrags.delete(e.pointerId);
-    playDropSound();
-    return;
-  }
-  const d = drags.get(e.pointerId);
-  if (!d) return;
-  clampDraggedSegmentToViewport(d.idx);
-  els[d.idx].classList.remove('dragging');
-  drags.delete(e.pointerId);
-  markDragStateDirty();
-  // Kill velocity on constraint-neighbors so they don't jump when the drag anchor releases
-  for (const ni of [d.idx - 1, d.idx + 1]) {
-    const nl = letters[ni];
-    if (nl && !nl.deleted && !nl.locked && nl.blockIdx === letters[d.idx].blockIdx) { nl.px = nl.x; nl.py = nl.y; }
-  }
-  playDropSound();
-  schedulePeelStateSave();
-});
-
-window.addEventListener('pointercancel', (e) => {
-  cursorForcePointers.delete(e.pointerId);
-  if (endDrawTextPointer(e)) return;
-  if (endLineartAuthorPointer(e)) return;
-  const strokeDrag = peelStrokeDrags.get(e.pointerId);
-  if (strokeDrag) {
-    peelStrokeDrags.delete(e.pointerId);
-    container.style.cursor = '';
-    return;
-  }
-  const looseDrag = loosePartDrags.get(e.pointerId);
-  if (looseDrag) {
-    looseDrag.part.el.classList.remove('dragging');
-    loosePartDrags.delete(e.pointerId);
-    return;
-  }
-  const propDrag = physicsPropDrags.get(e.pointerId);
-  if (propDrag) {
-    propDrag.prop.el.classList.remove('dragging');
-    physicsPropDrags.delete(e.pointerId);
-    return;
-  }
-  const d = drags.get(e.pointerId);
-  if (!d) return;
-  clampDraggedSegmentToViewport(d.idx);
-  els[d.idx].classList.remove('dragging');
-  drags.delete(e.pointerId);
-  markDragStateDirty();
-  for (const ni of [d.idx - 1, d.idx + 1]) {
-    const nl = letters[ni];
-    if (nl && !nl.deleted && !nl.locked && nl.blockIdx === letters[d.idx].blockIdx) { nl.px = nl.x; nl.py = nl.y; }
-  }
-  schedulePeelStateSave();
-});
-window.addEventListener('pointerleave', (e) => {
-  cursorForcePointers.delete(e.pointerId);
-});
 
 const editorToggle = document.getElementById('editorToggle');
 const skipButton = document.getElementById('skipButton');
@@ -3309,179 +3191,6 @@ function getSegmentUnlockedCount(segment) {
   return count;
 }
 
-function updateBehaviorVisibility() {
-  const isEditor = document.body.classList.contains('editor-open');
-  const isCompact = activeBehaviors?.stepParagraphs?.enabled && activeBehaviors.stepParagraphs.compactFlow;
-  const editorExtra = isEditor ? `:${selectedBlockIdx}:${state.groupModesRevision ?? 0}` : '';
-  const visibilityKey = `${isEditor ? 'editor' : 'play'}:${lastVisibleBlockSignature}:${unlockClock}:${cachedVisibleBlockWindow.start}:${cachedVisibleBlockWindow.end}${editorExtra}`;
-  if (visibilityKey === state.lastBehaviorVisibilityKey) return;
-  if (!state.lastBehaviorVisibilityKey) behaviorVisibilityGen++; // cleared: something else changed, walk everything
-  lastBehaviorVisibilityKey = visibilityKey; state.lastBehaviorVisibilityKey = visibilityKey;
-  const fadeEnabled = Boolean(activeBehaviors?.fadeReveal?.enabled);
-  const visibleLetters = Math.max(1, Number(activeBehaviors?.fadeReveal?.visibleLetters) || 24);
-  const fadeSteps = Math.max(0, Number(activeBehaviors?.fadeReveal?.fadeSteps) || 0);
-  const blockStart = mobileRuntime ? cachedVisibleBlockWindow.start : 0;
-  const blockEnd = (mobileRuntime && !isEditor) ? cachedVisibleBlockWindow.end : blockRanges.length;
-  const currentBlockIdx = getFirstIncompleteBlock();
-  const behaviorStart = Math.min(blockStart, currentBlockIdx);
-  const behaviorEnd = Math.max(blockEnd, currentBlockIdx + 1);
-  // ── Group-next visibility ────────────────────────────────────────────────
-  // Per-group mode: 'normal' (editor default), 'all' (full opacity), 'preview' (play-mode sim)
-  // In play mode every group uses play-mode vis regardless.
-  const computeGroupVisMap = (gi) => {
-    const anchor = textBlocks[gi.anchorIdx] || {};
-    const baseOpacity = anchor.groupOpacity ?? 0.15;
-    const ghostLayers = Math.max(1, anchor.groupGhostLayers ?? 1);
-    const peelReveal = Boolean(anchor.groupPeelReveal);
-    const activeIdx = gi.indices.find(idx => !completedBlocks[idx]) ?? gi.indices[gi.indices.length - 1];
-    const activePos = gi.indices.indexOf(activeIdx);
-    let revealFactor = 1;
-    if (peelReveal) {
-      const ar = blockRanges[activeIdx];
-      if (ar) {
-        let locked = 0;
-        for (let i = ar.start; i <= ar.end; i++) { if (letters[i]?.locked) locked++; }
-        const total = ar.end - ar.start + 1;
-        revealFactor = 0.12 + 0.88 * (total > 0 ? 1 - locked / total : 1);
-      }
-    }
-    const vm = new Map();
-    gi.indices.forEach((idx, k) => {
-      const d = k - activePos;
-      if (d === 0) {
-        vm.set(idx, { role: 'active' });
-      } else if (d > 0 && d <= ghostLayers) {
-        const falloff = ghostLayers > 1 ? (ghostLayers + 1 - d) / ghostLayers : 1;
-        vm.set(idx, { role: 'ghost', opacity: baseOpacity * falloff * revealFactor });
-      } else if (d > ghostLayers) {
-        vm.set(idx, { role: 'hidden' });
-      } else if (d < 0 && textBlocks[idx]?.eraseCompleted) {
-        vm.set(idx, { role: 'hidden' });
-      }
-      // d < 0 && !eraseCompleted → not added to vm → falls through to normal rendering
-    });
-    return vm;
-  };
-  // Build per-group data: mode + optional visMap
-  const groupData = new Map(); // anchorIdx → { mode: 'all'|'preview'|'play', visMap? }
-  const processedGroups = new Set();
-  const selectedGroupAnchorIdx = isEditor ? (state.getBlockGroupInfo?.(selectedBlockIdx)?.anchorIdx ?? -1) : -1;
-  for (let bi = 0; bi < blockRanges.length; bi++) {
-    const gi = state.getBlockGroupInfo?.(bi);
-    if (!gi || gi.indices.length < 2 || processedGroups.has(gi.anchorIdx)) continue;
-    // groupParallel: side-by-side columns render normally, no layer ghosting
-    if (textBlocks[gi.anchorIdx]?.groupParallel) continue;
-    processedGroups.add(gi.anchorIdx);
-    // Non-selected groups in the editor default to play-mode visibility (preview-like)
-    const defaultMode = (!isEditor || gi.anchorIdx !== selectedGroupAnchorIdx) ? 'play' : 'normal';
-    const groupMode = state.groupModes?.get(gi.anchorIdx) ?? defaultMode;
-    if (groupMode === 'all') {
-      groupData.set(gi.anchorIdx, { mode: 'all' });
-    } else if (groupMode !== 'normal') {
-      groupData.set(gi.anchorIdx, { mode: groupMode, visMap: computeGroupVisMap(gi) });
-    }
-  }
-  // ────────────────────────────────────────────────────────────────────────
-  for (let blockIdx = behaviorStart; blockIdx < behaviorEnd; blockIdx++) {
-    const range = blockRanges[blockIdx];
-    if (!range) continue;
-    const gi_b = state.getBlockGroupInfo?.(blockIdx);
-    const grouped = Boolean(gi_b && gi_b.indices.length >= 2);
-    const first = range.end >= range.start ? els[range.start] : null;
-    if (first && (isEditor || grouped)) first.ptVis = null; // the editor, and groups, are walked every time
-    if (grouped) {
-      const gd = groupData.get(gi_b.anchorIdx);
-      if (gd) {
-        if (gd.mode === 'all') {
-          if (blockIdx !== selectedBlockIdx) {
-            for (let i = range.start; i <= range.end; i++) {
-              els[i].style.opacity = '1'; els[i].style.pointerEvents = 'none';
-            }
-            continue;
-          }
-          // selected block: fall through to normal logic at full opacity
-        } else {
-          const entry = gd.visMap?.get(blockIdx);
-          if (entry?.role === 'hidden') {
-            for (let i = range.start; i <= range.end; i++) {
-              els[i].style.opacity = '0'; els[i].style.pointerEvents = 'none';
-            }
-            continue;
-          }
-          if (entry?.role === 'ghost') {
-            const opStr = String(Math.max(0, Math.min(1, entry.opacity ?? 0.15)));
-            for (let i = range.start; i <= range.end; i++) {
-              els[i].style.opacity = opStr; els[i].style.pointerEvents = 'none';
-            }
-            continue;
-          }
-          // 'active' or not in group → fall through
-        }
-      } else if (isEditor) {
-        // 'normal' editor mode: dim non-selected blocks that share a group with the selected block
-        const selGi = state.getBlockGroupInfo?.(selectedBlockIdx);
-        if (selGi && selGi.anchorIdx === gi_b.anchorIdx && blockIdx !== selectedBlockIdx) {
-          for (let i = range.start; i <= range.end; i++) {
-            els[i].style.opacity = '0.25'; els[i].style.pointerEvents = 'none';
-          }
-          continue;
-        }
-      }
-    }
-    if (hiddenBlocks.has(blockIdx) && !isEditor) {
-      if (first && !grouped) {
-        const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:hidden`);
-        if (first.ptVis === stamp) continue;
-        first.ptVis = stamp;
-      }
-      for (let i = range.start; i <= range.end; i++) {
-        els[i].style.opacity = '0';
-        els[i].style.pointerEvents = 'none';
-      }
-      continue;
-    }
-    const blockAllowed = Boolean(activeBlockFlags[blockIdx] || isBlockVisible(blockIdx));
-    const blockWasActive = Boolean(everActiveBlockFlags[blockIdx]);
-    const blockEraseCompleted = Boolean(textBlocks[blockIdx]?.eraseCompleted);
-    if (first && !isEditor && !grouped) {
-      const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:${blockAllowed}:${blockWasActive}:${blockEraseCompleted}:${Boolean(completedBlocks[blockIdx])}:${isCompact}:${fadeEnabled}:${visibleLetters}:${fadeSteps}`);
-      if (first.ptVis === stamp) continue;
-      first.ptVis = stamp;
-    }
-    for (let i = range.start; i <= range.end; i++) {
-      const segment = findSegmentForIndex(blockIdx, i);
-      const revealCount = fadeEnabled ? getSegmentUnlockedCount(segment) + visibleLetters : Infinity;
-      const fromPeelTail = (segment?.end ?? range.end) - i;
-      let opacity = (blockAllowed || (!letters[i].locked && blockWasActive && !blockEraseCompleted) || isEditor) ? 1 : 0;
-      if (blockAllowed && fadeEnabled && letters[i].locked) {
-        if (isEditor) opacity = 1;
-        else if (fromPeelTail < revealCount) {
-          opacity = 1;
-        } else if (fadeSteps > 0 && fromPeelTail < revealCount + fadeSteps) {
-          opacity = 1 - ((fromPeelTail - revealCount + 1) / (fadeSteps + 1));
-        } else {
-          opacity = 0;
-        }
-      }
-      const finalOpacity = getLetterDisplayOpacity(letters[i], opacity);
-      const url = letters[i].inlineStyle?.url;
-      // write only what changed (as main.js does): rewriting thousands of inline styles costs style work
-      const st = els[i].style, opacityStr = String(finalOpacity);
-      const pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
-      if (st.opacity !== opacityStr) st.opacity = opacityStr;
-      if (st.pointerEvents !== pointerEvents) st.pointerEvents = pointerEvents;
-      if (url && st.cursor !== 'pointer') st.cursor = 'pointer';
-      const revealEl = censorRevealEls[i];
-      if (revealEl && censorRevealedFlags[i]) {
-        // Revealed censor text is pinned at its reading position, so once the block is done it must
-        // go away in compact flow (the next paragraph takes that spot) or when erasing completed blocks.
-        revealEl.style.opacity = (!(isCompact || blockEraseCompleted) || blockAllowed || !completedBlocks[blockIdx]) ? '1' : '0';
-      }
-    }
-  }
-}
-// Override state reference so physics.js render loop uses this version
-state.updateBehaviorVisibility = updateBehaviorVisibility;
 
 saveConfigAndReload = function saveConfigAndReload(config) {
   localStorage.setItem('tirita.editorOpen', editorPanel.classList.contains('open') ? '1' : '0');
@@ -4423,34 +4132,6 @@ function makeRoughPresetStrokes(preset) {
   return [];
 }
 
-// Scenes come in groups: the game first (scenes with group: 'game'), then the examples.
-const SCENE_GROUPS = [{ id: 'game', label: 'Game' }, { id: '', label: 'Examples' }];
-function scenesByGroup() {
-  return SCENE_GROUPS
-    .map(g => ({ ...g, scenes: Object.entries(scenePresets).filter(([, s]) => (s.group || '') === g.id).sort((a, b) => (a[1].order ?? 1e9) - (b[1].order ?? 1e9)) }))
-    .filter(g => g.scenes.length);
-}
-// the scene after the current one in its group (for the nextScene action); null at the end
-state.nextSceneKey = () => {
-  const cur = localStorage.getItem('tirita.scene') || 'default';
-  for (const g of scenesByGroup()) { const i = g.scenes.findIndex(([k]) => k === cur); if (i >= 0) return g.scenes[i + 1]?.[0] || null; }
-  return null;
-};
-function initSceneSelector() {
-  sceneSelect.innerHTML = '';
-  for (const group of scenesByGroup()) {
-    const og = document.createElement('optgroup');
-    og.label = group.label;
-    for (const [key, scene] of group.scenes) {
-      const option = document.createElement('option');
-      option.value = key;
-      option.textContent = scene.label;
-      og.appendChild(option);
-    }
-    sceneSelect.appendChild(og);
-  }
-  sceneSelect.value = localStorage.getItem('tirita.scene') || 'default';
-}
 
 // fresh: ignore any stored edits for `key` and load scenePresets[key] as-is
 // (used when the preset itself was just replaced, e.g. a regenerated Bluesky feed).
@@ -5047,16 +4728,10 @@ function syncEditorRangeControl(control) {
   if (control === attachOpacityValue) syncPairedRange(attachOpacityValue, attachOpacity);
 }
 
-initSceneSelector();
 initSceneGallery();
 // Expose helpers the Atmosphere panel (eval'd separately) needs.
 state.loadScene = loadScene;
 state.renderSceneThumbnail = renderSceneThumbnail;
-{
-  const _sk = localStorage.getItem('tirita.scene') || 'default';
-  const _sl = scenePresets[_sk]?.label;
-  document.title = (!_sl || _sk === 'tirita') ? 'PeelType' : `${_sl} - PeelType`;
-}
 const localeSelect = document.getElementById('localeSelect');
 const mainLocaleSelect = document.getElementById('mainLocaleSelect');
 function setLocaleAndReload(newLocale) {
@@ -5278,15 +4953,6 @@ if (mainLocaleSelect) mainLocaleSelect.value = getMainLocale();
 localeSelect.addEventListener('change', () => setLocaleAndReload(localeSelect.value));
 languageSelect.addEventListener('change', () => setLocaleAndReload(languageSelect.value));
 // mainLocaleSelect change is handled via the popup (mainLocaleSelectPopup) above
-if (mobileRuntime) {
-  debugPanel.classList.add('collapsed');
-} else {
-  if (localStorage.getItem('tirita.debugCollapsed') !== '0') debugPanel.classList.add('collapsed');
-  debugToggle.addEventListener('click', () => {
-    debugPanel.classList.toggle('collapsed');
-    localStorage.setItem('tirita.debugCollapsed', debugPanel.classList.contains('collapsed') ? '1' : '0');
-  });
-}
 sceneSelect.addEventListener('change', () => loadScene(sceneSelect.value));
 
 // Back to the bundled original of this scene. Nothing is lost: the edited version goes into

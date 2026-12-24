@@ -65,8 +65,8 @@ const UXI = {
   volume: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.8"/>',
   volumeX: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6M16 9l6 6"/>',
   skip: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
-  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
-  eyeOff: '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
+  eye: UI_EYES.eye,
+  eyeOff: UI_EYES.eyeOff,
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
   layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
@@ -183,9 +183,7 @@ const UXI = {
   press: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/>',
   code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>'
 };
-function uxIcon(name, cls = '') {
-  return `<svg class="ux-ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UXI[name] || UXI.dot}</svg>`;
-}
+function uxIcon(name, cls = '') { return uxIconSvg(UXI[name] || UXI.dot, cls); }
 state.uxIcon = uxIcon;
 
 // ── Settings store ───────────────────────────────────────────────────────────
@@ -557,16 +555,6 @@ uxIconize($id('sceneNewBtn'), () => 'plus', () => 'New');
 uxIconize($id('sceneGalleryBtn'), () => 'grid', () => 'All scenes');
 uxIconize($id('atmosphereBtn'), () => 'butterfly', () => 'Atmosphere');
 for (const id of ['reloadButton', 'muteButton', 'skipButton', 'sceneNewBtn', 'sceneGalleryBtn', 'atmosphereBtn', 'editorToggle']) $id(id)?.classList.add('ux-bar-btn');
-// show / hide the interface: an eye (open = hide it, crossed = it's hidden, click to show)
-{
-  const ui = $id('uiToggle');
-  if (ui) {
-    const sync = () => { ui.innerHTML = uxIcon(ui.getAttribute('aria-pressed') === 'true' ? 'eye' : 'eyeOff'); };
-    sync();
-    new MutationObserver(sync).observe(ui, { attributes: true, attributeFilter: ['aria-pressed'] });
-    ui.classList.add('ux-iconized');
-  }
-}
 // the page language: a flag button instead of a dropdown (its menu is the project's own list)
 const UX_FLAGS = {
   es: '<rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/>',
@@ -1091,17 +1079,6 @@ const UX_SHORTCUTS = [
     ['mod+wheel', 'Zoom the page at the pointer (or pinch)'], ['space+drag', 'Move the view (or two fingers)']
   ].map(([keys, label], i) => ({ id: `part${i}`, keys, group: 'Objects parts', label, builtin: true, info: true }))
 ];
-const UX_CODE_KEYS = { BracketLeft: '[', BracketRight: ']', Period: '.', Comma: ',', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=', Space: 'space' };
-function uxComboOf(e) {
-  let key;
-  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
-  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
-  else if (UX_CODE_KEYS[e.code]) key = UX_CODE_KEYS[e.code];
-  else key = (e.key || '').toLowerCase();
-  if (['shift', 'control', 'alt', 'meta'].includes(key)) return '';
-  const mod = isMac ? e.metaKey : e.ctrlKey;
-  return [mod && 'mod', e.altKey && 'alt', e.shiftKey && 'shift', key].filter(Boolean).join('+');
-}
 function uxKeysOf(s) { return s.builtin ? s.keys : (uxS.keys?.[s.id] ?? s.keys); }
 function uxKeyLabel(combo) {
   if (!combo) return '—';
@@ -1117,7 +1094,7 @@ state.shortcutsTakeKey = (e) => {
   const s = uxShortcutFor(uxComboOf(e));
   return Boolean(s && !s.builtin && s.id !== 'search');
 };
-window.addEventListener('keydown', (e) => {
+function uxDispatchKey(e) {
   if (!uxS.shortcuts || e.defaultPrevented || e.isComposing || uxRebinding) return;
   if (state.uxPageKeys?.(e)) return; // a tool on the page takes this key itself (the parts of a draw scene: Delete, arrows, Ctrl+D with a part chosen)
   const combo = uxComboOf(e);
@@ -1135,7 +1112,9 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopPropagation();
   s.run();
-}, true);
+}
+window.addEventListener('keydown', uxDispatchKey, true);
+state.uxDispatchKey = uxDispatchKey; // main.js hands it the keys pressed while these files were on their way
 let uxRebinding = null;
 function uxRebindCancel() { if (uxRebinding) { uxRebinding.classList.remove('listening'); uxRebinding = null; } }
 function uxRebind(kbd) {

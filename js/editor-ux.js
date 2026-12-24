@@ -560,11 +560,6 @@ uxAfterRefreshHooks.push(uxPrepareNumberInputs);
 // values also change from code (drags on the page, other panels): keep the fills honest
 setInterval(() => { if (uxEditorOpen()) for (const input of uxAllNumberInputs()) uxUpdateNumberFill(input); }, 800);
 
-function uxHash(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(36);
-}
 // ── 7. Named undo steps ──────────────────────────────────────────────────────
 // Undo keeps whole configs; each step is named by what changed between two of them
 // ("¶3 peel mode: zigzag → spiral"). The Steps list (Tools panel) goes back to any of them.

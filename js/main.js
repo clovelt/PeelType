@@ -9,13 +9,35 @@ const _fetchText = (url) => fetch(url).then((response) => {
   if (!response.ok) throw new Error(`Failed to load ${url}: ${response.status}`);
   return response.text();
 });
-const editorSourcePromise = _fetchText(`./js/editor.js?v=${_v}`);
-// editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
-const editorUxSourcePromise = _fetchText(`./js/editor-ux.js?v=${_v}`);
-// more editor layers, eval'd after editor-ux.js in the same scope (each wrapped in its own try)
-const editorExtraSourcePromises = ['editor-settings', 'editor-tools', 'editor-i18n'].map(name => _fetchText(`./js/${name}.js?v=${_v}`).catch(e => { console.warn(`${name}.js failed to load:`, e?.message || e); return ''; }));
+// The five editor files (editor.js and its layers) load when the interface is shown or something needs
+// them (loadEditor, further down); a reader's page, its interface hidden, never asks for them.
+const fetchEditorSources = () => Promise.all([
+  _fetchText(`./js/editor.js?v=${_v}`),
+  // editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
+  _fetchText(`./js/editor-ux.js?v=${_v}`).catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; }),
+  // more editor layers, eval'd after editor-ux.js in the same scope (each wrapped in its own try)
+  ...['editor-settings', 'editor-tools', 'editor-i18n'].map(name => _fetchText(`./js/${name}.js?v=${_v}`).catch(e => { console.warn(`${name}.js failed to load:`, e?.message || e); return ''; }))
+]);
+// a link to a scene (?scene=…) opens with the interface hidden, unless ?hideUI=0 or the
+// interface was shown again in this tab (the choice survives the editor's reloads)
+const interfaceStartsHidden = () => {
+  const params = new URLSearchParams(window.location.search);
+  const truthy = (v) => v === '' || v === '1' || v === 'true' || v === 'yes';
+  const linked = ['scene', 'preset', 's'].some(k => params.has(k)) && !params.has('clearSceneStorage') && !params.has('clearScene');
+  let shown = null; try { shown = sessionStorage.getItem('tirita.uiShown'); } catch {}
+  return shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked;
+};
+// what needs the editor even with the interface hidden: the phone preview, a capture, a shared scene in
+// the address, an editor left open, settings changed in it (theme, keys, language) or a message it left
+const editorKept = () => {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('embed') || params.has('thumb') || /^#share=/.test(window.location.hash)) return true;
+  try { return Boolean(localStorage.getItem('tirita.uiSettings') || localStorage.getItem('tirita.editorOpen') === '1' || sessionStorage.getItem('tirita.uxToast')); } catch { return false; }
+};
+let editorSources = editorKept() || !interfaceStartsHidden() ? fetchEditorSources() : null;
+editorSources?.catch(() => {});
 const atmosphereSourcePromise = _fetchText(`./js/atmosphere.js?v=${_v}`);
-editorSourcePromise.catch(() => {}); editorUxSourcePromise.catch(() => {}); atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
+atmosphereSourcePromise.catch(() => {}); // rejections surface where awaited
 // storage.js has no imports, so the poem downloads can start as soon as it arrives.
 const poemSourcesPromise = import(`./storage.js?v=${_v}`).then(m => m.fetchPoemSources());
 poemSourcesPromise.catch(() => {});
@@ -385,11 +407,13 @@ const isTouchMobile = window.innerWidth < 760 || (window.matchMedia('(pointer: c
 if (isTouchMobile) document.body.classList.add('mobile-runtime');
 const mobileRuntime = isTouchMobile;
 
+// loadEditor is set once the scene is up; editorReady once the editor's files have run
+let loadEditor = null, editorReady = false;
+
 // --- Hide-UI toggle (top-left button + ?hideUI query string) ---
 (() => {
   const uiToggle = document.getElementById('uiToggle');
   const params = new URLSearchParams(window.location.search);
-  const truthy = (v) => v === '' || v === '1' || v === 'true' || v === 'yes';
   const setHidden = (hidden) => {
     document.body.classList.toggle('ui-hidden', hidden);
     if (!uiToggle) return;
@@ -397,14 +421,10 @@ const mobileRuntime = isTouchMobile;
     uiToggle.title = hidden ? 'Show interface' : 'Hide interface';
     uiToggle.setAttribute('aria-label', uiToggle.title);
   };
-  // a link to a scene (?scene=…) opens with the interface hidden, unless ?hideUI=0 or the
-  // interface was shown again in this tab (the choice survives the editor's reloads)
-  const linked = ['scene', 'preset', 's'].some(k => params.has(k)) && !params.has('clearSceneStorage') && !params.has('clearScene');
-  let shown = null; try { shown = sessionStorage.getItem('tirita.uiShown'); } catch {}
   // ?embed: the editor's phone preview (an iframe of this page): just the scene
   state.embedded = params.has('embed') && window.parent !== window;
   if (state.embedded) document.documentElement.classList.add('embedded');
-  setHidden(state.embedded ? true : shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked);
+  setHidden(state.embedded ? true : interfaceStartsHidden());
   if (params.has('thumb')) {
     document.body.classList.add('thumb-mode');
     document.documentElement.classList.add('thumb-mode');
@@ -417,10 +437,15 @@ const mobileRuntime = isTouchMobile;
       fadeReveal: { ...(b.fadeReveal || {}), enabled: false }
     };
   }
+  let hideWanted = null; // the last click, while the editor is still on its way
   uiToggle?.addEventListener('click', () => {
-    const hide = !document.body.classList.contains('ui-hidden');
-    setHidden(hide);
+    const hide = !(hideWanted ?? document.body.classList.contains('ui-hidden'));
     try { sessionStorage.setItem('tirita.uiShown', hide ? '0' : '1'); } catch {}
+    if (editorReady || !loadEditor || (hide && hideWanted === null)) { setHidden(hide); return; }
+    // the interface appears when its code is in, so it is never seen half made
+    const asked = hideWanted !== null;
+    hideWanted = hide;
+    if (!asked) loadEditor().then(() => setHidden(hideWanted), () => {}).finally(() => { hideWanted = null; });
   });
 })();
 const DEFAULT_PALETTE = ['#4a4a4a', '#1f6f52', '#784830', '#c1a35f', '#f5f0e8', '#e8ddd0', '#cfc2ac', '#b74040', '#1a1a1a', '#ffffff'];
@@ -2422,9 +2447,13 @@ let objectsGame = null, objectsMount = 0;
 const scriptAsks = new Map(); // scene-script questions asked since the page opened or a file was (js/objects.js)
 // their question, in the project's own dialog: in the editor's language while it is open, else in the page's
 function askScripts(message, run, notNow) {
+  // the Spanish words are in the editor's files: bring them first (once tried, ask with what there is)
+  const ask = () => {
   const open = document.body.classList.contains('editor-open') && !document.body.classList.contains('ui-hidden');
   const es = state.uxSettings?.lang === 'es' || (!open && storedLocale !== 'en'), t = s => (es && state.ux?.esDictionary?.get(s)) || s;
   return _openDialog({ message: [].concat(message).map(t).join(' '), confirmLabel: t(run), cancelLabel: t(notNow), careful: true });
+  };
+  return !editorReady && loadEditor && storedLocale !== 'en' ? loadEditor().catch(() => {}).then(ask) : ask();
 }
 const linkedDrawUrl = () => { const u = new URLSearchParams(window.location.search).get('draw'); return u && /^(?!\/)[\w./-]+\.(json|png)$/i.test(u) && !u.includes('..') ? u : null; };
 function mountObjects() {
@@ -2461,6 +2490,7 @@ state.remountObjects = mountObjects;
 // names it. Nothing is lost: every scene keeps its own stored copy, and the Objects scene's earlier page
 // goes to the editor's History first.
 async function openDrawFile(file) {
+  if (!editorReady && loadEditor) await loadEditor().catch(() => {}); // it saves as an editor step
   const store = await import(`./draw-store.js?v=${_v}`);
   let json = null;
   try { json = await store.readDrawFile(file); } catch (_) {}
@@ -5079,7 +5109,8 @@ function behaviorBlockStamp(range, what) {
 function updateBehaviorVisibility() {
   const isEditor = document.body.classList.contains('editor-open');
   const isCompact = activeBehaviors?.stepParagraphs?.enabled && activeBehaviors.stepParagraphs.compactFlow;
-  const visibilityKey = `${isEditor ? 'editor' : 'play'}:${lastVisibleBlockSignature}:${unlockClock}:${cachedVisibleBlockWindow.start}:${cachedVisibleBlockWindow.end}`;
+  const editorExtra = isEditor ? `:${selectedBlockIdx}:${state.groupModesRevision ?? 0}` : '';
+  const visibilityKey = `${isEditor ? 'editor' : 'play'}:${lastVisibleBlockSignature}:${unlockClock}:${cachedVisibleBlockWindow.start}:${cachedVisibleBlockWindow.end}${editorExtra}`;
   if (visibilityKey === state.lastBehaviorVisibilityKey) return;
   if (!state.lastBehaviorVisibilityKey) behaviorVisibilityGen++; // cleared: something else changed, walk everything
   lastBehaviorVisibilityKey = visibilityKey; state.lastBehaviorVisibilityKey = visibilityKey;
@@ -5089,32 +5120,127 @@ function updateBehaviorVisibility() {
   const blockStart = mobileRuntime ? cachedVisibleBlockWindow.start : 0;
   const blockEnd = (mobileRuntime && !isEditor) ? cachedVisibleBlockWindow.end : blockRanges.length;
   const currentBlockIdx = getFirstIncompleteBlock();
-  const behaviorStart = isCompact && !isEditor
-    ? Math.max(0, Math.min(blockStart, currentBlockIdx) - 1)
-    : Math.min(blockStart, currentBlockIdx);
+  const behaviorStart = Math.min(blockStart, currentBlockIdx);
   const behaviorEnd = Math.max(blockEnd, currentBlockIdx + 1);
+  // ── Group-next visibility ────────────────────────────────────────────────
+  // Per-group mode: 'normal' (editor default), 'all' (full opacity), 'preview' (play-mode sim)
+  // In play mode every group uses play-mode vis regardless.
+  const computeGroupVisMap = (gi) => {
+    const anchor = textBlocks[gi.anchorIdx] || {};
+    const baseOpacity = anchor.groupOpacity ?? 0.15;
+    const ghostLayers = Math.max(1, anchor.groupGhostLayers ?? 1);
+    const peelReveal = Boolean(anchor.groupPeelReveal);
+    const activeIdx = gi.indices.find(idx => !completedBlocks[idx]) ?? gi.indices[gi.indices.length - 1];
+    const activePos = gi.indices.indexOf(activeIdx);
+    let revealFactor = 1;
+    if (peelReveal) {
+      const ar = blockRanges[activeIdx];
+      if (ar) {
+        let locked = 0;
+        for (let i = ar.start; i <= ar.end; i++) { if (letters[i]?.locked) locked++; }
+        const total = ar.end - ar.start + 1;
+        revealFactor = 0.12 + 0.88 * (total > 0 ? 1 - locked / total : 1);
+      }
+    }
+    const vm = new Map();
+    gi.indices.forEach((idx, k) => {
+      const d = k - activePos;
+      if (d === 0) {
+        vm.set(idx, { role: 'active' });
+      } else if (d > 0 && d <= ghostLayers) {
+        const falloff = ghostLayers > 1 ? (ghostLayers + 1 - d) / ghostLayers : 1;
+        vm.set(idx, { role: 'ghost', opacity: baseOpacity * falloff * revealFactor });
+      } else if (d > ghostLayers) {
+        vm.set(idx, { role: 'hidden' });
+      } else if (d < 0 && textBlocks[idx]?.eraseCompleted) {
+        vm.set(idx, { role: 'hidden' });
+      }
+      // d < 0 && !eraseCompleted → not added to vm → falls through to normal rendering
+    });
+    return vm;
+  };
+  // Build per-group data: mode + optional visMap
+  const groupData = new Map(); // anchorIdx → { mode: 'all'|'preview'|'play', visMap? }
+  const processedGroups = new Set();
+  const selectedGroupAnchorIdx = isEditor ? (state.getBlockGroupInfo?.(selectedBlockIdx)?.anchorIdx ?? -1) : -1;
+  for (let bi = 0; bi < blockRanges.length; bi++) {
+    const gi = state.getBlockGroupInfo?.(bi);
+    if (!gi || gi.indices.length < 2 || processedGroups.has(gi.anchorIdx)) continue;
+    // groupParallel: side-by-side columns render normally, no layer ghosting
+    if (textBlocks[gi.anchorIdx]?.groupParallel) continue;
+    processedGroups.add(gi.anchorIdx);
+    // Non-selected groups in the editor default to play-mode visibility (preview-like)
+    const defaultMode = (!isEditor || gi.anchorIdx !== selectedGroupAnchorIdx) ? 'play' : 'normal';
+    const groupMode = state.groupModes?.get(gi.anchorIdx) ?? defaultMode;
+    if (groupMode === 'all') {
+      groupData.set(gi.anchorIdx, { mode: 'all' });
+    } else if (groupMode !== 'normal') {
+      groupData.set(gi.anchorIdx, { mode: groupMode, visMap: computeGroupVisMap(gi) });
+    }
+  }
+  // ────────────────────────────────────────────────────────────────────────
   for (let blockIdx = behaviorStart; blockIdx < behaviorEnd; blockIdx++) {
     const range = blockRanges[blockIdx];
     if (!range) continue;
+    const gi_b = state.getBlockGroupInfo?.(blockIdx);
+    const grouped = Boolean(gi_b && gi_b.indices.length >= 2);
     const first = range.end >= range.start ? els[range.start] : null;
-    if (first && isEditor) first.ptVis = null; // the editor walks every block
+    if (first && (isEditor || grouped)) first.ptVis = null; // the editor, and groups, are walked every time
+    if (grouped) {
+      const gd = groupData.get(gi_b.anchorIdx);
+      if (gd) {
+        if (gd.mode === 'all') {
+          if (blockIdx !== selectedBlockIdx) {
+            for (let i = range.start; i <= range.end; i++) {
+              els[i].style.opacity = '1'; els[i].style.pointerEvents = 'none';
+            }
+            continue;
+          }
+          // selected block: fall through to normal logic at full opacity
+        } else {
+          const entry = gd.visMap?.get(blockIdx);
+          if (entry?.role === 'hidden') {
+            for (let i = range.start; i <= range.end; i++) {
+              els[i].style.opacity = '0'; els[i].style.pointerEvents = 'none';
+            }
+            continue;
+          }
+          if (entry?.role === 'ghost') {
+            const opStr = String(Math.max(0, Math.min(1, entry.opacity ?? 0.15)));
+            for (let i = range.start; i <= range.end; i++) {
+              els[i].style.opacity = opStr; els[i].style.pointerEvents = 'none';
+            }
+            continue;
+          }
+          // 'active' or not in group → fall through
+        }
+      } else if (isEditor) {
+        // 'normal' editor mode: dim non-selected blocks that share a group with the selected block
+        const selGi = state.getBlockGroupInfo?.(selectedBlockIdx);
+        if (selGi && selGi.anchorIdx === gi_b.anchorIdx && blockIdx !== selectedBlockIdx) {
+          for (let i = range.start; i <= range.end; i++) {
+            els[i].style.opacity = '0.25'; els[i].style.pointerEvents = 'none';
+          }
+          continue;
+        }
+      }
+    }
     if (hiddenBlocks.has(blockIdx) && !isEditor) {
-      if (first) {
+      if (first && !grouped) {
         const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:hidden`);
         if (first.ptVis === stamp) continue;
         first.ptVis = stamp;
       }
       for (let i = range.start; i <= range.end; i++) {
-        const st = els[i].style;
-        if (st.opacity !== '0') st.opacity = '0';
-        if (st.pointerEvents !== 'none') st.pointerEvents = 'none';
+        els[i].style.opacity = '0';
+        els[i].style.pointerEvents = 'none';
       }
       continue;
     }
     const blockAllowed = Boolean(activeBlockFlags[blockIdx] || isBlockVisible(blockIdx));
     const blockWasActive = Boolean(everActiveBlockFlags[blockIdx]);
     const blockEraseCompleted = Boolean(textBlocks[blockIdx]?.eraseCompleted);
-    if (first && !isEditor) {
+    if (first && !isEditor && !grouped) {
       const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:${blockAllowed}:${blockWasActive}:${blockEraseCompleted}:${Boolean(completedBlocks[blockIdx])}:${isCompact}:${fadeEnabled}:${visibleLetters}:${fadeSteps}`);
       if (first.ptVis === stamp) continue;
       first.ptVis = stamp;
@@ -5136,8 +5262,7 @@ function updateBehaviorVisibility() {
       }
       const finalOpacity = getLetterDisplayOpacity(letters[i], opacity);
       const url = letters[i].inlineStyle?.url;
-      // write only what changed: this pass reruns on every unlock and covers every letter, and
-      // rewriting thousands of inline styles made each drag frame recalculate style
+      // write only what changed (as main.js does): rewriting thousands of inline styles costs style work
       const st = els[i].style, opacityStr = String(finalOpacity);
       const pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
       if (st.opacity !== opacityStr) st.opacity = opacityStr;
@@ -5774,11 +5899,253 @@ let refreshVisualEditor = null;
 let toggleEditor = null;
 let restorePeelState = null;
 
-const [editorCoreSource, editorUxSource] = await Promise.all([editorSourcePromise, editorUxSourcePromise.catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; })]); // fetched at the top of initTirita
-// one eval, so editor-ux.js sees editor.js's functions and controls
-const editorExtraSources = await Promise.all(editorExtraSourcePromises);
-const editorRuntimeSource = [editorCoreSource, editorUxSource, ...editorExtraSources].join('\n;\n');
-eval(editorRuntimeSource);
+// ── A reader's parts (moved out of editor.js and its layers: they work with no editor loaded) ──
+
+restorePeelState = function restorePeelState() {
+  if (new URLSearchParams(location.search).has('reset')) { clearPeelState(); return; }
+  try {
+    const raw = localStorage.getItem(getPeelStateKey());
+    if (!raw) return;
+    const savedState = JSON.parse(raw);
+    if (savedState?.v !== 1 || !savedState.blocks) return;
+    for (let blockIdx = 0; blockIdx < blockRanges.length; blockIdx++) {
+      if (!canPersistPeelStateForBlock(blockIdx)) continue;
+      const id = textBlocks[blockIdx]?.id;
+      if (!id || !savedState.blocks[id]) continue;
+      const saved = new Map(savedState.blocks[id].map(([ri, x, y, px, py]) => [ri, { x, y, px, py }]));
+      const range = blockRanges[blockIdx];
+      let restored = 0;
+      for (let i = range.start; i <= range.end; i++) {
+        const l = letters[i];
+        if (!l || !l.locked) continue;
+        const s = saved.get(l.readingIdx);
+        if (!s) continue;
+        l.locked = false;
+        l.unlockedAt = ++unlockClock; state.unlockClock = unlockClock;
+        l.yBaked = true;
+        l.starterIdle = false;
+        l.x = s.x; l.y = s.y; l.px = s.px; l.py = s.py;
+        restored++;
+      }
+      if (restored > 0) blockStartedFlags[blockIdx] = true;
+    }
+    hint.style.opacity = '0';
+  } catch (e) {}
+}
+
+window.addEventListener('pointerup', (e) => {
+  cursorForcePointers.delete(e.pointerId);
+  if (endDrawTextPointer(e)) return;
+  if (endLineartAuthorPointer(e)) return;
+  if (tieNodeDrags?.has(e.pointerId)) {
+    tieNodeDrags.delete(e.pointerId);
+    container.style.cursor = '';
+    return;
+  }
+  if (tangledLineDrags?.has(e.pointerId)) {
+    tangledLineDrags.delete(e.pointerId);
+    container.style.cursor = '';
+    return;
+  }
+  const strokeDrag = peelStrokeDrags.get(e.pointerId);
+  if (strokeDrag) {
+    peelStrokeDrags.delete(e.pointerId);
+    container.style.cursor = '';
+    return;
+  }
+  const looseDrag = loosePartDrags.get(e.pointerId);
+  if (looseDrag) {
+    looseDrag.part.el.classList.remove('dragging');
+    looseDrag.part.sleeping = false;
+    loosePartDrags.delete(e.pointerId);
+    playDropSound();
+    return;
+  }
+  const propDrag = physicsPropDrags.get(e.pointerId);
+  if (propDrag) {
+    propDrag.prop.el.classList.remove('dragging');
+    physicsPropDrags.delete(e.pointerId);
+    playDropSound();
+    return;
+  }
+  const d = drags.get(e.pointerId);
+  if (!d) return;
+  clampDraggedSegmentToViewport(d.idx);
+  els[d.idx].classList.remove('dragging');
+  drags.delete(e.pointerId);
+  markDragStateDirty();
+  // Kill velocity on constraint-neighbors so they don't jump when the drag anchor releases
+  for (const ni of [d.idx - 1, d.idx + 1]) {
+    const nl = letters[ni];
+    if (nl && !nl.deleted && !nl.locked && nl.blockIdx === letters[d.idx].blockIdx) { nl.px = nl.x; nl.py = nl.y; }
+  }
+  playDropSound();
+  schedulePeelStateSave();
+});
+
+window.addEventListener('pointercancel', (e) => {
+  cursorForcePointers.delete(e.pointerId);
+  if (endDrawTextPointer(e)) return;
+  if (endLineartAuthorPointer(e)) return;
+  const strokeDrag = peelStrokeDrags.get(e.pointerId);
+  if (strokeDrag) {
+    peelStrokeDrags.delete(e.pointerId);
+    container.style.cursor = '';
+    return;
+  }
+  const looseDrag = loosePartDrags.get(e.pointerId);
+  if (looseDrag) {
+    looseDrag.part.el.classList.remove('dragging');
+    loosePartDrags.delete(e.pointerId);
+    return;
+  }
+  const propDrag = physicsPropDrags.get(e.pointerId);
+  if (propDrag) {
+    propDrag.prop.el.classList.remove('dragging');
+    physicsPropDrags.delete(e.pointerId);
+    return;
+  }
+  const d = drags.get(e.pointerId);
+  if (!d) return;
+  clampDraggedSegmentToViewport(d.idx);
+  els[d.idx].classList.remove('dragging');
+  drags.delete(e.pointerId);
+  markDragStateDirty();
+  for (const ni of [d.idx - 1, d.idx + 1]) {
+    const nl = letters[ni];
+    if (nl && !nl.deleted && !nl.locked && nl.blockIdx === letters[d.idx].blockIdx) { nl.px = nl.x; nl.py = nl.y; }
+  }
+  schedulePeelStateSave();
+});
+window.addEventListener('pointerleave', (e) => {
+  cursorForcePointers.delete(e.pointerId);
+});
+
+// Scenes come in groups: the game first (scenes with group: 'game'), then the examples.
+const SCENE_GROUPS = [{ id: 'game', label: 'Game' }, { id: '', label: 'Examples' }];
+function scenesByGroup() {
+  return SCENE_GROUPS
+    .map(g => ({ ...g, scenes: Object.entries(scenePresets).filter(([, s]) => (s.group || '') === g.id).sort((a, b) => (a[1].order ?? 1e9) - (b[1].order ?? 1e9)) }))
+    .filter(g => g.scenes.length);
+}
+// the scene after the current one in its group (for the nextScene action); null at the end
+state.nextSceneKey = () => {
+  const cur = localStorage.getItem('tirita.scene') || 'default';
+  for (const g of scenesByGroup()) { const i = g.scenes.findIndex(([k]) => k === cur); if (i >= 0) return g.scenes[i + 1]?.[0] || null; }
+  return null;
+};
+function initSceneSelector() {
+  const sceneSelect = document.getElementById('sceneSelect');
+  sceneSelect.innerHTML = '';
+  for (const group of scenesByGroup()) {
+    const og = document.createElement('optgroup');
+    og.label = group.label;
+    for (const [key, scene] of group.scenes) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = scene.label;
+      og.appendChild(option);
+    }
+    sceneSelect.appendChild(og);
+  }
+  sceneSelect.value = localStorage.getItem('tirita.scene') || 'default';
+}
+initSceneSelector();
+{
+  const _sk = localStorage.getItem('tirita.scene') || 'default';
+  const _sl = scenePresets[_sk]?.label;
+  document.title = (!_sl || _sk === 'tirita') ? 'PeelType' : `${_sl} - PeelType`;
+}
+if (mobileRuntime) {
+  debugPanel.classList.add('collapsed');
+} else {
+  if (localStorage.getItem('tirita.debugCollapsed') !== '0') debugPanel.classList.add('collapsed');
+  debugToggle.addEventListener('click', () => {
+    debugPanel.classList.toggle('collapsed');
+    localStorage.setItem('tirita.debugCollapsed', debugPanel.classList.contains('collapsed') ? '1' : '0');
+  });
+}
+
+function uxHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+
+// the eye at the top left (the other icons are in editor-settings.js, which uses these two too)
+const uxIconSvg = (paths, cls = '') => `<svg class="ux-ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const UI_EYES = {
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>'
+};
+// show / hide the interface: an eye (open = hide it, crossed = it's hidden, click to show)
+{
+  const ui = document.getElementById('uiToggle');
+  if (ui) {
+    const sync = () => { ui.innerHTML = uxIconSvg(UI_EYES[ui.getAttribute('aria-pressed') === 'true' ? 'eye' : 'eyeOff']); };
+    sync();
+    new MutationObserver(sync).observe(ui, { attributes: true, attributeFilter: ['aria-pressed'] });
+    ui.classList.add('ux-iconized');
+  }
+}
+
+// keys as the editor's shortcuts name them ('mod+k', 'shift+[')
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const UX_CODE_KEYS = { BracketLeft: '[', BracketRight: ']', Period: '.', Comma: ',', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`', Minus: '-', Equal: '=', Space: 'space' };
+function uxComboOf(e) {
+  let key;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
+  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
+  else if (UX_CODE_KEYS[e.code]) key = UX_CODE_KEYS[e.code];
+  else key = (e.key || '').toLowerCase();
+  if (['shift', 'control', 'alt', 'meta'].includes(key)) return '';
+  const mod = isMac ? e.metaKey : e.ctrlKey;
+  return [mod && 'mod', e.altKey && 'alt', e.shiftKey && 'shift', key].filter(Boolean).join('+');
+}
+
+// The five files run in one eval, in this function's scope, so the layers see each other and the
+// names here. Once, whoever asks.
+let editorLoading = null;
+const readerListens = new AbortController(); // the stand-ins below, gone when the editor is in
+loadEditor = () => editorLoading ||= (editorSources || fetchEditorSources()).then(sources => {
+  eval(sources.join('\n;\n'));
+  editorReady = true;
+  readerListens.abort();
+}).catch(e => { editorLoading = editorSources = null; console.warn('the editor failed to load:', e?.message || e); throw e; });
+
+// a newer original of this scene than the one last seen: the editor says so (editor-ux.js)
+const newerOriginal = () => {
+  const key = localStorage.getItem('tirita.scene') || 'default', preset = scenePresets[key]?.config;
+  if (!preset || key === 'custom') return false;
+  const seenKey = `tirita.presetSeen.${storedLocale}.${key}`, seen = localStorage.getItem(seenKey), hash = uxHash(JSON.stringify(preset));
+  if (getStoredSceneConfigString(key) && seen) return seen !== hash;
+  localStorage.setItem(seenKey, hash); // nothing to warn about yet: remember this one
+  return false;
+};
+
+if (!document.body.classList.contains('ui-hidden') || editorKept() || newerOriginal()) await loadEditor();
+else {
+  setAudioMuted(audioMuted);
+  state.loadScene = (key, options) => loadEditor().then(() => state.loadScene(key, options), () => {});
+  const signal = readerListens.signal, uiToggle = document.getElementById('uiToggle');
+  // the shortcuts that work with the editor shut (editor-settings.js): load it, then hand it the key
+  const READER_KEYS = new Set(['mod+k', 'mod+,', 'shift+/', 'h', 'm', 'g', 'shift+[', 'shift+]', 'alt+n', 'shift+t', 'shift+l', 'r', 'shift+r', 's', '.', 'alt+r', 'mod+e', 'mod+s', 'mod+shift+s']);
+  window.addEventListener('keydown', (e) => {
+    const combo = uxComboOf(e);
+    if (e.defaultPrevented || e.isComposing || state.uxPageKeys?.(e) || (state.isTypingTarget(e.target) && !combo.includes('mod'))) return; // a tool on the page takes its own keys first, as for the dispatcher
+    if (combo === 'e' && !e.ctrlKey && !e.metaKey) { loadEditor().then(() => toggleEditor(), () => {}); return; }
+    if (!READER_KEYS.has(combo)) return;
+    e.preventDefault(); e.stopPropagation();
+    const { key, code, shiftKey, altKey, ctrlKey, metaKey, target } = e;
+    loadEditor().then(() => state.uxDispatchKey?.({ key, code, shiftKey, altKey, ctrlKey, metaKey, target, preventDefault() {}, stopPropagation() {} }), () => {});
+  }, { capture: true, signal });
+  window.addEventListener('hashchange', () => { if (/^#share=/.test(window.location.hash)) loadEditor().catch(() => {}); }, { signal });
+  // its tooltip is the editor's: fetched when the pointer comes to the button, so a click finds it ready
+  uiToggle?.addEventListener('pointerenter', (e) => {
+    const { clientX, clientY } = e;
+    loadEditor().then(() => { if (uiToggle.matches(':hover')) uiToggle.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX, clientY })); }, () => {});
+  }, { signal });
+}
 
 let atmosphereRuntimeSource = '';
 try { atmosphereRuntimeSource = await atmosphereSourcePromise; eval(atmosphereRuntimeSource); }

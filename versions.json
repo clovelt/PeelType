@@ -223,6 +223,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "0152b78c8147bbdfb77e595e86f9de6ddfe25e64",
+     "date": "2026-12-24",
+     "note": "The pot, the plate and loose shapes are solid bodies now: on a phone the pot keeps its water when it swings back after a pour, the plate grips a little less, and loose letters no longer shift a pot at rest."
+    },
+    {
      "sha": "2e606df66219e72531f3ef234ad2dcb198a5d5b0",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
@@ -422,6 +427,11 @@
   "gameStairs": {
    "label": "Staircase",
    "versions": [
+    {
+     "sha": "0152b78c8147bbdfb77e595e86f9de6ddfe25e64",
+     "date": "2026-12-24",
+     "note": "The baggage is one solid body per piece now: it slides a little more and follows the hand more calmly, and the scene is lighter to run."
+    },
     {
      "sha": "13db63ce6e7750bdd33641f7a67283bce3e0cc94",
      "date": "2026-12-23",

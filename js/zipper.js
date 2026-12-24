@@ -11,7 +11,7 @@
 // Config: pieceConfig.zipper (schema: normalizeZipperConfig).
 import { makeSfx } from './ingrown.js';
 import { measureGlyphs, restsFor, makeString, stepString, drawString, arcBetween, keepApart } from './letter-string.js';
-import { createGlyphAtlas } from './glyph-atlas.js';
+import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { createLetterWorld } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -56,7 +56,8 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
   host.appendChild(cv);
-  const g = cv.getContext('2d'), atlas = createGlyphAtlas();
+  let g = cv.getContext('2d');
+  const screen = g, gate = createFrameGate(screen), paint = to => { g = to; try { draw(); } finally { g = screen; } }, atlas = createGlyphAtlas(); // a frame like the last one is not drawn (glyph-atlas.js)
   const font = px => `${BOLD ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, U = 1, F = 13, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
@@ -342,7 +343,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
     // what is open or pulled off stays so
     const keep = built ? { z: z / L, open, loose: sides.map(s => s.nodes.map(p => (p.stuck ? null : { x: p.x * nw / W, y: p.y * nh / H }))) } : null;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); gate.reset(); // (sizing wipes the canvas)
     build(keep); built = true;
     return true;
   }
@@ -363,7 +364,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
     while (acc >= 1 && n < 10) { acc -= 1; ticksAgo = n++; tick(); }
     zipSound.cloth(Math.abs(vz) / U);
     if (acc > 3) acc = 0;
-    draw();
+    gate.paint(paint);
   }
   let io = null;
   try {
@@ -372,7 +373,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
   } catch (_) {}
   const refit = () => { if (alive && built) build({ z: z / L, open, loose: sides.map(s => s.nodes.map(p => (p.stuck ? null : { x: p.x, y: p.y }))) }); }; // a web font arrived: measure again
   document.fonts?.addEventListener?.('loadingdone', refit);
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); document.fonts?.removeEventListener?.('loadingdone', refit); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); document.fonts?.removeEventListener?.('loadingdone', refit); sfx.close(); gate.destroy(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
   return {

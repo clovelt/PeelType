@@ -18,7 +18,7 @@
 // Config: pieceConfig.mast (schema: normalizeMastConfig). The game owns one
 // full-bleed canvas and its rAF loop, and sleeps while off-screen.
 import { makeSfx } from './ingrown.js';
-import { createGlyphAtlas } from './glyph-atlas.js';
+import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, stepString, keepApart, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
 import { createLetterWorld } from './letter-world.js';
@@ -75,7 +75,8 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
   host.appendChild(cv);
-  const g = cv.getContext('2d');
+  let g = cv.getContext('2d');
+  const screen = g, gate = createFrameGate(screen), paint = to => { g = to; try { draw(); } finally { g = screen; } }; // a frame like the last one is not drawn (glyph-atlas.js)
 
   let W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   let hillPts = [], mast = null, masts = [], wire = null, ptr = null, ripped = false, ripT = 0, ringing = null;
@@ -298,7 +299,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     if (nw < 2 || nh < 2) return false;
     if (nw === W && nh === H && wire !== undefined && mast) return true;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); gate.reset(); // (sizing wipes the canvas)
     U = boxH() / 900;
     F = cfg.fontSize * Math.max(0.6, 1.15 * U);
     build();
@@ -320,14 +321,14 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
     if (acc > 3) acc = 0;
-    draw();
+    gate.paint(paint);
   }
   let io = null;
   try {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); frame(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); stopRing(); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); stopRing(); sfx.close(); gate.destroy(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
   setEditTool(hooks.editTool);

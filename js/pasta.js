@@ -23,7 +23,7 @@
 //
 // Config: pieceConfig.pasta (schema: normalizePastaConfig). One full-bleed canvas, own rAF loop,
 // sleeps while off-screen.
-import { createGlyphAtlas } from './glyph-atlas.js';
+import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
 import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids } from './letter-world.js';
 import { createTextWater } from './text-water.js';
@@ -155,7 +155,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
   host.appendChild(cv);
-  const g = cv.getContext('2d');
+  let g = cv.getContext('2d');
+  const screen = g, gate = createFrameGate(screen), paint = to => { g = to; try { draw(); } finally { g = screen; } }; // a frame like the last one is not drawn (glyph-atlas.js)
   const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText every frame was the cost)
   let letterFont = '';
   const BOLD = cfg.bold ?? Boolean(hooks.bold); // the panel's own choice, else the scene's text style
@@ -1186,7 +1187,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     if (nw === W && nh === H && built && forced === forcedLayout) return true;
     forcedLayout = forced;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); gate.reset(); // (sizing wipes the canvas)
     doc = worldDoc();
     const stage = doc.scenes[doc.root].stage;
     layoutName = forcedLayout && stage.layouts?.[forcedLayout] ? forcedLayout : pickLayout(stage, W, VH);
@@ -1210,14 +1211,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
     if (acc > 3) acc = 0;
-    draw();
+    gate.paint(paint);
   }
   let io = null;
   try {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); loop(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); sfx.close(); gate.destroy(); cv.remove(); }
   raf = requestAnimationFrame(loop);
 
   const xy = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
@@ -1230,7 +1231,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     // tests: stop the clock, then run exactly n ticks and draw once (same input, same picture)
     pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
-    step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); },
+    step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); gate.reset(); },
     set(o = {}) { if ('open' in o) open = clamp(o.open); if ('heat' in o) { heat = clamp(o.heat); knob.ang = heat * Math.PI * 1.5; } },
     // tests only: is the world resting (nothing to compute)?
     asleep: () => Boolean(solids?.asleep()),

@@ -339,10 +339,15 @@ function listLinks() {
   // links that stay idle for the whole tick (no rest length, a deleted end, both ends frozen) are left out
   // once here instead of being skipped again in every pass; after a big peel most of the range is deleted
   let linkCount = 0;
+  // a link between two locked letters moves nothing in any pass, so it is left out too (on a page at rest that
+  // is every link). It is back the tick after either end unlocks. Not with cross-block constraints, ties or
+  // tangles: they run between the passes and may unlock a letter there.
+  const extras = Boolean(state.crossBlockConstraints.length || state.ties?.length || state.tangledLines?.length);
   state.forEachFrameConstraint((i) => {
     if (state.restLengths[i] === null) return;
     const a = state.letters[i], b = state.letters[i + 1];
     if (a.deleted || b.deleted) return;
+    if (!extras && a.locked && b.locked) return;
     if (frozenMemo(i) && frozenMemo(i + 1)) return;
     if (linkCount >= linkList.length) { const grown = new Int32Array(linkList.length * 2 + 256); grown.set(linkList); linkList = grown; }
     linkList[linkCount++] = i;
@@ -485,8 +490,11 @@ export function simulate() {
   // the chain order, not this physics path.
   for (let i = Math.min(state.frameLetterRange.end - 1, state.letters.length - 2); i >= state.frameLetterRange.start; i--) {
     if (state.restLengths[i] === null) continue;
+    // only a locked letter beside a loose one can unlock, so that is asked first: where is either of them
+    // (the frozen test) costs far more and a page at rest has no such pair
+    if (!state.letters[i].locked || state.letters[i + 1].locked) continue;
     if (state.isLetterFrozen(i) || state.isLetterFrozen(i + 1)) continue;
-    if (state.letters[i].locked && !state.letters[i + 1].locked) {
+    {
       if (state.letters[i + 1].starterIdle) continue; // gravity drift must not trigger unlock
       const a = state.letters[i], b = state.letters[i + 1];
       const aCenter = state.getLetterConstraintCenter(i);

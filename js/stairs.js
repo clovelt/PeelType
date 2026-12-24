@@ -18,7 +18,7 @@
 // Config: pieceConfig.stairs (schema: normalizeStairsConfig). createStairsSim is the scene without
 // a page (no canvas, no sound), so it can be run and measured on its own.
 import { makeSfx } from './ingrown.js';
-import { createGlyphAtlas } from './glyph-atlas.js';
+import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { inkLine as inkLineFx } from './ink-line.js';
 import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids } from './letter-world.js';
 
@@ -411,7 +411,8 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'ingrown-canvas';
   host.appendChild(cv);
-  const g = cv.getContext('2d');
+  let g = cv.getContext('2d');
+  const screen = g, gate = createFrameGate(screen), paint = to => { g = to; try { draw(); } finally { g = screen; } }; // a frame like the last one is not drawn (glyph-atlas.js)
   const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText every frame was the cost)
   const font = px => `${BOLD ? 'bold ' : ''}${Math.max(4, px).toFixed(1)}px ${fontFamily}`;
 
@@ -528,7 +529,7 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     if (nw === W && nh === H && sim && !fresh) return true;
     const snap = sim && !fresh ? sim.snapshot() : null;
     W = nw; H = nh; DPR = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); gate.reset(); // (sizing wipes the canvas)
     const boxH = Math.min(H, W * SK_H / SK_W);
     s = boxH / SK_H; ox = (W - SK_W * s) / 2; oy = H - boxH;
     U = boxH / 900;
@@ -551,14 +552,14 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; sim.tick(); }
     if (acc > 3) acc = 0;
-    draw();
+    gate.paint(paint);
   }
   let io = null;
   try {
     io = new IntersectionObserver(es => { for (const en of es) { visible = en.isIntersecting; if (visible && !raf && alive) { last = performance.now(); frame(last); } } });
     io.observe(host);
   } catch (_) {}
-  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); sfx.close(); cv.remove(); }
+  function destroy() { if (!alive) return; alive = false; if (raf) cancelAnimationFrame(raf); io?.disconnect(); window.removeEventListener('pointermove', onParMove); sfx.close(); gate.destroy(); cv.remove(); }
   raf = requestAnimationFrame(frame);
 
   const xy = p => ({ x: Math.round(p.x), y: Math.round(p.y) });

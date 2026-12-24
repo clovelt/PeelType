@@ -4846,6 +4846,9 @@ function getLetterConstraintCenter(idx, out) {
 function updateForceFieldVisualOffsets() {
   forEachFrameLetter((idx, letter) => {
     if (!letter || letter.deleted || !letter.locked) return;
+    // with no field and no offset left to ease back, the sums below give 0 again. A field that appears (an
+    // event, the editor) or an offset still easing wakes it.
+    if (!FORCE_FIELDS.length && letter.fieldOffsetX === 0 && letter.fieldOffsetY === 0) return;
     const push = getForceFieldVisualPush(idx, letter, { FORCE_FIELDS, textBlocks, getRenderedY, LINE_HEIGHT, cursorForcePointers });
     const targetX = Math.max(-48, Math.min(48, (push?.x || 0) * 26));
     const targetY = Math.max(-36, Math.min(36, (push?.y || 0) * 26));

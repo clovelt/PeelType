@@ -9,6 +9,7 @@
 // keep using fillText). A font that has not loaded yet is drawn with fillText and cached once ready.
 const SHEET = 1024, PAD = 2, MAX_SHEETS = 6;
 
+let beforeSheetWrite = null; // set while a frame gate (below) is holding calls back
 // opts.textRendering: the sheet's canvas textRendering ('geometricPrecision' draws the lighter, unsmoothed weight
 // of macOS page text with -webkit-font-smoothing: antialiased, which the paragraph letters use)
 export function createGlyphAtlas(opts = {}) {
@@ -57,6 +58,7 @@ export function createGlyphAtlas(opts = {}) {
     const ox = Math.ceil(l * scale) + PAD, oy = Math.ceil(up * scale) + PAD; // the letter's origin inside its cell
     const sw = ox + Math.ceil(r * scale) + PAD, sh = oy + Math.ceil(dn * scale) + PAD;
     if (sw > SHEET || sh > SHEET) return false; // too big for a sheet: keep using fillText
+    beforeSheetWrite?.(); // calls held back so far reach the screen while the sheet is still as they saw it
     const { s, x, y } = place(sw, sh);
     const g = s.g;
     g.setTransform(scale, 0, 0, scale, x + ox, y + oy);
@@ -93,4 +95,63 @@ export function createGlyphAtlas(opts = {}) {
 
   // sheets and epoch (bumped when everything is dropped) let a GPU copy of the sheets stay in step
   return { draw, clear, lookup, get sheets() { return sheets; }, get epoch() { return epoch; } };
+}
+
+// ── Skipping a frame that would paint the picture already there ──
+// draw() is run against a stand-in that writes the calls down. While they are the calls of the last painted frame,
+// argument for argument, nothing is sent to the canvas, which keeps its picture; from the first one that is not,
+// what was held back is sent and the rest goes straight through, in the order draw() made them. A frame that writes
+// a new letter into the sheet is painted as before and once more after: Chrome samples a sheet written between two
+// copies a shade differently (a few levels in a few pixels), so that picture is not the one the same calls give next.
+// Numbers are compared as the canvas takes them (32-bit floats), so a pile that hums in the thirteenth decimal is
+// still; there is no threshold. Woken by: any different call or value (a letter, the parallax, a colour, a new
+// letter), a font that arrives (same calls, other shapes), reset() after whatever sized the canvas (that wipes it),
+// a lost context, and the page coming back into view.
+const CALLS = ['setTransform', 'clearRect', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'stroke', 'fill', 'arc', 'ellipse', 'rect', 'clip', 'save', 'restore', 'rotate', 'drawImage', 'fillText'];
+const PROPS = ['strokeStyle', 'fillStyle', 'lineWidth', 'lineCap', 'lineJoin', 'font', 'textAlign', 'textBaseline', 'globalAlpha', 'textRendering'];
+const BUSY = 8, DIRECT = 32; // after BUSY painted frames in a row, the next DIRECT are drawn straight (a moving scene pays nothing)
+
+export function createFrameGate(real) {
+  let now = [], last = [], n = 0, sent = 0, lastN = -1, differs = false, painted = 0, direct = 0, wrote = false;
+  const put = v => { const was = last[n]; if (!differs && v !== was && !(typeof v === 'number' && typeof was === 'number' && Math.fround(v) === Math.fround(was))) differs = true; now[n++] = v; };
+  function send() { // what draw() asked for and the canvas has not had
+    for (let i = sent; i < n;) {
+      const op = now[i++];
+      if (op < 0) { real[PROPS[-1 - op]] = now[i++]; continue; }
+      const name = CALLS[op], c = now[i++];
+      if (c === 0) real[name]();
+      else if (c === 2) real[name](now[i], now[i + 1]);
+      else if (c === 6) real[name](now[i], now[i + 1], now[i + 2], now[i + 3], now[i + 4], now[i + 5]);
+      else real[name](...now.slice(i, i + c));
+      i += c;
+    }
+    sent = n;
+  }
+  const goLive = () => { differs = true; wrote = true; send(); };
+  const rec = {};
+  CALLS.forEach((name, op) => { rec[name] = function () { put(op); put(arguments.length); for (let i = 0; i < arguments.length; i++) put(arguments[i]); if (differs) send(); }; });
+  PROPS.forEach((name, k) => Object.defineProperty(rec, name, { get: () => '', set: v => { put(-1 - k); put(v); if (differs) send(); } }));
+  Object.preventExtensions(rec); // (a call or setting the list lacks must fail loudly, not be dropped)
+  const reset = () => { lastN = -1; painted = 0; direct = 0; };
+  const onShow = () => { if (document.visibilityState === 'visible') reset(); };
+  document.fonts?.addEventListener?.('loadingdone', reset);
+  document.addEventListener('visibilitychange', onShow);
+  real.canvas.addEventListener('contextlost', reset);
+  real.canvas.addEventListener('contextrestored', reset);
+  return {
+    reset,
+    // draw(g): g is what to draw on this time (the canvas's context, or the stand-in)
+    paint(draw) {
+      if (direct > 0) { direct--; lastN = -1; draw(real); return; }
+      n = 0; sent = 0; wrote = false; differs = lastN < 0;
+      beforeSheetWrite = goLive;
+      try { draw(rec); } finally { beforeSheetWrite = null; }
+      if (!differs && n === lastN) { painted = 0; return; }
+      send(); // (a frame that only stops short of the last one)
+      const t = last; last = now; now = t;
+      lastN = wrote ? -1 : n; // (a picture painted while its sheet was being written is painted once more)
+      if (++painted >= BUSY) { painted = 0; direct = DIRECT; }
+    },
+    destroy() { document.fonts?.removeEventListener?.('loadingdone', reset); document.removeEventListener('visibilitychange', onShow); }
+  };
 }

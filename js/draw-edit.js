@@ -27,6 +27,15 @@ const LOOSE = '~end'; // the stand-in part an end being dragged hangs on, in a p
 // the handles of a pin, in px from it: where its bend's range is drawn, how far apart two dots stay, the sides' rays
 const ARC = 40, APART = 22, RAY = 62, RAY_FAR = 80;
 const SIDES = ['bottom', 'top', 'left', 'right'];
+// a force's arrow, in px for one newton; a motor's arc: its radius, and the degrees a second one degree of it says
+const FORCE_PX = 5, SPIN_R = 28, SPIN_PER = 3;
+// the two ends of a range that can be switched off, each [switch, value, while off, while on], menu entries as [label, icon, help]
+const STOPS = {
+  link: [['useMin', 'min', ['Set a shortest length', 'lineLock', 'Its two ends can then come no closer than that; drag the mark along the link.'], ['No shortest length', 'lockOpen', 'Its two ends may come as close as they like.']],
+    ['useMax', 'max', ['Set a longest length', 'lineLock', 'Its two ends can then go no farther apart than that; drag the mark along the link.'], ['No longest length', 'lockOpen', 'Its two ends may go as far apart as they like.']]],
+  pointOnLine: [['useMin', 'tMin', ['Stop it at the first end', 'lineLock', 'It can then slide no farther than the mark; drag the mark along the line.'], ['No stop at the first end', 'lockOpen', 'It may slide as far as it likes that way.']],
+    ['useMax', 'tMax', ['Stop it at the second end', 'lineLock', 'It can then slide no farther than the mark; drag the mark along the line.'], ['No stop at the second end', 'lockOpen', 'It may slide as far as it likes that way.']]]
+};
 // what a mark shows inside its ring: held in place, stopped turning, in a collision set, the camera's crosses
 const SIGNS = { lockPosition: 'M-3.500 0h7M0-3.500v7', lockRotation: 'M3.300-1.200a3.500 3.500 0 1 0 .2 1.600M3.600-3.800v2.700h-2.700', set: 'M.6 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0M4 0a2.300 2.300 0 1 1-4.600 0a2.300 2.300 0 1 1 4.600 0', cross: 'M-12 0h24M0-12v24' };
 const WALLS = { bottom: ['Bottom wall', 'toBack'], top: ['Top wall', 'toFront'], left: ['Left wall', 'arrowLeft'], right: ['Right wall', 'arrowRight'] };
@@ -426,7 +435,7 @@ export function createDrawEdit({ host, game, api }) {
       const c = screen(w);
       let d = ringD(c, 4);
       if (C.motor) {
-        const way = num(C.motor.speed) < 0 ? -1 : 1, end = { x: c.x + 8 * way, y: c.y };
+        const way = (num(C.motor.speed) < 0 ? -1 : 1) * motorSign(C), end = { x: c.x + 8 * way, y: c.y };
         d += ringD(c, 8) + headD({ x: c.x + 2.5 * way, y: c.y - 8 }, way > 0 ? 0 : Math.PI);
       }
       if (C.bend) {
@@ -448,13 +457,8 @@ export function createDrawEdit({ host, game, api }) {
       return p && a && b ? { d: pathOf([screen(a), screen(b)]) + diamondD(screen(p), 5), solid: false, mark: true, cls: 'dx-guide', size: 1 } : null;
     }
     if (C.viewport?.rect) return describeFrame(C);
-    if (C.forceSource) {
-      const fs = C.forceSource, B = fs.target && comps(fs.target, draft);
-      const at = forceTail(fs, draft);
-      let f = pt(fs.force, { x: 0, y: 9.81 });
-      if (B && fs.space === 'local') f = rot(f, num(B.transform?.rotation));
-      const a = screen(at), dir = sub(screen(add(at, f)), a), angle = Math.atan2(dir.y, dir.x);
-      const tip = { x: a.x + 34 * Math.cos(angle), y: a.y + 34 * Math.sin(angle) };
+    if (C.forceSource && !isShaped(C)) {
+      const { a, tip, angle } = forceArrow(C.forceSource, draft);
       return { d: pathOf([a, tip]) + headD(tip, angle, 8), solid: false, mark: true, size: 1 };
     }
     if (C.instance && !C.transform) return describeCopy(id, C, draft) || { d: crossD(screen(pt(C.instance.at)), 6), solid: true, mark: true, size: 1 };
@@ -603,6 +607,35 @@ export function createDrawEdit({ host, game, api }) {
     const from = pointsTo((sign > 0 ? bodies[0] : sides.find(q => !q.p.body)).p, draft);
     return { limit: C.bend.limit !== false, sign, dir: v => from + sign * v };
   }
+  // the arc of a range about a spot, and its two arms. lo, hi: the values at the ends; dir(value): where that points.
+  // The two end dots keep apart where they meet, before a narrow range and behind a nearly whole one: the lines stay true
+  function rangeArc(w, dir, lo, hi) {
+    const c = screen(w), at = (deg, r) => spoke(w, deg, r), span = Math.min(360, Math.max(0, hi - lo)), n = Math.ceil(span / 5) + 1;
+    const px = v => v * DEG * ARC, wide = px(span), rest = px(360 - span);
+    const run = Array.from({ length: n + 1 }, (_, k) => at(dir(lo + span * k / n), ARC));
+    const d = pathOf(run) + [lo, hi].map(v => pathOf([at(dir(v), 6), at(dir(v), ARC + 5)])).join('');
+    const pad = (wide < APART ? (APART - wide) / 2 : rest < APART ? (rest - APART) / 2 : 0) / ARC * RAD;
+    const dash = pad > 0 ? pathOf(Array.from({ length: 7 }, (_, k) => at(dir(lo - pad + (span + 2 * pad) * k / 6), ARC))) : '';
+    return { d, dash, run, pad, wide, min: at(dir(lo - pad), ARC), max: at(dir(hi + pad), ARC) };
+  }
+  // which way a motor's speed turns what it moves: held to the page by its first part, that part goes the other way
+  // (js/body-physics.js addTurners: every other side is turned against the first)
+  const motorSign = C => { const s = pinParts(C); return s.length > 1 && s[0].p.body && !s[1].p.body ? -1 : 1; };
+  // a motor: an arc arrow round its pin, as long as it is fast, turning the way the part will
+  function spinHandle(id, C, w, list) {
+    const speed = num(C.motor.speed, 360), sign = motorSign(C), sweep = Math.min(330, Math.abs(speed) / SPIN_PER), way = (speed < 0 ? -1 : 1) * sign;
+    const at = v => spoke(w, 90 + way * v, SPIN_R), tip = at(sweep), back = at(sweep - 8);
+    const steps = Math.max(1, Math.ceil(sweep / 10));
+    const d = sweep > 1 ? pathOf(Array.from({ length: steps + 1 }, (_, k) => at(sweep * k / steps))) + headD(tip, Math.atan2(tip.y - back.y, tip.x - back.x), 7) : '';
+    list.push({ key: 'motor-speed', p: tip, step: fieldName('motor', 'speed'), help: 'How fast the motor turns, and which way: drag round the pin, back past the start to turn it the other way. Shift: steps of 90 degrees a second.',
+      drag: press => {
+        const o = screen(w), angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD;
+        let last = angle(press), by = 0;
+        return (q, ev) => { const now = angle(q); by += wrap(now - last); last = now; return change(id, 'motor', m => { m.speed = Math.round(stepped(speed + sign * by * SPIN_PER, 90, ev)) || 0; }); };
+      } });
+    return d;
+  }
+
   function pinHandles(C, draft) {
     const w = pinPoint(C, draft);
     if (!w) return { list: [] };
@@ -611,6 +644,7 @@ export function createDrawEdit({ host, game, api }) {
     const free = p => list.every(h => !h.p || dist(h.p, p) >= 20);
     // the middle of what a side holds, on screen
     const middle = q => { const B = q?.p.body && comps(q.p.body, draft); if (!B) return null; const b = boundsOf(B.rope ? ropeRun(B).map(screen) : ringsPx(B).flatMap(r => r.pts)); return b ? { x: b.cx, y: b.cy } : screen(pt(B.transform?.pos)); };
+    if (C.motor) d += spinHandle(selected[0], C, w, list);
     const bend = bendOf(C, draft);
     // the range is shown where the held part itself goes: a line from the pin through its middle, as it is laid now
     if (bend) {
@@ -619,13 +653,9 @@ export function createDrawEdit({ host, game, api }) {
     }
     if (bend && !bend.limit) dash += ringD(c, ARC);
     if (bend?.limit) {
-      const off = num(C.bend.offset), lo = num(C.bend.min) + off, hi = num(C.bend.max, 180) + off, span = Math.min(360, Math.max(0, hi - lo));
-      const px = v => v * DEG * ARC, wide = px(span), rest = px(360 - span);
-      const run = Array.from({ length: Math.ceil(span / 5) + 2 }, (_, k, all) => at(bend.dir(lo + span * k / (Math.ceil(span / 5) + 1)), ARC));
-      d += pathOf(run) + [lo, hi].map(v => pathOf([at(bend.dir(v), 6), at(bend.dir(v), ARC + 5)])).join('');
-      // the two ends keep apart where they meet, before a narrow range and behind a nearly whole one: the lines stay true
-      const pad = (wide < APART ? (APART - wide) / 2 : rest < APART ? (rest - APART) / 2 : 0) / ARC * RAD;
-      if (pad > 0) dash += pathOf(Array.from({ length: 7 }, (_, k) => at(bend.dir(lo - pad + (span + 2 * pad) * k / 6), ARC)));
+      const off = num(C.bend.offset), lo = num(C.bend.min) + off, hi = num(C.bend.max, 180) + off, arc = rangeArc(w, bend.dir, lo, hi);
+      const { run, pad, wide } = arc;
+      d += arc.d; dash += arc.dash;
       if (wide > 2 * APART) list.push({ key: 'bend-arc', name: 'bend', kind: 'bend', look: 'arc', index: 'offset', line: run, p: null, help: 'Drag to turn the whole range, as wide as it is.' });
       list.push(
         { key: 'bend-offset', name: 'bend', kind: 'bend', index: 'offset', p: at(bend.dir((lo + hi) / 2), wide > 2 * APART ? ARC : ARC - 18), help: 'Drag to turn the whole range, as wide as it is.' },
@@ -684,6 +714,313 @@ export function createDrawEdit({ host, game, api }) {
       Object.assign(C.bend, { min: rd(-num(max, 180)) || 0, max: rd(-num(min)) || 0, offset: -num(offset) || 0 });
     }
     return { [id]: C };
+  }
+
+  /* values set by dragging: ranges, motors, forces, points and the details of shapes */
+
+  // px for a metre of the scene
+  const ppm = () => Math.hypot(data.toPx[0], data.toPx[1]) || 1;
+  const along = (a, b) => a.x * b.x + a.y * b.y;
+  const square = u => ({ x: -u.y, y: u.x });
+  const stepped = (v, step, ev) => (ev?.shiftKey ? Math.round(v / step) * step : v);
+  // the chosen part with one of its components changed: { id: components }
+  const change = (id, name, fn) => { const C = structuredClone(data.ents[id].components); fn(C[name], C); return { [id]: C }; };
+  const isShaped = C => Boolean(collidersOf(C).length || C.drawing || C.line || C.rope);
+  // how far a length runs from a spot before it leaves the page
+  const reach = (a, u, len) => {
+    const side = (p, v, hi) => (v > 1e-6 ? (hi - 8 - p) / v : v < -1e-6 ? (8 - p) / v : Infinity);
+    return Math.max(Math.min(len, APART), Math.min(len, side(a.x, u.x, data.W), side(a.y, u.y, shownH())));
+  };
+  // how near the middle of a part a dot may stand: past a finger's reach (TOUCH_REACH), so the part is still moved by it
+  const CLEAR = 24;
+  // a dot for a spot: on it when it can be taken there, else beside it with a line to it, so that neither the middle
+  // of the part (by which it is moved) nor another dot is covered
+  function beside(h, p, mid, list) {
+    const free = q => (!mid || dist(q, mid) >= CLEAR - 2) && list.every(x => !x.p || dist(x.p, q) >= 14);
+    let q = p;
+    for (const r of [CLEAR + 2, 36, 50]) {
+      if (free(q)) break;
+      q = [135, 45, -135, -45, 180, 90, -90, 0].map(a => add(p, rot({ x: r, y: 0 }, a))).find(free) || q;
+    }
+    q = inPage(q, 6);
+    list.push({ ...h, p: q });
+    return dist(q, p) > 3 ? pathOf([p, q]) + ringD(p, 2) : '';
+  }
+
+  // a link's shortest and longest length, or the two stops of a point on a line: marks along the line from its first end
+  function rangeHandles(id, name, C, draft) {
+    const J = C[name], isLink = name === 'link', A = endPoint(J.a, J.aAt, draft), B = endPoint(J.b, J.bAt, draft), list = [];
+    let d = '', dash = '';
+    if (!A || !B) return { list, d, dash };
+    const a = screen(A), b = screen(B), L = dist(a, b), u = L > 1 ? mul(sub(b, a), 1 / L) : { x: 1, y: 0 }, n = square(u);
+    const unitPx = isLink ? ppm() : Math.max(1, L);
+    STOPS[name].forEach(([use, prop], k) => {
+      const on = J[use] === true, stored = num(J[prop], isLink ? 0 : k);
+      const shown = on ? stored : isLink ? (k ? L / unitPx : 0) : k;
+      const foot = add(a, mul(u, shown * unitPx)), p = inPage(add(foot, mul(n, k ? -15 : 15)), 6);
+      d += pathOf([add(foot, mul(n, k ? 5 : -5)), p]);
+      dash += pathOf([a, foot]);
+      list.push({ key: `${name}-${prop}`, p, off: !on, step: fieldName(name, prop),
+        help: isLink ? (k ? (on ? 'The longest the link can get: drag it along the link. Shift: steps of 5 cm.' : 'No longest length: drag this along the link to set one.')
+          : (on ? 'The shortest the link can get: drag it along the link. Shift: steps of 5 cm.' : 'No shortest length: drag this along the link to set one.'))
+          : (on ? 'It slides no farther than this: drag the stop along the line. Shift: steps of a tenth.' : 'No stop this way: drag this along the line to set one.'),
+        drag: press => (q, ev) => change(id, name, J => {
+          let v = shown + along(sub(q, press), u) / unitPx;
+          v = stepped(v, isLink ? 0.05 : 0.1, ev);
+          const other = STOPS[name][1 - k];
+          if (J[other[0]] === true) v = k ? Math.max(v, num(J[other[1]])) : Math.min(v, num(J[other[1]], isLink ? 0 : 1));
+          J[prop] = isLink ? Math.max(0, rm(v)) : round(v, 1e-3);
+          J[use] = true;
+        }) });
+    });
+    // a link that pushes itself longer or shorter: an arrow beside it, as long as it goes in a second
+    if (isLink && C.linkDrive) {
+      const speed = num(C.linkDrive.speed, 0.2), from = add(mul(add(a, b), 0.5), mul(n, 34));
+      const len = speed * ppm(), tip = add(from, mul(u, Math.abs(len) < 1 ? 0 : Math.sign(len) * reach(from, mul(u, Math.sign(len)), Math.max(14, Math.abs(len)))));
+      d += pathOf([from, tip]) + (Math.abs(len) < 1 ? ringD(from, 2) : headD(tip, Math.atan2(u.y * len, u.x * len), 7));
+      list.push({ key: 'linkDrive-speed', p: inPage(tip, 6), step: fieldName('linkDrive', 'speed'), help: 'How fast the link pushes its ends apart: drag the arrow along the link; pointing back, it pulls them together. Shift: steps of 0.1.',
+        drag: press => (q, ev) => change(id, 'linkDrive', m => { m.speed = round(stepped(speed + along(sub(q, press), u) / ppm(), 0.1, ev), 1e-3) || 0; }) });
+    }
+    return { list, d, dash };
+  }
+
+  // the range of the angle at p, from the arm towards a to the arm towards b, as the solver reads it
+  function angleHandles(id, C, draft) {
+    const J = C.angle, [P, A] = ['p', 'a'].map(k => endPoint(J[k], null, draft)), list = [];
+    if (!P || !A) return { list, d: '', dash: '' };
+    if (J.limit !== true) return { list, d: '', dash: ringD(screen(P), ARC) };
+    const base = Math.atan2(A.y - P.y, A.x - P.x) * RAD, dir = v => base + v;
+    const lo = num(J.min), span = num(J.min) === num(J.max) ? 0 : ((num(J.max) - lo) % 360 + 360) % 360 || 360;
+    const arc = rangeArc(P, dir, lo, lo + span);
+    for (const [prop, p] of [['min', arc.min], ['max', arc.max]]) list.push({ key: `angle-${prop}`, p, step: fieldName('angle', prop),
+      help: prop === 'min' ? 'Where the angle starts: drag it round to allow more or less. Shift: steps of 15°.' : 'Where the angle ends: drag it round to allow more or less. Shift: steps of 15°.',
+      drag: press => {
+        const o = screen(P), angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD, was = num(J[prop]);
+        let last = angle(press), by = 0;
+        return (q, ev) => {
+          const now = angle(q); by += wrap(now - last); last = now;
+          return change(id, 'angle', J => {
+            let v = stepped(was + by, 15, ev);
+            // the two ends never pass each other (a range that goes over ±180 is kept as it is written)
+            if (num(C.angle.min) <= num(C.angle.max)) v = prop === 'min' ? Math.max(-360, Math.min(num(C.angle.max), Math.max(v, num(C.angle.max) - 360))) : Math.min(360, Math.max(num(C.angle.min), Math.min(v, num(C.angle.min) + 360)));
+            else v = wrap(v);
+            J[prop] = rd(v) || 0;
+          });
+        };
+      } });
+    return { list, d: arc.d, dash: arc.dash };
+  }
+
+  /* a force: where it pushes, and its arrow. It does something only on a part that moves and takes forces */
+
+  const pushable = C => Boolean(C?.transform && C.dynamicBody && !C.rope);
+  // the part under a spot that a force can push (null: none; false: only parts that cannot move)
+  function pushedAt(px) {
+    const under = bodiesAt(px).filter(b => data.ents[b.id]);
+    return under.find(b => pushable(data.ents[b.id].components))?.id ?? (under.length ? false : null);
+  }
+  // the engine adds a force only to a part that has somewhere to add it up (js/body-systems.js addForce)
+  function takesForces(changes, id) {
+    const C = id && (changes[id] || data.ents[id]?.components);
+    if (!C || C.force || !pushable(C)) return changes;
+    if (!changes[id]) changes[id] = structuredClone(C);
+    changes[id].force = drawComponentDefault('force');
+    return changes;
+  }
+  const worldForce = (fs, B) => { const f = pt(fs.force, { x: 0, y: 9.81 }); return B && fs.space === 'local' ? rot(f, num(B.transform?.rotation)) : f; };
+  // an arrow from a spot of the scene for a force of the scene, on screen
+  function arrowAt(w, f) {
+    const a = screen(w), v = sub(screen(add(w, f)), a), u = unit(v), len = Math.hypot(f.x, f.y) * FORCE_PX;
+    return { a, u, tip: add(a, mul(u, reach(a, u, Math.max(APART, len)))), angle: Math.atan2(u.y, u.x) };
+  }
+  const forceArrow = (fs, draft) => arrowAt(forceTail(fs, draft), worldForce(fs, fs.target && comps(fs.target, draft)));
+  // a force's newtons as its arrow's head is dragged: was, in the scene's frame
+  function pulledForce(was, press, q, ev) {
+    let f = add(was, mul(sub(toWorld(q), toWorld(press)), ppm() / FORCE_PX));
+    if (ev?.shiftKey) f = rot({ x: Math.round(Math.hypot(f.x, f.y)), y: 0 }, Math.round(Math.atan2(f.y, f.x) * RAD / 15) * 15);
+    return { x: round(f.x, 0.01) || 0, y: round(f.y, 0.01) || 0 };
+  }
+  // the force with its tail at a spot of the screen, on the part it was on or on another: { id: components }
+  function forceMoved(id, q, onto) {
+    const C = structuredClone(data.ents[id].components), fs = C.forceSource, was = fs.target && comps(fs.target);
+    const push = worldForce(fs, was);
+    if (onto) fs.target = onto;
+    const B = fs.target && comps(fs.target), w = toWorld(q);
+    if (!B) { fs.at = rpt(w); return { [id]: C }; }
+    fs.at = rpt(mul(sub(rot(sub(w, pt(B.transform?.pos)), -num(B.transform?.rotation)), massCentre(B)), 1 / (scaleOf(B) || 1)));
+    if (fs.space === 'local' && fs.force) fs.force = rpt(rot(push, -num(B.transform?.rotation)));
+    return takesForces({ [id]: C }, fs.target);
+  }
+  function forceHandles(id, C, draft, out, mid) {
+    const fs = C.forceSource, B = fs.target && comps(fs.target, draft), arrow = forceArrow(fs, draft);
+    out.d += pathOf([arrow.a, arrow.tip]) + headD(arrow.tip, arrow.angle, 8);
+    out.dash += beside({ key: 'force-at', step: fieldName('forceSource', 'at'),
+      help: B ? 'Where the force pushes: drag it to another spot, or onto another part to push that one instead.' : 'This force pushes nothing yet. Drag its tail onto the part it should push.',
+      drag: press => {
+        const grab = sub(screen(forceTail(C.forceSource)), press);
+        const to = q => add(q, grab);
+        let named = fieldName('forceSource', 'at');
+        return Object.assign(q => forceMoved(id, to(q), pushedAt(to(q)) || null), { step: () => named, settle: q => {
+          const onto = pushedAt(to(q));
+          if (onto && onto !== C.forceSource.target) named = fieldName('forceSource', 'target');
+          if (onto === false && !C.forceSource.target) api.note?.('That part cannot move, so nothing would push it.');
+          return forceMoved(id, to(q), onto || null);
+        } });
+      } }, arrow.a, mid, out.list);
+    out.list.push({ key: 'force-head', p: arrow.tip, step: fieldName('forceSource', 'force'), help: 'Which way and how hard it pushes: drag the head of the arrow. Longer is harder. Shift: whole newtons, in steps of 15°.',
+      drag: press => (q, ev) => {
+        const f = pulledForce(worldForce(fs, B), press, q, ev);
+        const changes = change(id, 'forceSource', s => { s.force = B && s.space === 'local' ? rpt(rot(f, -num(B.transform?.rotation))) : f; });
+        return takesForces(changes, fs.target);
+      } });
+  }
+  // the push while pressed: from the middle of the mass of what it pushes, in the scene's own directions
+  function pressHandles(id, C, draft, out, mid) {
+    const fo = C.forceOnPress, target = fo.target || id, B = comps(target, draft);
+    if (!B?.transform) return;
+    const w = add(pt(B.transform.pos), rot(massCentre(B), num(B.transform.rotation))), f = pt(fo.force, { x: 0, y: 9.81 }), arrow = arrowAt(w, f);
+    out.d += pathOf([arrow.a, arrow.tip]) + headD(arrow.tip, arrow.angle, 8);
+    out.list.push({ key: 'press-head', p: arrow.tip, step: fieldName('forceOnPress', 'force'), help: 'Which way and how hard it pushes while pressed: drag the head of the arrow. Longer is harder. Shift: whole newtons, in steps of 15°.',
+      drag: press => (q, ev) => takesForces(change(id, 'forceOnPress', s => { s.force = pulledForce(f, press, q, ev); }), target) });
+    // the tail: on the part pushed; on the part itself, drawn back so that it can still be moved by its middle
+    const tail = target === id ? add(arrow.a, mul(arrow.u, -CLEAR - 2)) : arrow.a;
+    if (target === id) out.d += pathOf([tail, arrow.a]);
+    out.dash += beside({ key: 'press-on', look: 'wire', step: fieldName('forceOnPress', 'target'), help: 'What gets pushed: drag it onto the part that should be pushed.',
+      pull: { start: arrow.a, find: q => pushedAt(q) || null, drop: q => {
+        const onto = pushedAt(q);
+        if (onto === false) return api.note?.('That part cannot move, so nothing would push it.');
+        if (!onto || onto === target) return;
+        const changes = change(id, 'forceOnPress', s => { if (onto === id) delete s.target; else s.target = onto; });
+        write(takesForces(changes, onto), fieldName('forceOnPress', 'target'));
+      } } }, tail, mid, out.list);
+  }
+
+  /* points: where pointers are kept out, where a copy appears, what a place is copied from, what it moves towards */
+
+  function pointHandles(id, C, draft, out, mid) {
+    const pos = pt(C.transform?.pos), turn = num(C.transform?.rotation), s = scaleOf(C) || 1;
+    // a spot of the scene dragged by the metres the pointer goes
+    const spot = (key, w, step, help, set, cls) => {
+      out.dash += beside({ key, step, help, ...cls, drag: press => (q, ev) => set(sub(toWorld(q), toWorld(press)), ev) }, screen(w), mid, out.list);
+    };
+    const snap = (p, ev) => ({ x: rm(stepped(p.x, 0.05, ev)) || 0, y: rm(stepped(p.y, 0.05, ev)) || 0 });
+    if (C.avoidsPointer && C.transform) {
+      const A = C.avoidsPointer, center = pt(A.center), w = add(pos, rot(mul(center, s), turn)), r = Math.max(0, num(A.radius, 0.2)), c = screen(w), R = r * s * ppm();
+      out.dash += ringD(c, Math.max(2, Math.round(R)));
+      spot('avoid-center', w, fieldName('avoidsPointer', 'center'), 'The middle of the ring it keeps the pointer out of: drag it. Shift: steps of 5 cm.',
+        (by, ev) => change(id, 'avoidsPointer', v => { v.center = snap(add(center, mul(rot(by, -turn), 1 / s)), ev); }));
+      const rim = [180, 135, -135, 90, 45, -90].map(a => add(c, rot({ x: Math.max(APART, R), y: 0 }, a))).find(q => dist(q, inPage(q, 8)) < 1 && out.list.every(h => !h.p || dist(h.p, q) >= 18)) || add(c, { x: -Math.max(APART, R), y: 0 });
+      out.list.push({ key: 'avoid-radius', p: inPage(rim, 6), step: fieldName('avoidsPointer', 'radius'), help: 'How close the pointer may come: drag to make the ring wider or narrower. Shift: steps of 5 cm.',
+        drag: press => (q, ev) => change(id, 'avoidsPointer', v => { v.radius = Math.max(0.01, rm(stepped(r + (dist(q, c) - dist(press, c)) / (ppm() * s), 0.05, ev))); }) });
+    }
+    if (C.instantiator && C.transform) { // turned with the part, not scaled with it (js/body-systems.js instantiator)
+      const offset = pt(C.instantiator.offset), w = add(pos, rot(offset, turn));
+      out.dash += pathOf([screen(pos), screen(w)]) + ringD(screen(w), 9);
+      spot('spawn', w, fieldName('instantiator', 'offset'), 'Where the copy appears: drag it. Shift: steps of 5 cm.', (by, ev) => change(id, 'instantiator', v => { v.offset = snap(add(offset, rot(by, -turn)), ev); }));
+    }
+    if (C.copyPosition && C.transform) {
+      const from = pt(C.copyPosition.from), offset = pt(C.copyPosition.offset), end = add(from, offset), a = screen(from), b = screen(end);
+      if (dist(a, b) > 4) out.d += pathOf([a, b]) + headD(b, Math.atan2(b.y - a.y, b.x - a.x), 7);
+      out.dash += pathOf([screen(pos), b]);
+      spot('copy-from', from, fieldName('copyPosition', 'from'), 'The point its place is copied from while the scene plays: drag it. Shift: steps of 5 cm.',
+        (by, ev) => change(id, 'copyPosition', v => { v.from = snap(add(from, by), ev); }));
+      spot('copy-offset', end, fieldName('copyPosition', 'offset'), 'Where it is put, counted from the other dot: drag the head of the arrow. Shift: steps of 5 cm.',
+        (by, ev) => change(id, 'copyPosition', v => { v.offset = snap(add(offset, by), ev); }));
+    }
+    if (C.lerpToTarget && C.transform) {
+      const T_ = C.lerpToTarget.target, B = T_ && T_ !== id && comps(T_, draft), a = screen(pos), aim = B?.transform ? screen(pt(B.transform.pos)) : add(a, { x: 56, y: 0 });
+      const L = dist(a, aim), u = L > 1 ? mul(sub(aim, a), 1 / L) : { x: 1, y: 0 }, n = square(u), end = B?.transform && L > 40 ? add(aim, mul(u, -14)) : aim;
+      out.dash += pathOf([a, aim]);
+      if (B?.transform) out.d += headD(end, Math.atan2(u.y, u.x), 8);
+      const find = q => followable(q) && followable(q) !== id && data.ents[followable(q)] ? followable(q) : null;
+      out.dash += beside({ key: 'lerp-to', look: 'wire', step: fieldName('lerpToTarget', 'target'), help: B ? 'What it moves towards: drag it onto another part.' : 'It moves towards nothing yet. Drag this onto the part it should move towards.',
+        pull: { start: a, find, drop: q => { const onto = find(q); if (onto && onto !== T_) write(change(id, 'lerpToTarget', v => { v.target = onto; }), fieldName('lerpToTarget', 'target')); } } }, end, mid, out.list);
+      if (B?.transform) {
+        const t = Math.max(0, Math.min(1, num(C.lerpToTarget.t, 0.1))), foot = add(a, mul(u, t * L)), near = dist(foot, a) < CLEAR, p = inPage(add(foot, mul(n, near ? CLEAR + 2 : 15)), 6);
+        out.d += pathOf([add(foot, mul(n, -4)), p]);
+        out.list.push({ key: 'lerp-t', p, step: fieldName('lerpToTarget', 't'), help: 'How much of the way it goes at each step: near the part is slow, near the target is at once. Drag the bead. Shift: steps of a tenth.',
+          drag: press => (q, ev) => change(id, 'lerpToTarget', v => { v.t = round(Math.max(0, Math.min(1, stepped(t + along(sub(q, press), u) / Math.max(1, L), 0.1, ev))), 0.01); }) });
+      }
+    }
+  }
+
+  /* the details of shapes: where a collider sits in its part and how it is turned, a line's and a rope's thickness */
+
+  function shapeHandles(id, C, draft, out, mid) {
+    const m = partMat(C), s = scaleOf(C) || 1, k = ppm() * s;
+    if (!C.rope && C.transform) for (const name of ['circle', 'box', 'capsule']) {
+      const comp = C[name];
+      if (!comp) continue;
+      const offset = pt(comp.offset), o = apply(m, offset);
+      out.dash += beside({ key: `${name}-offset`, step: fieldName(name, 'offset'), help: 'Where the shape sits in its part: drag it off the middle. Shift: steps of 5 cm.',
+        drag: press => (q, ev) => change(id, name, v => {
+          const to = toLocal(data.ents[id].components, add(o, sub(q, press)));
+          v.offset = { x: rm(stepped(to.x, 0.05, ev)) || 0, y: rm(stepped(to.y, 0.05, ev)) || 0 };
+        }) }, o, mid, out.list);
+      if (name === 'circle') continue;
+      const far = name === 'box' ? num(comp.width, 0.2) / 2 : num(comp.length, 0.1) / 2 + num(comp.radius, 0.05);
+      let extra = CLEAR, p = apply(m, inFrame(comp, { x: far + extra / k, y: 0 }));
+      while (extra < 80 && !out.list.every(h => !h.p || dist(h.p, p) >= 16)) p = apply(m, inFrame(comp, { x: far + (extra += 12) / k, y: 0 }));
+      out.dash += pathOf([o, p]);
+      out.list.push({ key: `${name}-turn`, look: 'turn', p, step: fieldName(name, 'rotation'), help: 'How the shape is turned inside its part: drag it round. Shift: steps of 15°.',
+        drag: press => {
+          const angle = q => Math.atan2(o.y - q.y, q.x - o.x) * RAD, was = num(comp.rotation);
+          let last = angle(press), by = 0;
+          return (q, ev) => { const now = angle(q); by += wrap(now - last); last = now; return change(id, name, v => { v.rotation = rd(wrap(stepped(was + by, 15, ev))) || 0; }); };
+        } });
+    }
+    if (C.line?.points?.length >= 2) {
+      const a = apply(m, pt(C.line.points[0])), b = apply(m, pt(C.line.points[1])), u = unit(sub(b, a)), n = square(u), c = mul(add(a, b), 0.5);
+      const width = Math.max(0, num(C.line.width, 0.008)), half = width * k / 2, p = inPage(add(c, mul(n, half + CLEAR)), 6);
+      out.d += pathOf([add(c, mul(n, half)), p]);
+      if (half > 2) out.dash += [1, -1].map(side => pathOf([add(a, mul(n, side * half)), add(b, mul(n, side * half))])).join('');
+      out.list.push({ key: 'line-width', p, step: fieldName('line', 'width'), help: 'How thick the line is: drag away from it for thicker. Shift: steps of 5 cm.',
+        drag: press => (q, ev) => change(id, 'line', v => { v.width = Math.max(0, rm(stepped(width + 2 * along(sub(q, press), n) / k, 0.05, ev))); }) });
+    }
+    if (C.rope) {
+      const run = ropeRun(C).map(screen);
+      if (run.length < 2) return;
+      let total = 0;
+      for (let i = 1; i < run.length; i++) total += dist(run[i - 1], run[i]);
+      const at = share => { const a = pointAlong(run, Math.max(0, share - 0.01)), b = pointAlong(run, Math.min(1, share + 0.01)); return { p: pointAlong(run, share), u: unit(sub(b, a)) }; };
+      const radius = Math.max(0, num(C.rope.radius, 0.01)), segment = Math.max(0.01, num(C.rope.segment, 0.1));
+      const across = (key, share, side, r, step, help, set) => {
+        const { p: c, u } = at(share), n = mul(square(u), side), p = inPage(add(c, mul(n, r + CLEAR)), 6);
+        out.d += pathOf([add(c, mul(n, r)), p]);
+        out.list.push({ key, p, step, help, drag: press => (q, ev) => set(along(sub(q, press), n), ev) });
+      };
+      across('rope-radius', 0.5, 1, radius * k, fieldName('rope', 'radius'), 'How thick the rope is for bumping into things: drag away from it for thicker.',
+        by => change(id, 'rope', v => { v.radius = Math.max(0.002, rm(radius + by / k)); }));
+      // the length of one of its pieces: marked along the rope from its start
+      const share = Math.min(1, segment * k / Math.max(1, total)), one = at(share), n = mul(square(one.u), -1), p = inPage(add(one.p, mul(n, CLEAR)), 6);
+      for (let i = 1, cuts = Math.min(80, Math.max(1, Math.round(total / (segment * k)))); i < cuts; i++) { const x = at(i / cuts); out.dash += pathOf([add(x.p, mul(square(x.u), 4)), add(x.p, mul(square(x.u), -4))]); }
+      out.d += pathOf([one.p, p]);
+      out.list.push({ key: 'rope-segment', p, step: fieldName('rope', 'segment'), help: 'How long each piece of the rope is: drag along it. Shorter pieces bend more smoothly.',
+        drag: press => q => change(id, 'rope', v => { v.segment = Math.max(0.01, rm(segment + along(sub(q, press), one.u) / k)); if (v.pose?.length) v.pose = []; }) });
+      if (C.ropeLine) {
+        // drawn as js/body-host.js draws it: once it has played, the radius is taken as written
+        const r = radius * (C.rope.pose?.length ? 1 : s), padding = num(C.ropeLine.padding);
+        across('ropeLine-padding', 0.75, -1, Math.max(0, r + padding) * ppm(), fieldName('ropeLine', 'padding'), 'How much thicker the rope is drawn than it is: drag away from it for more.',
+          by => change(id, 'ropeLine', v => { v.padding = Math.max(-r, rm(padding + by / ppm())) || 0; }));
+      }
+    }
+  }
+
+  // all of these for the chosen part, added to the handles it has
+  function valueHandles(id, C, draft, h) {
+    const out = { ...h, list: h.list, d: h.d || '', dash: h.dash || '' };
+    const mid = C.transform ? screen(pt(C.transform.pos)) : null;
+    shapeHandles(id, C, draft, out, mid);
+    if (C.forceSource) forceHandles(id, C, draft, out, isShaped(C) ? mid : null);
+    if (C.forceOnPress) pressHandles(id, C, draft, out, mid);
+    pointHandles(id, C, draft, out, mid);
+    // a part that is only a place: an arm to turn it by
+    if (C.transform && !isShaped(C) && !C.instance) {
+      const o = screen(pt(C.transform.pos)), p = screen(add(pt(C.transform.pos), rot({ x: 30 / ppm(), y: 0 }, num(C.transform.rotation) + 90)));
+      out.d += pathOf([add(o, mul(unit(sub(p, o)), 8)), p]);
+      out.list.push({ key: 'turn', kind: 'turn', p, help: 'Which way this place is turned: what is counted from it turns with it. Shift: steps of 15°.' });
+    }
+    return out;
   }
 
   /* marks: what holds a body, and its collision sets */
@@ -878,9 +1215,11 @@ export function createDrawEdit({ host, game, api }) {
     if (!C) return { list: [] };
     if (C.pinJoint) return pinHandles(C, draft);
     const joint = Object.keys(ENDS).find(n => C[n]);
-    if (joint) return { list: endHandles(joint, C[joint], draft) };
+    if (joint) {
+      const more = joint === 'angle' ? angleHandles(id, C, draft) : rangeHandles(id, joint, C, draft);
+      return { ...more, list: [...endHandles(joint, C[joint], draft), ...more.list] };
+    }
     if (C.viewport) return cameraHandles(C, draft);
-    if (C.forceSource) return { list: [] };
     if (C.instance && !C.transform) { // a copy is moved and turned, not resized
       const b = describeCopy(id, C, draft)?.bounds;
       if (!b) return { list: [] };
@@ -915,7 +1254,7 @@ export function createDrawEdit({ host, game, api }) {
     }
     const ring = box || placeOf(id, draft)?.box;
     if (ring) list.push(...markHandles(id, C, ring));
-    return { list, box, stem };
+    return valueHandles(id, C, draft, { list, box, stem });
   }
   /* ----- wires (js/draw-wire.js) ----- */
 
@@ -984,16 +1323,16 @@ export function createDrawEdit({ host, game, api }) {
   let handleNodes = new Map(), handleSig = '';
   function drawHandles(draft) {
     const h = allHandles(draft);
-    const sig = h.list.length || h.box ? selected.join() + '|' + h.list.map(x => x.key + (x.on ? '+' : '')).join() : '';
+    const sig = h.list.length || h.box ? selected.join() + '|' + h.list.map(x => x.key + (x.on ? '+' : '') + (x.off ? '-' : '')).join() : '';
     if (sig !== handleSig || !draft) {
       handleSig = sig;
       handleNodes = new Map();
       const kids = [];
       if (h.box) { const b = el('path', 'dx-box'); handleNodes.set('box', b); kids.push(b); }
-      if (h.list.some(x => x.kind.startsWith('wire'))) { const w = el('path', 'dx-wire'); handleNodes.set('wires', w); kids.push(w); }
+      if (h.list.some(x => x.kind?.startsWith('wire'))) { const w = el('path', 'dx-wire'); handleNodes.set('wires', w); kids.push(w); }
       for (const k of ['dash', 'd']) if (h[k] !== undefined) { const n = el('path', k === 'd' ? 'dx-rig' : 'dx-rig dx-rig-dash'); handleNodes.set(k, n); kids.push(n); }
       for (const x of h.list) {
-        const cls = `dx-handle dx-h-${x.look || x.kind}${x.on ? ' dx-on' : ''}`, mark = x.look === 'mark';
+        const cls = `dx-handle dx-h-${x.look || x.kind || 'value'}${x.on ? ' dx-on' : ''}${x.off ? ' dx-off' : ''}`, mark = x.look === 'mark';
         const c = el(x.line ? 'path' : mark ? 'g' : 'circle', cls);
         if (mark) {
           const ring = el('circle', 'dx-mark-ring'), sign = el('path', 'dx-mark-sign');
@@ -2046,7 +2385,7 @@ export function createDrawEdit({ host, game, api }) {
         if (!went || !last) return;
         const now = readScene();
         const changes = now && sync() && data.ents === seen.ents && (settle ? settle(q) : last);
-        if (!changes || !write(changes, name)) restore(ids);
+        if (!changes || !write(changes, typeof name === 'function' ? name() : name)) restore(ids);
       },
       cancel() { if (data === seen) restore(ids); }
     });
@@ -2197,6 +2536,11 @@ export function createDrawEdit({ host, game, api }) {
     if (h.kind === 'wire' || h.kind === 'wire-end') return dragWire(e, h);
     if (!data.ents[id]) return;
     const C = data.ents[id].components, px = localPx(e);
+    if (h.pull) return pullTo(e, h.pull.start, q => h.pull.find(q), h.pull.drop);
+    if (h.drag) { // a value (see above): what it makes of the pointer is shown, and written when let go
+      const make = h.drag(px);
+      return drag(e, [id], make, make.step || h.step, make.settle);
+    }
     // (a finger never taps quite still)
     const tap = run => begin(e, { move() {}, up(q) { if (dist(q, px) < 12) run(); } });
     if (h.kind === 'lock') return tap(() => toggle(id, 'dynamicBody', h.index));
@@ -2414,6 +2758,30 @@ export function createDrawEdit({ host, game, api }) {
       ? entry('Hold the bend in a range', 'angle', 'The two parts turn only so far against each other; drag the range on the page.', later(id, () => toggle(id, 'bend', 'limit')))
       : entry('Let it bend freely', 'angle', 'The two parts turn all the way round; the range is kept for later.', later(id, () => toggle(id, 'bend', 'limit'))));
     if (touchesThings(C) && C.transform) out.push({ ...entry('Collision set', 'overlap', 'Parts in one set pass through each other and still collide with the rest'), items: setItems(id) });
+    if (C.motor && C.pinJoint) out.push(entry('Turn the other way', 'reverse', 'The motor turns as fast, the opposite way.', later(id, () => write(change(id, 'motor', m => { m.speed = -num(m.speed, 360) || 0; }), fieldName('motor', 'speed')))));
+    if (C.linkDrive && C.link) out.push(entry('Push the other way', 'reverse', 'What pushed its ends apart pulls them together, and the other way round.', later(id, () => write(change(id, 'linkDrive', m => { m.speed = -num(m.speed, 0.2) || 0; }), fieldName('linkDrive', 'speed')))));
+    for (const name of Object.keys(STOPS)) if (C[name]) for (const [use, prop, off, on] of STOPS[name]) {
+      const [label, icon, help] = C[name][use] === true ? on : off;
+      out.push(entry(label, icon, help, later(id, () => write(change(id, name, J => {
+        J[use] = J[use] !== true;
+        // switched on, it starts where the thing is now
+        if (J[use] && J[prop] === undefined) J[prop] = STOPS[name][0][1] === prop ? 0 : 1;
+        if (J[use] && name === 'link') { const a = endPoint(J.a, J.aAt), b = endPoint(J.b, J.bAt); if (a && b && (prop === 'max' ? num(J.max) < num(J.min) || !num(J.max) : num(J.min) > num(J.max) && J.useMax === true)) J[prop] = rm(dist(a, b)); }
+      }), fieldName(name, use)))));
+    }
+    if (C.angle) out.push(C.angle.limit === true
+      ? entry('Let the angle open freely', 'angle', 'The angle can be anything; the range is kept for later.', later(id, () => toggle(id, 'angle', 'limit')))
+      : entry('Hold the angle in a range', 'angle', 'The angle stays between two arms; drag them on the page.', later(id, () => write(change(id, 'angle', J => {
+        J.limit = true;
+        if (J.min === undefined && J.max === undefined) { // as it is now, and a little either way
+          const [p, a, b] = ['p', 'a', 'b'].map(k => endPoint(J[k], null));
+          const now = p && a && b ? wrap((Math.atan2(b.y - p.y, b.x - p.x) - Math.atan2(a.y - p.y, a.x - p.x)) * RAD) : 0;
+          J.min = Math.round(now - 30); J.max = Math.round(now + 30);
+        }
+      }), fieldName('angle', 'limit')))));
+    if (C.line?.points?.length > 2) out.push(C.line.closed === true
+      ? entry('Open the line', 'openPath', 'Takes away the stretch from its last corner back to its first.', later(id, () => toggle(id, 'line', 'closed')))
+      : entry('Close the line', 'closePath', 'Joins its last corner back to its first.', later(id, () => toggle(id, 'line', 'closed'))));
     if (C.collisionGroup) out.push(entry('Add a part to it', 'pointer', 'Then click the part that should be in this set.', later(id, () => pickMate(id))));
     if (C.boundary) out.push({ ...entry('Walls', 'dashed', 'Which sides of the camera’s frame stop things'), items: SIDES.map(side => {
       const on = wallOn(C, side);
@@ -2425,6 +2793,9 @@ export function createDrawEdit({ host, game, api }) {
       items: names.map(n => entry(DRAW_COMPONENTS[n].title, componentIcon(n), DRAW_COMPONENTS[n].help || COMPONENT_HELP[n], later(id, () => {
         const next = structuredClone(data.ents[id].components);
         addComponent(next, n);
+        // added from the page it starts where the part is: a force pushes the part itself, a copied place is its own
+        if (n === 'forceSource' && pushable(next)) { next.forceSource = { ...next.forceSource, target: id, at: { x: 0, y: 0 } }; next.force ||= drawComponentDefault('force'); }
+        if (n === 'copyPosition' && next.transform) next.copyPosition = { ...next.copyPosition, from: rpt(pt(next.transform.pos)) };
         write({ [id]: next }, `${T('Add')} · ${T(DRAW_COMPONENTS[n].title)}`);
       })))
     })) });

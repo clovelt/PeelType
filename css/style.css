@@ -3884,6 +3884,8 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 .dx-edit :is(.dx-h-frame-nw, .dx-h-frame-se) { cursor: nwse-resize; }
 .dx-edit :is(.dx-h-frame-ne, .dx-h-frame-sw) { cursor: nesw-resize; }
 /* a mark that switches something: open while off, filled while on */
+.dx-edit .dx-off { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; }
+.dx-edit .dx-h-value { cursor: grab; }
 .dx-edit .dx-mark-ring { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; }
 .dx-edit .dx-mark-sign { stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; }
 .dx-edit .dx-on > .dx-mark-ring { fill: var(--ux-accent, #1f6f52); stroke: #fff; stroke-width: 1px; }

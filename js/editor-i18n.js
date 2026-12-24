@@ -2763,6 +2763,63 @@ Drag to change how much of the scene the camera shows. It is fitted by its width
 Where in the frame the followed part is kept. Drag to move it. ⟶ En qué lugar del marco se mantiene la pieza seguida. Arrastra para moverlo.
 What the camera follows. Drag it to another spot of the part, or onto another part. ⟶ Lo que sigue la cámara. Arrástralo a otro punto de la pieza, o a otra pieza.
 The camera follows nothing yet. Drag this onto the part it should follow. ⟶ La cámara no sigue nada todavía. Arrástralo a la pieza que debe seguir.
+Set a shortest length ⟶ Poner un largo mínimo
+Its two ends can then come no closer than that; drag the mark along the link. ⟶ Sus dos extremos ya no podrán acercarse más que eso; arrastra la marca a lo largo del enlace.
+No shortest length ⟶ Sin largo mínimo
+Its two ends may come as close as they like. ⟶ Sus dos extremos pueden acercarse cuanto quieran.
+Set a longest length ⟶ Poner un largo máximo
+Its two ends can then go no farther apart than that; drag the mark along the link. ⟶ Sus dos extremos ya no podrán separarse más que eso; arrastra la marca a lo largo del enlace.
+No longest length ⟶ Sin largo máximo
+Its two ends may go as far apart as they like. ⟶ Sus dos extremos pueden separarse cuanto quieran.
+Stop it at the first end ⟶ Ponerle tope en el primer extremo
+It can then slide no farther than the mark; drag the mark along the line. ⟶ Ya no podrá deslizarse más allá de la marca; arrastra la marca a lo largo de la línea.
+No stop at the first end ⟶ Sin tope en el primer extremo
+It may slide as far as it likes that way. ⟶ Puede deslizarse cuanto quiera hacia ese lado.
+Stop it at the second end ⟶ Ponerle tope en el segundo extremo
+No stop at the second end ⟶ Sin tope en el segundo extremo
+The longest the link can get: drag it along the link. Shift: steps of 5 cm. ⟶ Lo más largo que puede llegar a ser el enlace: arrástralo a lo largo del enlace. Mayús: pasos de 5 cm.
+No longest length: drag this along the link to set one. ⟶ No hay largo máximo: arrastra esto a lo largo del enlace para ponerlo.
+The shortest the link can get: drag it along the link. Shift: steps of 5 cm. ⟶ Lo más corto que puede llegar a ser el enlace: arrástralo a lo largo del enlace. Mayús: pasos de 5 cm.
+No shortest length: drag this along the link to set one. ⟶ No hay largo mínimo: arrastra esto a lo largo del enlace para ponerlo.
+It slides no farther than this: drag the stop along the line. Shift: steps of a tenth. ⟶ No se desliza más allá de aquí: arrastra el tope a lo largo de la línea. Mayús: pasos de una décima.
+No stop this way: drag this along the line to set one. ⟶ No hay tope hacia este lado: arrastra esto a lo largo de la línea para ponerlo.
+How fast the link pushes its ends apart: drag the arrow along the link; pointing back, it pulls them together. Shift: steps of 0.1. ⟶ Con qué rapidez el enlace separa sus extremos: arrastra la flecha a lo largo del enlace; si apunta hacia atrás, los junta. Mayús: pasos de 0,1.
+Where the angle starts: drag it round to allow more or less. Shift: steps of 15°. ⟶ Donde empieza el ángulo: arrástralo en redondo para permitir más o menos. Mayús: pasos de 15°.
+Where the angle ends: drag it round to allow more or less. Shift: steps of 15°. ⟶ Donde termina el ángulo: arrástralo en redondo para permitir más o menos. Mayús: pasos de 15°.
+How fast the motor turns, and which way: drag round the pin, back past the start to turn it the other way. Shift: steps of 90 degrees a second. ⟶ Con qué rapidez gira el motor y hacia dónde: arrastra alrededor del pasador, y vuelve más allá del inicio para que gire al revés. Mayús: pasos de 90 grados por segundo.
+Where the force pushes: drag it to another spot, or onto another part to push that one instead. ⟶ Donde empuja la fuerza: arrástralo a otro punto, o a otra pieza para empujar esa.
+This force pushes nothing yet. Drag its tail onto the part it should push. ⟶ Esta fuerza todavía no empuja nada. Arrastra su cola a la pieza que debe empujar.
+That part cannot move, so nothing would push it. ⟶ Esa pieza no puede moverse, así que nada la empujaría.
+Which way and how hard it pushes: drag the head of the arrow. Longer is harder. Shift: whole newtons, in steps of 15°. ⟶ Hacia dónde y con cuánta fuerza empuja: arrastra la punta de la flecha. Más larga, más fuerte. Mayús: newtons enteros, en pasos de 15°.
+Which way and how hard it pushes while pressed: drag the head of the arrow. Longer is harder. Shift: whole newtons, in steps of 15°. ⟶ Hacia dónde y con cuánta fuerza empuja mientras se pulsa: arrastra la punta de la flecha. Más larga, más fuerte. Mayús: newtons enteros, en pasos de 15°.
+What gets pushed: drag it onto the part that should be pushed. ⟶ Lo que se empuja: arrástralo a la pieza que debe empujarse.
+The middle of the ring it keeps the pointer out of: drag it. Shift: steps of 5 cm. ⟶ El centro del círculo del que mantiene fuera al puntero: arrástralo. Mayús: pasos de 5 cm.
+How close the pointer may come: drag to make the ring wider or narrower. Shift: steps of 5 cm. ⟶ Cuánto puede acercarse el puntero: arrastra para ensanchar o estrechar el círculo. Mayús: pasos de 5 cm.
+Where the copy appears: drag it. Shift: steps of 5 cm. ⟶ Donde aparece la copia: arrástralo. Mayús: pasos de 5 cm.
+The point its place is copied from while the scene plays: drag it. Shift: steps of 5 cm. ⟶ El punto del que copia su sitio mientras corre la escena: arrástralo. Mayús: pasos de 5 cm.
+Where it is put, counted from the other dot: drag the head of the arrow. Shift: steps of 5 cm. ⟶ Dónde se coloca, contado desde el otro punto: arrastra la punta de la flecha. Mayús: pasos de 5 cm.
+What it moves towards: drag it onto another part. ⟶ Hacia lo que se mueve: arrástralo a otra pieza.
+It moves towards nothing yet. Drag this onto the part it should move towards. ⟶ Todavía no se mueve hacia nada. Arrastra esto a la pieza hacia la que debe moverse.
+How much of the way it goes at each step: near the part is slow, near the target is at once. Drag the bead. Shift: steps of a tenth. ⟶ Qué parte del camino recorre en cada paso: cerca de la pieza es lento, cerca del destino es de golpe. Arrastra la cuenta. Mayús: pasos de una décima.
+Where the shape sits in its part: drag it off the middle. Shift: steps of 5 cm. ⟶ Dónde está la forma dentro de su pieza: arrástrala fuera del centro. Mayús: pasos de 5 cm.
+How the shape is turned inside its part: drag it round. Shift: steps of 15°. ⟶ Cómo está girada la forma dentro de su pieza: arrástralo en redondo. Mayús: pasos de 15°.
+How thick the line is: drag away from it for thicker. Shift: steps of 5 cm. ⟶ El grosor de la línea: arrastra alejándote de ella para engrosarla. Mayús: pasos de 5 cm.
+How thick the rope is for bumping into things: drag away from it for thicker. ⟶ El grosor de la cuerda al chocar con las cosas: arrastra alejándote de ella para engrosarla.
+How long each piece of the rope is: drag along it. Shorter pieces bend more smoothly. ⟶ Lo que mide cada tramo de la cuerda: arrastra a lo largo de ella. Los tramos cortos doblan con más suavidad.
+How much thicker the rope is drawn than it is: drag away from it for more. ⟶ Cuánto más gruesa se dibuja la cuerda de lo que es: arrastra alejándote de ella para más.
+Which way this place is turned: what is counted from it turns with it. Shift: steps of 15°. ⟶ Hacia dónde está girado este lugar: lo que se cuenta desde él gira con él. Mayús: pasos de 15°.
+Turn the other way ⟶ Girar al revés
+The motor turns as fast, the opposite way. ⟶ El motor gira igual de rápido, en sentido contrario.
+Push the other way ⟶ Empujar al revés
+What pushed its ends apart pulls them together, and the other way round. ⟶ Lo que separaba sus extremos los junta, y al revés.
+Let the angle open freely ⟶ Dejar que el ángulo se abra del todo
+The angle can be anything; the range is kept for later. ⟶ El ángulo puede ser cualquiera; el margen se guarda para después.
+Hold the angle in a range ⟶ Limitar el ángulo a un margen
+The angle stays between two arms; drag them on the page. ⟶ El ángulo se queda entre dos brazos; arrástralos en la página.
+Open the line ⟶ Abrir la línea
+Takes away the stretch from its last corner back to its first. ⟶ Quita el tramo que va de su última esquina a la primera.
+Close the line ⟶ Cerrar la línea
+Joins its last corner back to its first. ⟶ Une su última esquina con la primera.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

@@ -148,7 +148,7 @@ export function createLetterCanvas(state) {
       el.style.visibility = 'hidden';
       layer(lk.z).set.add(i); on.add(i);
     }
-    el.ptSeen = frameNo;
+    el.ptSeen = el.ptPlain = frameNo; // plain() was just asked: draw() need not ask again
     dirty = true;
     return true;
   }
@@ -187,7 +187,7 @@ export function createLetterCanvas(state) {
     for (const i of on) {
       const el = state.els[i];
       if (!el) { on.delete(i); dirty = true; continue; }
-      if (el.ptSeen !== frameNo || !plain(el)) {
+      if (el.ptSeen !== frameNo || (el.ptPlain !== frameNo && !plain(el))) {
         const l = state.letters[i];
         if (l?.deleted) release(el);
         else state.placeLetterEl(el, state.lastRenderedX[i], state.lastRenderedY[i], state.lastRenderedAngle[i], false);

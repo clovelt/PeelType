@@ -510,6 +510,9 @@ let namedFlags = new Set();
 let cachedVisibleBlockWindow = { start: 0, end: 0 };
 let frameLetterRange = { start: 0, end: -1 };
 let lastBehaviorVisibilityKey = '';
+let behaviorVisibilityGen = 0; // a cleared key starts a new one: every block is walked again
+const NO_INLINE_MOTION = { includeInline: false };
+const constraintOffset = { x: 0, y: 0, angle: 0 }; // getLetterConstraintCenter's scratch
 let compactFlowCurrentOffset = 0;
 let compactFlowTargetOffset = 0;
 let lastOverflowY = '';
@@ -2081,6 +2084,8 @@ function forceStarterVisibilityForBlock(blockIdx) {
       els[i].classList.add('draggable');
     }
   }
+  const range = blockRanges[blockIdx];
+  if (range && els[range.start]) els[range.start].ptVis = null; // written here: the visibility pass must write again
 }
 
 function ensureCurrentPeelStarters() {
@@ -3885,6 +3890,9 @@ function updateDebugStats(now, frameMs, cpuMs, renderMs, steps) {
     }
     return;
   }
+  // the panel is not shown with the interface off: no counting and no rebuilding for nobody (the first frame it is
+  // back is due again, before that frame is painted)
+  if (document.body.classList.contains('ui-hidden')) return;
   debugStats.frameMs = frameMs;
   debugStats.fps = frameMs > 0 ? 1000 / frameMs : 0;
   debugStats.cpuMs = cpuMs;
@@ -4030,17 +4038,25 @@ function getBlockVisibleCenter(blockIdx) {
 function getBlockBounds(blockIdx) {
   const range = blockRanges[blockIdx];
   if (!range) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  const blockLetters = letters
-    .slice(range.start, range.end + 1)
-    .filter(letter => !letter.deleted);
   const box = textBlocks[blockIdx]?.script && positions[blockIdx]?.attachment; // no letters: the writing's box
   if (box) return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, width: box.width, height: box.height };
-  if (!blockLetters.length) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  // one pass, nothing allocated but the answer: asked several times a frame for every block in the window
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, any = false;
+  for (let i = range.start, end = Math.min(range.end + 1, letters.length); i < end; i++) {
+    const letter = letters[i];
+    if (!letter || letter.deleted) continue;
+    any = true;
+    left = Math.min(left, letter.ox);
+    top = Math.min(top, letter.oy);
+    right = Math.max(right, letter.ox + letter.w);
+    bottom = Math.max(bottom, letter.oy + LINE_HEIGHT * letter.scale);
+  }
+  if (!any) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   const attachmentLayout = positions[blockIdx]?.attachment || null;
-  const left = Math.min(...blockLetters.map(letter => letter.ox), attachmentLayout?.x ?? Infinity);
-  const top = Math.min(...blockLetters.map(letter => letter.oy), attachmentLayout?.y ?? Infinity);
-  const right = Math.max(...blockLetters.map(letter => letter.ox + letter.w), attachmentLayout ? attachmentLayout.x + attachmentLayout.width : -Infinity);
-  const bottom = Math.max(...blockLetters.map(letter => letter.oy + LINE_HEIGHT * letter.scale), attachmentLayout ? attachmentLayout.y + attachmentLayout.height : -Infinity);
+  left = Math.min(left, attachmentLayout?.x ?? Infinity);
+  top = Math.min(top, attachmentLayout?.y ?? Infinity);
+  right = Math.max(right, attachmentLayout ? attachmentLayout.x + attachmentLayout.width : -Infinity);
+  bottom = Math.max(bottom, attachmentLayout ? attachmentLayout.y + attachmentLayout.height : -Infinity);
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
@@ -4769,16 +4785,22 @@ function getRenderedY(idx) {
   return letters[idx].y + getLetterRenderOffsetY(idx);
 }
 
-function getLetterVisualOffset(idx, options = {}) {
+// out: optional object to write into (the frame loops reuse one instead of allocating per letter)
+function getLetterVisualOffset(idx, options, out) {
   const letter = letters[idx];
-  if (!letter || !letter.locked) return { x: 0, y: 0 };
-  const includeInline = options.includeInline !== false;
-  const motion = includeInline ? getInlineLetterMotionOffset(letter) : { x: 0, y: 0, angle: 0 };
-  return {
-    x: (letter.fieldOffsetX || 0) + motion.x,
-    y: (letter.fieldOffsetY || 0) + motion.y,
-    angle: motion.angle || 0
-  };
+  if (!letter || !letter.locked) {
+    if (!out) return { x: 0, y: 0 };
+    out.x = 0; out.y = 0; out.angle = 0;
+    return out;
+  }
+  let x = 0, y = 0, angle = 0;
+  const inline = options?.includeInline !== false ? letter.inlineStyle : null;
+  if (inline && (inline.shake || inline.float)) { const motion = getInlineLetterMotionOffset(letter); x = motion.x; y = motion.y; angle = motion.angle || 0; }
+  const o = out || { x: 0, y: 0, angle: 0 };
+  o.x = (letter.fieldOffsetX || 0) + x;
+  o.y = (letter.fieldOffsetY || 0) + y;
+  o.angle = angle;
+  return o;
 }
 
 function getInlineLetterMotionOffset(letter) {
@@ -4814,7 +4836,7 @@ function getLetterConstraintCenter(idx, out) {
     o.y = letter.y + getLetterRenderOffsetY(idx) + getLetterLineHeight(letter) / 2;
     return o;
   }
-  const visualOffset = getLetterVisualOffset(idx, { includeInline: false });
+  const visualOffset = getLetterVisualOffset(idx, NO_INLINE_MOTION, constraintOffset);
   o.x = letter.x + visualOffset.x + letter.w / 2;
   o.y = letter.y + getLetterRenderOffsetY(idx) + visualOffset.y + getLetterLineHeight(letter) / 2;
   return o;
@@ -5039,11 +5061,22 @@ function updateCamera() {
   }
 }
 
+// What the visibility pass reads of one block's letters. While this and the block's own flags (`what`) stay as they
+// were when its spans were last written, the spans already hold the answer and the pass leaves them. The stamp is
+// kept on the block's first span, so rebuilt spans start unknown; whoever writes a span's opacity or pointer events
+// outside the pass without unlocking or deleting a letter must drop it (forceStarterVisibilityForBlock).
+function behaviorBlockStamp(range, what) {
+  let locked = 0, deleted = 0;
+  for (let i = range.start; i <= range.end; i++) { const l = letters[i]; if (l.locked) locked++; if (l.deleted) deleted++; }
+  return `${what}:${locked}:${deleted}`;
+}
+
 function updateBehaviorVisibility() {
   const isEditor = document.body.classList.contains('editor-open');
   const isCompact = activeBehaviors?.stepParagraphs?.enabled && activeBehaviors.stepParagraphs.compactFlow;
   const visibilityKey = `${isEditor ? 'editor' : 'play'}:${lastVisibleBlockSignature}:${unlockClock}:${cachedVisibleBlockWindow.start}:${cachedVisibleBlockWindow.end}`;
   if (visibilityKey === state.lastBehaviorVisibilityKey) return;
+  if (!state.lastBehaviorVisibilityKey) behaviorVisibilityGen++; // cleared: something else changed, walk everything
   lastBehaviorVisibilityKey = visibilityKey; state.lastBehaviorVisibilityKey = visibilityKey;
   const fadeEnabled = Boolean(activeBehaviors?.fadeReveal?.enabled);
   const visibleLetters = Math.max(1, Number(activeBehaviors?.fadeReveal?.visibleLetters) || 24);
@@ -5058,7 +5091,14 @@ function updateBehaviorVisibility() {
   for (let blockIdx = behaviorStart; blockIdx < behaviorEnd; blockIdx++) {
     const range = blockRanges[blockIdx];
     if (!range) continue;
+    const first = range.end >= range.start ? els[range.start] : null;
+    if (first && isEditor) first.ptVis = null; // the editor walks every block
     if (hiddenBlocks.has(blockIdx) && !isEditor) {
+      if (first) {
+        const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:hidden`);
+        if (first.ptVis === stamp) continue;
+        first.ptVis = stamp;
+      }
       for (let i = range.start; i <= range.end; i++) {
         const st = els[i].style;
         if (st.opacity !== '0') st.opacity = '0';
@@ -5069,6 +5109,11 @@ function updateBehaviorVisibility() {
     const blockAllowed = Boolean(activeBlockFlags[blockIdx] || isBlockVisible(blockIdx));
     const blockWasActive = Boolean(everActiveBlockFlags[blockIdx]);
     const blockEraseCompleted = Boolean(textBlocks[blockIdx]?.eraseCompleted);
+    if (first && !isEditor) {
+      const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:${blockAllowed}:${blockWasActive}:${blockEraseCompleted}:${Boolean(completedBlocks[blockIdx])}:${isCompact}:${fadeEnabled}:${visibleLetters}:${fadeSteps}`);
+      if (first.ptVis === stamp) continue;
+      first.ptVis = stamp;
+    }
     for (let i = range.start; i <= range.end; i++) {
       const segment = findSegmentForIndex(blockIdx, i);
       const revealCount = fadeEnabled ? getSegmentUnlockedCount(segment) + visibleLetters : Infinity;

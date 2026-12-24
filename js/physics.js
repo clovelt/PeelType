@@ -360,6 +360,7 @@ function listLinks() {
 let textW = null;
 const textBody = [], textLink = []; // per letter index, made once
 let textNow = [], textMoved = 0, textTick = 0; // this tick's particles; how many of the first ones moved
+const noInline = { includeInline: false }, heldOffset = { x: 0, y: 0, angle: 0 }, drawnOffset = { x: 0, y: 0, angle: 0 }; // reused: read at once, never kept
 const holdText = (p, out) => { out.x = p.x + p.ax + p.hw; out.y = p.y + p.ay + p.by + p.hh; return out; }; // getLetterConstraintCenter's sums, in its order
 
 function textParticle(i) {
@@ -391,7 +392,7 @@ function hookTextLinks(linkCount) {
     const i = p.idx, l = state.letters[i];
     p.x = p.px = l.x; p.y = p.py = l.y;
     p.hw = l.w / 2; p.hh = getLetterLineHeight(l) / 2; p.ay = state.getLetterRenderOffsetY(i);
-    if (l.locked) { const o = state.getLetterVisualOffset(i, { includeInline: false }); p.ax = o.x; p.by = o.y; } else p.ax = p.by = 0;
+    if (l.locked) { const o = state.getLetterVisualOffset(i, noInline, heldOffset); p.ax = o.x; p.by = o.y; } else p.ax = p.by = 0;
   }
 }
 const writeTextLetters = () => { for (const p of textNow) if (p.w) { const l = state.letters[p.idx]; l.x = p.x; l.y = p.y; } };
@@ -834,7 +835,7 @@ export function render(now) {
     // remembered on the element itself, so a relayout's new spans start unknown
     const draggable = !letter.locked, el = state.els[i];
     if (el.ptDraggable !== draggable) { el.ptDraggable = draggable; el.classList.toggle('draggable', draggable); }
-    const visualOffset = state.getLetterVisualOffset(i);
+    const visualOffset = state.getLetterVisualOffset(i, undefined, drawnOffset);
     const renderX = letter.x + visualOffset.x;
     const renderedY = state.getRenderedY(i);
     const renderY = renderedY + visualOffset.y;

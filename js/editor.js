@@ -3315,6 +3315,7 @@ function updateBehaviorVisibility() {
   const editorExtra = isEditor ? `:${selectedBlockIdx}:${state.groupModesRevision ?? 0}` : '';
   const visibilityKey = `${isEditor ? 'editor' : 'play'}:${lastVisibleBlockSignature}:${unlockClock}:${cachedVisibleBlockWindow.start}:${cachedVisibleBlockWindow.end}${editorExtra}`;
   if (visibilityKey === state.lastBehaviorVisibilityKey) return;
+  if (!state.lastBehaviorVisibilityKey) behaviorVisibilityGen++; // cleared: something else changed, walk everything
   lastBehaviorVisibilityKey = visibilityKey; state.lastBehaviorVisibilityKey = visibilityKey;
   const fadeEnabled = Boolean(activeBehaviors?.fadeReveal?.enabled);
   const visibleLetters = Math.max(1, Number(activeBehaviors?.fadeReveal?.visibleLetters) || 24);
@@ -3385,7 +3386,10 @@ function updateBehaviorVisibility() {
     const range = blockRanges[blockIdx];
     if (!range) continue;
     const gi_b = state.getBlockGroupInfo?.(blockIdx);
-    if (gi_b && gi_b.indices.length >= 2) {
+    const grouped = Boolean(gi_b && gi_b.indices.length >= 2);
+    const first = range.end >= range.start ? els[range.start] : null;
+    if (first && (isEditor || grouped)) first.ptVis = null; // the editor, and groups, are walked every time
+    if (grouped) {
       const gd = groupData.get(gi_b.anchorIdx);
       if (gd) {
         if (gd.mode === 'all') {
@@ -3425,6 +3429,11 @@ function updateBehaviorVisibility() {
       }
     }
     if (hiddenBlocks.has(blockIdx) && !isEditor) {
+      if (first && !grouped) {
+        const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:hidden`);
+        if (first.ptVis === stamp) continue;
+        first.ptVis = stamp;
+      }
       for (let i = range.start; i <= range.end; i++) {
         els[i].style.opacity = '0';
         els[i].style.pointerEvents = 'none';
@@ -3434,6 +3443,11 @@ function updateBehaviorVisibility() {
     const blockAllowed = Boolean(activeBlockFlags[blockIdx] || isBlockVisible(blockIdx));
     const blockWasActive = Boolean(everActiveBlockFlags[blockIdx]);
     const blockEraseCompleted = Boolean(textBlocks[blockIdx]?.eraseCompleted);
+    if (first && !isEditor && !grouped) {
+      const stamp = behaviorBlockStamp(range, `${behaviorVisibilityGen}:${blockAllowed}:${blockWasActive}:${blockEraseCompleted}:${Boolean(completedBlocks[blockIdx])}:${isCompact}:${fadeEnabled}:${visibleLetters}:${fadeSteps}`);
+      if (first.ptVis === stamp) continue;
+      first.ptVis = stamp;
+    }
     for (let i = range.start; i <= range.end; i++) {
       const segment = findSegmentForIndex(blockIdx, i);
       const revealCount = fadeEnabled ? getSegmentUnlockedCount(segment) + visibleLetters : Infinity;
@@ -3451,9 +3465,12 @@ function updateBehaviorVisibility() {
       }
       const finalOpacity = getLetterDisplayOpacity(letters[i], opacity);
       const url = letters[i].inlineStyle?.url;
-      els[i].style.opacity = String(finalOpacity);
-      els[i].style.pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
-      if (url) els[i].style.cursor = 'pointer';
+      // write only what changed (as main.js does): rewriting thousands of inline styles costs style work
+      const st = els[i].style, opacityStr = String(finalOpacity);
+      const pointerEvents = (url || (finalOpacity > 0.01 && !letters[i].locked && (blockAllowed || blockWasActive))) ? 'auto' : 'none';
+      if (st.opacity !== opacityStr) st.opacity = opacityStr;
+      if (st.pointerEvents !== pointerEvents) st.pointerEvents = pointerEvents;
+      if (url && st.cursor !== 'pointer') st.cursor = 'pointer';
       const revealEl = censorRevealEls[i];
       if (revealEl && censorRevealedFlags[i]) {
         // Revealed censor text is pinned at its reading position, so once the block is done it must

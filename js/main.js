@@ -2285,18 +2285,6 @@ function mountMast() {
 state.remountMast = mountMast;
 // The spaghetti kitchen (js/pasta.js): faucet, pot, knob, packet and plate, all handled as text. Same layer approach.
 let pastaGame = null;
-// ?engine=new: a game scene's solid things (the pot, the plate, the baggage…) are bodies of the body solver
-// (js/letter-bodies.js) instead of rings of particles held rigid. A test switch while both ways exist.
-// It stays on for the tab (changing scenes reloads the page without the link's parameters) until
-// ?engine=old or the tab is closed.
-const testEngine = (() => {
-  const asked = new URLSearchParams(window.location.search).get('engine');
-  try {
-    if (asked === 'new' || asked === 'old') sessionStorage.setItem('tirita.testEngine', asked);
-    return sessionStorage.getItem('tirita.testEngine') === 'new' ? 'new' : 'old';
-  } catch (_) { return asked === 'new' ? 'new' : 'old'; }
-})();
-state.testEngine = testEngine;
 function mountPasta() {
   pastaGame?.destroy(); pastaGame = null; state.pastaGame = null;
   container.querySelectorAll('.pasta-layer').forEach(el => el.remove());
@@ -2311,7 +2299,6 @@ function mountPasta() {
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
     bold: Boolean(pieceConfig.style?.bold),
-    engine: testEngine,
     layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
     placing: () => Boolean(state.worldPlacing),   // handles on: no parallax
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
@@ -2365,7 +2352,6 @@ function mountStairs() {
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   stairsGame = createStairsGame(layer, cfg, {
     lang: storedLocale === 'en' ? 'en' : 'es',
-    engine: testEngine,
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
     bold: Boolean(pieceConfig.style?.bold),
@@ -3928,7 +3914,7 @@ function updateDebugStats(now, frameMs, cpuMs, renderMs, steps) {
     ? Math.round(debugStats.looseVisible / dynamicLetterLimit * 100)
     : 0;
   const heapStr = debugStats.memoryMb !== null ? ` · ${debugStats.memoryMb}mb` : '';
-  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}${testEngine === 'new' ? ' · new bodies' : ''}`;
+  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}`;
 }
 
 const blockGizmos = [];

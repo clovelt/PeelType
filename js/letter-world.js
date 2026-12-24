@@ -35,13 +35,29 @@
 
 export const STATIC = 1; // the scenery: every particle whose mask has it hits segments, floors, edges of the screen
 
+// A game scene's own solid things (a suitcase, a pot, a plate) are bodies of the body solver: js/scene-solids.js,
+// loaded when such a scene mounts and never on the page's boot path. A load that fails is tried again until
+// it comes (under a new address: a browser may keep a failed import); the scene waits for it.
+let solidsModule = null, solidsLoad = null;
+export const sceneSolids = () => solidsModule; // null until loaded
+export function loadSceneSolids() {
+  return solidsLoad || (solidsLoad = new Promise(done => {
+    let tries = 0;
+    const attempt = () => import(tries ? `./scene-solids.js?retry=${tries}` : './scene-solids.js').then(m => done(solidsModule = m), e => {
+      const wait = Math.min(30, 2 ** tries++);
+      console.warn(`the scene's solid bodies did not load (try ${tries}): trying again in ${wait} s. If this goes on, reload the page.`, e);
+      setTimeout(attempt, wait * 1000);
+    });
+    attempt();
+  }));
+}
+
 export function createLetterWorld(opt = {}) {
   const w = {
     particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [], angles: [],
     gravity: opt.gravity ?? 0.15, damping: opt.damping ?? 0.97,
     maxSpeed: opt.maxSpeed ?? 40, bounds: opt.bounds || null,
     medium: null, onBreak: null,
-    edgeFriction: opt.edgeFriction ?? false, // solid links rub on fixed particles they rest on (see edgeFriction below)
     ignoreOwners: true // an owner object may carry ignore: Set of other owners it passes through (both ways)
   };
 
@@ -139,7 +155,6 @@ export function createLetterWorld(opt = {}) {
       if (wa) { A.x -= Nx * lam * wa * ta; A.y -= Ny * lam * wa * ta; }
       if (wb) { B.x -= Nx * lam * wb * t; B.y -= Ny * lam * wb * t; }
       if (wp) friction(p, Nx, Ny, lam * wp, ((A.x - Apx) * ta + (B.x - Bpx) * t), ((A.y - Apy) * ta + (B.y - Bpy) * t));
-      else if (w.edgeFriction) edgeFriction(A, B, ta, t, Nx, Ny, lam, wa, wb, Apx, Apy, Bpx, Bpy);
       return;
     }
     const C = t < 0 ? A : B, wc = t < 0 ? wa : wb, dx = p.x - C.x, dy = p.y - C.y, d = Math.hypot(dx, dy);
@@ -149,16 +164,6 @@ export function createLetterWorld(opt = {}) {
     p.x += dx / d * lam * wp; p.y += dy / d * lam * wp;
     if (wc) { C.x -= dx / d * lam * wc; C.y -= dy / d * lam * wc; }
     if (wp) friction(p, dx / d, dy / d, lam * wp);
-  }
-  // w.edgeFriction: a solid link resting on a particle that can't move (a fixed point of the scenery, mass 0)
-  // rubs on it: the touching point of the link (ta of A, t of B) slides less, by up to μ × how hard it presses
-  function edgeFriction(A, B, ta, t, nx, ny, lam, wa, wb, Apx, Apy, Bpx, Bpy) {
-    const sum = wa * ta * ta + wb * t * t; if (sum <= 0) return;
-    const dx = (A.x - Apx) * ta + (B.x - Bpx) * t, dy = (A.y - Apy) * ta + (B.y - Bpy) * t, dn = dx * nx + dy * ny, tx = dx - nx * dn, ty = dy - ny * dn, tl = Math.hypot(tx, ty);
-    if (tl < 1e-9) return;
-    const mu = (A.fr + B.fr) / 2, d = lam * sum, f = tl <= d * mu * 1.25 ? 1 : d * mu / tl;
-    if (wa) { A.x -= tx * f * wa * ta / sum; A.y -= ty * f * wa * ta / sum; }
-    if (wb) { B.x -= tx * f * wb * t / sum; B.y -= ty * f * wb * t / sum; }
   }
   function wall(p, nx, ny, depth) { p.x += nx * depth; p.y += ny * depth; friction(p, nx, ny, depth); }
   // The broadphase: a hashed grid in flat typed arrays, rebuilt each substep by counting sort and reused

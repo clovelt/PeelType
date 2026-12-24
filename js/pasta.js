@@ -2,8 +2,10 @@
 //
 // A faucet over a pot, a knob under it, a packet of spaghetti on the right, a plate on the left
 // (the user's sketch). Nothing has to happen in any order. Built from two general modules:
-//  · js/letter-world.js — every loose thing is particles in one physics world:
-//    the pot and the plate are rigid bodies (the pot very heavy: a hand drags it slowly);
+//  · js/letter-world.js — every loose thing is particles in one physics world, and the pot, the plate
+//    and the loose plain shapes placed from the library are solid bodies in it (js/scene-solids.js;
+//    the pot very heavy: a hand drags it slowly). Placed shapes that are jointed, in a set whose members
+//    pass through each other, or made to pass through everything are rings of particles;
 //    the packet is a plastic film (a mesh of triangles that keep their area, so it bends and
 //    sags but can't fold inside out) whose top, bottom and ends are solid; its easy-rip strip is
 //    sewn to both halves by a seam at every letter, so pulling the tab unzips it letter by letter
@@ -22,14 +24,9 @@
 //
 // Config: pieceConfig.pasta (schema: normalizePastaConfig). One full-bleed canvas, own rAF loop,
 // sleeps while off-screen.
-//
-// ?engine=new (a test switch, hooks.engine): the pot, the plate and the loose plain shells placed from the
-// library are bodies of the body solver (js/scene-solids.js, loaded only then) instead of rings of particles
-// held rigid by shape matching. They read the same to the rest of this file (.ps, .g) and are drawn by the
-// same code. Everything made of letters, and shells held by joints, stay as they are.
 import { createGlyphAtlas } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
-import { createLetterWorld, STATIC } from './letter-world.js';
+import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids } from './letter-world.js';
 import { createTextWater } from './text-water.js';
 import { normalizeMaterials } from './materials.js';
 import { pickLayout, stageFit, resolveWorld, runConnections, matApply, mergeWorld, validateWorld } from './world-doc.js';
@@ -50,11 +47,9 @@ const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment)
   : Array.from(text));
 const TICK = 120;
-// engine 'new': the bodies' module, on its way or here
-let solidsModule = null, solidsLoad = null;
-const loadSolids = () => solidsLoad || (solidsLoad = import('./scene-solids.js').then(m => (solidsModule = m), e => { solidsLoad = null; throw e; }));
 // collision categories (bits) in the letter world
 const LETTER = 2, BODY = 4, DROP = 8, SHELL = 16, HARD = 32, STRIP = 64;
+const SOLID = 128; // what the bodies are to letters and solid links
 
 // The texts, when the config has none (sized for the layout: spaghetti ≤ ~32 letters, the strip ~16,
 // the surface ~50, a knob step ~14 repeated round the ring).
@@ -150,11 +145,8 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createPastaGame(host, rawConfig, hooks = {}) {
-  let engine = hooks.engine === 'new' ? 'new' : 'old';
-  // what the bodies are to letters and solid links: a bit of their mask (0 with the old engine: masks as ever)
-  const SOLID = engine === 'new' ? 128 : 0;
-  let solids = null, things = []; // engine 'new': the scene's bodies (js/scene-solids.js) and what they are
-  if (engine === 'new') loadSolids().catch(e => { console.warn('pasta: the bodies did not load, old engine', e); engine = 'old'; });
+  let solids = null, things = []; // the scene's bodies (js/scene-solids.js) and what they are
+  loadSceneSolids(); // nothing is built until their modules are here
   const lang = hooks.lang === 'en' ? 'en' : 'es';
   const cfg = normalizePastaConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
@@ -190,16 +182,16 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   // holds). It can hold up about that much mass: a packet of spaghetti weighs ~30, the empty pot 200.
   const handF = (n = 1, hand = 1) => cfg.hand * hand * world.gravity / n;
 
-  // ── engine 'new': a solid thing as a body ──
-  // `nodes` are the points the ring of particles would have (same places, so the same centre and frame):
-  // o.ps follows the body as those particles would, o.g is its pose ({ cx, cy, ang }, as a group's), so
-  // what reads the thing (the water, the burner, the drawing, the hit test) reads it as before.
+  // ── a solid thing as a body ──
+  // `nodes` are points along the thing (its centre and frame come from them): o.ps follows the body,
+  // o.g is its pose ({ cx, cy, ang }, as a group's). The water, the burner, the drawing and the hit test
+  // read those.
   const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
   // a wall as a collider part: the line A → B, made thick by moving it (dx, dy)
-  const slab = (A, B, dx, dy) => solidsModule.hullOf([A, B, { x: B.x + dx, y: B.y + dy }, { x: A.x + dx, y: A.y + dy }]);
-  function solidBody(o, nodes, { outline = nodes, collide, mass, friction, fixed = false, ghost = false }) {
+  const slab = (A, B, dx, dy) => sceneSolids().hullOf([A, B, { x: B.x + dx, y: B.y + dy }, { x: A.x + dx, y: A.y + dy }]);
+  function solidBody(o, nodes, { outline = nodes, collide, mass, friction, fixed = false }) {
     const cx = nodes.reduce((t, q) => t + q.x, 0) / nodes.length, cy = nodes.reduce((t, q) => t + q.y, 0) / nodes.length;
-    // (what was placed beyond the screen comes in, as the particles were clamped: a body's walls do not bring it back)
+    // (what was placed beyond the screen comes in: a body's walls do not bring it back)
     const copy = P => P.map(q => ({ x: q.x, y: q.y }));
     outline = copy(outline); collide = collide.map(copy);
     let dx = 0, dy = 0;
@@ -208,9 +200,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       dx = lo < wallR ? wallR - lo : hi > W - wallR ? W - wallR - hi : 0; dy = Math.min(0, H - wallR - low);
       if (dx || dy) for (const q of [nodes, outline, ...collide].flatMap(P => P)) { q.x += dx; q.y += dy; }
     }
-    // (the same air drag as the particles had: the world's)
+    // (the world's air drag)
     const s = solids.add({ outline: outline.map(q => ({ x: q.x, y: q.y })), collide, mass, friction, radius: wallR, drag: world.damping, frozen: fixed, data: o.kind });
-    if (ghost) s.setGhost(true);
     Object.assign(o, {
       solid: s, fixed, still: 0, from: null, moved: 0, g: { cx, cy, ang: 0, dx, dy }, at0: s.toLocal(cx, cy),
       parts: collide.map(P => P.map(q => s.toLocal(q.x, q.y))), loc: nodes.map(q => s.toLocal(q.x, q.y)),
@@ -263,7 +254,6 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     solids.settle();
   }
   function stepWorld() {
-    if (!solids) { world.step(); return; }
     const held = ptr?.p?.solidOf;
     if (held && !held.fixed && ptr.p.held) solids.pull(held.solid, ptr.local, ptr.p.held.x, ptr.p.held.y, ptr.p.held.f, { straight: true });
     if (boil() > 0) solids.wake(); // boiling water pushes the letters in it about: they go on
@@ -305,31 +295,15 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       o.depth = (c[2].y + c[3].y) / 2 - o.top;
       pot = o;
     };
-    if (solids) {
-      // the side walls are thick outward and the bottom thinly inward, so it stands where it is drawn: a
-      // body's wall is not crossed back as a solid link is, so a letter must not get past its middle in one step
-      const C = corner.map(i => nodes[i]), t = F * 0.6, tb = Math.max(1, wallR);
-      const dx = C[3].x - C[2].x, dy = C[3].y - C[2].y, L = Math.hypot(dx, dy) || 1, ex = dx / L * t * 0.5, ey = dy / L * t * 0.5;
-      solidBody(o, nodes, {
-        mass: M.mass, friction: M.friction,
-        collide: [slab(C[0], C[1], 0, tb), slab(C[1], C[2], -t, 0), slab({ x: C[2].x - ex, y: C[2].y - ey }, { x: C[3].x + ex, y: C[3].y + ey }, 0, -tb), slab(C[3], C[4], t, 0), slab(C[4], C[5], 0, tb)]
-      });
-      frame();
-      return;
-    }
-    const ps = nodes.map(q => world.add(q.x, q.y, { r: wallR, mass: M.mass / nodes.length, friction: M.friction, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
-    for (let i = 0; i < ps.length - 1; i++) world.link(ps[i], ps[i + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
-    const grp = world.group(ps, { k: 1 });
-    const c = corner.map(i => ({ x: grp.r0[i][0], y: grp.r0[i][1] })); // the six corners, local
-    const xAt = (a, b, y) => lerp(a.x, b.x, clamp((y - a.y) / Math.max(1e-6, b.y - a.y)));
-    Object.assign(o, {
-      ps, g: grp, corner, c,
-      top: Math.min(c[1].y, c[4].y),
-      left: y => xAt(c[1], c[2], y), right: y => xAt(c[4], c[3], y),
-      bottom: x => lerp(c[2].y, c[3].y, clamp((x - c[2].x) / Math.max(1e-6, c[3].x - c[2].x)))
+    // the side walls are thick outward and the bottom thinly inward, so it stands where it is drawn: a
+    // body's wall is not crossed back as a solid link is, so a letter must not get past its middle in one step
+    const C = corner.map(i => nodes[i]), t = F * 0.6, tb = Math.max(1, wallR);
+    const dx = C[3].x - C[2].x, dy = C[3].y - C[2].y, L = Math.hypot(dx, dy) || 1, ex = dx / L * t * 0.5, ey = dy / L * t * 0.5;
+    solidBody(o, nodes, {
+      mass: M.mass, friction: M.friction,
+      collide: [slab(C[0], C[1], 0, tb), slab(C[1], C[2], -t, 0), slab({ x: C[2].x - ex, y: C[2].y - ey }, { x: C[3].x + ex, y: C[3].y + ey }, 0, -tb), slab(C[3], C[4], t, 0), slab(C[4], C[5], 0, tb)]
     });
-    o.depth = (c[2].y + c[3].y) / 2 - o.top;
-    pot = o;
+    frame();
   }
   const toL = (x, y) => world.toLocal(pot.g, x, y);
   const toW = (x, y) => world.toWorld(pot.g, x, y);
@@ -341,7 +315,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const boiling = () => water && water.level() > pot.depth * 0.08 && temp >= 1;
 
   // ── The plate: a light rigid dish; things rest on its flat top ──
-  // (engine 'new': one body, the flat top down to the two feet)
+  // (one body, the flat top down to the two feet)
   function buildPlate(e) {
     const [ex, ey, erx, ery] = shapeStroke(e, 'ellipse', 'plate-shape').ellipse;
     const sx = e.m[1] === 0 ? Math.abs(e.m[0]) : Math.hypot(e.m[0], e.m[1]), sy = e.m[2] === 0 ? Math.abs(e.m[3]) : Math.hypot(e.m[2], e.m[3]);
@@ -349,18 +323,10 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const pts = [], nd = Math.max(2, Math.ceil(RX * 1.8 / (F * 2)));
     for (let j = 0; j <= nd; j++) pts.push({ x: c.x + lerp(-0.9, 0.9, j / nd) * RX, y: c.y + 0.15 * RY });
     const feet = [{ x: c.x - 0.55 * RX, y: c.y + RY - wallR }, { x: c.x + 0.55 * RX, y: c.y + RY - wallR }, { x: c.x - RX, y: c.y }, { x: c.x + RX, y: c.y }];
-    const all = [...pts, ...feet], n = all.length;
-    if (solids) {
-      const dish = [pts[0], pts[nd], feet[1], feet[0]];
-      const tip = (A, B) => slab(A, B, 0, Math.max(1, wallR));
-      solidBody(o, all, { outline: dish, collide: [dish, tip(pts[0], feet[2]), tip(pts[nd], feet[3])], mass: M.mass, friction: M.friction });
-      o.c = world.toLocal(o.g, c.x + o.g.dx, c.y + o.g.dy);
-      return o;
-    }
-    const ps = all.map(q => world.add(q.x, q.y, { r: wallR, mass: M.mass / n, friction: M.friction, cat: 0, mask: STATIC | HARD | SHELL, owner: o, hold: 0.95 }));
-    for (let j = 0; j < nd; j++) world.link(ps[j], ps[j + 1], { k: 1, edge: { cat: HARD, r: wallR, owner: o } });
-    o.ps = ps; o.g = world.group(ps, { k: 1 });
-    o.c = world.toLocal(o.g, c.x, c.y);
+    const dish = [pts[0], pts[nd], feet[1], feet[0]];
+    const tip = (A, B) => slab(A, B, 0, Math.max(1, wallR));
+    solidBody(o, [...pts, ...feet], { outline: dish, collide: [dish, tip(pts[0], feet[2]), tip(pts[nd], feet[3])], mass: M.mass, friction: M.friction });
+    o.c = world.toLocal(o.g, c.x + o.g.dx, c.y + o.g.dy);
     return o;
   }
   const dishCentre = d => world.toWorld(d.g, d.c.x, d.c.y);
@@ -400,7 +366,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const strokesOf = e => { const a = e.components.drawing && doc.assets?.[e.components.drawing.asset]; return a?.kind === 'drawing' && Array.isArray(a.content?.strokes) ? a.content.strokes : []; };
   const matScale = m => ({ sx: m[1] === 0 ? Math.abs(m[0]) : Math.hypot(m[0], m[1]), sy: m[2] === 0 ? Math.abs(m[3]) : Math.hypot(m[2], m[3]), ang: Math.atan2(m[1], m[0]) });
   // anchors: points (the body's own frame) that joints hold; each is a particle of the body that collides with nothing
-  // loose: held by no joint and in no collision set (engine 'new' makes a body only of those)
+  // loose: held by no joint and in no collision set (only those, if solid, are bodies; the rest are rings)
   function buildShell(e, points, closed, anchors = [], owner = null, loose = false) {
     const pts = points.map(q => (Array.isArray(q) ? Pm(e.m, q[0], q[1]) : Pm(e.m, q.x, q.y))), M = e.material || {}, o = { kind: 'shell', mat: M, closed }, nodes = [];
     const fixed = e.components.rigidShell?.fixed === true, solid = e.components.rigidShell?.solid !== 'none'; // 'none': passes through every other body (it still rests on floors and the screen's edges)
@@ -421,8 +387,8 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       }
     }
     if (nodes.length < 2) return null;
-    if (solids && loose && solid) {
-      // each side is a wall of its own, so it stays as hollow as the ring of particles was; a closed
+    if (loose && solid) {
+      // each side is a wall of its own, so a shape stays hollow; a closed
       // shape's walls are thick inward (its outside stays where it is drawn)
       let turn = 0; const ring = closed ? [...nodes, nodes[0]] : nodes;
       for (let i = 0; i < ring.length - 1; i++) turn += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y;
@@ -553,7 +519,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
     wallR = cfg.lineWidth * k / 2 + 0.5;
     // (220 px a metre with the drawing 1 px a sketch unit: 9.81 m/s² is then this world's fall)
-    solids = engine === 'new' ? solidsModule.createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }) : null; things = []; calm = null; calmT = 0;
+    solids = sceneSolids().createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }); things = []; calm = null; calmT = 0;
     const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors);
     // the counters: floors across the whole screen (the upright phone has three)
     for (const e of r.entities) if (e.components.floor) world.floor(Pm(e.m, 0, 0).y);
@@ -853,7 +819,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   function tick() {
     tickNo++; waterVol = water.volume(); settleGhosts();
     // the water in the pot weighs (a full pot is much harder to shove than an empty one)
-    { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; for (const p of pot.ps) p.w = 1 / m; if (pot.solid) pot.solid.setMass(m * pot.ps.length); }
+    { const m = (pot.mat.mass + (vLetter > 0 ? waterVol / vLetter : 0) * wMat.mass) / pot.ps.length; pot.solid.setMass(m * pot.ps.length); }
     runConnections(conns, (path, c, prop) => (path === 'stove/knob' && c === 'control' && prop === 'value' ? heat : undefined),
       (path, c, prop, v) => { if (path === 'hob/burner' && c === 'heater' && prop === 'heat') burnerHeat = v; });
     runConnections(conns, (path, c, prop) => (path === 'faucet/tap' && c === 'control' && prop === 'value' ? open : undefined),
@@ -1219,7 +1185,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     return base;
   }
   function resize() {
-    if (engine === 'new' && !solidsModule) return false; // the bodies' module is still on its way
+    if (!sceneSolids()) return false; // the bodies' module is still on its way
     const vh = Math.max(240, window.innerHeight); // (phones on their side are ~360–430 tall: the whole kitchen fits on one screen)
     if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
@@ -1276,7 +1242,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); },
     set(o = {}) { if ('open' in o) open = clamp(o.open); if ('heat' in o) { heat = clamp(o.heat); knob.ang = heat * Math.PI * 1.5; } },
     // tests only: is the world resting (nothing to compute)?
-    asleep: () => (solids ? solids.asleep() : Boolean(world?.asleep())),
+    asleep: () => Boolean(solids?.asleep()),
     // tests only: where the solid things and the loose letters are (canvas px)
     probe: () => ({
       pot: pot.ps.map(q => [q.x, q.y]), plate: plate.ps.map(q => [q.x, q.y]), floors: world.floors.map(f => f.y), wallR, F,
@@ -1292,7 +1258,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       const c = Math.cos(angle), sn = Math.sin(angle);
       s.nodes.forEach((p, j) => { const d = s.arc[j] - s.len / 2; p.x = p.px = x + c * d; p.y = p.py = y + sn * d; });
       world.pose(s.g); if (cook !== null) s.cook = clamp(cook);
-      world.wake(); solids?.wake();
+      world.wake(); solids.wake();
       return true;
     },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) loop(performance.now()); },

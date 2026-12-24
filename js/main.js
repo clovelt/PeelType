@@ -2420,6 +2420,7 @@ function askScripts(message, run, notNow) {
   const es = state.uxSettings?.lang === 'es' || (!open && storedLocale !== 'en'), t = s => (es && state.ux?.esDictionary?.get(s)) || s;
   return _openDialog({ message: [].concat(message).map(t).join(' '), confirmLabel: t(run), cancelLabel: t(notNow), careful: true });
 }
+const linkedDrawUrl = () => { const u = new URLSearchParams(window.location.search).get('draw'); return u && /^(?!\/)[\w./-]+\.(json|png)$/i.test(u) && !u.includes('..') ? u : null; };
 function mountObjects() {
   objectsGame?.destroy(); objectsGame = null; state.objectsGame = null;
   container.querySelectorAll('.objects-layer').forEach(el => el.remove());
@@ -2427,8 +2428,8 @@ function mountObjects() {
   let cfg = pieceConfig?.objects;
   if (!cfg) return null;
   // a link can name a scene file kept beside the page: ?scene=objects&draw=folder/scene.json
-  const drawUrl = new URLSearchParams(window.location.search).get('draw');
-  if (drawUrl && /^(?!\/)[\w./-]+\.(json|png)$/i.test(drawUrl) && !drawUrl.includes('..')) cfg = { ...cfg, source: { url: drawUrl }, look: 'original' };
+  const drawUrl = linkedDrawUrl();
+  if (drawUrl) cfg = { ...cfg, source: { url: drawUrl }, look: 'original' };
   const layer = document.createElement('div');
   layer.className = 'ingrown-layer objects-layer';
   container.appendChild(layer);
@@ -2461,9 +2462,13 @@ async function openDrawFile(file) {
   if (!store.isDrawFile(json) || !preset) return false;
   const key = await store.saveDrawFile(json, file.name);
   scriptAsks.clear(); // a file opened again is asked about again
-  // a link's own file (?draw=…) would be read again over the one just chosen: it leaves the address
-  { const q = new URLSearchParams(window.location.search); if (q.has('draw')) { q.delete('draw'); const rest = q.toString(); history.replaceState(history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`); } }
   const current = localStorage.getItem('tirita.scene') || 'default';
+  // a link's own file (?draw=…) would be read again over the one just chosen: it leaves the address. In the
+  // editor's undo it is first a step of its own, so Undo goes back to it and not to the page from before the link
+  { const q = new URLSearchParams(window.location.search); if (q.has('draw')) {
+    const linked = linkedDrawUrl();
+    if (linked && current === 'objects' && pieceConfig?.objects && state.undoStepNow) { const shown = structuredClone(pieceConfig); shown.objects = { ...shown.objects, source: { url: linked }, look: 'original' }; state.undoStepNow(JSON.stringify(shown)); }
+    q.delete('draw'); const rest = q.toString(); history.replaceState(history.state, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`); } }
   const config = current === 'objects' && pieceConfig?.objects ? structuredClone(pieceConfig) : structuredClone(preset.config);
   config.objects = { ...preset.config.objects, ...(current === 'objects' ? pieceConfig.objects : null), source: { store: key, name: file.name }, look: 'original' }; // a file opens as it is
   // placements and edits belonged to the page that was open; the same file again keeps them (a scene whose

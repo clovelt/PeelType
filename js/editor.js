@@ -842,6 +842,7 @@ function renderObjectsPanel() {
     onEnable: () => { currentObjects = defaultObjectsConfig(); commitObjects(); renderObjectsPanel(); },
     onDisable: () => { currentObjects = null; commitObjects(); renderObjectsPanel(); },
     onChange: () => { commitObjects(); renderObjectsPanel(); },
+    onSettle: () => commitStepNow(), // the link's file is in the settings now: its own undo step
     onRestart: () => state.objectsGame?.restart(),
     canSave: () => Boolean(state.objectsGame?.own()), icon: name => state.uxIcon?.(name) || '',
     onSave: kind => state.saveDrawCopy?.(kind).catch(e => { console.warn('save a copy:', e); const m = e?.code === 'sound-missing' ? 'A sound of this scene is not in this browser. Add it again, then save.' : 'The copy could not be saved.'; showToast(state.uxT ? state.uxT(m) : m); }),
@@ -3843,6 +3844,12 @@ function flushLiveUndoStep() {
   clearTimeout(liveUndoTimer); liveUndoTimer = null;
   maybePushUndo(localStorage.getItem('tirita.pieceConfig'));
 }
+// A step made now, without waiting for the pause and without taking the name that waits for the next step. The
+// file a link names (?draw=…) moves into the settings this way, as a step of its own, before the choice that made
+// it move: Undo then goes back to that file as it was shown, and once more to the page from before the link.
+const undoStepNow = maybePushUndo;
+state.undoStepNow = str => { flushLiveUndoStep(); undoStepNow(str); };
+function commitStepNow() { flushLiveUndoStep(); applyLiveEditorState(); clearTimeout(liveUndoTimer); liveUndoTimer = null; undoStepNow(localStorage.getItem('tirita.pieceConfig')); }
 
 refreshVisualEditor = function refreshVisualEditor(config = getMutableConfigFromEditor(), { allowNonAnchor = false } = {}) {
   const blocks = getEditableBlocks(config);

@@ -70,7 +70,7 @@ function linkedFile() {
   const url = new URLSearchParams(location.search).get('draw');
   return url && /^(?!\/)[\w./-]+\.(json|png)$/i.test(url) && !url.includes('..') ? url : null;
 }
-function settleLink(cfg) {
+function settleLink(cfg, api) {
   const url = linkedFile();
   if (!url) return;
   cfg.source = { url };
@@ -79,6 +79,7 @@ function settleLink(cfg) {
   q.delete('draw');
   const rest = q.toString(); // (not q.size: older Safari has none, and the whole query would go)
   history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+  api?.onSettle?.(); // an undo step of its own: Undo of the choice that follows goes back to this file, not to the page before the link
 }
 
 export function renderObjectsEditor(root, cfg, api) {
@@ -135,9 +136,9 @@ export function renderObjectsEditor(root, cfg, api) {
     changed(400);
   }));
   const file = root.querySelector('[data-ob-file]');
-  file.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) { settleLink(cfg); api.onOpen?.(f); } });
-  const close = () => { settleLink(cfg); cfg.source = null; delete cfg.world; changed(); };
-  const openUrl = url => { settleLink(cfg); cfg.source = { url }; cfg.look = 'original'; delete cfg.world; changed(); };
+  file.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) { settleLink(cfg, api); api.onOpen?.(f); } });
+  const close = () => { settleLink(cfg, api); cfg.source = null; delete cfg.world; changed(); };
+  const openUrl = url => { settleLink(cfg, api); cfg.source = { url }; cfg.look = 'original'; delete cfg.world; changed(); };
   root.querySelector('[data-ob-local]')?.addEventListener('change', e => { const url = e.target.value; if (url === '#empty') { if (src) close(); } else if (url && url !== src?.url) openUrl(url); });
   root.querySelectorAll('[data-ob-url]').forEach(b => b.addEventListener('click', () => openUrl(b.dataset.obUrl)));
   // the bar's own actions, for a right click on it and for "More"
@@ -155,7 +156,7 @@ export function renderObjectsEditor(root, cfg, api) {
     if (act === 'save') openMenu(b.getBoundingClientRect(), saveItems(api), api, b);
     if (act === 'more') openMenu(b.getBoundingClientRect(), menuItems(), api, b);
     if (act === 'close') close();
-    if (act === 'look') { settleLink(cfg); cfg.look = ink ? 'original' : 'ink'; changed(); }
+    if (act === 'look') { settleLink(cfg, api); cfg.look = ink ? 'original' : 'ink'; changed(); }
     if (act === 'sound') { cfg.sound = !sound; changed(); }
     if (act === 'add') { const r = b.getBoundingClientRect(); document.querySelector('#uxDrawRoot .dx-parts')?.dispatchEvent(new CustomEvent('dx-add', { bubbles: true, detail: { x: r.left, y: r.bottom + 2 } })); }
   }));

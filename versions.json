@@ -6,27 +6,27 @@
    "label": "Chat",
    "versions": [
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
     },
     {
-     "sha": "0cb5ea1e5af0aea071ad6fdf39bedca5241dddf2",
+     "sha": "596b86c01c37c360e2a2bf0c166228dfc1f269b7",
      "date": "2026-12-07",
      "note": "Same to play and to look at; the letters you move are drawn by the graphics card when the browser allows it."
     },
     {
-     "sha": "eaa7ead123de3bc0c2da33d18f103eb29af674ea",
+     "sha": "9a628adb1c5ad0a66303727d40bd015426fb0dce",
      "date": "2026-12-07",
      "note": "Same to play and to look at; dragging the messages' letters around is lighter on the page."
     },
     {
-     "sha": "c07bc3b0556c93b73212485279abb683ac3aa28d",
+     "sha": "3ba004030ea5285c22284bb750a831ac15734305",
      "date": "2026-12-06",
      "note": "Smoother while dragging a strip: about a fifth less work per frame."
     },
     {
-     "sha": "b55c77bfd3c76716b05db2923ceb3f5e154eda0f",
+     "sha": "a25039b5b754f3bef5030b2a0fb11a18bd21951a",
      "date": "2026-12-06",
      "note": "Same chat, opens faster: its text is read in a fraction of the time."
     },
@@ -67,12 +67,12 @@
    "label": "Ingrown lines",
    "versions": [
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
     },
     {
-     "sha": "0c7e10534140b22b7133d95149109f949befd925",
+     "sha": "22b5e124928f4f26ff2943cb0fb140611efb6953",
      "date": "2026-12-08",
      "note": "Same to play; resizing the window no longer brings back lines and words you already pulled out."
     },
@@ -118,7 +118,7 @@
    "label": "Slugging fibers (thick)",
    "versions": [
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
     },
@@ -223,82 +223,82 @@
    "label": "Spaghetti",
    "versions": [
     {
-     "sha": "d23a60ffac3d0b41c77f61c0e86df6f0ac5cc0ac",
+     "sha": "86d2cba98ef937f7e1a08e5eb1e65d98f5141be9",
      "date": "2026-12-24",
      "note": "Jointed things from your library are solid pieces now: they swing, bend and come to rest by their real shape."
     },
     {
-     "sha": "9e507cd09c559cc2590deaf234cdfef19cdbe885",
+     "sha": "23a08e6dbb9772a83cb1adf7583534f26b6f9800",
      "date": "2026-12-24",
      "note": "The pot, the plate and loose shapes are solid bodies now: on a phone the pot keeps its water when it swings back after a pour, the plate grips a little less, and loose letters no longer shift a pot at rest."
     },
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
     },
     {
-     "sha": "c5643077b25104f2da18409edc67c8edad723295",
+     "sha": "73a282dc3fb57cddd473499d55dab9f0fe01c768",
      "date": "2026-12-06",
      "note": "Spaghetti you carry pass in front of the pot and the plate instead of pushing them; on an upright phone the pot now stays on the burner while you fill it."
     },
     {
-     "sha": "666dafde3336cdec43aaa617234fe958cdde6098",
+     "sha": "9500f410168abf413d96944e44f71f6e9ee495ca",
      "date": "2026-12-06",
      "note": "Plays the same; imported draw scenes collide the way they do in their own engine."
     },
     {
-     "sha": "8b3413d5cda58b1172f556082887d23c7ba10d7a",
+     "sha": "d2fac8c2ace6aec6bc1a907dd2ee88f6a52171e7",
      "date": "2026-12-06",
      "note": "Plays the same; imported draw scenes keep their hinges within their range."
     },
     {
-     "sha": "a7ad20550ebc829d8bb669c2fd84bef825c2cc05",
+     "sha": "1be19c89fdaf57deddfc4997d2d892646fd68921",
      "date": "2026-12-06",
      "note": "Plays the same; scenes imported from the draw editor hold together by their joints (the Apple stands on its table)."
     },
     {
-     "sha": "7b5f972dacf0c09af0acd092db4c1a968e9a719e",
+     "sha": "5cef22c4c41271cb1e7c908757472be3177c436d",
      "date": "2026-12-06",
      "note": "Plays the same; lines you draw on the pot, plate or faucet in the prefab editor show in the kitchen and move with them."
     },
     {
-     "sha": "361992d81cc33f5c20f71dadb5a6374485fe1d36",
+     "sha": "3a9d9e1dd8182a74fcd005b2e9042aa539cfe1ed",
      "date": "2026-12-06",
      "note": "Plays the same; objects placed from the editor's library now appear in the kitchen (a second plate works as a plate, your own drawn objects are solid)."
     },
     {
-     "sha": "4ab2e19e3267aaf53da4ddc8a14535f8919bd721",
+     "sha": "17144d0e3bb211c48858d1f6d03d5b11eabc8354",
      "date": "2026-12-06",
      "note": "Lighter while nothing moves: the kitchen stops computing when everything rests (about a third of the work at rest or heating); a resting packet no longer creeps."
     },
     {
-     "sha": "f5ddbdc4c5dddc2aff969a0284d4bfc6adc17632",
+     "sha": "c737e17f871c49e2eff577ffd42fd19972889439",
      "date": "2026-12-06",
      "note": "Plays the same; its texts are edited on each object (select it in the editor), in Spanish and English."
     },
     {
-     "sha": "d0a991eb3249ce0a23ab6bf6d12afef2bb787223",
+     "sha": "b6e2eaac0a61352bd24d31e163fc7eb1aba2d396",
      "date": "2026-12-05",
      "note": "Looks and plays the same; ready for placing things on the drawing in the editor (the water's boil settings and every material now belong to the pieces)."
     },
     {
-     "sha": "6e84360d79cd428b84eb0e03a74e69eb810b9e03",
+     "sha": "ddb8b2f790ea4270d8333ed216aaabddac686116",
      "date": "2026-12-05",
      "note": "Looks and plays the same; the whole kitchen (pot and water, faucet, plate, packet, counters) is now made of prefabs."
     },
     {
-     "sha": "b43e494167a22a6fc0e55b1614850f0823323bf0",
+     "sha": "e1b32001bad89f751bfffdca8652904a29242bcb",
      "date": "2026-12-05",
      "note": "Looks and plays the same; the burner is part of the hob, the place where the pot rests."
     },
     {
-     "sha": "83f08666cc6eebd8b423c66032e7dc4d8ff9dfb4",
+     "sha": "164c04c40118d1dc47720a8fdaf390bfcd4b3540",
      "date": "2026-12-05",
      "note": "Looks and plays the same; the knob and the burner are now the first prefab (one picture per screen, made from a document)."
     },
     {
-     "sha": "829b6332be998e91ee39fe1c1ea11d5ba6c3a7f9",
+     "sha": "da2a116c201b388a81c06297c18801b2cc542606",
      "date": "2026-12-05",
      "note": "Looks and plays the same, lighter to run: about a fifth less work per frame at a full boil."
     },
@@ -338,7 +338,7 @@
      "note": "Water takes about twice as long to boil, then boils hard: about three times as many bubbles, rising faster, a choppy surface and a lot of steam. The tap drips single letters when barely open, drops clumps half open and runs a smooth column of text fully open."
     },
     {
-     "sha": "1931fd14fdb5c7b6217fedcc84744ff17bdb8f6d",
+     "sha": "d59f8739ebc0e02099219b4b9f693a9bf37c8306",
      "date": "2026-12-05",
      "note": "Same play. Its letters are drawn from a cached sheet (faster), and its lettering comes from the scene's text style; the editor panel gained every boil, steam, stream and hand setting."
     }
@@ -348,67 +348,67 @@
    "label": "One strand",
    "versions": [
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more. The faces tilt and sway more, and there's a new sentence in the dark."
     },
     {
-     "sha": "2d44603df3fb20d110394ee2debf62fa22c0ebeb",
+     "sha": "e25b01c20866d2b236171f80c38dd2bbdf2c0063",
      "date": "2026-12-23",
      "note": "When the lights go out, a white sentence is left in the dark. You can peel it off."
     },
     {
-     "sha": "f91e9a7f85deebcbff04188ccc94cd418497ff3b",
+     "sha": "7d9197ddd7579d6f08a5d6a6d853f110a8b4fdbb",
      "date": "2026-12-23",
      "note": "The faces tilt a little towards the cursor or your finger."
     },
     {
-     "sha": "17a0ad3c2f4702b01e571a3bc01272632739677d",
+     "sha": "326f1bc3e9aee3505023d929651578d51caaa0d5",
      "date": "2026-12-23",
      "note": "Their mouths open as they eat, and the letters slide in and fade out inside."
     },
     {
-     "sha": "30ba4e83acf993e6865a49b5d67909ac2d3a3858",
+     "sha": "f2cfee25f6dca7301d026c7758fa4f355735c859",
      "date": "2026-12-23",
      "note": "They eat the strand as they come closer, so it stays tight and gets tighter; it bends around the lips and noses instead of passing through."
     },
     {
-     "sha": "430e73dafb77ae6750ab56bc54dddfc6f02406ab",
+     "sha": "ce62a9348ca1bd8312b493de0e167492cae3d69b",
      "date": "2026-12-23",
      "note": "Redrawn from the new sketch: two single-line profiles, closer, no ears; the strand starts tighter, its ends already in their mouths."
     },
     {
-     "sha": "e66f3e46735f15e9522a0cfeecaf08132b076a37",
+     "sha": "784295757950a9e05f6d3f0c871ca2f070bc369d",
      "date": "2026-12-07",
      "note": "Same to play and to look at; pulling the strand no longer slows the page down."
     },
     {
-     "sha": "6d7c2b9f3b62f53ff5c25ad76f5e054f2ceccad3",
+     "sha": "08ff34d8eeb45b15caffa39a8d6b16058ccc9e53",
      "date": "2026-12-06",
      "note": "Same to play; the faces sway faintly against each other as the mouse moves up and down (left down, right up), like a slow dance."
     },
     {
-     "sha": "a3341c753c3ac9ff88ad3fe2c41f55a581a2d5a4",
+     "sha": "0b07b9d1a0937f90d2dfa37fb5e6787dbc9459fa",
      "date": "2026-12-06",
      "note": "Same to play; Restart after the lights go out turns them back on."
     },
     {
-     "sha": "2c8c20103891ff95cd9cec092013ee6cb220b1db",
+     "sha": "d9df6c976a20c5f6649b2a7f26eb1f2842dbab89",
      "date": "2026-12-06",
      "note": "Same to play; in the editor you can drag the faces, mouths and ears on the page (Shape)."
     },
     {
-     "sha": "35daf3e7e44a98b678a4e1113dd124d2c5e3b760",
+     "sha": "a126b01c3775c0277b474fa062e0eb01b6d9971a",
      "date": "2026-12-06",
      "note": "Same on screen; the lights out is now an action you can change in the editor (When… Cord pulled)."
     },
     {
-     "sha": "25950d57e37591b9045caf7307fa9192b6b7915d",
+     "sha": "96ae268c4e79fca71ae2f78ebf24f413704538ce",
      "date": "2026-12-06",
      "note": "They swallow a bit of the strand on each pluck; the lips part while they swallow."
     },
     {
-     "sha": "a4005a1cc8f31b57e5204bf7b2a5de6f4f79504c",
+     "sha": "bc6d0100f3923fa593772047bae6e579f4a8659f",
      "date": "2026-12-05",
      "note": "First version from the sketch: pluck the strand 6 times to bring the faces close; a cord falls; pulling it turns everything black. Placeholder texts."
     }
@@ -418,12 +418,12 @@
    "label": "Unknown script",
    "versions": [
     {
-     "sha": "1ad90a947e108e76403cca0638b5dcf251cb42aa",
+     "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
     },
     {
-     "sha": "cc1e8a9fc6f7619985384fbba0a3da4004a3b4a7",
+     "sha": "1c737235be2678eee102959831445ade31cef348",
      "date": "2026-12-23",
      "note": "First version: twelve sentences in twelve invented alphabets, each word one line you can peel. No guessing yet."
     }
@@ -433,12 +433,12 @@
    "label": "Staircase",
    "versions": [
     {
-     "sha": "9e507cd09c559cc2590deaf234cdfef19cdbe885",
+     "sha": "23a08e6dbb9772a83cb1adf7583534f26b6f9800",
      "date": "2026-12-24",
      "note": "The baggage is one solid body per piece now: it slides a little more and follows the hand more calmly, and the scene is lighter to run."
     },
     {
-     "sha": "fa580f04338939f12cc1b7744e0814278adddcfa",
+     "sha": "b9ffb8389fa26e31c75367bb614d0675f7b0908d",
      "date": "2026-12-23",
      "note": "First version: pictures made of lines of poetry on a staircase wall; every line you peel off sends a piece of baggage tumbling down the stairs, and it all piles up at the bottom."
     }
@@ -448,12 +448,12 @@
    "label": "Zipper",
    "versions": [
     {
-     "sha": "65854867a6e5fe0e47a654a7d3d3aadca54e5045",
+     "sha": "2c04316d2553e5da27778d3024f67e0eaf7645c6",
      "date": "2026-12-23",
      "note": "It sounds like a zip, and the slider has weight: throw it up or down and it runs on, knocks against the ends and swings."
     },
     {
-     "sha": "c8c0a9cc7c357a93d30adad9112346da50d59e25",
+     "sha": "c60c62a138b37087ecc6205f81714c37a05e91c4",
      "date": "2026-12-23",
      "note": "First version: two lines of poetry zipped together. Pull the slider up to read them and see the text hidden underneath, then pull the lines off."
     }

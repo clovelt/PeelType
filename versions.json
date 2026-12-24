@@ -348,6 +348,11 @@
    "label": "One strand",
    "versions": [
     {
+      "sha": "86d90bc93e121add79923de3f41a576afff94d13",
+      "date": "2026-12-24",
+      "note": "Same to play. Loose letters now move by the physics every scene shares; once you drag them through one another, the fallen heap settles a little differently."
+    },
+    {
      "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more. The faces tilt and sway more, and there's a new sentence in the dark."
@@ -447,6 +452,11 @@
   "gameZipper": {
    "label": "Zipper",
    "versions": [
+    {
+      "sha": "86d90bc93e121add79923de3f41a576afff94d13",
+      "date": "2026-12-24",
+      "note": "Same to play. The letters you pull off now move by the physics every scene shares; once you drag them through one another, the fallen pile settles a little differently."
+    },
     {
      "sha": "2c04316d2553e5da27778d3024f67e0eaf7645c6",
      "date": "2026-12-23",

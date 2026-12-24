@@ -15,6 +15,7 @@ import { shapeFrame, polygonShape, chainShape, boxShape, capsuleShape, discShape
 import { DRAW_COMPONENTS, DRAW_GROUPS, entityWord, propLabel } from './draw-components.js';
 import { topOf, replaceParts, sceneHolds, assetsElsewhere } from './draw-scenes.js';
 import { snapMove, union, arrange, needs, ALIGNS } from './draw-arrange.js';
+import { ropeJoints } from './body-physics.js';
 import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel, canAdd, addComponent } from './draw-wire.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -313,13 +314,14 @@ function colliderRings(name, comp) {
   return [{ pts: points.map(p => pt(p)), closed: comp.closed === true }];
 }
 
-// a rope's run in the scene's metres: through its saved segments when it has them, else its corners
+// a rope's run in the scene's metres, as it is drawn (js/body-host.js): through the ends of its segments, where they
+// are now or as it was laid out. Two corners and never played is a straight line: its corners say the same.
 function ropeRun(C) {
   const rope = C.rope, o = pt(C.transform?.pos), s = scaleOf(C);
   const corners = (rope.points || []).map(p => add(o, mul(pt(p), s)));
-  const pose = rope.pose || [];
-  if (pose.length < 2 || !corners.length) return corners;
-  return [corners[0], ...pose.map(seg => add(o, mul(pt(seg.pos), s))), corners[corners.length - 1]];
+  if (corners.length < 3 && !(rope.pose || []).length) return corners;
+  const run = ropeJoints(rope).map(p => add(o, mul(pt(p), s)));
+  return run.length > 1 ? run : corners;
 }
 
 // where a body's mass is, in its own frame, its scale applied: made as the engine makes it (js/body-physics.js addBody)
@@ -1068,10 +1070,10 @@ export function createDrawEdit({ host, game, api }) {
       out.list.push({ key: 'rope-segment', p, step: fieldName('rope', 'segment'), help: 'How long each piece of the rope is: drag along it. Shorter pieces bend more smoothly.',
         drag: press => q => change(id, 'rope', v => { v.segment = Math.max(0.01, rm(segment + along(sub(q, press), one.u) / k)); if (v.pose?.length) v.pose = []; }) });
       if (C.ropeLine) {
-        // drawn as js/body-host.js draws it: once it has played, the radius is taken as written
-        const r = radius * (C.rope.pose?.length ? 1 : s), padding = num(C.ropeLine.padding);
-        across('ropeLine-padding', 0.75, -1, Math.max(0, r + padding) * ppm(), fieldName('ropeLine', 'padding'), 'How much thicker the rope is drawn than it is: drag away from it for more.',
-          by => change(id, 'ropeLine', v => { v.padding = Math.max(-r, rm(padding + by / ppm())) || 0; }));
+        // drawn as js/body-host.js draws it: its thickness and the padding both grow with the rope's size
+        const padding = num(C.ropeLine.padding);
+        across('ropeLine-padding', 0.75, -1, Math.max(0, radius + padding) * k, fieldName('ropeLine', 'padding'), 'How much thicker the rope is drawn than it is: drag away from it for more.',
+          by => change(id, 'ropeLine', v => { v.padding = Math.max(-radius, rm(padding + by / k)) || 0; }));
       }
     }
   }
@@ -1865,6 +1867,17 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- corners ----- */
 
+  // a rope's corners sit on a curve, so its edge is looked for on the run it is shown by: the two corners the spot lies
+  // between (by how far along the rope each one is), and the same spot on the rope as it is laid out
+  function ropeEdgeAt(C, px) {
+    const rope = C.rope, n = rope.points.length, laid = n > 1 ? ropeJoints({ ...rope, pose: [] }) : [];
+    if (laid.length < 2) return undefined; // nothing to show it by: its corners' straight edges, below
+    const s = alongLine(px, ropeRun(C).map(screen));
+    if (!(s.d <= 8)) return null;
+    let after = 0;
+    for (let i = 1; i < n - 1; i++) if (alongLine(pt(rope.points[i]), laid).along <= s.along) after = i;
+    return { d: s.d, name: 'rope', after, at: apply(partMat(C), pointAlong(laid, s.along)) };
+  }
   // the edge of a cornered part nearest a screen point, within 8 px: { name, after, at }
   function edgeAt(C, px) {
     const m = partMat(C);
@@ -1872,6 +1885,7 @@ export function createDrawEdit({ host, game, api }) {
     for (const name of Object.keys(CORNERED)) {
       const comp = C[name];
       if (!comp?.points) continue;
+      if (name === 'rope') { const s = ropeEdgeAt(C, px); if (s !== undefined) { if (s && (!best || s.d < best.d)) best = s; continue; } }
       const pts = comp.points.map(p => apply(m, name === 'polygon' ? inFrame(comp, pt(p)) : pt(p)));
       for (const [a, b] of contoursOf(name, comp)) {
         const closed = name === 'polygon' || (name === 'line' && comp.closed);

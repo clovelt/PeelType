@@ -16,7 +16,7 @@
 // bodies meet each other, and through the letter world they meet the letters.
 
 import { createBodySolver, convexContact } from './letter-bodies.js';
-import { createPhysics } from './body-physics.js';
+import { createPhysics, ropeJoints, smoothRun } from './body-physics.js';
 import { createSystems } from './body-systems.js';
 import { drawFrame, drawEntityMat, matMul, matApply, matInvert, IDENTITY } from './world-doc.js';
 import { renameDrawEntities } from './draw-upgrade.js';
@@ -380,20 +380,16 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
           else { g.fillStyle = css(c.filled.color || DARK, alpha); g.fill(path, 'nonzero'); if (c.line) { g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(0, num(c.line.width, 0.008)); g.stroke(path); } }
         }
       }
-      if (c.ropeLine && c.rope) { // a rope: a line through its segments, as thick as it collides (plus its padding)
-        // before it has played it has no segments yet: the line goes through the points it was laid out with
-        const pose = Array.isArray(c.rope.pose) && c.rope.pose.length ? c.rope.pose : null, laid = pose ? null : c.rope.points;
-        const n = pose ? pose.length : Array.isArray(laid) ? laid.length : 0;
-        if (n > 1) {
-          const sc = pose ? 1 : Math.max(0, num(t?.scale, 1)), ox = pose ? 0 : num(t?.pos?.x), oy = pose ? 0 : num(t?.pos?.y);
-          const X = i => (pose ? num(pose[i].pos?.x) : ox + sc * num(laid[i].x)), Y = i => (pose ? num(pose[i].pos?.y) : oy + sc * num(laid[i].y));
-          const w = Math.max(0, 2 * (num(c.rope.radius, 0.01) * sc + num(c.ropeLine.padding, 0)));
+      if (c.ropeLine && c.rope) { // a rope: a line through the ends of its segments, as thick as it collides (plus its padding)
+        // the segments are kept from the rope's own place and in its own size (before it has played: as it was laid out),
+        // so the run is put at the rope's place and size, then rounded into a curve through the joints by `smooth`
+        const sc = Math.max(0, num(t?.scale, 1)), ox = num(t?.pos?.x), oy = num(t?.pos?.y);
+        const run = smoothRun(ropeJoints(c.rope).map(p => ({ x: ox + sc * p.x, y: oy + sc * p.y })), num(c.ropeLine.smooth, 1));
+        if (run.length > 1) {
+          const w = 2 * Math.max(0, num(c.rope.radius, 0.01) + num(c.ropeLine.padding, 0)) * sc;
           g.setTransform(base[0], base[1], base[2], base[3], base[4], base[5]);
-          g.beginPath(); g.moveTo(X(0), Y(0));
-          if (num(c.ropeLine.smooth, 1) > 0 && n > 2) { // rounded: a curve through the middles, bent at each segment
-            for (let i = 1; i < n - 1; i++) g.quadraticCurveTo(X(i), Y(i), (X(i) + X(i + 1)) / 2, (Y(i) + Y(i + 1)) / 2);
-            g.lineTo(X(n - 1), Y(n - 1));
-          } else for (let i = 1; i < n; i++) g.lineTo(X(i), Y(i));
+          g.beginPath(); g.moveTo(run[0].x, run[0].y);
+          for (let i = 1; i < run.length; i++) g.lineTo(run[i].x, run[i].y);
           g.globalAlpha = alpha;
           if (look === 'ink') { g.strokeStyle = ink; g.lineWidth = lineWidth * dpr / (Math.sqrt(Math.abs(base[0] * base[3] - base[1] * base[2])) || 1); }
           else { g.strokeStyle = css(c.ropeLine.color || DARK); g.lineWidth = w; }

@@ -102,7 +102,7 @@ const splineCurvature = (knots, values) => {
 };
 
 // the rope's drawn run: a smooth curve through its corners (straight with fewer than three)
-const smoothRun = (points, tension) => {
+export const smoothRun = (points, tension) => {
   if (!(tension > 0) || points.length < 3) return points.map(p => ({ x: p.x, y: p.y }));
   const knots = [0];
   for (let i = 1; i < points.length; i++) {
@@ -179,6 +179,20 @@ const ropeLayout = (rope) => {
   const { length, segments } = rope.points ? keptCut(rope.points, rope.segment ?? 0) : cutRope([], rope.segment ?? 0);
   const pose = rope.pose ?? [], posed = pose.length === segments.length && pose.length > 0;
   return { length, rest: segments, segments: posed ? pose : segments, posed };
+};
+
+// the run a rope is drawn along, in its own frame and size: from the start of its first segment through the end of
+// each one, where they are now (before it has played: where it was laid out)
+export const ropeJoints = (rope) => {
+  const { length, segments } = ropeLayout(rope);
+  if (segments.length === 0) return [];
+  const tip = (segment, side) => {
+    const a = segment.rotation * DEG, dx = Math.cos(a) * length / 2, dy = Math.sin(a) * length / 2;
+    return { x: segment.pos.x + side * dx, y: segment.pos.y + side * dy };
+  };
+  const run = [tip(segments[0], -1)];
+  for (const segment of segments) run.push(tip(segment, 1));
+  return run;
 };
 
 // which segment sits `along` (0…1) the rope, and where in it

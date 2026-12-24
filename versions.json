@@ -223,6 +223,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+     "sha": "f9c811932fa5c53698edf9a26fb67152574a6ee0",
+     "date": "2026-12-24",
+     "note": "Jointed things from your library are solid pieces now: they swing, bend and come to rest by their real shape."
+    },
+    {
      "sha": "0152b78c8147bbdfb77e595e86f9de6ddfe25e64",
      "date": "2026-12-24",
      "note": "The pot, the plate and loose shapes are solid bodies now: on a phone the pot keeps its water when it swings back after a pour, the plate grips a little less, and loose letters no longer shift a pot at rest."

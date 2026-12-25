@@ -14,7 +14,7 @@
 // canvas is moved over the band of the window its letters are in and redrawn, only when one of them moved.
 // Canvas letters are picked by where they are drawn (letterAt, used by main.js before any span gets the press).
 import { createGlyphAtlas } from './glyph-atlas.js';
-import { make2d, makeGl, makeGpu, initGpu } from './letter-gpu.js';
+import { createDrawerPicker } from './letter-gpu.js';
 
 // (selected-block only shows while the editor is open, and then nothing is on the canvas)
 const PLAIN = new Set(['letter', 'draggable', 'dragging', 'chat-letter', 'bb-strong', 'bb-em', 'selected-block']);
@@ -35,29 +35,9 @@ export function createLetterCanvas(state) {
   // ?letterCanvas=off keeps every letter a span. A lost or failed kind is skipped from then on.
   const want = (() => { try { return new URLSearchParams(location.search).get('letterCanvas') || 'gpu'; } catch { return 'gpu'; } })();
   const order = want === 'gl' ? ['gl', 'gpu', '2d'] : want === '2d' ? ['2d'] : ['gpu', 'gl', '2d'];
-  const failed = new Set();
-  let gpu = null, gpuState = 'idle', kind = '2d';
-  function startGpu() {
-    if (gpuState !== 'idle') return;
-    gpuState = 'pending';
-    initGpu().then(G => { gpuState = G ? 'ready' : 'failed'; gpu = G; if (!G) failed.add('gpu'); dirty = true; })
-      .catch(() => { gpuState = 'failed'; failed.add('gpu'); dirty = true; });
-  }
-  // the kind to draw with now: the first in order that works (Canvas2D while WebGPU is still starting, if it comes first)
-  function pick() {
-    for (const k of order) {
-      if (failed.has(k)) continue;
-      if (k === 'gpu') {
-        if (gpuState === 'ready' && !gpu.lost) return 'gpu';
-        if (gpuState === 'ready' && gpu.lost) { failed.add('gpu'); continue; }
-        startGpu();
-        if (gpuState === 'pending' && k === order[0]) return '2d';
-        continue;
-      }
-      return k;
-    }
-    return '2d';
-  }
+  // (the choice itself is js/letter-gpu.js createDrawerPicker, shared with every page that draws letters)
+  const drawers = createDrawerPicker(atlas, order, () => { dirty = true; }), pick = drawers.pick;
+  let kind = '2d';
   // (WebGPU starts at the first pick(): when the page warms its drawers or a first letter moves, not on pages
   // without paragraph letters)
   // a GPU drawer starts in ~1.5 ms (context, shaders, first draw): make the usual ones (draggable letters z 32, the letter in
@@ -108,18 +88,9 @@ export function createLetterCanvas(state) {
 
   // a canvas and its drawer of the current kind (a kind that cannot start is skipped from then on)
   function drawer(z) {
-    for (;;) {
-      kind = pick();
-      const cv = document.createElement('canvas');
-      cv.className = 'letter-canvas';
-      cv.style.zIndex = String(z);
-      cv.setAttribute('aria-hidden', 'true');
-      let r = null;
-      try { r = kind === 'gpu' ? makeGpu(cv, gpu, atlas) : kind === 'gl' ? makeGl(cv, atlas) : make2d(cv, atlas.draw); } catch { r = null; }
-      if (r) return r;
-      failed.add(kind);
-      if (kind === '2d') return make2d(document.createElement('canvas'), atlas.draw);
-    }
+    const r = drawers.make(cv => { cv.className = 'letter-canvas'; cv.style.zIndex = String(z); cv.setAttribute('aria-hidden', 'true'); });
+    kind = r.kind;
+    return r;
   }
   function layer(z) {
     let L = layers.get(z);
@@ -130,7 +101,7 @@ export function createLetterCanvas(state) {
   }
   // the layer's canvas is of an older kind, or its GPU context was lost: a new canvas in its place
   function renew(L) {
-    if (L.r.lost) failed.add(L.r.kind);
+    if (L.r.lost) drawers.fail(L.r.kind);
     const old = L.r.cv, r = drawer(L.z);
     if (old.parentNode) old.replaceWith(r.cv); else state.container.appendChild(r.cv);
     old.width = 0; old.height = 0;

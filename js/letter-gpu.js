@@ -2,13 +2,14 @@
 // All three draw the same thing: letters copied from the glyph sheets (js/glyph-atlas.js) under the same 2D
 // transform a Canvas2D setTransform + drawImage would use, so a letter looks the same whichever draws it.
 //
-// A drawer: { kind, cv, begin(w, h), add(cell, a, b, c, d, e, f) → false if it cannot draw that cell,
+// A drawer: { kind, cv, begin(w, h), add(cell, a, b, c, d, e, f, alpha = 1) → false if it cannot draw that cell,
 // end(), lost }. begin sizes and clears the canvas (device px); add takes the sheet cell and the transform
-// (device px, like setTransform); end draws what was added. `lost` turns true when the GPU context is gone:
-// letter-canvas.js then moves to the next kind.
+// (device px, like setTransform) and how see-through the letter is (1: as it is in the sheet); end draws what
+// was added. `lost` turns true when the GPU context is gone: whoever draws then moves to the next kind
+// (createDrawerPicker below: the one place that chooses a kind, for every page that draws letters).
 //
 // One instance per letter, 16 floats: the transform a b c d e f, the cell's quad (offset x y, size w h) in the
-// letter's own units, the cell in its sheet (x y w h, sheet px). Letters are grouped by sheet (one draw each).
+// letter's own units, the cell in its sheet (x y w h, sheet px), its alpha. Letters are grouped by sheet (one draw each).
 const FLOATS = 16;
 
 // the rows of sheet s drawn since version `from` (top, bottom), or null
@@ -20,23 +21,24 @@ function newRows(s, from) {
 
 const GLSL_VS = `#version 300 es
 layout(location=0) in vec4 m0; layout(location=1) in vec4 m1; layout(location=2) in vec4 m2; layout(location=3) in vec4 m3;
-uniform vec2 view; uniform vec2 sheet; out vec2 vuv;
+uniform vec2 view; uniform vec2 sheet; out vec2 vuv; out float va;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 local = m1.zw + corner * m2.xy;
   vec2 p = vec2(m0.x * local.x + m0.z * local.y + m1.x, m0.y * local.x + m0.w * local.y + m1.y);
   gl_Position = vec4(p.x / view.x * 2.0 - 1.0, 1.0 - p.y / view.y * 2.0, 0.0, 1.0);
   vuv = (m2.zw + corner * m3.xy) / sheet;
+  va = m3.z;
 }`;
 const GLSL_FS = `#version 300 es
-precision highp float; in vec2 vuv; uniform sampler2D tex; out vec4 o;
-void main() { o = texture(tex, vuv); }`;
+precision highp float; in vec2 vuv; in float va; uniform sampler2D tex; out vec4 o;
+void main() { o = texture(tex, vuv) * va; }`;
 
 const WGSL = `struct View { view: vec2f, sheet: vec2f };
 @group(0) @binding(0) var<uniform> u: View;
 @group(1) @binding(0) var tx: texture_2d<f32>;
 @group(1) @binding(1) var sm: sampler;
-struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) a: f32 };
 @vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) m0: vec4f, @location(1) m1: vec4f, @location(2) m2: vec4f, @location(3) m3: vec4f) -> O {
   let corner = vec2f(f32(vi & 1u), f32(vi >> 1u));
   let local = m1.zw + corner * m2.xy;
@@ -44,16 +46,17 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f };
   var o: O;
   o.p = vec4f(p.x / u.view.x * 2.0 - 1.0, 1.0 - p.y / u.view.y * 2.0, 0.0, 1.0);
   o.uv = (m2.zw + corner * m3.xy) / u.sheet;
+  o.a = m3.z;
   return o;
 }
-@fragment fn fs(i: O) -> @location(0) vec4f { return textureSample(tx, sm, i.uv); }`;
+@fragment fn fs(i: O) -> @location(0) vec4f { return textureSample(tx, sm, i.uv) * i.a; }`;
 
 // the letters added this frame, grouped by sheet
 function batches() {
   const groups = new Map(); // sheet → { s, n, data }
   let total = 0;
   return {
-    add(cell, a, b, c, d, e, f) {
+    add(cell, a, b, c, d, e, f, alpha = 1) {
       let gr = groups.get(cell.s);
       if (!gr) { gr = { s: cell.s, n: 0, data: new Float32Array(FLOATS * 64) }; groups.set(cell.s, gr); }
       if ((gr.n + 1) * FLOATS > gr.data.length) { const nd = new Float32Array(gr.data.length * 2); nd.set(gr.data); gr.data = nd; }
@@ -61,7 +64,7 @@ function batches() {
       D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d;
       D[o + 4] = e; D[o + 5] = f; D[o + 6] = -cell.ox * k; D[o + 7] = -cell.oy * k;
       D[o + 8] = cell.sw * k; D[o + 9] = cell.sh * k; D[o + 10] = cell.sx; D[o + 11] = cell.sy;
-      D[o + 12] = cell.sw; D[o + 13] = cell.sh; D[o + 14] = 0; D[o + 15] = 0;
+      D[o + 12] = cell.sw; D[o + 13] = cell.sh; D[o + 14] = alpha; D[o + 15] = 0;
       gr.n++; total++;
     },
     reset() { for (const gr of groups.values()) gr.n = 0; total = 0; },
@@ -80,14 +83,15 @@ export function make2d(cv, atlasDraw) {
       else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); }
       g.globalAlpha = 1;
     },
-    add(cell, a, b, c, d, e, f) {
+    add(cell, a, b, c, d, e, f, alpha = 1) {
       g.setTransform(a, b, c, d, e, f);
+      if (g.globalAlpha !== alpha) g.globalAlpha = alpha;
       const k = cell.k;
       g.drawImage(cell.cv, cell.sx, cell.sy, cell.sw, cell.sh, -cell.ox * k, -cell.oy * k, cell.sw * k, cell.sh * k);
       return true;
     },
     // a letter not in a sheet (font still loading, too big): fillText through the atlas
-    addText(args, a, b, c, d, e, f) { g.setTransform(a, b, c, d, e, f); atlasDraw(g, ...args); return true; },
+    addText(args, a, b, c, d, e, f, alpha = 1) { g.setTransform(a, b, c, d, e, f); if (g.globalAlpha !== alpha) g.globalAlpha = alpha; atlasDraw(g, ...args); return true; },
     end() {},
   };
 }
@@ -125,7 +129,7 @@ export function makeGl(cv, atlas) {
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       B.reset();
     },
-    add(cell, a, b, c, d, e, f) { B.add(cell, a, b, c, d, e, f); return true; },
+    add(cell, a, b, c, d, e, f, alpha = 1) { B.add(cell, a, b, c, d, e, f, alpha); return true; },
     end() {
       if (atlas.epoch !== epoch) { for (const t of tex.values()) gl.deleteTexture(t.t); tex.clear(); epoch = atlas.epoch; }
       if (!B.total) return;
@@ -193,7 +197,7 @@ export function makeGpu(cv, G, atlas) {
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
       B.reset();
     },
-    add(cell, a, b, c, d, e, f) { B.add(cell, a, b, c, d, e, f); return true; },
+    add(cell, a, b, c, d, e, f, alpha = 1) { B.add(cell, a, b, c, d, e, f, alpha); return true; },
     end() {
       if (G.lost) return;
       if (atlas.epoch !== G.epoch) { for (const t of G.tex.values()) t.t.destroy(); G.tex.clear(); G.epoch = atlas.epoch; }
@@ -232,4 +236,50 @@ export function makeGpu(cv, G, atlas) {
     },
   };
   return r;
+}
+
+// ── which kind draws ── the first of `order` that works: WebGPU, else WebGL2, else Canvas2D by default.
+// WebGPU starts in the background the first time it is asked for; Canvas2D draws until it is ready (when WebGPU
+// comes first). A kind that cannot start, or whose context was lost, is skipped from then on (fail).
+//   const drawers = createDrawerPicker(atlas, ['gpu', 'gl', '2d'], () => { …a kind became ready or failed: draw again… });
+//   drawers.pick() → 'gpu' | 'gl' | '2d' (the kind to draw with now)
+//   drawers.make(cv => { …class, style… }) → a drawer of that kind on a new canvas
+//   drawers.fail(kind)
+export function createDrawerPicker(atlas, order = ['gpu', 'gl', '2d'], onChange = null) {
+  const failed = new Set();
+  let gpu = null, gpuState = 'idle';
+  function startGpu() {
+    if (gpuState !== 'idle') return;
+    gpuState = 'pending';
+    initGpu().then(G => { gpuState = G ? 'ready' : 'failed'; gpu = G; if (!G) failed.add('gpu'); onChange?.(); })
+      .catch(() => { gpuState = 'failed'; failed.add('gpu'); onChange?.(); });
+  }
+  function pick() {
+    for (const k of order) {
+      if (failed.has(k)) continue;
+      if (k === 'gpu') {
+        if (gpuState === 'ready' && !gpu.lost) return 'gpu';
+        if (gpuState === 'ready' && gpu.lost) { failed.add('gpu'); continue; }
+        startGpu();
+        if (gpuState === 'pending' && k === order[0]) return '2d';
+        continue;
+      }
+      return k;
+    }
+    return '2d';
+  }
+  // a canvas and its drawer of the current kind (a kind that cannot start is skipped from then on)
+  function make(setup = null) {
+    for (;;) {
+      const kind = pick();
+      const cv = document.createElement('canvas');
+      setup?.(cv);
+      let r = null;
+      try { r = kind === 'gpu' ? makeGpu(cv, gpu, atlas) : kind === 'gl' ? makeGl(cv, atlas) : make2d(cv, atlas.draw); } catch { r = null; }
+      if (r) return r;
+      failed.add(kind);
+      if (kind === '2d') return make2d(document.createElement('canvas'), atlas.draw);
+    }
+  }
+  return { pick, make, fail: kind => { failed.add(kind); } };
 }

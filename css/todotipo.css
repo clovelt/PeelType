@@ -1,0 +1,13 @@
+/* todo tipo — the page, its player and its editor. Nothing of the scene is styled here: a scene is letters on a canvas. */
+:root {
+  --tt-ink: #111; --tt-paper: #fff; --tt-line: rgba(0, 0, 0, .14); --tt-soft: rgba(0, 0, 0, .06); --tt-accent: #1f6f52;
+  --tt-ui: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --tt-bar: 56px;
+}
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { font: 15px/1.3 var(--tt-ui); color: var(--tt-ink); -webkit-tap-highlight-color: transparent; }
+#tt { position: fixed; inset: 0; }
+
+/* the page of the game: letters on a canvas, nothing else */
+.tt-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tt-stage canvas.tt-letters { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

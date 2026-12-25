@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <title>todo tipo</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+    /* before anything loads: an empty white page, no scroll, no bounce */
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #fff; overscroll-behavior: none; }
+    #tt { position: fixed; inset: 0; }
+  </style>
+  <script>
+    // Every module is asked for under one number, read fresh on each visit (js/tt/version.json, written by
+    // tools/tt-version.mjs): a visit never mixes this version's files with cached ones of the last, and the
+    // engine's modules, which import each other as './x.js', each load once.
+    window.TT_BOOT = fetch('js/tt/version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return { v: '', modules: [] }; }).then(function (ver) {
+      var q = ver.v ? '?v=' + ver.v : '', imports = {};
+      ver.modules.forEach(function (m) { imports['./js/' + m] = './js/' + m + q; });
+      var map = document.createElement('script');
+      map.type = 'importmap';
+      map.textContent = JSON.stringify({ imports: imports });
+      document.head.appendChild(map);
+      var css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'css/todotipo.css' + q;
+      document.head.appendChild(css);
+      var main = document.createElement('script');
+      main.type = 'module'; main.src = './js/tt/app.js' + q;
+      document.head.appendChild(main);
+      return ver;
+    });
+  </script>
+</head>
+<body>
+  <div id="tt"></div>
+</body>
+</html>

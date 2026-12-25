@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor }
+//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -42,10 +42,15 @@ export function normalizeText(raw = {}) {
     leading: t.leading === 0 ? 0 : clamp(num(t.leading, 1.2), 0.6, 4), // lines apart, in letter sizes; 0: what the face itself says, as a web page spaces its lines
     hang: HANGS.includes(t.hang) ? t.hang : 'middle',
     opacity: clamp(num(t.opacity, 1), 0, 1),
+    // a text in cells: so many letters a line, each in the middle of a cell of its own (0: a text as a page sets it),
+    // and so many lines, the text said again until they are full (0: the text once). See setInCells().
+    cols: cellCount(t.cols), rows: num(t.cols, 0) >= 1 ? clamp(Math.round(num(t.rows, 0)), 0, MAX_CELLS) : 0,
     glow: clamp(num(t.glow, 0), 0, 2), // metres of blur around every letter (0: none)
     glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null // null: the text's own colour
   };
 }
+const MAX_CELLS = 400;
+const cellCount = v => { const n = Math.round(num(v, 0)); return n < 1 ? 0 : clamp(n, 2, MAX_CELLS); };
 export const fontFamily = t => FONTS[t.font] || t.font;
 // the canvas font string of a text, at `px`
 export const fontOf = (t, px = NOMINAL) => `${t.italic ? 'italic ' : ''}${t.weight} ${px}px ${fontFamily(t)}`;
@@ -149,6 +154,24 @@ export function measurer(ctx) {
     }
     return f;
   };
+  // How far above the line its letters stand on a canvas has the "middle" of a font, in ems, at that size: where
+  // a letter drawn by its middle (textBaseline 'middle') is held. Asked of the canvas itself, at the size it is used.
+  const mids = new Map();
+  measure.middle = (font, px) => {
+    const size = Math.max(1, Math.round(px * 100) / 100), key = font + '|' + size;
+    let m = mids.get(key);
+    if (m === undefined) {
+      const was = ctx.textBaseline;
+      ctx.font = font.replace(NOMINAL + 'px', size + 'px');
+      ctx.textBaseline = 'alphabetic'; const a = ctx.measureText('x').actualBoundingBoxAscent;
+      ctx.textBaseline = 'middle'; const b = ctx.measureText('x').actualBoundingBoxAscent;
+      ctx.textBaseline = was;
+      m = Number.isFinite(a - b) ? (a - b) / size : null;
+      if (mids.size > 400) mids.clear();
+      mids.set(key, m);
+    }
+    return m;
+  };
   measure.normal = (font, px) => { const f = measure.face(font, px); return f ? f.line / Math.max(1, Math.round(px * 100) / 100) : 1.2; };
   // A page lays itself out in pixels of its own, sixty-four parts to each. Where those are the screen's pixels
   // a length of 8.9 parts of a CSS px comes back as something that is not a whole number of them.
@@ -167,6 +190,46 @@ export function measurer(ctx) {
   return measure;
 }
 
+// A text set in cells, the way a typewriter fills a sheet: `cols` letters a line, the words of the text one
+// after another with a space between them, every line taken out to both sides with more spaces (one more in
+// its first gaps when they do not come out even), a word as long as a line or longer cut with a hyphen. With
+// `rows`, the text is said again and again until that many lines are full; without, it is said once, and its
+// last line stays as it is written. → { cells: one letter a cell, line after line (a space where there is none), lines }
+export function setInCells(str, cols, rows = 0) {
+  const words = String(str).replace(/\s+/g, ' ').trim().split(' ').filter(w => w !== '').map(graphemes), lines = [];
+  if (!words.length || cols < 2) return { cells: new Array(cols * Math.max(rows, 1)).fill(' '), lines: Math.max(rows, 1) };
+  let wi = 0;
+  while (rows ? lines.length < rows : wi < words.length && lines.length < MAX_CELLS) {
+    const tokens = [];
+    let used = 0;
+    for (;;) {
+      if (!rows && wi >= words.length) break;
+      const at = wi % words.length, w = words[at];
+      if (w.length >= cols) {
+        if (tokens.length) break;
+        tokens.push([...w.slice(0, cols - 1), '-']); used = cols;
+        words[at] = w.slice(cols - 1); // (what is left of it starts the next line, and is all there is of it from now on)
+        break;
+      }
+      const needed = used === 0 ? w.length : used + 1 + w.length;
+      if (needed > cols) break;
+      tokens.push(w); used = needed; wi++;
+      if (used === cols) break;
+    }
+    lines.push({ tokens, used, last: !rows && wi >= words.length });
+  }
+  const cells = new Array(cols * lines.length).fill(' ');
+  lines.forEach(({ tokens, used, last }, row) => {
+    const gaps = tokens.length - 1, spare = last ? 0 : cols - used, base = gaps > 0 ? Math.floor(spare / gaps) + 1 : 0, extra = gaps > 0 ? spare % gaps : 0;
+    let col = 0;
+    tokens.forEach((w, ti) => { for (const ch of w) if (col < cols) cells[row * cols + col++] = ch; if (ti < gaps) col += base + (ti < extra ? 1 : 0); });
+  });
+  return { cells, lines: lines.length };
+}
+
+// where a block so tall starts from the part's own place, by what of it hangs there
+const topOf = (hang, height) => (hang === 'top' ? 0 : hang === 'bottom' ? -height : -height / 2);
+
 // The letters of a text, laid out: { glyphs: [{ ch, i, x, y, w, line }], width, height, lines, leading, up, down }
 // in metres, y DOWN (a page's lines go down; the part's own frame has y up: flip when placing), the block's
 // middle on (0, 0) unless the text hangs from its top or bottom. x: the middle of each letter; y: the middle
@@ -174,11 +237,20 @@ export function measurer(ctx) {
 // line its letters stand on; footOf() says from them how far below a line's middle that line is, and
 // pageLine() where a page puts it. i: a letter's place in the text (graphemes). Spaces
 // are kept (they are letters of the string: a rope of text needs them) but drawn by nobody.
+// A text in cells (ttText.cols): every cell is a letter, spaces too, in the order of the cells (i: its cell);
+// each stands in the middle of its cell, `width` shared out among the cells of a line (a cell 0.6 of a letter's
+// height wide when it has no width) and a line from the next as any text's. `cells`: how many a line (0: not in cells).
 // measure(font, ch) → advance in ems; lang picks { es, en } texts.
 export function layoutText(textComp, measure, lang = 'es') {
   const t = normalizeText(textComp), font = fontOf(t), str = pickText(t.text, lang);
+  const leading = t.leading > 0 ? t.leading : measure.normal ? measure.normal(font, t.size * 100) : 1.2, face = measure.metrics ? measure.metrics(font) : { up: 0.5, down: 0.5 };
+  if (t.cols) {
+    const set = setInCells(str, t.cols, t.rows), pitch = t.width > 0 ? t.width / t.cols : t.size * 0.6, width = pitch * t.cols, height = set.lines * leading * t.size;
+    const top = topOf(t.hang, height);
+    const glyphs = set.cells.map((ch, i) => { const col = i % t.cols, line = (i - col) / t.cols; return { ch, i, x: (col + 0.5) * pitch - width / 2, y: top + (line + 0.5) * leading * t.size, w: measure(font, ch) * t.size, k: 0, line, space: ch === ' ' }; });
+    return { glyphs, width, height, cy: top + height / 2, lines: set.lines, leading, font, size: t.size, up: face.up, down: face.down, cells: t.cols };
+  }
   const maxW = t.width > 0 && t.wrap ? t.width / t.size : Infinity, pair = measure.pair || null, room = t.fill && t.width > 0 ? t.width / t.size : 0;
-  const leading = t.leading > 0 ? t.leading : measure.normal ? measure.normal(font, t.size * 100) : 1.2;
   const lines = [];
   let line = { glyphs: [], w: 0 }, word = [], wordW = 0, gap = [], gapW = 0, i = 0, prev = '';
   const endLine = () => { lines.push(line); line = { glyphs: [], w: 0 }; };
@@ -210,14 +282,14 @@ export function layoutText(textComp, measure, lang = 'es') {
   }
   const height = lines.length * leading, glyphs = [];
   // where the block is from the part's own place (hang), and how far below a line's middle its letters go
-  const top = t.hang === 'top' ? 0 : t.hang === 'bottom' ? -height : -height / 2, face = measure.metrics ? measure.metrics(font) : { up: 0.5, down: 0.5 };
+  const top = topOf(t.hang, height);
   lines.forEach((l, n) => {
     const side = room || width, x0 = t.align === 'left' ? -side / 2 : t.align === 'right' ? side / 2 - l.ink : -l.ink / 2;
     const y = top + (n + 0.5) * leading;
     for (const g of l.glyphs) { g.x = (x0 + g.x) * t.size; g.y = y * t.size; g.w *= t.size; g.line = n; glyphs.push(g); }
   });
   // cy: the middle of the block, below the part's own place (y down like the letters)
-  return { glyphs, width: (room || width) * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down };
+  return { glyphs, width: (room || width) * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down, cells: 0 };
 }
 // How far below the middle of its line the line the letters stand on is, in ems, as the face has it.
 export const footOf = layout => (layout.up - layout.down) / 2;

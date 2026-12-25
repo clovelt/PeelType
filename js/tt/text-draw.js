@@ -11,6 +11,8 @@
 //                                                      //   colour and a transform: the letter's own frame (NOMINAL
 //                                                      //   px a line, y down, the line it stands on at 0) to device px
 //   td.put(ch, x, y, alpha);                           // one letter of the run: its middle at x, the line it stands on at y (device px)
+//   td.put(ch, x, y, alpha, cos, sin);                 // the same letter turned about that point (clockwise), on its own:
+//                                                      //   a letter of a text whose letters have come loose
 //   td.end();
 // state: MOVING (its size is changing), SIZED (it moves or turns, at a size it keeps), REST (as it was last frame).
 // glow: a blur around every letter of the run, in px of the letter's own frame; glowColor: a CSS colour.
@@ -101,12 +103,21 @@ export function createTextDraw(host, { order = ['gpu', 'gl', '2d'] } = {}) {
       glow = glowPx > 0 && glowColor ? { glow: glowPx, color: glowColor, key: glowPx + '|' + glowColor } : null;
       tables();
     },
-    put(ch, x, y, alpha = 1) {
+    put(ch, x, y, alpha = 1, co = 1, si = 0) {
       if (!on || !(alpha > 0)) return;
       let cell = cells.get(ch);
       if (cell === undefined) cell = ask('', -1, ch);
       if (cell === null) return; // nothing to draw (a space)
       letters++;
+      // a letter turned on its own: the run's transform after its own turn. It is the same cell, copied turned
+      // (and its glow goes down with it: it may lie on the letter before)
+      if (si !== 0 || co !== 1) {
+        const a = ra * co + rc * si, b = rb * co + rd * si, c = rc * co - ra * si, d = rd * co - rb * si;
+        if (cell === false) { R.addText?.([ch, rFont, rColor, rShown, rTurned], a, b, c, d, x, y, alpha); return; }
+        if (glowCells) { let g = glowCells.get(ch); if (g === undefined) g = ask('glow', -1, ch); if (g) R.add(g, a, b, c, d, x, y, alpha); }
+        R.add(cell, a, b, c, d, x, y, alpha);
+        return;
+      }
       if (cell === false) { R.addText?.([ch, rFont, rColor, rShown, rTurned], ra, rb, rc, rd, x, y, alpha); return; } // (its font is still loading: only Canvas2D can write it)
       const gx = x; // (a glow is a blur: it goes where the letter is, to no pixel)
       if (snap) {

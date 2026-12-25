@@ -10,11 +10,16 @@
 //   toScreen(x, y) → { x, y }           a place of the page, on the screen as it is scrolled (CSS px)
 //   fromScreen(x, y) → { x, y }         a place of the screen, in the page's metres as if it were not scrolled
 //   scale() → px a metre on this screen column() → { top, bottom } | null: the page's column of texts (metres)
-// A press is { part, pointer, px: { x, y }, button, touch }, as the stage tells it.
+// A press is { part, pointer, px: { x, y }, button, touch }, as the stage tells it; a move, { pointer, px, down, touch }.
+// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, release(e), tick(dt), debug(all) }.
+// press: a finger on a text that does it; pressed: a finger anywhere on the page; moved: a finger or the mouse
+// that moves anywhere on it, pressed or not, each time the page hears it; add: a text that does it from the
+// start, without being touched (the table says which: `always`).
 //
 // Pure: no DOM.
 
 import { createBoxes } from './boxes.js';
+import { createCloth, CLOTH } from './cloth.js';
 import { EASES, bezier } from './ease.js';
 import { F } from './rules.js';
 
@@ -227,7 +232,65 @@ function pluck(io, ticksSoFar) {
   };
 }
 
+// ── cloth: a text in cells that hangs like a curtain ──
+// The web page this comes from (Gustavo's "Cambiaremos el mundo empezando por las cortinas") is followed step
+// for step. Every cell of the text is a point of a sheet that hangs from its top line (js/tt/cloth.js); each
+// letter is where its point is, leaning as the link under it leans. From the moment the text is seen: a
+// finger or the mouse that moves near it pushes its letters away, pressed or not, once each time the page hears
+// it move; one that lands near a letter takes it, carries it, and lets it fly when it lifts. It listens to the
+// whole page, not to its own text.
+// Counted in hundredths of a metre of the screen (a px, on a page of real size); a step of the page is a frame.
+const FRAME = TICK_MS / 16; // how long a step is, as the page it comes from counts it (its first step counts double)
+function cloth(io) {
+  const hung = new Map(); // text → { o: its fields, sim, key, first, on, ox, oy, u, s, cy, loose }
+  let recent = [];        // the moves heard since the last step: a sheet made in this step has heard them too
+  const unit = () => 100 / (io.scale() || 100);
+  // the sheet of a text as it is laid out now: made when the text is first seen, and again if its cells or its
+  // size change. → was it made just now?
+  function sheet(id, h) {
+    const c = io.part(id);
+    h.on = false;
+    if (!c?.ttText || c.graphic?.visible === false || !c.transform?.pos) return false;
+    const z = io.size(id), cols = c.ttText.cols | 0, rows = z ? z.lines | 0 : 0;
+    if (cols < 2 || rows < 2) return false;
+    const s = Math.abs(num(c.transform.scale, 1)), w = fine(z.w * s * 100 * (cols - 1) / cols), tall = fine(z.h * s * 100 * (rows - 1) / rows), key = cols + 'x' + rows + ' ' + w + 'x' + tall, o = h.o, fresh = h.key !== key;
+    if (fresh) {
+      h.key = key; h.first = true;
+      h.sim = createCloth({ cols, rows, w, h: tall, gravity: o.gravity, damping: o.damping, rounds: Math.max(1, Math.round(o.rounds)), squeeze: o.squeeze, stretch: o.stretch, sideSqueeze: o.sideSqueeze, sideStretch: o.sideStretch, near2: Math.round((o.near * 100) ** 2), push: o.push, take2: Math.round(o.take * o.take * 100) / 100 });
+      h.loose = { x: new Float64Array(h.sim.n), y: new Float64Array(h.sim.n), turn: new Float64Array(h.sim.n), n: h.sim.n, serial: 0 };
+    }
+    // where its first point hangs, on the screen
+    const b = c.box, m = io.toScreen(num(c.transform.pos.x) + num(b?.offset?.x) * s, num(c.transform.pos.y) + num(b?.offset?.y) * s), u = unit();
+    h.ox = fine(m.x * u) - w / 2; h.oy = fine(m.y * u) - tall / 2; h.u = u; h.s = s; h.cy = -num(b?.offset?.y); h.on = true;
+    return fresh;
+  }
+  const each = run => { for (const h of hung.values()) if (h.on) run(h); };
+  return {
+    add(id, o) { if (!hung.has(id)) hung.set(id, { o, sim: null, key: '', first: true, on: false, ox: 0, oy: 0, u: 1, s: 1, cy: 0, loose: null }); },
+    pressed(e) { if (e.px) each(h => h.sim.take(e.px.x * h.u - h.ox, e.px.y * h.u - h.oy)); },
+    moved(e) { recent.push(e.px.x, e.px.y); each(h => h.sim.move(e.px.x * h.u - h.ox, e.px.y * h.u - h.oy)); },
+    // (a finger the browser took away is not one that lifted: the page it comes from does not hear it)
+    release(e) { if (!e.cancelled) each(h => h.sim.drop()); },
+    tick() {
+      for (const [id, h] of hung) {
+        if (!io.part(id)) { hung.delete(id); continue; }
+        // (the text is shown between two frames, as the page it comes from makes its cloth: before that frame's moves)
+        if (sheet(id, h)) for (let i = 0; i < recent.length; i += 2) h.sim.move(recent[i] * h.u - h.ox, recent[i + 1] * h.u - h.oy);
+        if (!h.on) continue;
+        const sim = h.sim, L = h.loose, k = 1 / (100 * h.s), dx = -sim.w / 2, dy = -sim.h / 2;
+        sim.step(h.first ? 2 : FRAME); h.first = false;
+        for (let i = 0; i < sim.n; i++) { L.x[i] = (sim.x[i] + dx) * k; L.y[i] = (sim.y[i] + dy) * k + h.cy; L.turn[i] = sim.turn(i); }
+        L.serial++;
+        (io.part(id).ttFx ||= {}).loose = L;
+      }
+      recent = [];
+    },
+    debug: all => ({ sheets: Object.fromEntries([...hung].map(([id, h]) => [id, h.sim ? { on: h.on, ox: h.ox, oy: h.oy, w: h.sim.w, h: h.sim.h, ...h.sim.debug(all) } : null])) })
+  };
+}
+
 // ── every mechanic there is ──
+// always: it runs from the moment the page starts, not from a press. pointer: false, the pointer is not a hand over it.
 export const MECHANICS = {
   pluck: {
     es: 'se arranca tirando de él', en: 'it is plucked by pulling it', make: pluck,
@@ -239,6 +302,22 @@ export const MECHANICS = {
       F('stretch', 'number', 1.2, { min: 0.01, unit: 'm', es: 'se estira del todo a', en: 'it is stretched the most at' }),
       F('life', 'number', 4.2, { min: 0, unit: 's', es: 'vuela durante', en: 'it flies for' })
     ]
+  },
+  cloth: {
+    es: 'cuelga como una cortina', en: 'it hangs like a curtain', make: cloth, always: true, pointer: false,
+    note: { es: 'el texto tiene que estar en casillas', en: 'the text has to be in cells' },
+    fields: [
+      F('gravity', 'number', CLOTH.gravity, { min: 0, es: 'cae, en centésimas de metro cada paso', en: 'it falls, hundredths of a metre a step' }),
+      F('damping', 'number', CLOTH.damping, { min: 0, max: 1, es: 'conserva de su velocidad cada paso', en: 'it keeps of its speed each step' }),
+      F('rounds', 'number', CLOTH.rounds, { min: 1, max: 40, es: 'veces que se ajusta cada paso', en: 'times it is put right each step' }),
+      F('squeeze', 'number', CLOTH.squeeze, { min: 0, max: 1, unit: '×', es: 'de arriba abajo se encoge hasta', en: 'top to bottom it shrinks to' }),
+      F('stretch', 'number', CLOTH.stretch, { min: 1, unit: '×', es: 'y se estira hasta', en: 'and stretches to' }),
+      F('sideSqueeze', 'number', CLOTH.sideSqueeze, { min: 0, max: 1, unit: '×', es: 'de lado a lado se encoge hasta', en: 'side to side it shrinks to' }),
+      F('sideStretch', 'number', CLOTH.sideStretch, { min: 1, unit: '×', es: 'y se estira hasta', en: 'and stretches to' }),
+      F('near', 'number', 0.7746, { min: 0, unit: 'm', es: 'el dedo empuja las letras que tiene a menos de', en: 'a finger pushes the letters within' }),
+      F('push', 'number', CLOTH.push, { min: 0, es: 'con esta fuerza', en: 'this hard' }),
+      F('take', 'number', 3.1623, { min: 0, es: 'y coge una letra que esté a menos de tantas casillas', en: 'and takes a letter within so many cells' })
+    ]
   }
 };
 // a part's mechanic with every field it leaves out at its default
@@ -247,17 +326,28 @@ export const newMechanic = type => { const M = MECHANICS[type]; return M ? { typ
 
 export function createMechanics(io) {
   const made = new Map(); // type → what runs it on this page (made when a text first needs it)
-  let ticks = 0;
+  let ticks = 0, counted = -1;
   const does = id => { const c = io.part(id); return c && c.graphic?.visible !== false && Array.isArray(c.ttDoes) ? c.ttDoes : []; };
   const get = type => { let m = made.get(type); if (!m && MECHANICS[type]) made.set(type, m = MECHANICS[type].make(io, ticks)); return m; };
+  // the texts that do something without being touched: looked for as the page starts, and again when it has more or fewer texts
+  function always() {
+    const ids = io.ids();
+    if (ids.length === counted) return;
+    counted = ids.length;
+    for (const id of ids) { const list = io.part(id)?.ttDoes; if (Array.isArray(list)) for (const d of list) if (MECHANICS[d?.type]?.always) get(d.type).add?.(id, filled(d)); }
+  }
   return {
     // the page has just started
-    start() { made.clear(); ticks = 0; },
-    press(e) { if (e.part) for (const d of does(e.part)) { const o = filled(d); if (o) get(d.type).press(e, o); } },
+    start() { made.clear(); ticks = 0; counted = -1; always(); },
+    press(e) {
+      for (const m of made.values()) m.pressed?.(e);
+      if (e.part) for (const d of does(e.part)) { const o = filled(d), m = o && get(d.type); if (m?.press) m.press(e, o); }
+    },
+    move(e) { for (const m of made.values()) m.moved?.(e); },
     release(e) { for (const m of made.values()) m.release(e); },
-    tick(dt) { for (const m of made.values()) m.tick(dt); ticks++; },
-    // does this text answer a finger by one of these?
-    answers: id => does(id).some(d => MECHANICS[d?.type]),
+    tick(dt) { always(); for (const m of made.values()) m.tick(dt); ticks++; },
+    // does this text answer a finger by one of these? (the pointer is a hand over it)
+    answers: id => does(id).some(d => MECHANICS[d?.type] && MECHANICS[d.type].pointer !== false),
     debug: all => Object.fromEntries([...made].map(([k, m]) => [k, m.debug(all)]))
   };
 }

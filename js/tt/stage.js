@@ -6,7 +6,7 @@
 // (js/tt/text-part.js) and drawn where the engine has each part (js/tt/text-draw.js), and a press is told
 // to whoever listens (js/tt/player.js, which runs the blocks; the editor).
 //
-//   const stage = createStage(host, { doc, page, playing, lang, say, on: { fresh, before, press, release, tap, built } });
+//   const stage = createStage(host, { doc, page, playing, lang, say, on: { fresh, before, press, move, release, tap, built } });
 //   stage.setDoc(doc, page) · setPage(id) · setPlaying(bool) · destroy()
 // on.fresh(): the running page has just started (a new page, play pressed, a restart); on.before(dt): a tick
 // is about to run. say(id, text) → the text a part shows (a text written with {sums} shows them worked out).
@@ -17,7 +17,13 @@
 // What a part's `ttFx` says of how it is seen (the part itself stays where it is): shake, sway, scramble,
 // spacing (js/tt/rules.js PROPS); turn, sx, sy about pivot (stretched or turned about a point of its own:
 // degrees clockwise, times its size, [x, y] in metres from the part's own place, y down); screen: true (it is
-// on the screen, not on the page: a page that scrolls leaves it where it is, and no finger takes it).
+// on the screen, not on the page: a page that scrolls leaves it where it is, and no finger takes it);
+// loose: { x, y, turn, n, serial } (its letters have come loose from their lines: where each of its first n
+// is, by its place among them as they are laid out, spaces counted: metres from the part's own place, y down,
+// and how far it is turned about its own middle, radians clockwise; `serial` changes when they move. Whoever
+// moves them writes it: js/tt/mechanics.js).
+// A text in cells (ttText.cols) is drawn as a canvas draws a picture of each letter by its middle: where it
+// falls, to no pixel, at rest or not.
 // For the part tools (js/draw-edit.js): editScenes(), setView(matrix), setHidden(ids), like js/objects.js.
 
 import { createLetterWorld } from '../letter-world.js';
@@ -32,6 +38,8 @@ import { EASES } from './ease.js';
 import { settleFlow } from './flow.js';
 
 const TICK = 60, SUBSTEPS = 32; // the draw engine's own step
+// what of a text, besides what it says, its letters are laid out from
+const LAID = ['size', 'font', 'weight', 'italic', 'align', 'width', 'leading', 'hang', 'fill', 'wrap', 'cols', 'rows'];
 const TAP_MS = 450, TAP_PX = 10;
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const RAD = Math.PI / 180;
@@ -93,8 +101,10 @@ export function createStage(host, opts = {}) {
     const raw = typeof t.text === 'string' ? t.text : pickText(t.text, lang);
     if (!L || L.raw !== raw) { if (!L) layouts.set(id, L = {}); L.raw = raw; L.sums = raw.includes('{'); L.text = null; }
     const text = say && playing && L.sums ? say(id, raw) : raw;
-    if (L.text !== text || L.size !== t.size || L.font !== t.font || L.weight !== t.weight || L.italic !== t.italic || L.align !== t.align || L.width !== t.width || L.leading !== t.leading || L.hang !== t.hang || L.fill !== t.fill || L.wrap !== t.wrap) {
-      L.text = text; L.size = t.size; L.font = t.font; L.weight = t.weight; L.italic = t.italic; L.align = t.align; L.width = t.width; L.leading = t.leading; L.hang = t.hang; L.fill = t.fill; L.wrap = t.wrap;
+    let stale = L.text !== text;
+    for (const key of LAID) if (L[key] !== t[key]) { L[key] = t[key]; stale = true; }
+    if (stale) {
+      L.text = text;
       L.layout = layoutText(text === t.text ? t : { ...t, text }, measure, lang);
       L.layout.serial = ++serial;
       // the part is picked and collides by its box: it is as big as the text it shows on this screen, with this screen's fonts
@@ -187,7 +197,7 @@ export function createStage(host, opts = {}) {
   // at all (the canvas keeps its picture); a text that is where and as it was is drawn at rest (sharp, on whole
   // pixels: js/tt/text-draw.js), one that only moves keeps its letters' size. A page that scrolls moves its
   // texts by whole pixels of the screen, as a browser does: they stay at rest while it goes by.
-  const NV = 17;
+  const NV = 18;
   const plans = new Map(); // part id → what it looked like when it was last seen
   let shownNow = [], planN = -1, paintNo = 0, lastW = 0, lastH = 0, lastInk = '', lastScroll = 0, skipped = 0;
   const pack = c => Math.round(255 * c[0]) * 65536 + Math.round(255 * c[1]) * 256 + Math.round(255 * c[2]) + Math.round(1000 * num(c[3], 1)) * 16777216;
@@ -225,7 +235,7 @@ export function createStage(host, opts = {}) {
         const sway = fx && num(fx.sway, 0) > 0 ? fx.sway * swayAt((tickNo / TICK * num(fx.swayHz, 10)) % 1) : 0;
         const glow = num(t.glow, 0) > 0 ? Math.round(t.glow / L.size * NOMINAL * 100) / 100 : 0;
         let p = plans.get(id);
-        if (!p) plans.set(id, p = { v: new Float64Array(NV), was: new Float64Array(NV), state: -1, drawn: -1, level: false, color: '', glowColor: '', L: null, seen: -1, off: 0 });
+        if (!p) plans.set(id, p = { v: new Float64Array(NV), was: new Float64Array(NV), state: -1, drawn: -1, level: false, color: '', glowColor: '', L: null, seen: -1, off: 0, loose: null });
         const known = p.seen === paintNo - 1; // (a text that was not there in the frame before is drawn at rest)
         p.seen = paintNo; p.off = fixed ? 0 : sd;
         const v = p.was, old = p.v; p.was = old; p.v = v; // (this frame's numbers go where the ones of two frames ago were)
@@ -245,12 +255,15 @@ export function createStage(host, opts = {}) {
         v[6] = L.serial; v[7] = sh; v[8] = mix; v[9] = mix > 0 ? now : 0; v[10] = wide; v[11] = sway;
         v[12] = alpha; v[13] = Array.isArray(t.color) ? pack(t.color) : -1; v[14] = glow; v[15] = glow && Array.isArray(t.glowColor) ? pack(t.glowColor) : -1;
         v[16] = v[0] * v[3] - v[1] * v[2]; // (its size on the screen, squared: a text that only turns keeps it)
-        // as it was? where it is and its letters (0 to 11), then its look (12 to 15)
+        p.loose = fx && fx.loose && fx.loose.n > 0 ? fx.loose : null;
+        v[17] = p.loose ? p.loose.serial : 0;
+        // as it was? where it is and its letters (0 to 11, and 17), then its look (12 to 15)
         // level: upright, as wide as it is tall, and no higher or lower than it was (it may go from side to side)
-        let still = !(sh > 0), sized = true, eq = false, level = still && v[1] === 0 && v[2] === 0 && v[0] > 0 && v[3] > 0 && Math.abs(v[0] - v[3]) <= 1e-9 * v[0];
+        let still = !(sh > 0), sized = true, eq = false, level = still && !L.cells && v[1] === 0 && v[2] === 0 && v[0] > 0 && v[3] > 0 && Math.abs(v[0] - v[3]) <= 1e-9 * v[0];
         if (known) {
           sized = Math.abs(v[16] - old[16]) <= 1e-6 * Math.abs(v[16]);
           if (level) level = v[0] === old[0] && v[3] === old[3] && v[5] === old[5] && v[6] === old[6];
+          if (v[17] !== old[17]) still = false;
           for (let i = 0; still && i < 12; i++) if (v[i] !== old[i]) still = false;
           eq = still;
           for (let i = 12; eq && i < 16; i++) if (v[i] !== old[i]) eq = false;
@@ -258,7 +271,7 @@ export function createStage(host, opts = {}) {
         p.level = level;
         if (!known || v[13] !== old[13] || !p.color) p.color = v[13] < 0 ? '' : cssColor(t.color);
         if (glow && (!known || v[15] !== old[15] || v[13] !== old[13] || !p.glowColor)) p.glowColor = Array.isArray(t.glowColor) ? cssColorA(t.glowColor) : p.color;
-        p.L = L; p.state = still ? REST : sized ? SIZED : MOVING;
+        p.L = L; p.state = still && !L.cells ? REST : sized ? SIZED : MOVING;
         if (!eq || p.drawn !== p.state) same = false;
         shownNow[n++] = p;
       }
@@ -273,14 +286,25 @@ export function createStage(host, opts = {}) {
       const perm = mix > 0 ? shuffled(L, now) : null;
       // the line the letters stand on, below the middle of theirs. A text that is upright and keeps its height
       // has it where a page would put it at this size (text-part.js pageLine), line by line
-      const foot = footOf(L) * L.size, em = a * NOMINAL / DPR, face = p.level && measure.face ? measure.face(L.font, em) : null;
+      // (a letter in a cell is held by its middle as a canvas has it, at the size it is seen)
+      const em = a * NOMINAL / DPR, mid = L.cells && measure.middle ? measure.middle(L.font, Math.sqrt(Math.abs(v[16])) * NOMINAL / DPR) : null;
+      const foot = (mid === null ? footOf(L) : mid) * L.size, face = p.level && measure.face ? measure.face(L.font, em) : null;
+      const loose = p.loose, free = loose ? Math.min(loose.n, loose.x.length) : 0;
       const grid = face ? measure.grid() : 1, pitch = L.leading * em;
       draw.run(L.font, p.color || ink, a, b, cc, d, p.state, v[14], v[14] ? p.glowColor || ink : '');
       p.drawn = p.state;
-      let k = 0, line = -1, floor = 0;
+      let k = 0, line = -1, floor = 0, at = -1;
       // what the blocks do to its letters (js/tt/rules.js PROPS): each trembles, some swap, all spread
       for (const g of L.glyphs) {
+        at++;
         if (g.space) continue;
+        // a letter that has come loose is where it has got to, turned about its own middle
+        if (at < free) {
+          const th = loose.turn ? loose.turn[at] : 0, lx = loose.x[at], ly = loose.y[at];
+          if (th !== 0) { const co = Math.cos(th), si = Math.sin(th), x = lx - si * foot, y = ly + co * foot; draw.put(g.ch, ax * x + cx * y + e, bx * x + dx * y + f - off, alpha, co, si); }
+          else { const y = ly + foot; draw.put(g.ch, ax * lx + cx * y + e, bx * lx + dx * y + f - off, alpha); }
+          continue;
+        }
         let x = g.x * wide + sway, y = g.y + foot, ch = g.ch;
         if (sh > 0) { x += (Math.random() - 0.5) * 2 * sh; y += (Math.random() - 0.5) * 2 * sh; }
         // (its letters change places among themselves, anew every 90 ms: the same ink, nothing new on the sheet;
@@ -341,6 +365,7 @@ export function createStage(host, opts = {}) {
     if (p) { p.x = q.x; p.y = q.y; } else if (e.pointerType === 'mouse') pointers.set(e.pointerId, { id: e.pointerId, ...q, down: false });
     if (e.pointerType === 'mouse') { here(); mouseAt = q; hover = partAt(q.x, q.y); }
     if (pr) pr.moved = Math.max(pr.moved, Math.hypot(q.x - pr.x, q.y - pr.y));
+    on.move?.({ pointer: e.pointerId, px: q, down: Boolean(p?.down), touch: e.pointerType === 'touch' }); // (every move the page hears, the mouse's with no button too)
   }
   function up(e) {
     const p = pointers.get(e.pointerId), pr = presses.get(e.pointerId);

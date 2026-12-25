@@ -114,6 +114,7 @@ export function createGame(opts, makeStage) {
       before: dt => { const to = rules.tick(dt); if (to) { go(to); return; } mech.tick(dt); },
       gesture: () => startAudio(),
       press: e => { rules.press(e); mech.press(e); on.press?.(e); },
+      move: e => mech.move(e),
       release: e => { mech.release(e); rules.release(e); on.release?.(e); },
       tap: e => { rules.tap(e); on.tap?.(e); }
     }

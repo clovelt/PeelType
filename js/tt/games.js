@@ -3,7 +3,7 @@
 //   todotipo.html?juego=000000
 // Each is a function of a measure (js/tt/text-part.js measurer) that returns a game document (js/tt/doc.js),
 // written with the words of js/tt/make.js. Nothing here is code that runs while a game plays: every game is
-// only parts and blocks, so each can be opened in the editor and changed like any other.
+// only parts, blocks and what a part does in a hand, so each can be opened in the editor and changed like any other.
 // Their pages are of real size (page.tt.fit 'px': a metre is a hundred px on every screen), as the web pages
 // they come from: 0.48 m is 48 px.
 import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole } from './doc.js';
@@ -123,8 +123,54 @@ function flor(measure) {
   ]);
 }
 
+// ── Cambiaremos el mundo empezando por las cortinas ──
+// A curtain of text hangs over four windows of text, one in each corner. The mouse going by stirs it, a finger
+// takes it by a letter and draws it aside, and behind it is what the windows say.
+const CORTINA = 'Hace unos meses acompañé a Sabela a una tienda de telas al peso. Sus cortinas ya eran más parches que cortinas y el apaño con trece pinzas que hice en uno de los agujeros no servía de gran cosa más allá del particular interés estético. Ella quería hacer unas nuevas. Desde que le conozco ha ido cuidando y moldeando su casa en medida de sus posibilidades. Haciéndola hogar. Cualquier persona que va lo nota. Sin que ella haga nada, que lo hace, el espacio te arropa y te da la bienvenida. Una tela a cuadros verde oscuro es la escogida. Encaja con los tonos terrosos que invaden la casa como las plantas que pueblan cada esquina. Como los distintos muebles de madera con barniz oscuro; algunos heredados, otros encontrados, otros construidos. Me sigue pasando el quedarme mirando. Los cuadros, lámparas, libros, discos los “trinkets”; Algunos heredados, otros encontrados, otros construidos. Me sigo quedando mirando porque para mi son gestos de cuidado y de cariño a los que no termino de acostumbrarme. Me dan esperanza y envidia. Cómo arreglar hasta que toca dejar ir. Que bonito y que triste. Pienso en las cosas de este lugar que con el tiempo he aceptado como propias que nunca pensé que serían parte de mi. Fuera sale el sol. Abro las cortinas.';
+const VENTANAS = [
+  'En casa de mi madre, donde me crié, todo eran ventanas. Hace tiempo ya que la humedad se comió las cortinas. Ahora el sol tiene carta blanca y desgasta el color de los lomos de los libros, de los cuadros y madura la fruta y seca el pan y la piel de mi mamá.',
+  'En mi primer piso no teníamos ventanas (Legalmente no era un piso). Solo una entrada de luz desde las puertas verde oscuro de la terraza. Nunca pensé que se podría echar de menos tener ventanas. Ahí aprendí a la fuerza, junto a mis plantas, que la luz es vida.',
+  'En mi segundo piso teníamos ventanas con vistas al horizonte por un lado y unos tejados llenos de musgo donde veíamos criar a las gaviotas en el otro. En los casi dos años que viví allí no llegamos a colgar unas cortinas en aquellos tubos tan oxidados.',
+  'Donde vivo ahora no hay cortinas. Ni las habrá. Estoy de paso. He tratado de hacer esto un hogar pero es difícil sabiendo que en unos meses ya me habré ido. No puedo pagarlo. Por primera vez tengo mi espacio y viene con mucha más soledad de la que soy capaz de gestionar.'
+];
+
+function cortinas(measure) {
+  let doc = withVars(withTitle(newGame(), 'Cambiaremos el mundo empezando por las cortinas'), { pantalla: 1200, margen: 100, lado: 600, letra: 25, alza: 0 });
+  doc = withPageLook(doc, 'p1', { bg: '#ffffff', ink: '#333333', fit: 'px' });
+  // letters in cells, bold: the curtain 45 by 29, each window 21 by 13 of the same cells, a little paler and faint
+  const cells = (text, cols, rows, more) => textPart({ text, cols, rows, weight: 700, size: 25 * PX, width: cols * 600 / 44 * PX, leading: 600 / 28 / 25, ...more });
+  const grey = v => [v / 255, v / 255, v / 255, 1];
+  doc = put(doc, 'p1', measure, [
+    ...VENTANAS.map((text, i) => ['ventana' + (i + 1), cells(text, 21, 13, { color: grey(0x44), opacity: 0.22 })]),
+    ['cortina', { ...cells(CORTINA, 45, 29, { color: grey(0x33) }), ttDoes: [{ type: 'cloth' }] }]
+  ]);
+  const all = (prop, value) => B('set', { prop, target: '@all', value });
+  return withPageRules(doc, 'p1', [
+    // The page's own measures, in px: a square as big as the screen lets it be less a margin (60 px on a screen
+    // under 650 px wide, where it also sits 80 px higher; 100 on a wider one), 600 at most; 44 cells across it
+    // and 28 down; letters of 1.9 cells, in whole px. The windows: the 21 cells on each side of the middle
+    // and the 13 above and below it. A screen that changes size starts the page again.
+    when('screen',
+      B('if', { test: 'tiempo > 0', do: [B('go', { to: 'again' })] }),
+      B('var', { name: 'pantalla', op: 'set', value: 'redondear(ancho * 100)' }),
+      B('var', { name: 'margen', op: 'set', value: 'si(pantalla < 650, 60, 100)' }),
+      B('var', { name: 'lado', op: 'set', value: 'min(pantalla - margen, redondear(alto * 100) - margen, 600)' }),
+      B('var', { name: 'letra', op: 'set', value: 'suelo(lado / 44 * 1.9)' }),
+      B('var', { name: 'alza', op: 'set', value: 'si(pantalla < 650, 0.8, 0)' }),
+      all('size', 'letra / 100'), all('leading', 'lado / 28 / letra'), all('width', '21 * lado / 44 / 100'), all('y', 'alza'),
+      B('set', { prop: 'width', target: 'cortina', value: '45 * lado / 44 / 100' }),
+      ...[1, 2, 3, 4].flatMap(i => [
+        B('set', { prop: 'x', target: 'ventana' + i, value: (i % 2 ? '-' : '') + '12 * lado / 44 / 100' }),
+        B('set', { prop: 'y', target: 'ventana' + i, value: 'alza ' + (i < 3 ? '+' : '-') + ' 8 * lado / 28 / 100' })
+      ])),
+    // half a second of empty page, then all of it at once
+    when('start', B('hide', { target: '@all' }), B('wait', { s: 0.5 }), B('show', { target: '@all' }))
+  ]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
   'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
-  'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor }
+  'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor },
+  'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas }
 };

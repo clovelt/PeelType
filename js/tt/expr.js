@@ -5,7 +5,7 @@
 //   value(src, scope)      → what the sum gives (a number, a text, true/false); 0 when it cannot be read
 //   template(text, scope)  → the text with every {sum} worked out
 //   check(src)             → null, or why it cannot be read (the editor shows it under the field)
-// scope: { get(name) → value | undefined, random() → 0…1 }. A name nobody knows is 0.
+// scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value }. A name nobody knows is 0.
 // Words: y / o / no (and / or / not), the comparisons = != < > <= >=, + - * / %, brackets, and FUNCTIONS.
 // Nothing here runs code: a sum is read into a small tree and the tree is walked.
 //
@@ -47,6 +47,7 @@ export const FUNCTIONS = {
   sqrt: { names: ['raiz', 'raíz', 'sqrt'], n: 1, es: 'la raíz cuadrada', en: 'the square root', fn: (s, v) => Math.sqrt(Math.max(0, toNumber(v))) },
   sin: { names: ['sen', 'sin'], n: 1, es: 'el seno (en grados)', en: 'the sine (degrees)', fn: (s, v) => Math.sin(toNumber(v) * Math.PI / 180) },
   cos: { names: ['cos'], n: 1, es: 'el coseno (en grados)', en: 'the cosine (degrees)', fn: (s, v) => Math.cos(toNumber(v) * Math.PI / 180) },
+  of: { names: ['de', 'of'], n: 2, es: 'algo de un texto: de("su nombre", "altura")', en: 'something of a text: of("its name", "boxheight")', fn: (s, id, what) => (s.of ? s.of(typeof id === 'string' ? id : toText(id), toText(what)) : 0) },
   len: { names: ['largo', 'len'], n: 1, es: 'cuántas letras tiene un texto', en: 'how many letters a text has', fn: (s, v) => Array.from(toText(v)).length }
 };
 const CALLS = new Map(Object.values(FUNCTIONS).flatMap(f => f.names.map(n => [n, f])));

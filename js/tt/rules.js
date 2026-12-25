@@ -12,14 +12,19 @@
 //   ids() → the page's text parts          part(id) → a part's live components (changed in place)
 //   rulesOf(id), pageRules()               spawn(components, like) → id, remove(id)
 //   pointers() → [{ x, y, down }] (metres) view() → { x0, x1, y0, y1 } (metres)
-//   look() → { bg, ink, shake }            settings() → { gravity }
+//   look() → { bg, ink, shake, cursor }    settings() → { gravity }
 //   vars: the game's variables             tone(o), sound(name, o), random(), lang
+//   hum(key, o | null): a tone that is held (null lets it go; key null: all of them)
+//   pages() → { at, n }: which page this is (from 1) of how many      touch() → was the last press a finger's?
+//   size(id) → { w, h, lines }: a text as it is laid out now (metres)
+// pageRules() gives the rules that run on this page: the game's own (they run on every page), then the page's.
 // tick() gives back the page a block asked to go to (or null): whoever runs the page changes it.
 // A field of a block holds a number, a sum or a text with {sums} (js/tt/expr.js).
 //
 // Pure: no DOM.
 
 import { value, number, template, truth, toText } from './expr.js';
+import { EASES, EASE_NAMES, easeOf } from './ease.js';
 import { parseColor, hexColor } from './text-part.js';
 import { withBody, withDraggable, BODIES } from './doc.js';
 
@@ -63,6 +68,8 @@ const shown = c => c && c.graphic?.visible !== false;
 const F = (key, kind, def, more = {}) => ({ key, kind, def, ...more });
 const TARGET = F('target', 'part', '');
 const SECONDS = F('s', 'number', 0, { min: 0, unit: 's' });
+// how a value that takes seconds gets there (js/tt/ease.js)
+const CURVE = F('curve', 'choice', 'smooth', { options: Object.keys(EASES), es: EASE_NAMES.es, en: EASE_NAMES.en, name: { es: 'cómo llega', en: 'how it gets there' } });
 
 // ── what `set` changes on a text ──
 const fx = c => (c.ttFx ||= {});
@@ -73,7 +80,15 @@ export const PROPS = {
   scale: { es: 'tamaño', en: 'size', kind: 'number', unit: '×', min: 0.01, get: c => num(c.transform.scale, 1), set: (c, v) => { c.transform.scale = Math.max(0.01, v); } },
   opacity: { es: 'opacidad', en: 'opacity', kind: 'number', min: 0, max: 1, get: c => num(c.ttText.opacity, 1), set: (c, v) => { c.ttText.opacity = clamp(v, 0, 1); } },
   color: { es: 'color', en: 'colour', kind: 'color', get: (c, io) => (Array.isArray(c.ttText.color) ? c.ttText.color : parseColor(io.look().ink)), set: (c, v) => { c.ttText.color = v; } },
+  size: { es: 'tamaño de letra', en: 'letter size', kind: 'number', min: 0.02, unit: 'm', get: c => num(c.ttText.size, 0.6), set: (c, v) => { c.ttText.size = clamp(v, 0.02, 20); } },
+  width: { es: 'ancho de línea', en: 'line width', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.width), set: (c, v) => { c.ttText.width = Math.max(0, v); } },
+  leading: { es: 'interlineado', en: 'line spacing', kind: 'number', min: 0, max: 4, unit: '×', note: { es: '0: el de la letra, como en una página', en: '0: the face\'s own, as on a page' }, get: c => num(c.ttText.leading, 1.2), set: (c, v) => { c.ttText.leading = v > 0 ? clamp(v, 0.6, 4) : 0; } },
+  hang: { es: 'cuelga de', en: 'hangs from', kind: 'choice', options: ['middle', 'top', 'bottom'], labels: { es: { middle: 'su centro', top: 'su primera línea', bottom: 'su última línea' }, en: { middle: 'its middle', top: 'its first line', bottom: 'its last line' } }, get: c => c.ttText.hang || 'middle', set: (c, v) => { c.ttText.hang = v; } },
+  glow: { es: 'resplandor', en: 'glow', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.glow), set: (c, v) => { c.ttText.glow = clamp(v, 0, 2); } },
+  glowColor: { es: 'color del resplandor', en: 'glow colour', kind: 'color', get: (c, io) => (Array.isArray(c.ttText.glowColor) ? c.ttText.glowColor : PROPS.color.get(c, io)), set: (c, v) => { c.ttText.glowColor = [v[0], v[1], v[2], num(v[3], num(c.ttText.glowColor?.[3], 1))]; } },
   shake: { es: 'temblor', en: 'shake', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttFx?.shake), set: (c, v) => { fx(c).shake = Math.max(0, v); } },
+  sway: { es: 'vaivén', en: 'sway', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttFx?.sway), set: (c, v) => { fx(c).sway = Math.max(0, v); } },
+  swayHz: { es: 'vaivenes por segundo', en: 'sways a second', kind: 'number', min: 0.1, max: 30, get: c => num(c.ttFx?.swayHz, 10), set: (c, v) => { fx(c).swayHz = clamp(v, 0.1, 30); } },
   scramble: { es: 'revoltijo', en: 'scramble', kind: 'number', min: 0, max: 1, get: c => num(c.ttFx?.scramble), set: (c, v) => { fx(c).scramble = clamp(v, 0, 1); } },
   spacing: { es: 'separación', en: 'spacing', kind: 'number', min: -0.9, get: c => num(c.ttFx?.spacing), set: (c, v) => { fx(c).spacing = Math.max(-0.9, v); } },
   weight: { es: 'grosor', en: 'weight', kind: 'number', min: 100, max: 900, get: c => num(c.ttText.weight, 400), set: (c, v) => { c.ttText.weight = clamp(Math.round(v / 100) * 100, 100, 900); } },
@@ -85,7 +100,8 @@ export const PAPER = {
   bg: { es: 'fondo', en: 'background', kind: 'color', get: io => parseColor(io.look().bg, [1, 1, 1, 1]), set: (io, v) => { io.look().bg = hexColor(v); } },
   ink: { es: 'tinta', en: 'ink', kind: 'color', get: io => parseColor(io.look().ink), set: (io, v) => { io.look().ink = hexColor(v); } },
   gravity: { es: 'gravedad', en: 'gravity', kind: 'number', min: 0, get: io => num(io.settings().gravity, 9.81), set: (io, v) => { io.settings().gravity = Math.max(0, v); } },
-  shake: { es: 'temblor', en: 'shake', kind: 'number', min: 0, unit: 'm', get: io => num(io.look().shake), set: (io, v) => { io.look().shake = Math.max(0, v); } }
+  shake: { es: 'temblor', en: 'shake', kind: 'number', min: 0, unit: 'm', get: io => num(io.look().shake), set: (io, v) => { io.look().shake = Math.max(0, v); } },
+  cursor: { es: 'puntero', en: 'pointer', kind: 'choice', options: ['show', 'hand', 'hide'], labels: { es: { show: 'a la vista', hand: 'una mano', hide: 'escondido' }, en: { show: 'shown', hand: 'a hand', hide: 'hidden' } }, get: io => io.look().cursor || 'show', set: (io, v) => { io.look().cursor = v === 'hide' || v === 'hand' ? v : 'show'; } }
 };
 
 // ── names a sum may read besides the game's variables ──
@@ -94,9 +110,23 @@ export const BUILTINS = {
   held: { names: ['pulsado', 'held'], es: 'segundos que lleva pulsado', en: 'seconds it has been held', get: (rt, owner) => rt.heldFor(owner) },
   step: { names: ['paso', 'step'], es: 'por dónde va de su lista', en: 'how far through its list it is', get: (rt, owner) => rt.seq(owner).i },
   steps: { names: ['pasos', 'steps'], es: 'cuánto mide su lista', en: 'how long its list is', get: (rt, owner) => rt.seq(owner).n },
+  width: { names: ['ancho', 'width'], es: 'metros de página que se ven a lo ancho', en: 'metres of page that show across', get: (rt) => rt.span().w },
+  height: { names: ['alto', 'height'], es: 'metros de página que se ven a lo alto', en: 'metres of page that show down', get: (rt) => rt.span().h },
+  page: { names: ['pagina', 'página', 'page'], es: 'qué página es esta (la primera es 1)', en: 'which page this is (the first is 1)', get: (rt) => rt.pages().at },
+  pages: { names: ['paginas', 'páginas', 'pages'], es: 'cuántas páginas tiene el juego', en: 'how many pages the game has', get: (rt) => rt.pages().n },
+  touch: { names: ['tactil', 'táctil', 'touch'], es: '1 si lo último que tocó la página fue un dedo, 0 si fue el ratón', en: '1 when what last pressed the page was a finger, 0 when it was the mouse', get: (rt) => (rt.touch() ? 1 : 0) },
   texts: { names: ['textos', 'texts'], es: 'cuántos textos se ven en la página', en: 'how many texts show on the page', get: (rt) => rt.count() }
 };
 const BUILT = new Map(Object.values(BUILTINS).flatMap(b => b.names.map(n => [n, b])));
+// what a sum reads of a text with de("its name", "what") — de("", …) is the text the rule is on: anything `set`
+// changes that is a number, and how it is laid out now
+export const MEASURES = {
+  boxw: { names: ['anchura', 'boxwidth'], es: 'lo que mide de ancho, en metros', en: 'how wide it is, in metres', get: z => z.w },
+  boxh: { names: ['altura', 'boxheight'], es: 'lo que mide de alto, en metros', en: 'how tall it is, in metres', get: z => z.h },
+  lines: { names: ['lineas', 'líneas', 'lines'], es: 'cuántas líneas ocupa', en: 'how many lines it takes', get: z => z.lines }
+};
+const MEASURED = new Map(Object.values(MEASURES).flatMap(b => b.names.map(n => [n, b])));
+const PROP_BY_NAME = new Map([...Object.values(PROPS).flatMap(P => [[P.es, P], [P.en, P]]), ...Object.entries(PROPS).map(([k, P]) => [k.toLowerCase(), P])]);
 
 // ── when a rule runs ──
 // scope: whose rules may use it ('part', 'page' or 'any'). pointer: told by the screen (press, release, tap).
@@ -124,6 +154,8 @@ export const EVENTS = {
   away: { es: 'cuando el dedo se aleja a más de {dist} m', en: 'when the finger goes further than {dist} m', scope: 'part', fields: [F('dist', 'number', 1, { min: 0, unit: 'm' })],
     poll: (q, w, st) => edge(st, q.pointerDist() <= q.N(w.dist, 1), false) },
   out: { es: 'al salir de la pantalla', en: 'when it leaves the screen', scope: 'part', fields: [], poll: (q, w, st) => edge(st, q.outside()) },
+  screen: { es: 'al empezar y cuando cambia la pantalla', en: 'at the start and when the screen changes', scope: 'any', fields: [],
+    poll: (q, w, st) => { const v = q.span(), sig = v.w.toFixed(3) + 'x' + v.h.toFixed(3), changed = st.sig !== sig; st.sig = sig; return changed; } },
   when: { es: 'cuando {test}', en: 'when {test}', scope: 'any', fields: [F('test', 'test', 'puntos >= 10')], poll: (q, w, st) => edge(st, q.T(w.test)) },
   message: { es: 'al oír {name}', en: 'when it hears {name}', scope: 'any', fields: [F('name', 'word', 'aviso')] }
 };
@@ -134,7 +166,8 @@ export const EVENTS = {
 export const STOP = Symbol('stop');
 const BY = { word: /\s+/, line: /\n+/, letter: '' }, JOIN = { word: ' ', line: '\n', letter: '' };
 const pieces = (text, by) => (by === 'letter' ? Array.from(text) : String(text).split(BY[by] || BY.word).filter(s => s !== ''));
-const WAVES = ['sine', 'triangle', 'sawtooth'];
+const WAVES = ['sine', 'triangle', 'sawtooth', 'square'], FADES = ['out', 'line', 'pluck', 'flat'];
+const WAVE_ES = { sine: 'suave', triangle: 'hueca', sawtooth: 'áspera', square: 'cuadrada' }, WAVE_EN = { sine: 'soft', triangle: 'hollow', sawtooth: 'rough', square: 'square' };
 export const ACTIONS = {
   // — the text itself —
   text: { es: 'que {target} diga {text}', en: 'make {target} say {text}', group: 'text', fields: [TARGET, F('text', 'text', 'hola')],
@@ -152,18 +185,20 @@ export const ACTIONS = {
         q.i++;
       }
     } },
+  rewind: { es: '{target} vuelve al principio de su lista', en: '{target} goes back to the start of its list', group: 'text', fields: [TARGET],
+    run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.seq(id).i = 0; } },
   // — how it looks and where it is —
   set: { es: 'poner {prop} de {target} a {value} en {s} s', en: 'set {prop} of {target} to {value} over {s} s', group: 'look',
-    fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS],
-    run(ctx, a) { const P = PROPS[a.prop]; if (P) for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.cast(P, a.value), ctx.N(a.s)); } },
+    fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS, CURVE],
+    run(ctx, a) { const P = PROPS[a.prop]; if (P) for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.cast(P, a.value), ctx.N(a.s), a.curve); } },
   add: { es: 'sumar {by} a {prop} de {target} en {s} s', en: 'add {by} to {prop} of {target} over {s} s', group: 'look',
-    fields: [F('by', 'number', 1), F('prop', 'choice', 'x', { options: Object.keys(PROPS).filter(k => PROPS[k].kind === 'number'), from: 'PROPS' }), TARGET, SECONDS],
-    run(ctx, a) { const P = PROPS[a.prop]; if (P?.kind === 'number') for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.rt.aim(id, a.prop) + ctx.N(a.by), ctx.N(a.s)); } },
+    fields: [F('by', 'number', 1), F('prop', 'choice', 'x', { options: Object.keys(PROPS).filter(k => PROPS[k].kind === 'number'), from: 'PROPS' }), TARGET, SECONDS, CURVE],
+    run(ctx, a) { const P = PROPS[a.prop]; if (P?.kind === 'number') for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.rt.aim(id, a.prop) + ctx.N(a.by), ctx.N(a.s), a.curve); } },
   show: { es: 'mostrar {target}', en: 'show {target}', group: 'look', fields: [TARGET], run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.seen(id, true); } },
   hide: { es: 'esconder {target}', en: 'hide {target}', group: 'look', fields: [TARGET], run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.seen(id, false); } },
   paper: { es: 'poner {prop} de la página a {value} en {s} s', en: 'set the page\'s {prop} to {value} over {s} s', group: 'look',
-    fields: [F('prop', 'choice', 'bg', { options: Object.keys(PAPER), from: 'PAPER' }), F('value', 'number', 0, { byProp: true }), SECONDS],
-    run(ctx, a) { const P = PAPER[a.prop]; if (P) ctx.rt.tween('', a.prop, ctx.cast(P, a.value), ctx.N(a.s)); } },
+    fields: [F('prop', 'choice', 'bg', { options: Object.keys(PAPER), from: 'PAPER' }), F('value', 'number', 0, { byProp: true }), SECONDS, CURVE],
+    run(ctx, a) { const P = PAPER[a.prop]; if (P) ctx.rt.tween('', a.prop, ctx.cast(P, a.value), ctx.N(a.s), a.curve); } },
   // — what it is: still, solid, with weight —
   body: { es: '{target} pasa a ser {kind}', en: '{target} becomes {kind}', group: 'body',
     fields: [TARGET, F('kind', 'choice', 'falls', { options: BODIES, es: { still: 'quieto', solid: 'sólido', falls: 'con peso' }, en: { still: 'still', solid: 'solid', falls: 'with weight' } })],
@@ -178,9 +213,15 @@ export const ACTIONS = {
   remove: { es: 'quitar {target}', en: 'remove {target}', group: 'body', fields: [TARGET], run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.remove(id); } },
   // — sound —
   tone: { es: 'sonar a {hz} Hz durante {s} s', en: 'sound {hz} Hz for {s} s', group: 'sound',
-    fields: [F('hz', 'number', 440, { min: 20, max: 8000, unit: 'Hz' }), F('s', 'number', 0.15, { min: 0.01, max: 8, unit: 's' }), F('wave', 'choice', 'sine', { options: WAVES, es: { sine: 'suave', triangle: 'hueca', sawtooth: 'áspera' }, en: { sine: 'soft', triangle: 'hollow', sawtooth: 'rough' } }),
-      F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' }), F('slide', 'number', 0, { unit: 'Hz', es: 'sube o baja', en: 'slides by' })],
-    run(ctx, a) { ctx.io.tone({ hz: clamp(ctx.N(a.hz, 440), 20, 8000), s: clamp(ctx.N(a.s, 0.15), 0.01, 8), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1), slide: ctx.N(a.slide) }); } },
+    fields: [F('hz', 'number', 440, { min: 20, max: 12000, unit: 'Hz' }), F('s', 'number', 0.15, { min: 0.01, max: 20, unit: 's' }), F('wave', 'choice', 'sine', { options: WAVES, es: WAVE_ES, en: WAVE_EN }),
+      F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' }), F('slide', 'number', 0, { unit: 'Hz', es: 'sube o baja', en: 'slides by' }),
+      F('fade', 'choice', 'out', { options: FADES, es: { out: 'se apaga', line: 'baja en línea recta', pluck: 'pellizco', flat: 'igual todo el rato' }, en: { out: 'dies away', line: 'falls in a straight line', pluck: 'plucked', flat: 'the same all along' } }),
+      F('after', 'number', 0, { min: 0, unit: 's', es: 'empieza al cabo de', en: 'starts after' })],
+    run(ctx, a) { ctx.io.tone({ hz: clamp(ctx.N(a.hz, 440), 20, 12000), s: clamp(ctx.N(a.s, 0.15), 0.01, 20), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1), slide: ctx.N(a.slide), fade: FADES.includes(a.fade) ? a.fade : 'out', after: Math.max(0, ctx.N(a.after)) }); } },
+  hum: { es: 'mantener un tono de {hz} Hz', en: 'hold a tone at {hz} Hz', group: 'sound',
+    fields: [F('hz', 'number', 220, { min: 20, max: 12000, unit: 'Hz' }), F('wave', 'choice', 'sine', { options: WAVES, es: WAVE_ES, en: WAVE_EN }), F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' })],
+    run(ctx, a) { ctx.io.hum?.(ctx.self || '', { hz: clamp(ctx.N(a.hz, 220), 20, 12000), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1) }); } },
+  hush: { es: 'callar el tono', en: 'let the tone go', group: 'sound', fields: [], run(ctx) { ctx.io.hum?.(ctx.self || '', null); } },
   sound: { es: 'sonar {name}', en: 'play {name}', group: 'sound', fields: [F('name', 'choice', 'click', { options: [], from: 'SOUNDS' }), F('vol', 'number', 1, { min: 0, max: 1, es: 'volumen', en: 'volume' }), F('pitch', 'number', 0, { unit: 'Hz', es: 'tono', en: 'pitch' })],
     run(ctx, a) { ctx.io.sound(String(a.name || 'click'), { volume: clamp(ctx.N(a.vol, 1), 0, 1), pitch: ctx.N(a.pitch) || undefined }); } },
   // — numbers the game keeps —
@@ -215,7 +256,6 @@ export const TARGETS = { '': { es: 'este texto', en: 'this text' }, '@other': { 
 export const newBlock = type => { const A = ACTIONS[type]; return A ? { type, ...Object.fromEntries(A.fields.map(f => [f.key, structuredClone(f.def)])) } : null; };
 export const newRule = (type = 'tap') => { const E = EVENTS[type]; return E ? { when: { type, ...Object.fromEntries(E.fields.map(f => [f.key, structuredClone(f.def)])) }, do: [] } : null; };
 
-const ease = u => u * u * (3 - 2 * u);
 const MAX_OPS = 20000, MAX_PARTS = 400;
 
 export function createRules(io) {
@@ -226,8 +266,9 @@ export function createRules(io) {
   const seqs = new Map();       // part → { i, n }: where its `next` is
   const written = new Map();    // part → the text it started with
   const presses = new Map();    // pointer → { part, t }
-  let time = 0, dt = 1 / 60, ops = 0, moved = null;
+  let time = 0, dt = 1 / 60, ops = 0, moved = null, tickNo = 0; // tickNo: the tick under way (what starts in it does not also move on in it)
 
+  let ticking = false;
   const rulesOf = owner => (owner === PAGE ? io.pageRules() : io.rulesOf(owner)) || [];
   const mem = (owner, n) => { const k = owner + '|' + n; let m = memory.get(k); if (!m) memory.set(k, m = {}); return m; };
   const seq = id => { let s = seqs.get(id); if (!s) seqs.set(id, s = { i: 0, n: 0 }); return s; };
@@ -236,17 +277,29 @@ export function createRules(io) {
     get time() { return time; },
     seq, heldFor: owner => Math.max(0, heldFor(owner)),
     count: () => io.ids().filter(id => shown(io.part(id))).length,
+    // how much of the page shows, in its metres
+    span: () => { const v = io.view(); return { w: v.x1 - v.x0, h: v.y1 - v.y0 }; },
+    pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()),
+    // what a sum reads of a text: de("name", "what")
+    of(id, what) {
+      const c = io.part(id); if (!c?.ttText) return 0;
+      const name = String(what).trim().toLowerCase(), M = MEASURED.get(name);
+      if (M) { const z = io.size?.(id) || { w: num(c.box?.width), h: num(c.box?.height), lines: 1 }, k = M === MEASURES.lines ? 1 : num(c.transform?.scale, 1); return M.get(z) * k; }
+      const P = PROP_BY_NAME.get(name); if (!P) return 0;
+      const v = P.get(c, io);
+      return typeof v === 'number' ? v : v === true ? 1 : typeof v === 'string' ? v : 0;
+    },
     // a text as it reads in the page's language ({ es, en } texts)
     str: v => (v && typeof v === 'object' ? toText(v[io.lang] ?? v.es ?? v.en ?? '') : toText(v ?? '')),
     written: id => { if (!written.has(id)) written.set(id, rt.str(io.part(id)?.ttText?.text)); return written.get(id); },
     // a value on its way: where it will end (so two `add`s in a row add up)
     aim(id, prop) { const t = tweens.get(id + '|' + prop); if (t) return t.to; const c = io.part(id); return c ? PROPS[prop].get(c, io) : 0; },
-    tween(id, prop, to, s) {
+    tween(id, prop, to, s, curve) {
       const page = id === PAGE, P = page ? PAPER[prop] : PROPS[prop], c = page ? null : io.part(id);
       if (!P || (!page && !c) || to === undefined) return;
       const key = id + '|' + prop, slow = s > 0 && (P.kind === 'number' || P.kind === 'color');
       if (!slow) { tweens.delete(key); if (page) P.set(io, to); else P.set(c, to, io); return; }
-      tweens.set(key, { id, prop, from: page ? P.get(io) : P.get(c, io), to, t: 0, dur: s });
+      tweens.set(key, { id, prop, from: page ? P.get(io) : P.get(c, io), to, t: 0, dur: s, ease: easeOf(curve), born: ticking ? tickNo : -1 });
     },
     // shown or not: a hidden text is not drawn, not pressed and not in anybody's way
     seen(id, yes) {
@@ -278,7 +331,7 @@ export function createRules(io) {
       io.remove(id);
       for (const k of [...tweens.keys()]) if (k.startsWith(id + '|')) tweens.delete(k);
       for (const r of [...runs]) if (r.owner === id) runs.delete(r);
-      seqs.delete(id); written.delete(id);
+      seqs.delete(id); written.delete(id); io.hum?.(id, null);
     },
     send(name) { if (name) emit('message', [PAGE, ...io.ids()], null, w => String(w.name || '') === name); },
     go(to) { moved = to; runs.clear(); },
@@ -286,7 +339,7 @@ export function createRules(io) {
   };
 
   // what a sum reads: the game's variables, then the names every page has
-  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random });
+  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what) });
 
   function ctxOf(owner, extra) {
     const scope = scopeOf(owner), self = owner === PAGE ? null : owner;
@@ -327,7 +380,7 @@ export function createRules(io) {
   function fire(owner, n, rule, extra) {
     const m = mem(owner, n);
     if (m.run && runs.has(m.run)) return false;
-    const run = { steps: steps(rule.do, ctxOf(owner, extra)), wait: 0, owner };
+    const run = { steps: steps(rule.do, ctxOf(owner, extra)), wait: 0, owner, born: ticking ? tickNo : -1 };
     m.run = run; runs.add(run);
     advance(run);
     return true;
@@ -346,7 +399,7 @@ export function createRules(io) {
     const mine = () => (box === undefined ? (box = c ? boxOf(c) : null) : box);
     return {
       dt, time, N: (v, d = 0) => numOf(v, scope, d), T: v => truth(value(v, scope)),
-      held: () => heldFor(owner),
+      held: () => heldFor(owner), span: () => rt.span(),
       pointerDist() { const B = mine(); if (!B || !shown(c)) return Infinity; let d = Infinity; for (const p of io.pointers()) d = Math.min(d, distToBox(B, p.x, p.y)); return d; },
       touching(which) {
         const B = mine(), out = new Set();
@@ -360,14 +413,15 @@ export function createRules(io) {
 
   function start() {
     memory.clear(); runs.clear(); tweens.clear(); seqs.clear(); written.clear(); presses.clear();
-    time = 0; moved = null;
+    time = 0; moved = null; ticking = false;
+    io.hum?.(null, null); // (a page that starts is silent)
     for (const id of io.ids()) rt.written(id);
     ops = 0;
     emit('start', [PAGE, ...io.ids()]);
   }
   function tick(step = 1 / 60) {
     if (moved) { const to = moved; moved = null; return to; } // asked by a tap since the last tick
-    dt = step; time += dt; ops = 0;
+    dt = step; time = Math.round((time + dt) * 1e9) / 1e9; ops = 0; tickNo++; ticking = true; // (132 ticks are 2.2 s, not a hair less)
     // what happens by itself: clocks, a finger near, texts that meet, sums that come true
     for (const owner of [PAGE, ...io.ids()]) {
       const rules = rulesOf(owner);
@@ -380,16 +434,20 @@ export function createRules(io) {
       }
     }
     // rules that were waiting
-    for (const run of [...runs]) { if (!runs.has(run)) continue; run.wait -= dt; if (run.wait <= 1e-9) advance(run); }
+    // (a rule that began in this tick has waited nothing yet; a value sent on its way in it has not moved yet:
+    // what a tick leaves is the page at that instant)
+    for (const run of [...runs]) { if (!runs.has(run) || run.born === tickNo) continue; run.wait -= dt; if (run.wait <= 1e-9) advance(run); }
     // values on their way
     for (const [key, t] of tweens) {
       const page = t.id === PAGE, P = page ? PAPER[t.prop] : PROPS[t.prop], c = page ? null : io.part(t.id);
       if (!page && !c) { tweens.delete(key); continue; }
+      if (t.born === tickNo) continue;
       t.t += dt;
-      const u = ease(Math.min(1, t.t / t.dur)), v = P.kind === 'color' ? t.from.map((f, i) => f + (num(t.to[i], 1) - f) * u) : t.from + (t.to - t.from) * u;
+      const u = t.ease(Math.min(1, t.t / t.dur)), v = P.kind === 'color' ? t.from.map((f, i) => f + (num(t.to[i], 1) - f) * u) : t.from + (t.to - t.from) * u;
       if (page) P.set(io, v); else P.set(c, v, io);
       if (t.t >= t.dur) tweens.delete(key);
     }
+    ticking = false;
     const to = moved; moved = null;
     return to; // a page to go to, or null
   }
@@ -407,6 +465,8 @@ export function createRules(io) {
     send: name => rt.send(name),
     // what a sum reads on this page, for a text (or the page: '') — a text written with {sums} shows them live
     scope: scopeOf,
+    // does this text answer a finger? (the pointer says so over it)
+    answers,
     debug: () => ({ time: +time.toFixed(3), runs: runs.size, tweens: tweens.size, presses: presses.size, seqs: Object.fromEntries(seqs), vars: { ...io.vars } })
   };
 }

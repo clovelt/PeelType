@@ -1,15 +1,8 @@
 // examples.js — small games that come with todo tipo: what a new person opens first, and what the tests play.
 // Each is a function of a measure (js/tt/text-part.js measurer) that returns a game document (js/tt/doc.js).
 // Between them they use every kind of part and most of the blocks (js/tt/rules.js).
-import { newGame, withPart, textPart, withBody, withDraggable, withDrag, withTitle, withPageRules, withGravity, withWalls, withVars, withPageLook, addPage } from './doc.js';
-import { fitBox } from './text-part.js';
-
-// a page of parts: [id, components, rules?] with their boxes fitted
-const put = (doc, page, measure, parts) => parts.reduce((d, [id, c, rules]) => withPart(d, page, id, fitBox(rules?.length ? { ...c, ttBlocks: { rules } } : c, measure)), doc);
-const when = (type, ...blocks) => ({ when: typeof type === 'string' ? { type } : type, do: blocks });
-const B = (type, fields = {}) => ({ type, ...fields });
-// pages p1…pn of a new game
-const pages = n => { let doc = newGame(); for (let i = 1; i < n; i++) doc = addPage(doc).doc; return doc; };
+import { newGame, textPart, withBody, withDraggable, withDrag, withTitle, withPageRules, withGravity, withWalls, withVars, withPageLook } from './doc.js';
+import { put, when, B, pages } from './make.js';
 
 export const EXAMPLES = {
   // every kind of part once: still, solid, falling, taken with a finger

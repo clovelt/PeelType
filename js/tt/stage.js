@@ -17,10 +17,11 @@ import { createLetterWorld } from '../letter-world.js';
 import { createBodyHost } from '../body-host.js';
 import { pickLayout, stageFit, resolveWorld, drawEntityMat, matMul, pickText } from '../world-doc.js';
 import { pointInColliders } from '../body-systems.js';
-import { createTextDraw } from './text-draw.js';
-import { layoutText, measurer, cssColor, boxFor, NOMINAL } from './text-part.js';
+import { createTextDraw, MOVING, SIZED, REST } from './text-draw.js';
+import { layoutText, footOf, pageLine, measurer, cssColor, cssColorA, boxFor, NOMINAL } from './text-part.js';
 import { pageLook, entitiesOf } from './doc.js';
 import { freshId } from '../draw-edits.js';
+import { EASES } from './ease.js';
 
 const TICK = 60, SUBSTEPS = 32; // the draw engine's own step
 const TAP_MS = 450, TAP_PX = 10;
@@ -39,6 +40,11 @@ function shuffled(L, now) {
   return L.perm;
 }
 
+// a text that sways: at phase p (0 to 1) of a sway, how far to one side (-1 to 1): out, across and back, each
+// stretch eased as a web page eases its animations
+const cssEase = EASES.ease;
+const swayAt = p => (p < 0.25 ? -cssEase(p / 0.25) : p < 0.75 ? -1 + 2 * cssEase((p - 0.25) / 0.5) : 1 - cssEase((p - 0.75) / 0.25));
+
 export function createStage(host, opts = {}) {
   const on = opts.on || {};
   let doc = opts.doc || null, pageId = opts.page || doc?.root || null, playing = opts.playing !== false, lang = opts.lang === 'en' ? 'en' : 'es';
@@ -46,8 +52,8 @@ export function createStage(host, opts = {}) {
   let raf = 0, last = performance.now(), acc = 0, tickNo = 0, frames = 0;
   let editView = null, unseen = null, dirty = true;
   // how the page looks now: its own look when it starts, then whatever the blocks make of it
-  const look = { bg: '#ffffff', ink: '#000000', shake: 0 };
-  let shownBg = '';
+  const look = { bg: '#ffffff', ink: '#000000', shake: 0, cursor: 'show' };
+  let shownBg = '', shownCursor = null, hover = null, finger = false; // hover: the text under the mouse; finger: the last press was a finger's
 
   const world = createLetterWorld({ gravity: 0, substeps: SUBSTEPS, sleep: false });
   const bodies = createBodyHost({ world, audio: opts.audio || null, onRestart: () => fresh() });
@@ -58,18 +64,21 @@ export function createStage(host, opts = {}) {
 
   // ── letters: measured once per font, laid out once per text ──
   let measure = measurer(document.createElement('canvas').getContext('2d'));
-  const layouts = new Map(); // part id → { sig, layout }
+  const layouts = new Map(); // part id → its letters laid out, with what they were laid out from
   const say = typeof opts.say === 'function' ? opts.say : null;
+  let serial = 0;
   function layoutOf(id, t, c = null) {
-    // what it says now: its text in the page's language, a text with {sums} worked out by whoever runs the blocks
-    const raw = typeof t.text === 'string' ? t.text : pickText(t.text, lang), text = say && playing && raw.includes('{') ? say(id, raw) : raw;
-    const sig = `${text}|${t.size}|${t.font}|${t.weight}|${t.italic}|${t.align}|${t.width}|${t.leading}`;
     let L = layouts.get(id);
-    if (!L || L.sig !== sig) {
-      L = { sig, layout: layoutText(text === t.text ? t : { ...t, text }, measure, lang) };
-      layouts.set(id, L);
+    // what it says now: its text in the page's language, a text with {sums} worked out by whoever runs the blocks
+    const raw = typeof t.text === 'string' ? t.text : pickText(t.text, lang);
+    if (!L || L.raw !== raw) { if (!L) layouts.set(id, L = {}); L.raw = raw; L.sums = raw.includes('{'); L.text = null; }
+    const text = say && playing && L.sums ? say(id, raw) : raw;
+    if (L.text !== text || L.size !== t.size || L.font !== t.font || L.weight !== t.weight || L.italic !== t.italic || L.align !== t.align || L.width !== t.width || L.leading !== t.leading || L.hang !== t.hang) {
+      L.text = text; L.size = t.size; L.font = t.font; L.weight = t.weight; L.italic = t.italic; L.align = t.align; L.width = t.width; L.leading = t.leading; L.hang = t.hang;
+      L.layout = layoutText(text === t.text ? t : { ...t, text }, measure, lang);
+      L.layout.serial = ++serial;
       // the part is picked and collides by its box: it is as big as the text it shows on this screen, with this screen's fonts
-      if (c?.box) { const b = boxFor(L.layout); c.box.width = b.width; c.box.height = b.height; }
+      if (c?.box) { const b = boxFor(L.layout); c.box.width = b.width; c.box.height = b.height; c.box.offset = b.offset; }
     }
     return L.layout;
   }
@@ -93,7 +102,7 @@ export function createStage(host, opts = {}) {
   // the running page has just started: as the document has it
   function fresh() {
     const own = pageLook(doc, pageId);
-    look.bg = own.bg; look.ink = own.ink; look.shake = 0;
+    look.bg = own.bg; look.ink = own.ink; look.shake = 0; look.cursor = own.cursor === 'hand' || own.cursor === 'hide' ? own.cursor : 'show';
     layouts.clear(); pointers.clear(); presses.clear();
     acc = 0; tickNo = 0; dirty = true;
     on.fresh?.();
@@ -101,7 +110,7 @@ export function createStage(host, opts = {}) {
   function resize() {
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3); // (text is drawn at the screen's own pixels, as the page's own is)
     if (nw === W && nh === H && dpr === DPR && built) return true;
     W = nw; H = nh; DPR = dpr;
     const page = doc?.scenes?.[pageId];
@@ -109,6 +118,8 @@ export function createStage(host, opts = {}) {
     layoutName = pickLayout(page.stage, W, H);
     const fit = stageFit(page.stage, layoutName, W, H);
     k = fit.k; ox = fit.ox; oy = fit.oy; dirty = true;
+    // a page of real size (page.tt.fit 'px'): a metre is a hundred px on any screen, the page's middle in the screen's
+    if (page.tt?.fit === 'px') { const sk = Array.isArray(page.stage?.sketch) ? page.stage.sketch : [1000, 1000]; k = 1; ox = (W - sk[0]) / 2; oy = (H - sk[1]) / 2; }
     if (built) { bodies.setStage(k, ox, oy, W, H); return true; } // a new window size: the same parts where they are, seen at the new scale
     return build();
   }
@@ -124,13 +135,24 @@ export function createStage(host, opts = {}) {
     }
     return order;
   }
+  // What each text looked like in the frame before, in the order they are drawn. From it: a frame in which
+  // nothing has changed is not drawn at all (the canvas keeps its picture); a text that is where and as it was
+  // is drawn at rest (sharp, on whole pixels: js/tt/text-draw.js), one that only moves keeps its letters' size.
+  const NV = 17;
+  let plan = [], planN = -1, lastW = 0, lastH = 0, lastInk = '', skipped = 0;
+  const pack = c => Math.round(255 * c[0]) * 65536 + Math.round(255 * c[1]) * 256 + Math.round(255 * c[2]) + Math.round(1000 * num(c[3], 1)) * 16777216;
   function paint() {
     const t0 = performance.now();
     const it = bodies.items(editView)[0];
     if (look.bg !== shownBg) host.style.background = shownBg = look.bg;
-    draw.begin(Math.round(W * DPR), Math.round(H * DPR));
+    // the pointer: hidden when a block says so; a hand over a text that answers a touch
+    const hc = playing && hover ? bodies.scene.entities[hover]?.components : null;
+    const cur = !playing ? '' : look.cursor === 'hide' ? 'none' : look.cursor === 'hand' ? 'pointer' : hc && opts.answers?.(hover) ? (hc.draggable ? 'grab' : 'pointer') : 'default';
+    if (cur !== shownCursor) host.style.cursor = shownCursor = cur;
+    const w = Math.round(W * DPR), h = Math.round(H * DPR), ink = look.ink, now = Math.floor(performance.now() / 90);
+    let n = 0, same = !draw.stale && w === lastW && h === lastH && ink === lastInk && !(look.shake > 0);
     if (it) {
-      const ents = bodies.scene.entities, ink = look.ink, now = Math.floor(performance.now() / 90);
+      const ents = bodies.scene.entities;
       // a page that trembles: the whole picture a little off, anew each frame
       const quake = look.shake > 0 ? look.shake * bodies.pxPerMetre : 0, M = quake ? matMul([1, 0, 0, 1, (Math.random() - 0.5) * 2 * quake, (Math.random() - 0.5) * 2 * quake], it.toPx) : it.toPx;
       for (const id of drawOrder(ents)) {
@@ -139,22 +161,62 @@ export function createStage(host, opts = {}) {
         const alpha = num(c.graphic?.opacity, 1) * num(t.opacity, 1);
         if (!(alpha > 0)) continue;
         const L = layoutOf(id, t, c), m = matMul(M, drawEntityMat(c.transform)), s = L.size / NOMINAL;
-        // the letters' own frame has y down and NOMINAL px a line; the part's has y up and metres
-        const a = m[0] * DPR, b = m[1] * DPR, cc = -m[2] * DPR, d = -m[3] * DPR, e = m[4] * DPR, f = m[5] * DPR;
-        const color = Array.isArray(t.color) ? cssColor(t.color) : ink;
-        // what the blocks do to its letters (js/tt/rules.js PROPS): each trembles, some swap, all spread
         const fx = c.ttFx, sh = fx ? num(fx.shake, 0) : 0, mix = fx ? num(fx.scramble, 0) : 0, wide = 1 + (fx ? num(fx.spacing, 0) : 0);
-        const perm = mix > 0 ? shuffled(L, now) : null;
-        let k = 0;
-        for (const g of L.glyphs) {
-          if (g.space) continue;
-          let x = g.x * wide, y = g.y, ch = g.ch;
-          if (sh > 0) { x += (Math.random() - 0.5) * 2 * sh; y += (Math.random() - 0.5) * 2 * sh; }
-          // (its letters change places among themselves, anew every 90 ms: the same ink, nothing new on the sheet;
-          // at less than 1 only that share of them does)
-          if (perm) { if ((stir(k * 31 + now * 17) & 1023) < mix * 1024) ch = L.pool[perm[k]]; k++; }
-          draw.letter(ch, L.font, color, a * s, b * s, cc * s, d * s, a * x + cc * y + e, b * x + d * y + f, alpha);
+        // the whole text from side to side (a page's own `shake` animation: out, across and back, so many times a second)
+        const sway = fx && num(fx.sway, 0) > 0 ? fx.sway * swayAt((tickNo / TICK * num(fx.swayHz, 10)) % 1) : 0;
+        const glow = num(t.glow, 0) > 0 ? Math.round(t.glow / L.size * NOMINAL * 100) / 100 : 0;
+        const p = plan[n] || (plan[n] = { id: null, v: new Float64Array(NV), was: new Float64Array(NV), state: -1, drawn: -1, level: false, color: '', glowColor: '', L: null });
+        const v = p.was, old = p.v; p.was = old; p.v = v; // (this frame's numbers go where the ones of two frames ago were)
+        // the letters' own frame has y down and NOMINAL px a line; the part's has y up and metres
+        v[0] = m[0] * DPR * s; v[1] = m[1] * DPR * s; v[2] = -m[2] * DPR * s; v[3] = -m[3] * DPR * s; v[4] = m[4] * DPR; v[5] = m[5] * DPR;
+        v[6] = L.serial; v[7] = sh; v[8] = mix; v[9] = mix > 0 ? now : 0; v[10] = wide; v[11] = sway;
+        v[12] = alpha; v[13] = Array.isArray(t.color) ? pack(t.color) : -1; v[14] = glow; v[15] = glow && Array.isArray(t.glowColor) ? pack(t.glowColor) : -1;
+        v[16] = v[0] * v[3] - v[1] * v[2]; // (its size on the screen, squared: a text that only turns keeps it)
+        // as it was? where it is and its letters (0 to 11), then its look (12 to 15)
+        // level: upright and no higher or lower than it was (it may go from side to side)
+        let still = !(sh > 0), sized = true, eq = false, level = still && v[1] === 0 && v[2] === 0 && v[0] > 0 && v[3] > 0;
+        if (p.id === id) { // (a text seen for the first time is drawn at rest)
+          sized = Math.abs(v[16] - old[16]) <= 1e-6 * Math.abs(v[16]);
+          if (level) level = v[0] === old[0] && v[3] === old[3] && v[5] === old[5] && v[6] === old[6];
+          for (let i = 0; still && i < 12; i++) if (v[i] !== old[i]) still = false;
+          eq = still;
+          for (let i = 12; eq && i < 16; i++) if (v[i] !== old[i]) eq = false;
         }
+        p.level = level;
+        if (p.id !== id || v[13] !== old[13] || !p.color) p.color = v[13] < 0 ? '' : cssColor(t.color);
+        if (glow && (p.id !== id || v[15] !== old[15] || v[13] !== old[13] || !p.glowColor)) p.glowColor = Array.isArray(t.glowColor) ? cssColorA(t.glowColor) : p.color;
+        p.id = id; p.L = L; p.state = still ? REST : sized ? SIZED : MOVING;
+        if (!eq || p.drawn !== p.state) same = false;
+        n++;
+      }
+    }
+    if (same && n === planN) { skipped++; return; }
+    planN = n; lastW = w; lastH = h; lastInk = ink;
+    draw.begin(w, h);
+    for (let j = 0; j < n; j++) {
+      const p = plan[j], v = p.v, L = p.L, a = v[0], b = v[1], cc = v[2], d = v[3], e = v[4], f = v[5], sh = v[7], mix = v[8], wide = v[10], sway = v[11], alpha = v[12];
+      // per px of the letters' frame: the transform has the text's size in it, a letter's place is in metres
+      const u = NOMINAL / L.size, ax = a * u, bx = b * u, cx = cc * u, dx = d * u;
+      const perm = mix > 0 ? shuffled(L, now) : null;
+      // the line the letters stand on, below the middle of theirs. A text that is upright and keeps its height
+      // has it where a page would put it at this size (text-part.js pageLine), line by line
+      const foot = footOf(L) * L.size, em = a * NOMINAL / DPR, face = p.level && measure.face ? measure.face(L.font, em) : null;
+      const grid = face ? measure.grid() : 1, pitch = L.leading * em;
+      draw.run(L.font, p.color || ink, a, b, cc, d, p.state, v[14], v[14] ? p.glowColor || ink : '');
+      p.drawn = p.state;
+      let k = 0, line = -1, floor = 0;
+      // what the blocks do to its letters (js/tt/rules.js PROPS): each trembles, some swap, all spread
+      for (const g of L.glyphs) {
+        if (g.space) continue;
+        let x = g.x * wide + sway, y = g.y + foot, ch = g.ch;
+        if (sh > 0) { x += (Math.random() - 0.5) * 2 * sh; y += (Math.random() - 0.5) * 2 * sh; }
+        // (its letters change places among themselves, anew every 90 ms: the same ink, nothing new on the sheet;
+        // at less than 1 only that share of them does)
+        if (perm) { if ((stir(k * 31 + now * 17) & 1023) < mix * 1024) ch = L.pool[perm[k]]; k++; }
+        if (face) {
+          if (g.line !== line) { line = g.line; floor = pageLine((dx * g.y + f) / DPR, pitch, face, grid) * DPR; }
+          draw.put(ch, ax * x + e, floor, alpha);
+        } else draw.put(ch, ax * x + cx * y + e, bx * x + dx * y + f, alpha);
       }
     }
     draw.end();
@@ -178,6 +240,7 @@ export function createStage(host, opts = {}) {
   function down(e) {
     if (!listening()) return;
     on.gesture?.(e); // (sound starts on a touch)
+    finger = e.pointerType === 'touch';
     const q = at(e);
     try { host.setPointerCapture(e.pointerId); } catch (_) {}
     pointers.set(e.pointerId, { id: e.pointerId, ...q, down: true });
@@ -191,6 +254,7 @@ export function createStage(host, opts = {}) {
     if (!listening()) return;
     const p = pointers.get(e.pointerId), q = at(e), pr = presses.get(e.pointerId);
     if (p) { p.x = q.x; p.y = q.y; } else if (e.pointerType === 'mouse') pointers.set(e.pointerId, { id: e.pointerId, ...q, down: false });
+    if (e.pointerType === 'mouse') hover = partAt(q.x, q.y);
     if (pr) pr.moved = Math.max(pr.moved, Math.hypot(q.x - pr.x, q.y - pr.y));
   }
   function up(e) {
@@ -207,7 +271,7 @@ export function createStage(host, opts = {}) {
   host.addEventListener('pointermove', move);
   host.addEventListener('pointerup', up);
   host.addEventListener('pointercancel', up);
-  const leave = e => { if (!pointers.get(e.pointerId)?.down) pointers.delete(e.pointerId); };
+  const leave = e => { if (!pointers.get(e.pointerId)?.down) pointers.delete(e.pointerId); if (e.pointerType === 'mouse') hover = null; };
   host.addEventListener('pointerleave', leave);
   const noMenu = e => { if (playing) e.preventDefault(); };
   host.addEventListener('contextmenu', noMenu);
@@ -219,7 +283,7 @@ export function createStage(host, opts = {}) {
     on.before?.(1 / TICK); // (the blocks: what they change, this tick's physics sees)
     if (!built || bodies.pending) return;
     bodies.tick(1 / TICK, [...pointers.values()]);
-    perf.tick[perf.n % 240] = performance.now() - t0;
+    perf.tick[tickNo % 240] = performance.now() - t0;
     tickNo++;
   }
   function loop(now) {
@@ -250,7 +314,7 @@ export function createStage(host, opts = {}) {
     draw.destroy();
   }
 
-  const mean = a => { const n = Math.min(perf.n, 240); if (!n) return 0; let s = 0; for (let i = 0; i < n; i++) s += a[i]; return s / n; };
+  const mean = (a, count) => { const n = Math.min(count, 240); if (!n) return 0; let s = 0; for (let i = 0; i < n; i++) s += a[i]; return s / n; };
   return {
     destroy,
     // a new document (an edit, an undo): the page builds again as it starts
@@ -266,6 +330,8 @@ export function createStage(host, opts = {}) {
     redraw() { dirty = true; },
     // the page's look as it is now (the blocks change it: js/tt/rules.js PAPER)
     look: () => look,
+    // was the last press a finger's (not the mouse's)?
+    touch: () => finger,
     // every pointer on the page, in its metres
     pointersWorld: () => [...pointers.values()].map(p => ({ ...bodies.toWorld(p.x, p.y), down: p.down })),
     // a new part on the running page (a copy a block makes), and one taken off it
@@ -297,7 +363,7 @@ export function createStage(host, opts = {}) {
     press(x, y, isDown = true) { if (isDown === null) pointers.delete(-1); else pointers.set(-1, { id: -1, x, y, down: isDown }); },
     debug: () => ({
       W, H, DPR, k, page: pageId, playing, built, ticks: tickNo, frames, kind: draw.kind, letters: draw.letters, parts: bodies.count, pxPerMetre: bodies.pxPerMetre,
-      tickMs: +mean(perf.tick).toFixed(3), drawMs: +mean(perf.draw).toFixed(3),
+      tickMs: +mean(perf.tick, tickNo).toFixed(3), drawMs: +mean(perf.draw, perf.n).toFixed(3), skipped,
       poses: Object.fromEntries(Object.entries(bodies.scene.entities).filter(([, e]) => e.components.ttText && e.components.transform).map(([id, e]) => [id, [+e.components.transform.pos.x.toFixed(4), +e.components.transform.pos.y.toFixed(4), +num(e.components.transform.rotation, 0).toFixed(2)]]))
     })
   };

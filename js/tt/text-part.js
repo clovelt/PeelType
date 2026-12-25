@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, leading, opacity, material }
+//   ttText: { text, size, font, weight, italic, color, align, width, leading, hang, opacity, glow, glowColor }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -22,6 +22,7 @@ export const FONTS = {
   mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 };
 export const ALIGNS = ['left', 'center', 'right'];
+export const HANGS = ['middle', 'top', 'bottom']; // what of the text is at the part's own place: its middle, the top of its first line, the bottom of its last
 export const TEXT_SIZE = 0.6;   // metres: a line of a new text is 6% of the page's side
 export const NOMINAL = 100;     // the px size letters are measured and drawn at, before the part's own size
 
@@ -36,8 +37,11 @@ export function normalizeText(raw = {}) {
     color: Array.isArray(t.color) && t.color.length >= 3 ? t.color.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null, // null: the page's ink
     align: ALIGNS.includes(t.align) ? t.align : 'center',
     width: Math.max(0, num(t.width, 0)), // metres a line may be before it wraps (0: only where the text says)
-    leading: clamp(num(t.leading, 1.2), 0.6, 4),
-    opacity: clamp(num(t.opacity, 1), 0, 1)
+    leading: t.leading === 0 ? 0 : clamp(num(t.leading, 1.2), 0.6, 4), // lines apart, in letter sizes; 0: what the face itself says, as a web page spaces its lines
+    hang: HANGS.includes(t.hang) ? t.hang : 'middle',
+    opacity: clamp(num(t.opacity, 1), 0, 1),
+    glow: clamp(num(t.glow, 0), 0, 2), // metres of blur around every letter (0: none)
+    glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null // null: the text's own colour
   };
 }
 export const fontFamily = t => FONTS[t.font] || t.font;
@@ -45,6 +49,8 @@ export const fontFamily = t => FONTS[t.font] || t.font;
 export const fontOf = (t, px = NOMINAL) => `${t.italic ? 'italic ' : ''}${t.weight} ${px}px ${fontFamily(t)}`;
 // [r, g, b, a] (0..1) → a CSS colour
 export const cssColor = c => `rgb(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])})`;
+// the same with its alpha, when it has one below 1
+export const cssColorA = c => (num(c[3], 1) < 1 ? `rgba(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])},${+num(c[3], 1).toFixed(3)})` : cssColor(c));
 export const hexColor = c => '#' + [0, 1, 2].map(i => Math.round(255 * clamp(num(c?.[i], 0), 0, 1)).toString(16).padStart(2, '0')).join('');
 export function parseColor(hex, d = [0, 0, 0, 1]) {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || '').trim());
@@ -57,41 +63,138 @@ const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segme
 export const graphemes = s => (segmenter ? Array.from(segmenter.segment(s), x => x.segment) : Array.from(s));
 
 // a measure for layoutText from a 2D context: (font, ch) → the letter's advance in ems. Kept per font.
+// It also knows what a page's own text knows, so a text is set the way a web page sets it:
+//   measure.pair(font, a, b)  how much closer or further two letters sit than their widths say (kerning), in ems
+//   measure.metrics(font)     { up, down }: how far the face reaches above and below the line its letters stand
+//                             on, in ems. A page puts that reach in the middle of the line, not the em square.
+//   measure.face(font, px)    { line, up, down } in CSS px, asked of the page itself: the space between lines it
+//                             gives that font at that size, and the reach it lays it out with there (a page takes
+//                             them in whole pixels of its own). null where there is no page to ask.
+//   measure.normal(font, px)  that space between lines, in ems
+//   measure.grid()            how many of the page's own pixels a CSS px has: 1, or the screen's (see pageLine)
+// (a measure without them, like the tests', sets letters by their widths alone, in the middle of the line)
 export function measurer(ctx) {
-  const fonts = new Map();
-  return (font, ch) => {
-    let m = fonts.get(font);
-    if (!m) fonts.set(font, m = new Map());
+  const fonts = new Map(), pairs = new Map(), reach = new Map(), faces = new Map();
+  const widths = font => { let m = fonts.get(font); if (!m) fonts.set(font, m = new Map()); return m; };
+  const measure = (font, ch) => {
+    const m = widths(font);
     let w = m.get(ch);
     if (w === undefined) { ctx.font = font; w = ctx.measureText(ch).width / NOMINAL; m.set(ch, w); }
     return w;
   };
+  const page = () => typeof document !== 'undefined' && document.body;
+  const HIDDEN = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;margin:0;padding:0;border:0;line-height:normal';
+  // a string's width as the page sets it, in ems (a canvas does not bring a letter and a space closer; a page does)
+  let ruler = null, ruled = '';
+  const wide = new Map();
+  const onPage = (font, s) => {
+    const key = font + '\u0000' + s;
+    let w = wide.get(key);
+    if (w === undefined) {
+      ruler ||= document.createElement('span');
+      if (ruled !== font) { ruler.style.cssText = HIDDEN; ruler.style.font = font.replace(NOMINAL + 'px', NOMINAL * 10 + 'px'); ruler.style.lineHeight = 'normal'; ruled = font; }
+      ruler.textContent = s;
+      if (!ruler.isConnected) document.body.appendChild(ruler);
+      w = ruler.getBoundingClientRect().width / (NOMINAL * 10);
+      wide.set(key, w);
+    }
+    return w;
+  };
+  measure.pair = (font, a, b) => {
+    let m = pairs.get(font); if (!m) pairs.set(font, m = new Map());
+    const key = a + '\u0000' + b;
+    let k = m.get(key);
+    if (k === undefined) {
+      if ((a === ' ' || b === ' ') && page()) { k = onPage(font, a + b) - onPage(font, a) - onPage(font, b); ruler.remove(); }
+      else { const wa = measure(font, a), wb = measure(font, b); ctx.font = font; k = ctx.measureText(a + b).width / NOMINAL - wa - wb; }
+      if (!(Math.abs(k) >= 1e-4)) k = 0;
+      m.set(key, k);
+    }
+    return k;
+  };
+  measure.metrics = font => {
+    let d = reach.get(font);
+    if (d === undefined) {
+      // (asked at ten times the size: a browser gives these two in whole px)
+      ctx.font = font.replace(NOMINAL + 'px', NOMINAL * 10 + 'px');
+      const m = ctx.measureText('x'), up = m.fontBoundingBoxAscent / (NOMINAL * 10), down = m.fontBoundingBoxDescent / (NOMINAL * 10);
+      d = Number.isFinite(up) && Number.isFinite(down) && up + down > 0 ? { up, down } : { up: 0.8, down: 0.2 };
+      reach.set(font, d);
+    }
+    return d;
+  };
+  // one line of that font at that size, laid out by the page: a mark with no size sits on the line the letters stand on
+  let probe = null, mark = null, word = null;
+  measure.face = (font, px) => {
+    if (!page()) return null;
+    const size = Math.max(1, Math.round(px * 100) / 100), key = font + '|' + size;
+    let f = faces.get(key);
+    if (f === undefined) {
+      if (!probe) {
+        probe = document.createElement('div'); mark = document.createElement('span'); word = document.createTextNode('x');
+        mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        probe.append(mark, word);
+      }
+      probe.style.cssText = HIDDEN; probe.style.font = font.replace(NOMINAL + 'px', size + 'px'); probe.style.lineHeight = 'normal';
+      document.body.appendChild(probe);
+      const range = document.createRange(); range.selectNodeContents(word);
+      const box = probe.getBoundingClientRect(), text = range.getBoundingClientRect(), foot = mark.getBoundingClientRect().bottom;
+      probe.remove();
+      const up = foot - text.top, down = text.height - up;
+      f = box.height > 0 && up > 0 && down >= 0 ? { line: box.height, up, down } : null;
+      if (faces.size > 400) faces.clear();
+      faces.set(key, f);
+    }
+    return f;
+  };
+  measure.normal = (font, px) => { const f = measure.face(font, px); return f ? f.line / Math.max(1, Math.round(px * 100) / 100) : 1.2; };
+  // A page lays itself out in pixels of its own, sixty-four parts to each. Where those are the screen's pixels
+  // a length of 8.9 parts of a CSS px comes back as something that is not a whole number of them.
+  let gridFor = 0, grid = 1;
+  measure.grid = () => {
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio || 1;
+    if (dpr === gridFor || !page()) return grid;
+    const el = document.createElement('div');
+    el.style.cssText = HIDDEN + ';width:10px;height:' + 8.9 / 64 + 'px';
+    document.body.appendChild(el);
+    const parts = el.getBoundingClientRect().height * 64;
+    el.remove();
+    gridFor = dpr; grid = Math.abs(parts - Math.round(parts)) < 1e-3 ? 1 : dpr;
+    return grid;
+  };
+  return measure;
 }
 
-// The letters of a text, laid out: { glyphs: [{ ch, i, x, y, w, line }], width, height, lines } in metres, the
-// block centred on (0, 0), y DOWN (a page's lines go down; the part's own frame has y up: flip when placing).
-// x, y: the middle of each letter. i: its place in the text (graphemes). Spaces are kept (they are letters
-// of the string: a rope of text needs them) but drawn by nobody.
+// The letters of a text, laid out: { glyphs: [{ ch, i, x, y, w, line }], width, height, lines, leading, up, down }
+// in metres, y DOWN (a page's lines go down; the part's own frame has y up: flip when placing), the block's
+// middle on (0, 0) unless the text hangs from its top or bottom. x: the middle of each letter; y: the middle
+// of its line. leading (ems): from one line to the next. up, down (ems): the face's reach above and below the
+// line its letters stand on; footOf() says from them how far below a line's middle that line is, and
+// pageLine() where a page puts it. i: a letter's place in the text (graphemes). Spaces
+// are kept (they are letters of the string: a rope of text needs them) but drawn by nobody.
 // measure(font, ch) → advance in ems; lang picks { es, en } texts.
 export function layoutText(textComp, measure, lang = 'es') {
   const t = normalizeText(textComp), font = fontOf(t), str = pickText(t.text, lang);
-  const maxW = t.width > 0 ? t.width / t.size : Infinity;
+  const maxW = t.width > 0 ? t.width / t.size : Infinity, pair = measure.pair || null;
+  const leading = t.leading > 0 ? t.leading : measure.normal ? measure.normal(font, t.size * 100) : 1.2;
   const lines = [];
-  let line = { glyphs: [], w: 0 }, word = [], wordW = 0, gap = [], gapW = 0, i = 0;
+  let line = { glyphs: [], w: 0 }, word = [], wordW = 0, gap = [], gapW = 0, i = 0, prev = '';
   const endLine = () => { lines.push(line); line = { glyphs: [], w: 0 }; };
-  const put = g => { g.x = line.w + g.w / 2; line.w += g.w; line.glyphs.push(g); };
+  const put = g => { g.x = line.w + g.k + g.w / 2; line.w += g.k + g.w; line.glyphs.push(g); };
   // a word goes on the line with the spaces before it; when it does not fit it starts the next line (the spaces stay behind)
   const flush = () => {
     if (!word.length) return;
-    if (line.glyphs.length && line.w + gapW + wordW > maxW) { gap.forEach(put); gap = []; gapW = 0; endLine(); }
+    if (line.glyphs.length && line.w + gapW + wordW > maxW) { gap.forEach(put); gap = []; gapW = 0; endLine(); wordW -= word[0].k; word[0].k = 0; }
     gap.forEach(put); word.forEach(put);
     word = []; wordW = 0; gap = []; gapW = 0;
   };
   for (const ch of graphemes(str)) {
     const at = i++;
-    if (ch === '\n') { flush(); gap.forEach(put); gap = []; gapW = 0; endLine(); continue; }
-    const w = measure(font, ch), g = { ch, i: at, x: 0, y: 0, w, line: 0, space: ch === ' ' || ch === '\t' };
-    if (g.space) { flush(); gap.push(g); gapW += w; } else { word.push(g); wordW += w; }
+    if (ch === '\n') { flush(); gap.forEach(put); gap = []; gapW = 0; endLine(); prev = ''; continue; }
+    // k: how much closer (or further) it sits to the letter before it than their widths say
+    const w = measure(font, ch), k = pair && prev ? pair(font, prev, ch) : 0, g = { ch, i: at, x: 0, y: 0, w, k, line: 0, space: ch === ' ' || ch === '\t' };
+    if (g.space) { flush(); gap.push(g); gapW += w + k; } else { word.push(g); wordW += w + k; }
+    prev = ch;
   }
   flush(); gap.forEach(put);
   lines.push(line);
@@ -103,18 +206,33 @@ export function layoutText(textComp, measure, lang = 'es') {
     l.ink = end ? l.glyphs[end - 1].x + l.glyphs[end - 1].w / 2 : 0;
     if (l.ink > width) width = l.ink;
   }
-  const height = lines.length * t.leading, glyphs = [];
+  const height = lines.length * leading, glyphs = [];
+  // where the block is from the part's own place (hang), and how far below a line's middle its letters go
+  const top = t.hang === 'top' ? 0 : t.hang === 'bottom' ? -height : -height / 2, face = measure.metrics ? measure.metrics(font) : { up: 0.5, down: 0.5 };
   lines.forEach((l, n) => {
     const x0 = t.align === 'left' ? -width / 2 : t.align === 'right' ? width / 2 - l.ink : -l.ink / 2;
-    const y = (n + 0.5) * t.leading - height / 2;
+    const y = top + (n + 0.5) * leading;
     for (const g of l.glyphs) { g.x = (x0 + g.x) * t.size; g.y = y * t.size; g.w *= t.size; g.line = n; glyphs.push(g); }
   });
-  return { glyphs, width: width * t.size, height: height * t.size, lines: lines.length, font, size: t.size };
+  // cy: the middle of the block, below the part's own place (y down like the letters)
+  return { glyphs, width: width * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down };
+}
+// How far below the middle of its line the line the letters stand on is, in ems, as the face has it.
+export const footOf = layout => (layout.up - layout.down) / 2;
+// Where a page puts the line the letters stand on (CSS px, down), for text that is upright and stays where it
+// is. mid: the middle of the text's line; pitch: from one line to the next; face: { up, down }, the reach the
+// page lays the font out with (measure.face); grid: the page's own pixels in a CSS px (measure.grid).
+// A page gives the letters their reach, puts it in the middle of the line (half of what is left over above
+// it, in whole pixels of its own, the odd one below), and starts it on a whole pixel, a half going down.
+const HALF_UP = 0.5 + 1 / 128; // (and a hair more: what comes here is a sum, not exact)
+export function pageLine(mid, pitch, face, grid = 1) {
+  const over = Math.floor((pitch - face.up - face.down) * grid / 2 + 1e-6) / grid;
+  return Math.floor((mid - pitch / 2 + over) * grid + HALF_UP) / grid + face.up;
 }
 
 // the `box` a text part is picked and collides by: as big as its text (never smaller than a letter)
 export function boxFor(layout, old = null) {
-  return { ...(old || {}), width: Math.max(layout.width, layout.size * 0.3), height: Math.max(layout.height, layout.size * 0.6), offset: { x: 0, y: 0 }, rotation: 0 };
+  return { ...(old || {}), width: Math.max(layout.width, layout.size * 0.3), height: Math.max(layout.height, layout.size * 0.6), offset: { x: 0, y: -(layout.cy || 0) }, rotation: 0 }; // (the part's frame has y up)
 }
 // a text part's components with its box made to fit its text as it is now
 export function fitBox(components, measure, lang = 'es') {

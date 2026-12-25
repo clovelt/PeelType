@@ -7,13 +7,16 @@
 // letter is rasterised at the size it is shown (DPR × any zoom). Letters are cached per font string,
 // colour and scale: pass only colours that stay the same (a colour that changes every frame should
 // keep using fillText). A font that has not loaded yet is drawn with fillText and cached once ready.
-const SHEET = 1024, PAD = 2, MAX_SHEETS = 6;
+// lookup() also gives a letter set a part of a pixel to the right, and a letter's glow alone (its `fx`).
+const SHEET = 1024, PAD = 2, MAX_SHEETS = 6, FAR = 4096;
 
 let beforeSheetWrite = null; // set while a frame gate (below) is holding calls back
 // opts.textRendering: the sheet's canvas textRendering ('geometricPrecision' draws the lighter, unsmoothed weight
 // of macOS page text with -webkit-font-smoothing: antialiased, which the paragraph letters use)
+// opts.textBaseline: what of a letter is at (0, 0): 'middle' (the default: as the games place letters) or
+// 'alphabetic' (the line the letters stand on, as a page places text)
 export function createGlyphAtlas(opts = {}) {
-  const textRendering = opts.textRendering || '';
+  const textRendering = opts.textRendering || '', textBaseline = opts.textBaseline || 'middle';
   const sheets = [];      // { cv, g, x, y, rowH }
   const cache = new Map(); // key → { cv, sx, sy, sw, sh, ox, oy }, null = nothing to draw, false = use fillText
   const ready = new Set(); // font strings known to be loaded
@@ -46,26 +49,41 @@ export function createGlyphAtlas(opts = {}) {
     s.x += w; s.rowH = Math.max(s.rowH, h);
     return at;
   }
-  function make(ch, font, color, shown, turned) {
+  // fx (only for a letter that is not as fillText gives it at a whole pixel):
+  //   fx.dx    the letter drawn that part of a device px to the right (0 to 1): small text that stands still is
+  //            copied to a whole pixel from the cell nearest to where it falls, as sharp as the page's own text
+  //   fx.glow  the cell holds only the letter's glow: a blur of that many px of the font's own size, in `color`
+  //            (a colour with its own alpha); the letter itself is another cell, drawn over it
+  function make(ch, font, color, shown, turned, fx = null) {
     // a turned letter on a 1× screen is drawn at 2× and scaled down, or it comes out ~5% lighter than
     // fillText; upright letters are drawn at their own size (pixel-identical to fillText)
     const scale = turned && shown < 2 ? shown * 2 : shown;
     measure ??= document.createElement('canvas').getContext('2d');
-    measure.font = font; measure.textAlign = 'center'; measure.textBaseline = 'middle';
+    measure.font = font; measure.textAlign = 'center'; measure.textBaseline = textBaseline;
     const m = measure.measureText(ch);
     const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, up = m.actualBoundingBoxAscent, dn = m.actualBoundingBoxDescent;
     if (!(l + r > 0) || !(up + dn > 0)) return null;
-    const ox = Math.ceil(l * scale) + PAD, oy = Math.ceil(up * scale) + PAD; // the letter's origin inside its cell
-    const sw = ox + Math.ceil(r * scale) + PAD, sh = oy + Math.ceil(dn * scale) + PAD;
+    const dx = fx ? Math.min(1, Math.max(0, fx.dx || 0)) : 0, blur = fx && fx.glow > 0 ? fx.glow * scale : 0;
+    const pad = PAD + (blur ? Math.ceil(blur * 1.5) + 1 : 0); // (a blur of b px reaches about 1.5 b)
+    const ox = Math.ceil(l * scale) + pad, oy = Math.ceil(up * scale) + pad; // the letter's origin inside its cell
+    const sw = ox + Math.ceil(r * scale + dx) + pad, sh = oy + Math.ceil(dn * scale) + pad;
     if (sw > SHEET || sh > SHEET) return false; // too big for a sheet: keep using fillText
     beforeSheetWrite?.(); // calls held back so far reach the screen while the sheet is still as they saw it
     const { s, x, y } = place(sw, sh);
     const g = s.g;
-    g.setTransform(scale, 0, 0, scale, x + ox, y + oy);
-    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
-    g.fillText(ch, 0, 0);
+    g.setTransform(scale, 0, 0, scale, x + ox + dx, y + oy);
+    g.font = font; g.textAlign = 'center'; g.textBaseline = textBaseline; g.fillStyle = color;
+    if (blur) {
+      // only the glow lands in the cell: the letter is drawn far outside the sheet and its shadow comes back here
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(x, y, sw, sh); g.clip();
+      g.setTransform(scale, 0, 0, scale, x + ox + dx - FAR, y + oy);
+      g.shadowColor = color; g.shadowBlur = blur; g.shadowOffsetX = FAR; g.shadowOffsetY = 0; g.fillStyle = '#000';
+      g.fillText(ch, 0, 0);
+      g.restore();
+    } else g.fillText(ch, 0, 0);
     s.rows.push(y, y + sh); s.ver++;
-    return { cv: s.cv, s, sx: x, sy: y, sw, sh, ox, oy, k: 1 / scale };
+    return { cv: s.cv, s, sx: x, sy: y, sw, sh, ox, oy, k: 1 / scale, aw: m.width }; // (aw: how far the letter moves the pen, in the font's own px)
   }
 
   // g: the target context (its transform already places and turns the letter); scale: device px per unit;
@@ -73,16 +91,16 @@ export function createGlyphAtlas(opts = {}) {
   function fallback(g, ch, font, color) {
     const tr = g.textRendering;
     if (textRendering) g.textRendering = textRendering;
-    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(ch, 0, 0);
+    g.font = font; g.textAlign = 'center'; g.textBaseline = textBaseline; g.fillStyle = color; g.fillText(ch, 0, 0);
     if (textRendering) g.textRendering = tr;
   }
-  // the sheet cell of a letter: { cv, s (its sheet), sx, sy, sw, sh, ox, oy, k }, null = nothing to draw (a space),
+  // the sheet cell of a letter: { cv, s (its sheet), sx, sy, sw, sh, ox, oy, k, aw }, null = nothing to draw (a space),
   // false = not in a sheet (too big, or its font has not loaded yet: draw it with fillText)
-  function lookup(ch, font, color, scale, turned = false) {
+  function lookup(ch, font, color, scale, turned = false, fx = null) {
     if (!fontReady(font)) return false;
-    const key = font + '|' + color + '|' + scale + (turned ? '|t|' : '|u|') + ch;
+    const key = font + '|' + color + '|' + scale + (turned ? '|t|' : '|u|') + ch + (fx ? '|' + (fx.dx || 0) + '|' + (fx.glow || 0) : '');
     let e = cache.get(key);
-    if (e === undefined) { e = make(ch, font, color, scale, turned); cache.set(key, e); }
+    if (e === undefined) { e = make(ch, font, color, scale, turned, fx); cache.set(key, e); }
     return e;
   }
   function draw(g, ch, font, color, scale, turned = false) {

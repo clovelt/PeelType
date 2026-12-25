@@ -3,8 +3,10 @@
 // It is a prefab document (js/world-doc.js, docs/prefabs-schema.md), the same kind the Objects page runs:
 //   { format, id, name, rev, root, scenes: { pageId: page }, assets, settings: { tt: { v, vars } } }
 // Each scene is a PAGE of the game: one draw scene (page.draw, metres, y up) whose parts are all text
-// (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules }. `root` is the page a
-// game starts on; the pages keep the order they have in `scenes`.
+// (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules, fit }. `root` is the page a
+// game starts on; the pages keep the order they have in `scenes`. page.tt.fit: 'page' (the whole page always
+// shows, as big as the screen lets it) or 'px' (a metre is a hundred px on every screen, the page's middle in
+// the screen's: what a web page does). settings.tt.rules: the game's own rules, which run on every page.
 // A part's own blocks are its `ttBlocks` component: { rules: [{ when, do }] } (js/tt/rules.js).
 // What todo tipo adds to a part or a page is named tt…: a component the engine may one day call `text` is not ours.
 // Nothing here is new machinery: the engine (js/body-host.js) runs these pages as they are, the part tools
@@ -69,6 +71,8 @@ export const textIds = (doc, pageId) => Object.entries(entitiesOf(doc, pageId)).
 export const partOf = (doc, pageId, id) => entitiesOf(doc, pageId)[id]?.components || null;
 export const partRules = components => (Array.isArray(components?.ttBlocks?.rules) ? components.ttBlocks.rules : []);
 export const vars = doc => (isObj(doc?.settings?.tt?.vars) ? doc.settings.tt.vars : {});
+// the rules that run on every page of the game
+export const gameRules = doc => (Array.isArray(doc?.settings?.tt?.rules) ? doc.settings.tt.rules : []);
 
 // ── writing ──
 export function withPage(doc, pageId, change) {
@@ -107,6 +111,7 @@ export function withWalls(doc, pageId, walls) {
 }
 export const withTitle = (doc, text) => ({ ...doc, name: { ...(isObj(doc.name) ? doc.name : {}), es: text } });
 export const withVars = (doc, v) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION }), vars: v } } });
+export const withGameRules = (doc, rules) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), rules } } });
 
 // the part tools' edit of a page (a patch over its parts, js/draw-edits.js), written into the page itself:
 // a game's pages never carry a patch

@@ -30,6 +30,7 @@ function rgbArr(hex) {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 const TICK = 120, DAMP = 0.97, K = 1.0;
+const SLICE = 12; // ms of settling a frame while the loading screen is up
 const graphemes = text => (typeof Intl !== 'undefined' && Intl.Segmenter
   ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment)
   : Array.from(text));
@@ -107,6 +108,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
 
   let built = false, W = 1, H = 1, VH = 1, DPR = 1, F = 20, U = 1, alive = true, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0;
   const atlas = createGlyphAtlas(); // letters drawn once, then copied (fillText re-rasterised every turned letter every frame: 7.9 ms a frame pulling the strand, CPU 4x slower)
+  let job = null, failed = false; // the strand still settling, over several frames, while the loading screen is up
   let strand = null, cord = null, ptr = null, dark = false, step = 0, offset = 0, offsetTarget = 0, gap0 = 0, gapClose = 0, cordT = -1;
   let ended = false, sw = 0, take = 0, gapeK = 0, solids = null; // how much each mouth has swallowed (px of strand); how open the lips are (0…1)
   const faceTremble = [createTremble(), createTremble()];
@@ -143,11 +145,12 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   const mouthR = () => { const p = toPx(SH.mouthR); return { x: p.x - offset, y: p.y }; };
 
   function build() {
+    built = false; job = null;
     endNight();
     dark = false; ended = false; step = 0; ptr = null; cord = null; cordT = -1; inkCache = null; sw = take = 0; gapeK = 0; solids = null;
     faceTremble.forEach(t => { t.set(0, 0); t.configure({ amplitude: F * 0.15 * cfg.tremble, speed: cfg.trembleSpeed, seconds: cfg.trembleTime }); });
     const a = toPx(SH.mouthL), b = toPx(SH.mouthR), d = Math.hypot(b.x - a.x, b.y - a.y);
-    if (!cfg.text) { strand = null; offset = offsetTarget = 0; return; }
+    if (!cfg.text) { strand = null; offset = offsetTarget = 0; built = true; return; }
     const probe = measure(cfg.text, F);
     const L = probe.glyphs.reduce((s, gl, i, arr) => s + (i ? (arr[i - 1].w + gl.w) / 2 * K : 0), 0);
     // taut to start with: if the poem is shorter than the gap, the faces start that much closer
@@ -157,16 +160,28 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     strand = chainOf(cfg.text, mouthL(), mouthR());
     if (onWorld) { worldString(strand, { gmul: 0.4, iters: 40 }); strand.world.between = () => hitFaces(strand); }
     strand.nodes[0].pin = mouthL(); strand.nodes[strand.nodes.length - 1].pin = mouthR();
-    const settle = n => { sw = eaten(); swallowPins(); for (let k = 0; k < n; k++) stepChain(strand, 0.4, 40, 0.97); };
-    settle(240);
+    // settle before it shows: in one piece, or a slice a frame behind the loading screen
+    job = settleStart();
+    if (!hooks.covered?.()) run();
+  }
+  function* settleStart() {
+    function* settle(n) { sw = eaten(); swallowPins(); for (let k = 0; k < n; k++) { stepChain(strand, 0.4, 40, 0.97); yield; } }
+    yield* settle(240);
     // the letters stretch a little under their weight: see how low it really hangs and take in the difference
     for (let round = 0; round < 3 && sw > 0; round++) {
       const a0 = mouthL(), b0 = mouthR(), want = cfg.startSag * U; let low = 0;
       for (const p of strand.nodes) if (!p.inside) { const t = clamp((p.x - a0.x) / ((b0.x - a0.x) || 1)); low = Math.max(low, p.y - lerp(a0.y, b0.y, t)); }
       if (low <= want + 1) break;
       take += 4 * (low * low - want * want) / (3 * Math.max(1, gap0));
-      settle(160);
+      yield* settle(160);
     }
+    built = true;
+  }
+  // as much of the settling as fits in `ms` (all of it without)
+  function run(ms = Infinity) {
+    const until = performance.now() + ms;
+    while (!job.next().done) if (performance.now() >= until) return;
+    job = null;
   }
   // how much of the strand is in each mouth: all it doesn't need to reach across the gap as it is now
   function eaten() {
@@ -552,8 +567,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     return best;
   }
   cv.addEventListener('pointerdown', e => {
-    if (alive && editTool === 'shape') { editDown(e, local(e)); return; }
-    if (!alive || ptr || ((dark || ended) && !night)) return;
+    if (alive && built && editTool === 'shape') { editDown(e, local(e)); return; }
+    if (!alive || !built || ptr || ((dark || ended) && !night)) return;
     const t = local(e), hit = nearest(t.x, t.y);
     if (!hit) return;
     e.stopPropagation(); e.preventDefault();
@@ -569,7 +584,7 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       if (cv.style.cursor !== c) cv.style.cursor = c;
       return;
     }
-    if (!ptr) { const c = (night || !dark) && nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
+    if (!ptr) { const c = built && (night || !dark) && nearest(t.x, t.y) ? 'grab' : ''; if (cv.style.cursor !== c) cv.style.cursor = c; return; }
     if (e.pointerId !== ptr.id) return;
     if (night) { ptr.at = t; return; }
     ptr.node.held = outside(t.x, t.y);
@@ -598,15 +613,15 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
     if (Math.abs(host.clientHeight - vh) > 1) host.style.height = `${vh}px`;
     const nw = host.clientWidth, nh = host.clientHeight;
     if (nw < 2 || nh < 2) return false;
-    if (nw === W && nh === H && built) return true;
+    if (nw === W && nh === H && (built || job)) return built;
     const kx = nw / W, ky = nh / H;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     U = boxH() / 900;
     F = cfg.fontSize * Math.max(0.6, 1.15 * U);
     if (night && built) { if (ptr) { ptr.node.held = null; ptr = null; } solids = null; layNight(kx, ky); return true; } // the lights stay out
-    build(); built = true;
-    return true;
+    build();
+    return built;
   }
   function frame(now) {
     if (raf) cancelAnimationFrame(raf);
@@ -620,7 +635,9 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       if (!visible) return;
     }
     if (editTool !== 'off' && hooks.isEditor && !hooks.isEditor()) { setEditTool('off'); hooks.onToolOff?.(); } // the editor closed
-    if (!resize()) return;
+    const was = job;
+    try { if (!resize()) { if (job && job === was) run(SLICE); return; } } // (the frame that builds does no settling)
+    catch (e) { job = null; failed = true; throw e; }
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
     if (acc > 3) acc = 0;
@@ -637,6 +654,8 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
   setEditTool(hooks.editTool);
   return {
     destroy, setEditTool,
+    // the loading screen waits for this
+    settling: () => alive && visible && !built && !failed,
     setInk(ink) { INK_S = `rgb(${rgbArr(ink).join(',')})`; },
     get editTool() { return editTool; },
     restart: () => { built = false; resize(); hooks.onRestart?.(); },
@@ -645,11 +664,11 @@ export function createStrandGame(host, rawConfig, hooks = {}) {
       W, H, F, U, step, plucks: cfg.plucks, dark, dance: danY, rot: rot.map(a => a * 180 / Math.PI), offset, offsetTarget, gap0, gapClose, swallowed: sw, gapeK,
       gap: (() => { const a = mouthL(), b = mouthR(); return Math.hypot(b.x - a.x, b.y - a.y); })(),
       cord: cord ? { n: cord.nodes.length, top: cord.top, end: cord.nodes[cord.nodes.length - 1], knob: cord.knob } : null,
-      strand: strand ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
+      strand: strand && built ? strand.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
       night: night ? night.lines.map(s => ({ text: s.glyphs.map(q => q.ch).join(''), left: s.nodes.filter(p => p.pin).length, at: s.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) })) : null,
       pull: cordPull(), aside: aside(), letters: strand?.world ? 'new' : 'old',
       // unrounded, for recorded comparisons
-      at: strand ? strand.nodes.map(p => [p.x, p.y]) : [], cordAt: cord ? cord.nodes.map(p => [p.x, p.y]) : [], nightAt: night ? night.lines.map(s => s.nodes.map(p => [p.x, p.y])) : []
+      at: strand && built ? strand.nodes.map(p => [p.x, p.y]) : [], cordAt: cord ? cord.nodes.map(p => [p.x, p.y]) : [], nightAt: night ? night.lines.map(s => s.nodes.map(p => [p.x, p.y])) : []
     })
   };
 }

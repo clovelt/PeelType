@@ -2335,6 +2335,8 @@ function mountMast() {
   return mastGame;
 }
 state.remountMast = mountMast;
+// The loading screen is still up: Spaghetti and One strand settle their start over several frames behind it.
+const covered = () => { const boot = document.getElementById('bootOverlay'); return Boolean(boot && (!boot.dataset.state || boot.dataset.state === 'wait')); };
 // The spaghetti kitchen (js/pasta.js): faucet, pot, knob, packet and plate, all handled as text. Same layer approach.
 let pastaGame = null;
 function mountPasta() {
@@ -2353,6 +2355,7 @@ function mountPasta() {
     bold: Boolean(pieceConfig.style?.bold),
     layout: () => state.worldEditLayout || null, // the editor's Screen chooser (Objects)
     placing: () => Boolean(state.worldPlacing),   // handles on: no parallax
+    covered,
     isMuted: () => Boolean(globalThis.__tiritaAudioState?.audioMuted),
     armAudio: () => armAudio()
   });
@@ -2373,6 +2376,7 @@ function mountStrand() {
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   strandGame = createStrandGame(layer, cfg, {
     letters: testLetters,
+    covered,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -6376,12 +6380,12 @@ async function performSoftReload() {
 try { restorePeelState(); } catch(e) { console.error("Peel state restoration failed:", e); }
 requestAnimationFrame(render);
 restoreSceneScroll();
-hideBootOverlay();
+hideBootOverlay('', () => state.pastaGame?.settling() || state.strandGame?.settling());
 }
 
 // Fade out the inline boot overlay (tirita.html). On error, keep it with the message
 // instead; a click dismisses it so the debug panel underneath is reachable.
-function hideBootOverlay(errorText = '') {
+function hideBootOverlay(errorText = '', busy = null) {
   const boot = document.getElementById('bootOverlay');
   if (!boot || boot.dataset.state) return;
   if (errorText) {
@@ -6391,12 +6395,20 @@ function hideBootOverlay(errorText = '') {
     boot.addEventListener('click', () => boot.remove(), { once: true });
     return;
   }
-  boot.dataset.state = 'done';
-  // Two frames: let the first scene frame reach the screen before fading.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    boot.classList.add('boot-hide');
-    setTimeout(() => boot.remove(), 600);
-  }));
+  // A game scene still settling its start keeps the loader up, 600 frames at most. ('wait' also stops
+  // the 25 s failsafe in tirita.html: a tab left in the background would come back to no loader.)
+  let left = 600;
+  if (busy?.()) boot.dataset.state = 'wait';
+  const release = () => {
+    if (busy?.() && --left > 0) { requestAnimationFrame(release); return; }
+    boot.dataset.state = 'done';
+    // Two frames: let the first scene frame reach the screen before fading.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      boot.classList.add('boot-hide');
+      setTimeout(() => boot.remove(), 600);
+    }));
+  };
+  release();
 }
 
 initTirita().catch((err) => {

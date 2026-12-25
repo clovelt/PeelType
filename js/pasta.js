@@ -25,7 +25,7 @@
 // sleeps while off-screen.
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
-import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids } from './letter-world.js';
+import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids, sceneSolidsFailed } from './letter-world.js';
 import { createTextWater } from './text-water.js';
 import { normalizeMaterials } from './materials.js';
 import { pickLayout, stageFit, resolveWorld, runConnections, matApply, mergeWorld, validateWorld } from './world-doc.js';
@@ -144,6 +144,8 @@ export function normalizePastaConfig(raw = {}, lang = 'es') {
 
 
 // ── Game ──────────────────────────────────────────────────────────────────────
+const SLICE = 12; // ms of settling a frame while the loading screen is up
+
 export function createPastaGame(host, rawConfig, hooks = {}) {
   let solids = null, things = [], groups = [], pins = []; // the scene's bodies (js/scene-solids.js), what they are, which are joined, their joints
   loadSceneSolids(); // nothing is built until their modules are here
@@ -166,6 +168,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   let W = 1, H = 1, VH = 1, DPR = 1, k = 1, F = 15, ox = 0, oy = 0, built = false;
   let alive = true, paused = false, visible = true, raf = 0, last = performance.now(), acc = 0, sleepTicks = 0, tickNo = 0;
   let parX = 0, parY = 0, parTX = 0, parTY = 0;
+  let job = null, failed = false; // the start still settling, over several frames, while the loading screen is up
   // the prefab document (js/pasta-world.js): the stage, the stove (knob) and the hob (burner) so far
   let doc = null, forcedLayout = null, layoutName = 'wide', ents = new Map(), conns = [], burnerHeat = 0, liq = null, liqText = null, cookTime = 12, wMat = null, spMat = null; // materials: captured at build from each entity
   let wallR = 1, world = null, water = null, pot = null, plate = null, extras = { bodies: [], inks: [], dials: [] }, partInks = [], knob = null, faucet = null, burner = null;
@@ -505,7 +508,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
 
   // ── Build everything ──
   function build() {
-    ptr = null; open = 0; openMax = 0; heat = 0; temp = 0; knobStep = 0; lastDrop = null; drip = { n: 0, t: 0, gap: 0.3 }; spill = { '-1': 0, 1: 0 }; bubbleAcc = 0; rides = []; streamT = 0; steamAcc = 0;
+    built = false; job = null; ptr = null; open = 0; openMax = 0; heat = 0; temp = 0; knobStep = 0; lastDrop = null; drip = { n: 0, t: 0, gap: 0.3 }; spill = { '-1': 0, 1: 0 }; bubbleAcc = 0; rides = []; streamT = 0; steamAcc = 0;
     tickNo = 0; dropSeq = 0; ghosts.clear(); pending = []; steam = []; evapAcc = 0; potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; contact = 1;
     adv = measure('o')[0]?.w || F * 0.6;
     const phone = W < 760 || matchMedia?.('(pointer: coarse)')?.matches;
@@ -545,10 +548,21 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     world.medium = medium;
     // every stitch that goes is a tick; the last one, a rip
     world.onBreak = null;
-    // settle before it shows (nothing tears while it settles)
-    for (let i = 0; i < 220; i++) stepWorld();
+    // settle before it shows: in one piece, or a slice a frame behind the loading screen
+    job = settle();
+    if (!hooks.covered?.()) run();
+  }
+  // (nothing tears while it settles)
+  function* settle() {
+    for (let i = 0; i < 220; i++) { stepWorld(); yield; }
     potV = { x: 0, y: 0 }; potA = { x: 0, y: 0 }; potPrev = { x: pot.g.cx, y: pot.g.cy }; pot.ang0 = pot.g.ang;
     surfS = null; built = true;
+  }
+  // as much of the settling as fits in `ms` (all of it without)
+  function run(ms = Infinity) {
+    const until = performance.now() + ms;
+    while (!job.next().done) if (performance.now() >= until) return;
+    job = null;
   }
   let potPrev = { x: 0, y: 0 };
 
@@ -1185,7 +1199,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     if (nw < 2 || nh < 2) return false;
     // the editor's screen chooser can force a layout (placing the phone's kitchen on a desktop)
     const fl = hooks.layout?.() ?? null, forced = fl === 'wide' || fl === 'tall' || fl === 'low' ? fl : null;
-    if (nw === W && nh === H && built && forced === forcedLayout) return true;
+    if (nw === W && nh === H && (built || job) && forced === forcedLayout) return built;
     forcedLayout = forced;
     W = nw; H = nh; VH = Math.min(vh, H); DPR = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); gate.reset(); // (sizing wipes the canvas)
@@ -1195,7 +1209,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const fit = stageFit(stage, layoutName, W, VH);
     k = fit.k; ox = fit.ox; oy = fit.oy; F = fit.textPx();
     build();
-    return true;
+    return built;
   }
   function loop(now) {
     if (raf) cancelAnimationFrame(raf);
@@ -1208,7 +1222,9 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
       if (++sleepTicks % 30 === 0) { const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; }
       if (!visible) { sfx.loop(sfx.slide, 0); return; }
     }
-    if (!resize()) return;
+    const was = job;
+    try { if (!resize()) { if (job && job === was) run(SLICE); return; } } // (the frame that builds does no settling)
+    catch (e) { job = null; failed = true; throw e; }
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
     if (acc > 3) acc = 0;
@@ -1225,12 +1241,14 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
   const xy = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
   return {
     destroy,
+    // the loading screen waits for this
+    settling: () => alive && visible && !built && !failed && (Boolean(sceneSolids()) || !sceneSolidsFailed()),
     restart: () => { W = 0; resize(); },
     setInk(ink, paper) { INK_S = inkOf(ink, paper); },
     // for the editor's handles: where the kitchen is on screen (x = ox + sketch x · k + parX) and its document
     stage: () => ({ layout: layoutName, k, ox, oy, parX, parY, W, H, doc }),
     // tests: stop the clock, then run exactly n ticks and draw once (same input, same picture)
-    pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
+    pause() { if (job) run(); paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
     step(n = 1) { if (!resize()) return; for (let i = 0; i < n; i++) tick(); draw(); gate.reset(); },
     set(o = {}) { if ('open' in o) open = clamp(o.open); if ('heat' in o) { heat = clamp(o.heat); knob.ang = heat * Math.PI * 1.5; } },

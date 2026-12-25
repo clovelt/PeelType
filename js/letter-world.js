@@ -37,13 +37,15 @@ export const STATIC = 1; // the scenery: every particle whose mask has it hits s
 // A game scene's own solid things (a suitcase, a pot, a plate) are bodies of the body solver: js/scene-solids.js,
 // loaded when such a scene mounts and never on the page's boot path. A load that fails is tried again until
 // it comes (under a new address: a browser may keep a failed import); the scene waits for it.
-let solidsModule = null, solidsLoad = null;
+let solidsModule = null, solidsLoad = null, solidsFailed = false;
+export const sceneSolidsFailed = () => solidsFailed; // a load has failed: nobody should hold the loading screen for them
 export const sceneSolids = () => solidsModule; // null until loaded
 export function loadSceneSolids() {
   return solidsLoad || (solidsLoad = new Promise(done => {
     let tries = 0;
     const attempt = () => import(tries ? `./scene-solids.js?retry=${tries}` : './scene-solids.js').then(m => done(solidsModule = m), e => {
       const wait = Math.min(30, 2 ** tries++);
+      solidsFailed = true;
       console.warn(`the scene's solid bodies did not load (try ${tries}): trying again in ${wait} s. If this goes on, reload the page.`, e);
       setTimeout(attempt, wait * 1000);
     });

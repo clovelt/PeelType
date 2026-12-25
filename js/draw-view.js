@@ -3,12 +3,15 @@
 // kept for the tab (the editor's Undo loads the page again).
 //   Ctrl/Cmd + wheel or a trackpad pinch: zoom at the pointer. Space + drag: pan. Two fingers: both.
 //   The wheel alone (two fingers on a trackpad) pans, once zoomed or where the page has nothing to scroll.
+//   (Safari says a trackpad pinch with its own gesture events: they zoom too.)
+// The page's own text goes with it: dress().
 
 const MIN = 0.2, MAX = 8, KEPT = 'tirita.partsView';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // api: host() → the game's layer or null; on() → the part tools are in use; key() → which page this is;
-// changed() → the view moved; abort() → drop a drag in progress
+// changed() → the view moved; abort() → drop a drag in progress; page() → the element that holds the page's text
+// and the game's layer; dressed() → the page's text has just been zoomed or moved
 export function createDrawView(api) {
   const read = () => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } };
   const FIT = { s: 1, x: 0, y: 0 };
@@ -42,11 +45,13 @@ export function createDrawView(api) {
   /* ----- the gestures ----- */
 
   const local = (e, host) => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const over = e => { const host = api.on() && api.host(); return host && host.contains(e.target) ? host : null; };
+  // on the parts' layer, or on the page's text (not on a field or button of the editor's that stands among it)
+  const onText = t => Boolean(api.page().contains(t) && !t.closest?.('button, a, input, textarea, select, [contenteditable="true"]'));
+  const over = e => { const host = api.on() && api.host(); return host && (host.contains(e.target) || onText(e.target)) ? host : null; };
   const typing = t => Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
   const pressable = t => Boolean(t && /^(BUTTON|SUMMARY|A)$/.test(t.tagName)); // Space is theirs, unless the pointer is on the page
-  let onPage = false;
-  window.addEventListener('pointermove', e => { onPage = Boolean(over(e)); }, { capture: true, passive: true });
+  let onPage = false, pointer = { clientX: 0, clientY: 0 };
+  window.addEventListener('pointermove', e => { onPage = Boolean(over(e)); pointer = e; }, { capture: true, passive: true });
   const covered = () => Boolean(document.querySelector('.ux-modal:not([hidden]), .ux-new-dialog:not([hidden]), .ux-settings-wrap:not([hidden]), .ux-palette-wrap:not([hidden])'));
   const scrolls = () => { const d = document.scrollingElement || document.documentElement; return d.scrollHeight > window.innerHeight + 2; };
 
@@ -126,5 +131,65 @@ export function createDrawView(api) {
   }, { capture: true, passive: false });
   for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, e => { if (e.touches.length < 2) pinch = null; }, true);
 
-  return { matrix, isFit, fit, zoomAt, panBy };
+  // Safari's trackpad pinch: gesture events with a scale, and no ctrl+wheel. (On an iPad they come along with the
+  // touches, which the pinch above already follows: then they are only kept from zooming the whole page.)
+  let gesture = null, fingers = 0;
+  for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, e => { fingers = e.touches.length; }, { capture: true, passive: true });
+  window.addEventListener('gesturestart', e => {
+    gesture = over(e) ? e.scale || 1 : null;
+    if (gesture !== null) e.preventDefault();
+  }, { capture: true, passive: false });
+  window.addEventListener('gesturechange', e => {
+    const host = gesture !== null && api.on() && api.host();
+    if (!host) return;
+    e.preventDefault(); e.stopPropagation();
+    const factor = e.scale / gesture;
+    gesture = e.scale;
+    if (fingers || !(factor > 0) || !Number.isFinite(factor)) return;
+    zoomAt(local(e.clientX || e.clientY ? e : pointer, host), factor);
+  }, { capture: true, passive: false });
+  window.addEventListener('gestureend', e => { if (gesture !== null) e.preventDefault(); gesture = null; }, { capture: true, passive: false });
+
+  /* ----- the page's own text goes with the view ----- */
+
+  // The page takes the view as a CSS transform (the letters are drawn again at the size shown: sharp), and the
+  // game's layer, which draws the view itself, takes it back. Whatever measures the page meanwhile (its walls,
+  // where it stands) is given the box it has untransformed: only the look changes.
+  let worn = null; // { page, layer, s, x, y }: the transform the page wears
+  function bare() {
+    if (!worn) return;
+    const { page, layer } = worn;
+    worn = null;
+    delete page.getBoundingClientRect;
+    for (const el of [page, layer]) { el.style.transform = ''; el.style.transformOrigin = ''; }
+    document.body.classList.remove('dx-viewing');
+  }
+  // layer: the game's; on: the part tools are in use. At 100% with no move nothing at all is worn.
+  function dress(layer, on) {
+    const page = api.page(), wear = on && layer && !isFit() && page.querySelector('.letter');
+    if (worn && (!wear || worn.layer !== layer)) bare();
+    if (!wear) return;
+    const s = view.s, dx = layer.offsetLeft - layer.offsetWidth / 2, dy = layer.offsetTop; // the layer's corner in the page
+    const x = view.x + (1 - s) * dx, y = view.y + (1 - s) * dy, first = !worn;
+    worn = { page, layer, s, x, y };
+    if (first) {
+      page.getBoundingClientRect = () => { const r = Element.prototype.getBoundingClientRect.call(page); return worn ? new DOMRect(r.x - worn.x, r.y - worn.y, r.width / worn.s, r.height / worn.s) : r; };
+      document.body.classList.add('dx-viewing');
+    }
+    page.style.transformOrigin = layer.style.transformOrigin = '0 0';
+    page.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    layer.style.transform = `translateX(-50%) matrix(${1 / s}, 0, 0, ${1 / s}, ${-view.x / s}, ${-view.y / s})`;
+    if (first) api.dressed?.();
+  }
+  window.addEventListener('resize', () => { if (worn) requestAnimationFrame(() => { if (worn) dress(worn.layer, true); }); });
+  // from the untransformed page's corner (client px minus it) to the place in the page itself
+  const toPage = p => (worn ? { x: (p.x - worn.x) / worn.s, y: (p.y - worn.y) / worn.s } : p);
+  // Letters are not dragged or peeled meanwhile (they would not land under the pointer). The part tools' own
+  // sheet takes every press over the page; this stops one on text that the sheet does not reach.
+  for (const type of ['pointerdown', 'mousedown', 'touchstart']) document.addEventListener(type, e => {
+    if (!worn || !worn.page.contains(e.target) || worn.layer.contains(e.target) || !onText(e.target)) return;
+    e.stopPropagation();
+  }, { capture: true, passive: true });
+
+  return { matrix, isFit, fit, zoomAt, panBy, dress, toPage };
 }

@@ -3659,6 +3659,10 @@ body.ux-pfe-open #editorPanel, body.ux-pfe-open #editorUtilityPanel, body.ux-pfe
 .ux-lib.drop { outline: 2px dashed var(--ux-accent, #1f6f52); outline-offset: -4px; }
 .ux-lib-notes { margin: 4px 0 0; padding-left: 16px; font-size: 11px; line-height: 1.35; }
 
+/* the Objects editor zoomed or moved (js/draw-view.js): the page is clipped where it was, so that scaled text makes
+   nothing new to scroll, and the handles that drag paragraphs are away */
+body.dx-viewing { overflow: clip !important; }
+body.dx-viewing .ux-handle-layer, body.dx-viewing .transform-handle, body.dx-viewing .add-paragraph-gizmo, body.dx-viewing .overflow-gizmo, body.dx-viewing .block-gizmo { display: none !important; }
 /* moving letters of the paragraph scenes are drawn here (js/letter-canvas.js); one canvas per stacking level */
 .letter-canvas { position: absolute; left: 0; top: 0; pointer-events: none; display: none; }
 html.over-canvas-letter, html.over-canvas-letter body, html.over-canvas-letter #container { cursor: grab; }

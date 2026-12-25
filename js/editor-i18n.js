@@ -2662,7 +2662,10 @@ Hide while editing ⟶ Ocultar al editar
 It is not drawn while you edit. Play and saved copies still have it. ⟶ No se dibuja mientras editas. Al jugar y en las copias guardadas sigue estando.
 Show ⟶ Mostrar
 Draws it again while you edit. ⟶ La vuelve a dibujar mientras editas.
+Lock ⟶ Bloquear
+Hide ⟶ Ocultar
 Show all ⟶ Mostrar todo
+While the page is zoomed or moved, double-click a paragraph to retype it; it cannot be dragged or resized. Shift+1 goes back to 100%. ⟶ Con la página acercada o movida, haz doble clic en un párrafo para reescribirlo; no se puede arrastrar ni cambiar de tamaño. Shift+1 vuelve al 100 %.
 Unlock all ⟶ Desbloquear todo
 Shows every part hidden while editing. ⟶ Muestra todas las piezas ocultas al editar.
 Every locked part can be picked and dragged again. ⟶ Todas las piezas bloqueadas se pueden coger y arrastrar otra vez.

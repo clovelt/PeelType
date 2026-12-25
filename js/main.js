@@ -2518,7 +2518,7 @@ async function openDrawFile(file) {
   // placements and edits belonged to the page that was open; the same file again keeps them (a scene whose
   // file is not in this browser, e.g. its JSON opened on another computer, gets its file back this way)
   const sameFile = current === 'objects' && pieceConfig?.objects?.source?.store === key;
-  if (!sameFile) delete config.objects.world;
+  if (!sameFile) { delete config.objects.world; delete config.objects.marks; }
   if (current === 'objects' && typeof saveConfigAndReload === 'function') { saveConfigAndReload(config); return true; } // one undo step
   const old = getStoredSceneConfigString('objects'), next = JSON.stringify(config);
   if (old && old !== next) backupToEditorHistory(old);
@@ -2534,7 +2534,7 @@ state.drawFileThere = key => import(`./draw-store.js?v=${_v}`).then(s => s.loadD
 state.saveDrawCopy = kind => {
   const own = objectsGame?.own();
   if (!own) return Promise.resolve(null);
-  return import(`./draw-export.js?v=${_v}`).then(m => m.saveSceneCopy(own, kind, { paper: schemePaper(), lang: storedLocale === 'en' ? 'en' : 'es' }));
+  return import(`./draw-export.js?v=${_v}`).then(m => m.saveSceneCopy(own, kind, { paper: schemePaper(), lang: storedLocale === 'en' ? 'en' : 'es', marks: pieceConfig?.objects?.marks ?? objectsGame.fileMarks() }));
 };
 window.addEventListener('dragover', e => { if (!e.defaultPrevented && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
 window.addEventListener('drop', e => {
@@ -5395,9 +5395,9 @@ function hasCursorForceFields() {
 
 function updateCursorForcePointer(e, dragging = false) {
   if (!hasCursorForceFields()) return;
+  const at = { x: e.clientX - frameViewport.containerLeft, y: e.clientY - frameViewport.containerTop };
   cursorForcePointers.set(e.pointerId, {
-    x: e.clientX - frameViewport.containerLeft,
-    y: e.clientY - frameViewport.containerTop,
+    ...(state.pageViewPoint?.(at) || at), // the Objects editor zoomed: where the pointer is in the page
     dragging: Boolean(dragging || e.buttons)
   });
 }

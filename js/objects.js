@@ -141,6 +141,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   // ── the file's scripts: found, and run only with the person's yes ──
   let code = null, codeOn = false, codeBroken = false; // code: { scripts, bundle, hash }
   let fileScripts; // the opened file's script components, so their fields are known when copies are made again
+  let fileMarks = null; // the parts a saved copy of ours says are locked or hidden in the editor (js/draw-marks.js)
   let starting = 0; // ticks since the scripts were started, while their start is still marked
   const started = () => { if (starting) { starting = 0; startMark(null); } };
   window.addEventListener('pagehide', started);
@@ -161,6 +162,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     try {
       const file = await (cfg.source.url ? fetchDrawFile(cfg.source.url) : loadDrawFile(cfg.source.store));
       fileScripts = file?.scripts;
+      fileMarks = file?.tirita?.marks || null;
       fileFound = scriptsOf(file);
       fileBundle = typeof file?.scriptBundle === 'string' ? file.scriptBundle : '';
     } catch (e) { console.warn('scene scripts:', e); return; }
@@ -363,6 +365,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     // the editor's edits, live: the page builds again with them (the settings are saved by the editor itself)
     setWorld(world) { cfg.world = world && typeof world === 'object' ? world : null; built = false; W = 0; resize(); if (!loading) syncScripts(doc || pageDoc()); },
     world: () => cfg.world,
+    fileMarks: () => fileMarks,
     setInk(v) { ink = v || ink; },
     // for the editor's handles: where the page is on screen (x = ox + sketch x · k) and its document
     stage: () => {

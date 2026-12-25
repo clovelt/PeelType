@@ -172,7 +172,7 @@ export function applySceneQueryOverride(scenePresets) {
   const config = structuredClone(scenePresets[sceneKey].config);
   config.version = scenePresets[sceneKey].config.version;
   // ?draw=empty: the Objects page with no parts on it (and it stays so: stock marks it as emptied by hand)
-  if (params.get('draw') === 'empty' && config.objects) { delete config.objects.world; config.objects.source = null; config.objects.stock = 0; }
+  if (params.get('draw') === 'empty' && config.objects) { delete config.objects.world; delete config.objects.marks; config.objects.source = null; config.objects.stock = 0; }
   const configStr = JSON.stringify(config), existing = getStoredSceneConfigString(sceneKey);
   if (existing && existing !== configStr) backupToEditorHistory(existing);
   persistPieceConfig(configStr, sceneKey);

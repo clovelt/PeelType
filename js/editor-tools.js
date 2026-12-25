@@ -3159,21 +3159,22 @@ function uxDxView(g, key) {
   return item ? uxDx.mods.scenes.sceneView(item, scene || item.root, item.toPx) : null;
 }
 // the patch of one of the page's draw scenes, whole: one undo step
-function uxDxPut(sceneId, patch, name) {
+function uxDxPut(sceneId, patch, name, marks = null) {
   const g = uxDxGame(), M = uxDx.mods;
   if (!g || !M) return;
   const cfg = cfgNow(), gc = cfg[g.key];
   if (!gc) return;
   const world = M.edits.writeDrawPatch(gc.world, sceneId, patch);
   if (world) gc.world = world; else delete gc.world;
+  if (marks) { const was = uxDxAllMarks(), next = marks(was); if (JSON.stringify(next) !== JSON.stringify(was)) uxDxSetMarks(g, gc, next); } // the same step
   commitLive(cfg, name, { restart: false });
   g.inst.setWorld?.(world);
   requestAnimationFrame(() => requestAnimationFrame(uxDxSync));
 }
-// a change made in a view (its own patch)
-function uxDxWrite(key, patch, name) {
+// a change made in a view (its own patch). gone: parts deleted or new, which have no lock or hidden state
+function uxDxWrite(key, patch, name, gone = []) {
   const g = uxDxGame(), view = g && uxDx.mods && uxDxView(g, key);
-  if (view) uxDxPut(view.pageSceneId, uxDx.mods.scenes.wrapPatch(view, patch), name);
+  if (view) uxDxPut(view.pageSceneId, uxDx.mods.scenes.wrapPatch(view, patch), name, gone.length ? m => uxDx.mods.marks.forget(m, view.scene, gone) : null);
 }
 // one change to the scene as it is now (never to a copy read earlier)
 function uxDxChange(key, name, change) {
@@ -3181,20 +3182,58 @@ function uxDxChange(key, name, change) {
   if (sc) uxDxWrite(key, change(sc, uxDx.mods.edits), name);
 }
 /* ----- locked and hidden while editing, and how the page is looked at ----- */
-// which file the page plays: what is locked or hidden, and the view, are remembered for it
+// which file the page plays: the view (and the browser's old locks and eyes) are remembered for it
 const uxDxFileKey = () => { const g = uxDxGame(), src = g && pieceConfig?.[g.key]?.source; return `${sceneKeyNow()}|${new URLSearchParams(location.search).get('draw') || src?.url || src?.store || ''}`; };
-const uxDxMarkKey = (sceneId) => `${uxDxFileKey()}|${sceneId}`;
+// what is locked or hidden, by draw scene: the game's settings, else what the opened file came with
+function uxDxAllMarks() {
+  const g = uxDxGame(), M = uxDx.mods?.marks;
+  return g && M ? M.readMarks(pieceConfig?.[g.key]?.marks ?? g.inst.fileMarks?.()) : {};
+}
+// (an empty one is kept only where the file has marks of its own, which would otherwise come back)
+function uxDxSetMarks(g, gc, marks) {
+  if (Object.keys(marks).length || Object.keys(g.inst.fileMarks?.() || {}).length) gc.marks = marks; else delete gc.marks;
+}
 function uxDxMarks(view) {
   const M = uxDx.mods?.marks;
-  return M && view ? { locked: M.getMarks(uxDxMarkKey(view.scene)).locked, hidden: M.seenFrom(view.scenes, view.scene, uxDxMarkKey, 'hidden') } : null;
+  if (!M || !view) return null;
+  const all = uxDxAllMarks();
+  return { locked: M.getMarks(all, view.scene).locked, hidden: M.seenFrom(view.scenes, view.scene, all, 'hidden') };
 }
+// The browser's own locks and eyes of before are carried into the settings once. It is not an edit: no undo
+// step, and the steps already in the list get them too, so that Undo does not take them away.
+function uxDxCarry(g) {
+  const M = uxDx.mods.marks, old = pieceConfig?.[g.key] && M.takeOld(`${uxDxFileKey()}|`);
+  if (!old) return;
+  flushLiveUndoStep();
+  const source = JSON.stringify(pieceConfig[g.key].source ?? null), id = pieceConfig.id;
+  const add = (str) => {
+    let c = null;
+    try { c = JSON.parse(str); } catch { return str; }
+    const gc = c?.[g.key];
+    if (!gc || c.id !== id || JSON.stringify(gc.source ?? null) !== source) return str;
+    let marks = M.readMarks(gc.marks ?? g.inst.fileMarks?.());
+    for (const sid of Object.keys(old)) for (const kind of M.KINDS) marks = M.setMarks(marks, sid, old[sid][kind] || [], kind, true);
+    gc.marks = marks;
+    return JSON.stringify(c);
+  };
+  const now = persistPieceConfig(add(localStorage.getItem('tirita.pieceConfig') || JSON.stringify(pieceConfig)));
+  pieceConfig[g.key].marks = JSON.parse(now)[g.key].marks;
+  if (currentObjects) currentObjects.marks = structuredClone(pieceConfig[g.key].marks);
+  editorJson.value = JSON.stringify(pieceConfig, null, 2);
+  if (lastUndoPushedStr) lastUndoPushedStr = add(lastUndoPushedStr);
+  const ur = getUndoRedo();
+  saveUndoRedo({ ...ur, past: ur.past.map(add), future: ur.future.map(add) });
+}
+// a place on the screen as a place in a page that is looked at zoomed or moved (js/draw-view.js)
+state.pageViewPoint = p => (uxDx.view ? uxDx.view.toPage(p) : p);
 // the view and the hidden parts go to the running page while the part tools are on, and come off with them
 function uxDxDress(g) {
   if (!g || !uxDx.mods) return;
   g.inst.setView?.(uxDx.on && uxDx.view ? uxDx.view.matrix() : null);
-  const hidden = new Set();
-  if (uxDx.on) for (const item of g.inst.editScenes() || []) for (const id of uxDx.mods.marks.seenFrom(item.scenes, item.root, uxDxMarkKey, 'hidden')) hidden.add(item.prefix + id);
+  const hidden = new Set(), all = uxDx.on ? uxDxAllMarks() : null;
+  if (uxDx.on) for (const item of g.inst.editScenes() || []) for (const id of uxDx.mods.marks.seenFrom(item.scenes, item.root, all, 'hidden')) hidden.add(item.prefix + id);
   g.inst.setHidden?.(hidden);
+  uxDx.view?.dress(document.querySelector(g.layer), uxDx.on);
   const fit = uxToolbar.querySelector('[data-act=fit]');
   if (fit) fit.disabled = !uxDx.on || !uxDx.view || uxDx.view.isFit();
 }
@@ -3203,18 +3242,27 @@ function uxDxMarked() {
   uxDx.edit?.refresh();
   uxDxRender();
 }
+// one undo step of the marks alone (the parts are not touched, so nothing is built again)
+function uxDxMarkStep(change, name) {
+  const g = uxDxGame(), cfg = g && cfgNow(), gc = cfg?.[g.key];
+  if (!gc) return;
+  const was = uxDxAllMarks(), next = change(was);
+  if (JSON.stringify(next) === JSON.stringify(was)) return;
+  uxDxSetMarks(g, gc, next);
+  flushLiveUndoStep();
+  commitLive(cfg, T(name), { restart: false });
+  flushLiveUndoStep(); // its own step, however fast the next one follows
+  uxDxMarked();
+}
 function uxDxMark(ids, kind, on) {
   const g = uxDxGame(), sc = g && uxDxScene(g);
-  if (!sc) return;
-  uxDx.mods.marks.setMarks(uxDxMarkKey(sc.scene), ids, kind, on);
-  uxDxMarked();
+  if (sc) uxDxMarkStep(m => uxDx.mods.marks.setMarks(m, sc.scene, ids, kind, on), kind === 'locked' ? (on ? 'Lock' : 'Unlock') : (on ? 'Hide' : 'Show'));
 }
 function uxDxShowAll(kind) {
   const g = uxDxGame(), sc = g && uxDxScene(g);
   if (!sc) return;
   // (every scene of the file: a part hidden inside a copy comes back too)
-  for (const sceneId of new Set([sc.scene, ...Object.keys(sc.scenes)])) uxDx.mods.marks.clearKind(uxDxMarkKey(sceneId), kind);
-  uxDxMarked();
+  uxDxMarkStep(m => [sc.scene, ...Object.keys(sc.scenes)].reduce((all, sceneId) => uxDx.mods.marks.clearKind(all, sceneId, kind), m), kind === 'hidden' ? 'Show all' : 'Unlock all');
 }
 
 /* ----- scenes inside a scene ----- */
@@ -3253,19 +3301,24 @@ function uxDxMake(ids) {
   if (made.error === 'crossing') return showToast(T('A joint or a wire runs between a chosen part and one that stays: no group was made.'), 5000);
   if (made.error) return;
   const inside = Object.keys(made.patch.scenes?.[sceneId]?.entities || {});
-  uxDx.mods.marks.copyMarks(uxDxMarkKey(sc.scene), uxDxMarkKey(sceneId), inside.map(x => [x, x]));
-  uxDx.mods.marks.forget(uxDxMarkKey(sc.scene), [made.id]);
-  uxDxPut(sc.pageSceneId, made.patch, T(ids.length > 1 ? 'Group parts' : 'Make a scene'));
+  // (locks and eyes go into the new scene with their parts; the copy itself starts with neither)
+  const K = uxDx.mods.marks;
+  uxDxPut(sc.pageSceneId, made.patch, T(ids.length > 1 ? 'Group parts' : 'Make a scene'), m => K.forget(K.copyMarks(m, sc.scene, sceneId, inside.map(x => [x, x])), sc.scene, [...inside, made.id]));
   uxDxChoose([made.id]);
 }
 function uxDxApart(id) {
   const g = uxDxGame(), sc = g && uxDxScene(g);
   const done = sc && uxDx.mods.scenes.takeApart(sc, id);
   if (!done || done.error) return;
-  // (a part may come out under a new name: its lock and hidden state go with it, in the order takeApart made them)
+  // (a part may come out under a new name: its lock and hidden state go with it, in the order takeApart made them.
+  // What held the whole copy holds each of its parts.)
   const inner = sc.entities[id].components.instance.scene, from = Object.keys(sc.scenes[inner]?.entities || {}).filter(x => sc.members[`${id}/${x}`]);
-  uxDx.mods.marks.copyMarks(uxDxMarkKey(inner), uxDxMarkKey(sc.scene), from.map((x, i) => [x, done.ids[i]]));
-  uxDxPut(sc.pageSceneId, done.patch, T('Ungroup'));
+  const K = uxDx.mods.marks;
+  uxDxPut(sc.pageSceneId, done.patch, T('Ungroup'), m => {
+    let next = K.copyMarks(K.forget(m, sc.scene, done.ids), inner, sc.scene, from.map((x, i) => [x, done.ids[i]]));
+    for (const kind of K.KINDS) if (K.getMarks(m, sc.scene)[kind].has(id)) next = K.setMarks(next, sc.scene, done.ids, kind, true);
+    return K.forget(next, sc.scene, [id]);
+  });
   uxDxChoose(done.ids);
 }
 function uxDxRename(sceneId, name) {
@@ -3429,13 +3482,20 @@ function uxDxSync() {
   uxDxAim();
   uxDx.on = on;
   if (uxDx.edit && uxDx.host !== host) { try { uxDx.edit.destroy(); } catch {} uxDx.edit = null; uxDx.host = null; if (uxDx.armed === 'wire') uxDx.armed = null; }
-  if (!g) { uxDx.sel = null; uxDx.armed = null; uxDxRender(); uxRenderToolOpts(); return; }
+  if (!g) { uxDx.sel = null; uxDx.armed = null; uxDx.view?.dress(null, false); uxDxRender(); uxRenderToolOpts(); return; }
   if ((!editorIsOpen() || document.body.classList.contains('ui-hidden')) && !uxDx.edit) return; // nothing to show or pick with the editor shut or hidden
   if (!uxDx.mods) { uxDxLoad().then(uxDxSync).catch(e => console.warn('draw tools:', e)); return; }
+  if (g.inst.debug?.().built) uxDxCarry(g); // (built: the file's own marks are read by then)
   // zoom and pan (js/draw-view.js): made before the tools, so that a pan is heard before they are
   uxDx.view ||= uxDx.mods.view.createDrawView({
     host: () => { const now = uxDxGame(); return now && document.querySelector(now.layer); },
     on: () => uxDx.on && Boolean(uxDx.edit), key: uxDxFileKey,
+    page: () => container,
+    dressed: () => {
+      if (uxDx.said) return;
+      uxDx.said = true;
+      showToast(T('While the page is zoomed or moved, double-click a paragraph to retype it; it cannot be dragged or resized. Shift+1 goes back to 100%.'), 6000);
+    },
     changed: () => { uxDxDress(uxDxGame()); uxDx.edit?.refresh(); },
     abort: () => uxDx.edit?.abort()
   });
@@ -3444,10 +3504,9 @@ function uxDxSync() {
     uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => { const now = uxDxGame(); return now && { editScenes: () => uxDxScenes(now) }; }, api: {
       T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake,
       marks: uxDxMarks, mark: uxDxMark, showAll: uxDxShowAll, snapping: uxDxSnapOn, allWires: uxDxWiresOn,
-      fresh: (view, ids) => uxDx.mods.marks.forget(uxDxMarkKey(view.scene), ids),
       view: () => uxDx.view.matrix(), zoomed: () => !uxDx.view.isFit(), fitPage: () => uxDx.view.fit(), fitKey: () => keyOf('fitPage'), note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last
-      write: (key, patch, name) => { flushLiveUndoStep(); uxDxWrite(key, patch, name); },
+      write: (key, patch, name, gone) => { flushLiveUndoStep(); uxDxWrite(key, patch, name, gone); },
       // the page's own running scene, still while it is edited: a preview is laid on it and taken off again
       live: () => uxDxGame()?.inst.bodies?.().scene,
       // and what a drag shows of the parts meanwhile (null: the drag is over)

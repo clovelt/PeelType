@@ -6,7 +6,7 @@
 //   await saveSceneCopy(own, kind, { paper, lang });    the same, downloaded
 //
 // Only the page's own scene: the opened file with the editor's patch applied, or what was built on the
-// empty page. Scenes placed on the page as prefab copies are not part of it. Nothing here changes the
+// empty page. Locked and hidden parts are in it like any other; which they are goes in `tirita.marks`. Scenes placed on the page as prefab copies are not part of it. Nothing here changes the
 // scene, the stored file or the settings.
 
 import { loadDrawFile, fetchDrawFile, loadSound } from './draw-store.js';
@@ -59,8 +59,17 @@ async function inlineSounds(assets) {
   }
 }
 
+// the locks and eyes (js/draw-marks.js) of the parts the file holds; null when there are none
+function keptMarks(scenes, marks) {
+  const out = {};
+  for (const [sid, sc] of Object.entries(scenes)) for (const [kind, ids] of Object.entries(marks?.[sid] || {})) {
+    const there = (Array.isArray(ids) ? ids : []).filter(id => sc.entities?.[id]);
+    if (there.length) (out[sid] ||= {})[kind] = there;
+  }
+  return Object.keys(out).length ? out : null;
+}
 // the document of the page's own scene, in his layout at his newest version
-export async function sceneDocument(own, { lang = 'en' } = {}) {
+export async function sceneDocument(own, { lang = 'en', marks = null } = {}) {
   const { run, source } = own;
   // the file as it was read: its name and what it carries beside the scenes
   let file = null;
@@ -93,6 +102,9 @@ export async function sceneDocument(own, { lang = 'en' } = {}) {
   }
   await inlineSounds(doc.assets);
   settleInstances(doc);
+  // the one thing of ours, beside his keys, which his player passes over: the parts locked or hidden in the editor
+  const kept = keptMarks(doc.scenes, marks);
+  if (kept) doc.tirita = { marks: kept };
   return doc;
 }
 
@@ -124,10 +136,10 @@ async function picture(canvas, paper) {
 }
 const fileName = name => String(name).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80) || 'scene';
 
-export async function sceneCopy(own, kind, { paper, lang } = {}) {
+export async function sceneCopy(own, kind, { paper, lang, marks } = {}) {
   // the picture first: it is the frame on screen when the entry was chosen
   const png = kind === 'png' ? await picture(own.canvas, paper) : null;
-  const doc = await sceneDocument(own, { lang });
+  const doc = await sceneDocument(own, { lang, marks });
   const blob = png ? await pngWithScene(png, doc) : new Blob([JSON.stringify(doc)], { type: 'application/json' });
   return { name: `${fileName(doc.name)}.${png ? 'png' : 'json'}`, blob, doc };
 }

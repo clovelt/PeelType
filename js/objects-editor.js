@@ -138,8 +138,8 @@ export function renderObjectsEditor(root, cfg, api) {
   }));
   const file = root.querySelector('[data-ob-file]');
   file.addEventListener('change', () => { const f = file.files?.[0]; file.value = ''; if (f) { settleLink(cfg, api); api.onOpen?.(f); } });
-  const close = () => { settleLink(cfg, api); cfg.source = null; delete cfg.world; cfg.stock = 0; changed(); }; // empty by choice: it stays empty
-  const openUrl = url => { settleLink(cfg, api); cfg.source = { url }; cfg.look = 'original'; delete cfg.world; changed(); };
+  const close = () => { settleLink(cfg, api); cfg.source = null; delete cfg.world; delete cfg.marks; cfg.stock = 0; changed(); }; // empty by choice: it stays empty
+  const openUrl = url => { settleLink(cfg, api); cfg.source = { url }; cfg.look = 'original'; delete cfg.world; delete cfg.marks; changed(); };
   root.querySelector('[data-ob-local]')?.addEventListener('change', e => { const url = e.target.value; if (url === '#empty') { if (src) close(); } else if (url && url !== src?.url) openUrl(url); });
   root.querySelectorAll('[data-ob-url]').forEach(b => b.addEventListener('click', () => openUrl(b.dataset.obUrl)));
   // the bar's own actions, for a right click on it and for "More"

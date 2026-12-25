@@ -191,7 +191,8 @@ initPeelModePicker();
 // loose letter, a tie, a stroke or an authoring tool keeps working as before: those start a drag
 // at pointerdown, and a pointer that started a drag never picks.
 function uxPointInContainer(e) {
-  return { x: e.clientX - frameViewport.containerLeft, y: e.clientY - frameViewport.containerTop };
+  const p = { x: e.clientX - frameViewport.containerLeft, y: e.clientY - frameViewport.containerTop };
+  return state.pageViewPoint?.(p) || p; // the Objects editor zoomed or moved
 }
 function uxBlockAtPoint(x, y, pad = 8) {
   let best = -1, bestArea = Infinity;

@@ -11,7 +11,7 @@ export function worldMark(world) {
   for (const c of JSON.stringify(world ?? null)) h = (h * 33 + c.charCodeAt(0)) >>> 0;
   return h.toString(36);
 }
-const untouchedPage = o => Boolean(o) && !o.source && (o.stock === undefined ? !o.world : worldMark(o.world) === o.stock);
+const untouchedPage = o => Boolean(o) && !o.source && !o.marks && (o.stock === undefined ? !o.world : worldMark(o.world) === o.stock);
 
 export function buildExampleScenes(defaultPieceConfig) {
   const scenes = {

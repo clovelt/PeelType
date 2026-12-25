@@ -1853,7 +1853,6 @@ export function createDrawEdit({ host, game, api }) {
     for (const [id, c] of Object.entries(clean)) if (c && s.entities[id]) followDrives(s.entities[id].components, c);
     if (list.some(([, c]) => c !== null && !finite(c))) { console.warn('draw-edit: a number is not finite, nothing written', changes); return false; }
     pending = new Set(Object.keys(clean).filter(id => clean[id] && !s.entities[id]));
-    if (pending.size) api.fresh?.(s, [...pending]);
     let patch = patchMany(s.patch, clean, s.fileEntities);
     for (const [id, a] of drawn) patch = patchSetAsset(patch, id, a, s.fileAssets);
     // a drawing made here that no part shows any more goes too
@@ -1863,7 +1862,8 @@ export function createDrawEdit({ host, game, api }) {
       const was = s.entities[id]?.components.drawing?.asset;
       if (was && !shown.has(was) && !s.fileAssets?.[was] && patch.assets[was]) patch = patchRemoveAsset(patch, was, s.fileAssets);
     }
-    api.write(s.sceneId, patch, name);
+    // (parts made or deleted here carry no lock or hidden state)
+    api.write(s.sceneId, patch, name, [...pending, ...list.filter(([, c]) => c === null).map(([id]) => id)]);
     sync();
     if (ids) select(ids);
     return true;

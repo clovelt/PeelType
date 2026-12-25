@@ -3005,6 +3005,53 @@ Lightness, chroma, hue. ⟶ Claridad, croma y tono.
 Hue, saturation, lightness. ⟶ Tono, saturación y claridad.
 Red, green, blue. ⟶ Rojo, verde y azul.
 Six letters and numbers. ⟶ Seis letras y números.
+Brush ⟶ Pincel
+Drag on the page to paint solid mass; paint that touches a part joins it. Hold Shift (or use a pen’s eraser end) to rub out with the brush’s size. ⟶ Arrastra por la página para pintar masa sólida; la pintura que toca una pieza se une a ella. Con Mayús (o la goma del lápiz) se borra con el tamaño del pincel.
+Brush tool (paint solid mass in the Objects scene) ⟶ Herramienta Pincel (pintar masa sólida en la escena de Objetos)
+Paint here ⟶ Pintar aquí
+Takes the Brush tool: drag on the page to paint solid mass. ⟶ Toma el pincel: arrastra por la página para pintar masa sólida.
+Takes the Brush tool: paint that touches this part is joined to it. ⟶ Toma el pincel: la pintura que toque esta pieza se une a ella.
+Paint ⟶ Pintar
+Marker ⟶ Rotulador
+An even line with round ends. ⟶ Un trazo parejo con las puntas redondas.
+Nib ⟶ Plumilla
+Thins where the stroke goes fast, with short tapers at both ends. ⟶ Se afina donde el trazo va rápido, con un afilado corto en las dos puntas.
+Long brush ⟶ Pincel largo
+Swells and thins a great deal, with a long thinning tail. ⟶ Engorda y adelgaza mucho, con una cola larga que se va afinando.
+Chalk ⟶ Tiza
+Square ends and no smoothing: every shake of the hand shows. ⟶ Puntas cuadradas y sin suavizado: se nota cada temblor de la mano.
+Leaf ⟶ Hoja
+Thin at both ends and full in the middle, however long the stroke. ⟶ Fino en las dos puntas y lleno en el medio, sea cual sea el largo del trazo.
+Thinning ⟶ Adelgazamiento
+How much speed or pressure changes the width. 0: even all along; below 0: faster is thicker. ⟶ Cuánto cambian el grosor la velocidad o la presión. 0: igual en todo el trazo; por debajo de 0: más rápido es más grueso.
+Smoothing ⟶ Suavizado
+How much the edges of the stroke are softened. ⟶ Cuánto se suavizan los bordes del trazo.
+Streamline ⟶ Estabilizado
+How much the stroke is steadied behind the pointer: more leaves out more of the hand’s shake. ⟶ Cuánto se calma el trazo detrás del puntero: más quita más temblor de la mano.
+Taper at the start ⟶ Afilado al principio
+Over how many pixels the start of the stroke thins to a point. 0: none. ⟶ En cuántos píxeles se afina hasta un pico el principio del trazo. 0: nada.
+Taper at the end ⟶ Afilado al final
+Over how many pixels the end of the stroke thins to a point. 0: none. ⟶ En cuántos píxeles se afina hasta un pico el final del trazo. 0: nada.
+Ease in ⟶ Entrada suave
+Ease out ⟶ Salida suave
+Ease in-out ⟶ Entrada y salida suaves
+How thick the brush is, in pixels on the screen at the page’s own size. ⟶ El grosor del pincel, en píxeles de pantalla con la página a su tamaño.
+Brush size ⟶ Tamaño del pincel
+The colour of the paint. Alt (Option) click picks it from the page. ⟶ El color de la pintura. Alt (Opción) clic lo toma de la página.
+More brush settings ⟶ Más ajustes del pincel
+Thinning, smoothing, tapers, ends and pressure. ⟶ Adelgazamiento, suavizado, afilados, puntas y presión.
+Taper the whole stroke from the start ⟶ Afilar todo el trazo desde el principio
+On: the start’s thinning runs over the whole stroke, however long. ⟶ Activado: el afilado del principio recorre todo el trazo, sea cual sea su largo.
+Round start ⟶ Principio redondo
+On: the stroke starts round. Off: it starts flat. ⟶ Activado: el trazo empieza redondo. Desactivado: empieza plano.
+Taper the whole stroke to the end ⟶ Afilar todo el trazo hasta el final
+On: the end’s thinning runs over the whole stroke, however long. ⟶ Activado: el afilado del final recorre todo el trazo, sea cual sea su largo.
+Round end ⟶ Final redondo
+On: the stroke ends round. Off: it ends flat. ⟶ Activado: el trazo acaba redondo. Desactivado: acaba plano.
+How pressure (or speed) turns into width: evenly, slowly at first, slowly at the end, or both. ⟶ Cómo pasa la presión (o la velocidad) a grosor: por igual, despacio al principio, despacio al final, o ambas.
+Easing of pressure ⟶ Curva de la presión
+Pressure from the pen ⟶ Presión del lápiz
+On: a pen’s own pressure sets the width. Off, and always with a mouse or a finger: speed does. ⟶ Activado: la presión del lápiz marca el grosor. Desactivado, y siempre con ratón o dedo: la marca la velocidad.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

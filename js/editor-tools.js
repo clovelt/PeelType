@@ -2690,6 +2690,7 @@ const UX_TOOLS = [
   { id: 'place', icon: 'shapes', label: 'Place', key: 'toolPlace', help: 'Open the library of objects; pick one and click the page to put it there. In games.' },
   { id: 'draw', icon: 'pencil', label: 'Draw', key: 'toolDraw', help: 'Drag on the page to draw a line in ink. The lines are kept in Scene → Ink drawing.',
     parts: 'Drag on the page: what you draw becomes a part that falls and collides. End where you began for a filled shape. With a drawing chosen, you draw on it.' },
+  { id: 'brush', icon: 'brush', label: 'Brush', key: 'toolBrush', partsOnly: true, help: 'Drag on the page to paint solid mass; paint that touches a part joins it. Hold Shift (or use a pen’s eraser end) to rub out with the brush’s size.' },
   { id: 'erase', icon: 'eraser', label: 'Erase', key: 'toolErase', help: 'Click a drawn line, or drag across lines, to remove them.',
     parts: 'Drag over drawn shapes to rub out what you pass over; click one to take it away whole. The last shape takes the part with it.' },
   { id: 'fill', icon: 'bucket', label: 'Fill a shape', key: 'toolFill', partsOnly: true, help: 'Click a drawn shape to give it the brush colour, or an empty space closed in by shapes to fill it.' },
@@ -2697,7 +2698,7 @@ const UX_TOOLS = [
 ];
 // in a scene made of parts (the Objects scene) Draw and Erase work on the parts themselves (js/draw-edit.js);
 // the ink drawing keeps its own two buttons there, and has the page while neither of these is pressed ('ink')
-const UX_PART_TOOLS = { draw: ['drawing', 'draw-on'], erase: ['erase'], fill: ['fill'], pick: ['pick'] };
+const UX_PART_TOOLS = { draw: ['drawing', 'draw-on'], brush: ['brush'], erase: ['erase'], fill: ['fill'], pick: ['pick'] };
 const uxHasParts = () => UX_DRAW_GAMES.some(k => pieceConfig?.[k]);
 const uxIsGame = () => UX_WORLD_GAMES.some(g => pieceConfig?.[g.key]) || ['ingrown', 'tapeworm', 'mast', 'strand', 'zipper'].some(k => pieceConfig?.[k]);
 const uxToolbar = document.createElement('div');
@@ -2867,12 +2868,14 @@ const uxHexOf = (c) => `#${[0, 1, 2].map(i => Math.round(Math.max(0, Math.min(1,
 const uxHexTo = (hex) => [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) / 255 * 10000) / 10000);
 function uxRenderToolOpts() {
   const pen = uxDx.mods?.pen, on = editorIsOpen() && Boolean(uxDx.edit) && state.worldPlacing;
-  const draw = on && pen && UX_PART_TOOLS.draw.includes(uxDx.armed), rub = on && pen && uxDx.armed === 'erase', paint = on && pen && (uxDx.armed === 'fill' || uxDx.armed === 'pick'), wait = on && UX_ARMED[uxDx.armed];
+  const brush = on && pen && uxDx.armed === 'brush', draw = on && pen && UX_PART_TOOLS.draw.includes(uxDx.armed), rub = on && pen && uxDx.armed === 'erase', paint = on && pen && (uxDx.armed === 'fill' || uxDx.armed === 'pick'), wait = on && UX_ARMED[uxDx.armed];
   const btn = (act, icon, label, help, more = '') => `<button type="button" data-opt="${act}" aria-label="${esc(T(label))}" data-help-title="${esc(T(label))}" data-help="${esc(T(help))}"${more}>${I(icon)}</button>`;
   let html = '';
   const lookButton = () => btn('look', 'palette', 'Show colours', 'On: the page is shown in its own colours. Off: everything is drawn in the page’s ink.', ` aria-pressed="${!uxDxInk()}"`);
   const colourField = (colour) => `<input type="color" data-brush="color" aria-label="${esc(T('Brush colour'))}" data-help-title="${esc(T('Brush colour'))}" data-help="${esc(colour)}">`;
-  if (rub) {
+  if (brush) {
+    html = uxBrushOpts(pen, btn, colourField, lookButton);
+  } else if (rub) {
     const W = pen.ERASER_WIDTHS, width = T('How wide the eraser is, in pixels on the screen.'), whole = pen.readEraser().whole;
     html = `${btn('whole', 'wholeOut', 'Erase whole shapes', 'On: a drag takes away every shape it crosses. Off: a drag rubs out only what it passes over.', ` aria-pressed="${whole}"`)}
       <span class="ux-to-width" data-help-title="${esc(T('Eraser width'))}" data-help="${esc(width)}"><input type="range" data-eraser="width" min="${W.min}" max="${W.max}" step="1" aria-label="${esc(T('Eraser width'))}"><output></output></span>`;
@@ -2889,8 +2892,10 @@ function uxRenderToolOpts() {
     html = `${I(icon)}<span class="ux-to-hint">${esc(T(hint))}</span>${['polygon', 'line', 'rope'].includes(uxDx.armed) ? btn('finish', 'check', 'Finish it', 'Makes the part from the corners clicked so far.') : ''}${btn('cancel', 'x', 'Cancel', 'Puts this down and goes back to Select.')}`;
   }
   uxToolOpts.hidden = !html;
+  uxToolOpts.classList.toggle('ux-brushopts', Boolean(brush));
   if (uxToolOpts.dxHtml !== html) { uxToolOpts.dxHtml = html; uxToolOpts.innerHTML = html; }
-  if (draw || paint) uxFillToolOpts();
+  if (brush) uxFillBrushOpts();
+  if (draw || paint || brush) uxFillToolOpts();
   if (rub) { const w = uxToolOpts.querySelector('[data-eraser=width]'), now = pen.readEraser().width; w.value = now; uxToolOpts.querySelector('output').textContent = Math.round(now); }
   uxPlaceToolOpts();
 }
@@ -2909,6 +2914,88 @@ function uxPlaceToolOpts() {
   uxToolOpts.style.left = `${Math.max(8, right + r.width <= innerWidth - 8 ? right : bar.left - r.width - 6)}px`;
   uxToolOpts.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 8, tool.top + tool.height / 2 - r.height / 2))}px`;
 }
+/* ----- the Brush tool's kinds and settings (js/draw-pen.js keeps them) ----- */
+
+// [kind, label, icon, help]
+const UX_PAINT_KINDS = [
+  ['marker', 'Marker', 'kindMarker', 'An even line with round ends.'],
+  ['nib', 'Nib', 'kindNib', 'Thins where the stroke goes fast, with short tapers at both ends.'],
+  ['long', 'Long brush', 'kindLong', 'Swells and thins a great deal, with a long thinning tail.'],
+  ['chalk', 'Chalk', 'kindChalk', 'Square ends and no smoothing: every shake of the hand shows.'],
+  ['leaf', 'Leaf', 'kindLeaf', 'Thin at both ends and full in the middle, however long the stroke.']
+];
+// [setting, label, help, step]
+const UX_PAINT_FIELDS = {
+  thinning: ['Thinning', 'How much speed or pressure changes the width. 0: even all along; below 0: faster is thicker.', 0.05],
+  smoothing: ['Smoothing', 'How much the edges of the stroke are softened.', 0.05],
+  streamline: ['Streamline', 'How much the stroke is steadied behind the pointer: more leaves out more of the hand’s shake.', 0.05],
+  taperStart: ['Taper at the start', 'Over how many pixels the start of the stroke thins to a point. 0: none.', 5],
+  taperEnd: ['Taper at the end', 'Over how many pixels the end of the stroke thins to a point. 0: none.', 5]
+};
+const UX_PAINT_EASINGS = [['linear', 'Linear'], ['easeIn', 'Ease in'], ['easeOut', 'Ease out'], ['easeInOut', 'Ease in-out']];
+let uxBrushMore = false;
+const uxPaintNum = (k, label, help, range) => `<input type="text" class="ux-to-num" data-number-input="true" inputmode="decimal" data-paint-num="${k}" aria-label="${esc(T(label))}" data-help-title="${esc(T(label))}" data-help="${esc(T(help))}">`;
+function uxPaintRow(pen, k, more = '') {
+  const [label, help, step] = UX_PAINT_FIELDS[k], [min, max] = pen.PAINT_RANGES[k];
+  return `<span class="ux-to-name" data-help="${esc(T(help))}">${esc(T(label))}</span><input type="range" data-paint="${k}" min="${min}" max="${max}" step="${step}" aria-label="${esc(T(label))}" data-help-title="${esc(T(label))}" data-help="${esc(T(help))}">${uxPaintNum(k, label, help)}<span class="ux-to-ends">${more}</span>`;
+}
+function uxBrushOpts(pen, btn, colourField, lookButton) {
+  const s = pen.readPaint(), [min, max] = pen.PAINT_RANGES.size;
+  const size = 'How thick the brush is, in pixels on the screen at the page’s own size.';
+  const flip = (k, icon, label, help) => btn(`flip-${k}`, icon, label, help, ` aria-pressed="${s[k]}"`);
+  const main = `${UX_PAINT_KINDS.map(([k, label, icon, help]) => btn(`kind-${k}`, icon, label, help, ` aria-pressed="${s.kind === k}"`)).join('')}
+    ${colourField(T('The colour of the paint. Alt (Option) click picks it from the page.'))}
+    <span class="ux-to-width" data-help-title="${esc(T('Brush size'))}" data-help="${esc(T(size))}"><input type="range" data-paint="size" min="${min}" max="${max}" step="1" aria-label="${esc(T('Brush size'))}">${uxPaintNum('size', 'Brush size', size)}</span>
+    ${lookButton()}${btn('more', 'sliders', 'More brush settings', 'Thinning, smoothing, tapers, ends and pressure.', ` aria-pressed="${uxBrushMore}" aria-expanded="${uxBrushMore}"`)}`;
+  if (!uxBrushMore) return `<div class="ux-to-row">${main}</div>`;
+  const rows = ['thinning', 'smoothing', 'streamline'].map(k => uxPaintRow(pen, k)).join('')
+    + uxPaintRow(pen, 'taperStart', flip('wholeStart', 'taperWhole', 'Taper the whole stroke from the start', 'On: the start’s thinning runs over the whole stroke, however long.') + flip('roundStart', 'capRound', 'Round start', 'On: the stroke starts round. Off: it starts flat.'))
+    + uxPaintRow(pen, 'taperEnd', flip('wholeEnd', 'taperWhole', 'Taper the whole stroke to the end', 'On: the end’s thinning runs over the whole stroke, however long.') + flip('roundEnd', 'capRound', 'Round end', 'On: the stroke ends round. Off: it ends flat.'));
+  const easing = 'How pressure (or speed) turns into width: evenly, slowly at first, slowly at the end, or both.';
+  return `<div class="ux-to-row">${main}</div><div class="ux-to-more">${rows}
+    <span class="ux-to-name" data-help="${esc(T(easing))}">${esc(T('Easing of pressure'))}</span><select data-paint-easing aria-label="${esc(T('Easing of pressure'))}" data-help="${esc(T(easing))}">${UX_PAINT_EASINGS.map(([v, l]) => `<option value="${v}"${s.easing === v ? ' selected' : ''}>${esc(T(l))}</option>`).join('')}</select>
+    <span class="ux-to-ends">${flip('pen', 'penPressure', 'Pressure from the pen', 'On: a pen’s own pressure sets the width. Off, and always with a mouse or a finger: speed does.')}</span></div>`;
+}
+function uxFillBrushOpts() {
+  const s = uxDx.mods.pen.readPaint();
+  for (const el of uxToolOpts.querySelectorAll('[data-paint], [data-paint-num]')) {
+    const v = s[el.dataset.paint || el.dataset.paintNum];
+    if (el !== document.activeElement || el.type === 'range') el.value = String(Math.round(v * 100) / 100);
+  }
+}
+function uxKeepPaint(change) {
+  uxDx.mods.pen.keepPaint(change);
+  uxRenderToolOpts();
+}
+uxToolOpts.addEventListener('input', (e) => {
+  const k = e.target.dataset.paint || e.target.dataset.paintNum;
+  if (k && e.target.value.trim() !== '' && Number.isFinite(Number(e.target.value))) { uxDx.mods.pen.keepPaint({ [k]: Number(e.target.value) }); uxFillBrushOpts(); }
+});
+uxToolOpts.addEventListener('change', (e) => {
+  if ('paintEasing' in e.target.dataset) uxKeepPaint({ easing: e.target.value });
+  else if (e.target.dataset.paintNum) { e.target.blur(); uxFillBrushOpts(); }
+});
+uxToolOpts.addEventListener('keydown', (e) => { if (e.target.dataset.paintNum && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); e.target.blur(); } });
+// a number field of the brush dragged sideways, as the editor's own are
+uxToolOpts.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-paint-num]');
+  if (!el || e.button !== 0) return;
+  const k = el.dataset.paintNum, was = uxDx.mods.pen.readPaint()[k], step = UX_PAINT_FIELDS[k]?.[2] || 1, from = e.clientX;
+  const fine = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+  let dragged = false;
+  const move = (ev) => {
+    if (!dragged && Math.abs(ev.clientX - from) < 4) return;
+    dragged = true;
+    ev.preventDefault();
+    el.blur();
+    uxDx.mods.pen.keepPaint({ [k]: was + Math.round((ev.clientX - from) / 8) * step * fine });
+    uxFillBrushOpts();
+  };
+  const up = () => { for (const t of ['pointermove', 'pointerup', 'pointercancel']) window.removeEventListener(t, t === 'pointermove' ? move : up); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+});
 uxToolOpts.addEventListener('input', (e) => {
   if (e.target.dataset.eraser) { uxDx.mods.pen.keepEraser({ width: Number(e.target.value) }); uxToolOpts.querySelector('output').textContent = Math.round(uxDx.mods.pen.readEraser().width); return; }
   const k = e.target.dataset.brush;
@@ -2921,7 +3008,10 @@ uxToolOpts.addEventListener('change', (e) => { if (e.target.dataset.brush === 'c
 for (const type of ['input', 'change']) document.addEventListener(type, (e) => { if (e.target.dataset?.brush && !uxToolOpts.contains(e.target) && !uxToolOpts.hidden && uxDx.mods?.pen) setTimeout(uxFillToolOpts, 0); });
 uxToolOpts.addEventListener('click', (e) => {
   const act = e.target.closest('[data-opt]')?.dataset.opt;
-  if (act === 'cancel') uxDxArm(null);
+  if (act?.startsWith('kind-')) { uxDx.mods.pen.pickPaintKind(act.slice(5)); uxRenderToolOpts(); }
+  else if (act?.startsWith('flip-')) uxKeepPaint({ [act.slice(5)]: !uxDx.mods.pen.readPaint()[act.slice(5)] });
+  else if (act === 'more') { uxBrushMore = !uxBrushMore; uxRenderToolOpts(); }
+  else if (act === 'cancel') uxDxArm(null);
   else if (act === 'finish') { if (!uxDx.edit?.finish()) showToast(T(uxDx.armed === 'polygon' ? 'Click at least three corners first.' : 'Click at least two corners first.')); }
   else if (act === 'whole') { uxDx.mods.pen.keepEraser({ whole: !uxDx.mods.pen.readEraser().whole }); uxRenderToolOpts(); }
   else if (act === 'on') uxDxArm(uxDx.armed === 'draw-on' ? 'drawing' : 'draw-on');
@@ -3342,6 +3432,7 @@ function uxDxSync() {
       onSelect: (sel) => uxDxSelect(sel, true),
       onArm: (kind) => { if (!uxDx.hush) uxDxArm(kind); },
       wake: () => { if (state.uxTool !== 'select') uxSetTool('select'); },
+      inkLook: () => (uxDxInk() ? pieceConfig?.style?.color || '#4a4a4a' : null),
       page: uxDxPageItems, pickColour: uxPickColour, toolKey: (tool) => keyOf(tool === 'merge' ? 'mergeShapes' : UX_TOOLS.find(t => t.id === tool)?.key),
       brushed: () => { uxDxRender(); uxRenderToolOpts(); }, coloured: uxInkLookNote
     } });

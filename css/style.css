@@ -3548,12 +3548,20 @@ body.mobile-runtime .ux-toolopts, body.ui-hidden .ux-toolopts, body.ux-recording
 .ux-to-width { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px; }
 .ux-to-width input { width: 92px; margin: 0; accent-color: var(--ux-accent, #1f6f52); cursor: pointer; }
 .ux-to-width output { min-width: 2ch; text-align: right; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ux-toolopts.ux-brushopts { flex-direction: column; align-items: stretch; }
+.ux-brushopts .ux-to-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ux-brushopts .ux-to-more { display: grid; grid-template-columns: auto minmax(90px, 1fr) 42px auto; align-items: center; gap: 4px 8px; padding: 6px 2px 2px; margin-top: 4px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.2)); }
+.ux-to-more input[type="range"] { width: 100%; margin: 0; accent-color: var(--ux-accent, #1f6f52); cursor: pointer; }
+.ux-to-more select { grid-column: span 2; font: inherit; color: inherit; background: var(--ux-field, transparent); border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.2)); border-radius: max(0px, calc(var(--ux-radius, 6px) * 0.6)); padding: 3px 6px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.ux-to-ends { display: inline-flex; justify-content: flex-end; gap: 2px; }
+.ux-toolopts input.ux-to-num { box-sizing: border-box; width: 42px; min-height: 0; margin: 0; padding: 2px 4px; text-align: right; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; background: var(--ux-field, transparent); border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.2)); border-radius: max(0px, calc(var(--ux-radius, 6px) * 0.6)); cursor: ew-resize; touch-action: none; }
 .ux-colour-at { position: fixed; z-index: 2700; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 /* Play: the page as a reader sees it, the editor still open */
 body.editor-open.ux-tool-play .block-gizmo, body.editor-open.ux-tool-play .transform-handle, body.editor-open.ux-tool-play .editor-overlay,
 body.editor-open.ux-tool-play .add-paragraph-gizmo, body.editor-open.ux-tool-play .overflow-gizmo, body.editor-open.ux-tool-play .ux-page-layer,
 body.editor-open.ux-tool-play .ux-handle-layer, body.editor-open.ux-tool-play .ux-world-layer, body.editor-open.ux-tool-play .ux-guide { display: none !important; }
 /* Draw / Erase: the pen goes to the ink drawing, so nothing else on the page takes the pointer */
+body.editor-open.ux-tool-brush .ux-world-layer,
 body.editor-open.ux-tool-draw .block-gizmo,
 body.editor-open.ux-tool-draw .transform-handle,
 body.editor-open.ux-tool-draw .editor-overlay, body.editor-open.ux-tool-draw .add-paragraph-gizmo, body.editor-open.ux-tool-draw .overflow-gizmo, body.editor-open.ux-tool-draw .ux-page-layer, body.editor-open.ux-tool-draw .ux-handle-layer, body.editor-open.ux-tool-draw .ux-world-layer, body.editor-open.ux-tool-draw .ux-guide,
@@ -3923,6 +3931,7 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 .dx-edit.dx-fill { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='4'%3E%3Cpath d='m18 11-8-8-7 7a2 2 0 0 0 0 2.8l4.2 4.2c.8.8 2 .8 2.8 0z'/%3E%3Cpath d='m4 3 5 5'/%3E%3Cpath d='M3 12h12'/%3E%3Cpath d='M20 15c-1 2-2 3-2 4.2a2 2 0 0 0 4 0C22 18 21 17 20 15z'/%3E%3C/g%3E%3Cg stroke='%23222' stroke-width='1.6'%3E%3Cpath d='m18 11-8-8-7 7a2 2 0 0 0 0 2.8l4.2 4.2c.8.8 2 .8 2.8 0z'/%3E%3Cpath d='m4 3 5 5'/%3E%3Cpath d='M3 12h12'/%3E%3Cpath d='M20 15c-1 2-2 3-2 4.2a2 2 0 0 0 4 0C22 18 21 17 20 15z'/%3E%3C/g%3E%3C/svg%3E") 20 20, crosshair; }
 .dx-edit.dx-pick { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='4'%3E%3Cpath d='m2 22 1-1h3l9-9'/%3E%3Cpath d='M3 21v-3l9-9'/%3E%3Cpath d='m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3z'/%3E%3C/g%3E%3Cg stroke='%23222' stroke-width='1.6'%3E%3Cpath d='m2 22 1-1h3l9-9'/%3E%3Cpath d='M3 21v-3l9-9'/%3E%3Cpath d='m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3z'/%3E%3C/g%3E%3C/svg%3E") 2 22, crosshair; }
 /* where the eraser has been, as wide as it is */
+.dx-edit .dx-draft .dx-paint { stroke-linejoin: round; pointer-events: none; }
 .dx-edit .dx-rub { fill: none; stroke: var(--ux-accent, #1f6f52); stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .dx-edit.dx-picking .dx-hit { cursor: crosshair; }
 /* a wire on its way to the part clicked next */

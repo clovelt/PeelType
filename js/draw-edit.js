@@ -14,10 +14,10 @@ import { matApply, matMul, matInvert, drawEntityMat } from './world-doc.js';
 import { drawComponentDefault, renameDrawEntities } from './draw-upgrade.js';
 import { shapeFrame, polygonShape, chainShape, boxShape, capsuleShape, discShape, combineShapes } from './body-shapes.js';
 import { DRAW_COMPONENTS, DRAW_GROUPS, entityWord, propLabel } from './draw-components.js';
-import { topOf, replaceParts, sceneHolds, assetsElsewhere } from './draw-scenes.js';
+import { topOf, replaceParts, sceneHolds, assetsElsewhere, memberOwn, setMember, renameOutside, outsideRefs } from './draw-scenes.js';
 import { snapMove, union, arrange, needs, ALIGNS } from './draw-arrange.js';
 import { ropeJoints } from './body-physics.js';
-import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel, canAdd, addComponent } from './draw-wire.js';
+import { WIRE_TAKERS, isSource, wireFields, wiresOf, wired, unwired, wireOffers, addWired, wireLabel, canAdd, addComponent, drivables, aimed } from './draw-wire.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DEG = Math.PI / 180, RAD = 180 / Math.PI;
@@ -1655,27 +1655,39 @@ export function createDrawEdit({ host, game, api }) {
     const source = one && comps(one, draft) && isSource(comps(one, draft)) && placeOf(one, draft);
     const own = source ? wireDot(source) : null;
     if (own) { d += own.stem; list.push({ key: 'wire', kind: 'wire', from: one, p: own.p }); }
-    if (!selected.length) return { list, d };
-    const beside = new Map(); // several wires between the same two parts lie one behind another
+    const all = Boolean(api.allWires?.()); // every wire of the page, chosen or not
+    if (!selected.length && !all) return { list, d };
+    const beside = new Map(), taken = []; // several wires between the same two parts lie one behind another
     for (const w of wiresOf(data.all)) {
-      if (!data.ents[w.to] || hidden(w.from) || hidden(w.to)) continue; // a wire inside a copy is its scene's own
-      if (!selected.includes(w.from) && !selected.includes(w.to)) continue;
+      // a wire from one part of a copy to another is its scene's own; one that comes in from outside is the page's
+      if (!data.ents[w.to] && topOf(w.from) === topOf(w.to)) continue;
+      if (hidden(topOf(w.from)) || hidden(topOf(w.to))) continue;
+      if (!all && !selected.includes(w.from) && !selected.includes(topOf(w.to))) continue;
       const from = placeOf(w.from, draft), to = placeOf(w.to, draft);
       if (!from || !to) continue;
       const pair = `${w.from} ${w.to}`, n = beside.get(pair) || 0;
       beside.set(pair, n + 1);
       const start = w.from === one && own ? own.p : offEdge(from, to.at, 0);
-      const end = offEdge(to, start, 10 + 11 * n), key = `wire-end ${w.to} ${w.field.path.join('.')}`;
+      let end = offEdge(to, start, 10 + 11 * n);
+      // with every wire shown, dots of different wires must not lie on one another
+      for (let more = n + 1; all && more < n + 6 && taken.some(p => dist(p, end) < 10); more++) end = offEdge(to, start, 10 + 11 * more);
+      const key = `wire-end ${w.to} ${w.field.path.join('.')}`;
       if (key === lifted) continue;
+      taken.push(end);
       d += pathOf([start, end]);
-      list.push({ key, kind: 'wire-end', from: w.from, to: w.to, field: w.field, start, p: end });
+      list.push({ key, kind: 'wire-end', from: w.from, to: w.to, field: w.field, start, p: end, help: WIRE_TAKERS[w.field.name] });
     }
     return { list, d };
   }
   // every dot there is to take hold of, and the wires' lines
   function allHandles(draft) {
     const id = selected.length === 1 && data?.ents[selected[0]] ? selected[0] : null;
-    if (!data || PEN.includes(armedKind) || (id && stuck(id))) return { list: [], wires: '' };
+    if (!data || PEN.includes(armedKind)) return { list: [], wires: '' };
+    if (id && stuck(id)) { // a locked part has no handles of its own
+      if (!api.allWires?.()) return { list: [], wires: '' };
+      const only = wireHandles(draft);
+      return { list: only.list.filter(x => x.kind === 'wire-end'), wires: only.d };
+    }
     let h = id ? handlesOf(id, draft) : { list: [] };
     const C = id && comps(id, draft);
     if (C && drivesOf(C).length) h = ghostHandles(id, C, draft, h);
@@ -1953,8 +1965,44 @@ export function createDrawEdit({ host, game, api }) {
 
   /* ----- wires: connecting ----- */
 
-  const takesWire = id => wireFields(data.ents[id]?.components).length > 0;
-  // the part a wire let go at a screen point lands on: one that has a field for it before any other on top
+  // a part inside a copy (it runs as 'copy/part'). Wired from outside, the copy's own values say so
+  const isInside = id => !data.ents[id] && Boolean(data.members[id]);
+  const isCopy = id => Boolean(data.ents[id]?.components.instance);
+  // that part in its own scene's terms (I: the copy's `instance`, as it is or as it is about to be)
+  const insideOf = (id, I = data.ents[topOf(id)].components.instance) => memberOwn(data.scenes, I, id.slice(topOf(id).length + 1));
+  const wireParts = id => (isInside(id) ? insideOf(id).own : data.ents[id].components);
+  function wireInto(changes, id, make) {
+    if (!isInside(id)) { changes[id] = make(changes[id] || data.ents[id].components); return; }
+    const top = topOf(id), C = structuredClone(changes[top] || data.ents[top].components), m = insideOf(id, C.instance);
+    C.instance = setMember(C.instance, id.slice(top.length + 1), m.base, make(m.own));
+    changes[top] = C;
+  }
+  const takesWire = id => Boolean(data.all[id]) && wireFields(data.all[id].components).length > 0;
+  const partName = id => `${T(entityWord(data.all[id].components))} · ${String(id).split('/').pop()}`;
+  const partsIn = copy => membersOf(copy).filter(m => !data.members[m].components.instance && !data.members[m].components.viewport);
+  // where a part inside a copy shows: its outline, or a ring where it has none
+  function outlineD(id) {
+    const rings = ringsPx(data.members[id].components), place = !rings.length && placeOf(id);
+    return rings.length ? rings.map(r => pathOf(r.pts, r.closed)).join('') : place ? ringD(place.at, 7) : '';
+  }
+  // the part inside a copy at a point: a pin or a point before the shape it lies on, one that takes a wire first
+  function memberAt(copy, q, reach) {
+    const found = [];
+    partsIn(copy).forEach((id, i) => {
+      const C = data.members[id].components, rings = ringsPx(C);
+      if (rings.length) {
+        if (rings.some(r => (r.closed && inRing(q, r.pts)) || alongLine(q, r.closed ? [...r.pts, r.pts[0]] : r.pts).d <= reach)) found.push({ id, i, small: 0 });
+      } else {
+        const place = placeOf(id);
+        if (place && dist(place.at, q) <= reach + 4) found.push({ id, i, small: 1 });
+      }
+    });
+    const order = x => num(data.members[x.id].components.graphic?.order, num(data.members[x.id].components.drawing?.order, 0));
+    found.sort((a, b) => takesWire(b.id) - takesWire(a.id) || b.small - a.small || order(b) - order(a) || b.i - a.i);
+    return found[0]?.id || null;
+  }
+  // the part a wire let go at a screen point lands on: one that has a field for it before any other on top;
+  // on a copy, the part inside it that is under the point
   function wireTarget(q, ev) {
     const r = root.getBoundingClientRect();
     let ids = document.elementsFromPoint(r.left + q.x, r.top + q.y)
@@ -1967,7 +2015,10 @@ export function createDrawEdit({ host, game, api }) {
         if (d < least) { least = d; ids = [id]; }
       }
     }
-    return ids.find(takesWire) ?? ids[0] ?? null;
+    const id = ids.find(takesWire) ?? ids[0] ?? null;
+    // (entered into a scene, a copy's own values could not name a part out here)
+    if (!id || data.nested || !isCopy(id) || takesWire(id)) return id;
+    return memberAt(id, q, ev.pointerType === 'mouse' ? 6 : 14) ?? id;
   }
   // what the page shows while a wire's end is on its way: the parts that can take it, the one under it, the line
   function wirePull(from, end, start, ownToo = false) {
@@ -1990,6 +2041,8 @@ export function createDrawEdit({ host, game, api }) {
           if (end) { lifted = end.key; drawHandles(); }
         }
         const id = wireTarget(q, ev), node = id && id !== end?.to && (id !== from || ownToo || takesWire(id)) ? nodes.get(id) : null;
+        // over a copy, its parts show: each one dotted, the one the wire would go to drawn whole
+        const copy = id && !data.nested && (isInside(id) ? topOf(id) : isCopy(id) ? id : null);
         if (node !== over) {
           over?.g.classList.remove('dx-over');
           if (over && !marked.includes(over)) over.g.classList.remove('dx-picked');
@@ -1997,6 +2050,12 @@ export function createDrawEdit({ host, game, api }) {
           over?.g.classList.add('dx-picked', 'dx-over');
         }
         showDraft(pathOf([start, q]) + ringD(q, 4.5));
+        if (copy) {
+          const part = (cls, d) => { const n = el('path', cls); n.setAttribute('d', d); draftLayer.appendChild(n); return n; };
+          while (draftLayer.childElementCount > 1) draftLayer.lastChild.remove();
+          part('dx-rig dx-rig-dash', partsIn(copy).filter(m => m !== id).map(outlineD).join(''));
+          if (isInside(id) && id !== end?.to) part('dx-line', outlineD(id)).style.strokeWidth = '2.5px';
+        } else while (draftLayer.childElementCount > 1) draftLayer.lastChild.remove();
       }
     };
   }
@@ -2049,37 +2108,93 @@ export function createDrawEdit({ host, game, api }) {
     }
     return best;
   }
+  // the values a drive on a part can change, a menu for each thing they belong to
+  function valueEntries(C, choose, now) {
+    return drivables(C).map(({ name, props }) => ({
+      label: T(DRAW_COMPONENTS[name].title), raw: true, icon: componentIcon(name), help: 'The values of these that a wire can change.',
+      items: props.map(p => {
+        const label = T(propLabel(p)), on = now?.component === name && now.prop === p.path;
+        return { label: label.charAt(0).toUpperCase() + label.slice(1), raw: true, icon: on ? 'check' : 'dot', help: p.help || 'The wire changes this while it is on.', run: () => choose(name, p.path) };
+      })
+    }));
+  }
+  const drivenBy = (C, i) => drivesOf(C)[i]?.component && drivesOf(C)[i].prop;
+  // what a wire to a part can do. connect(make): writes make(its components). Gives { run } when there is
+  // nothing to choose, else the menu's entries
+  function wireChoices(C, from, connect) {
+    const fields = wireFields(C), item = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: () => connect(make) });
+    const values = index => valueEntries(C, (name, path) => connect(now => aimed(now, index, from, name, path)));
+    const onlyWire = (label, make) => ({ label: T(label), raw: true, icon: 'wire', help: 'Wires it now; the value it changes is chosen later.', run: () => connect(make) });
+    const unaimed = f => f.name === 'inputMapping' && !drivenBy(C, f.index) && drivables(C).length > 0;
+    if (fields.length === 1) {
+      const [f] = fields, make = now => wired(now, f, from);
+      return unaimed(f) ? { head: 'Change a value while held', items: [...values(f.index), '-', onlyWire('Only wire it', make)] } : { run: () => connect(make) };
+    }
+    if (fields.length) {
+      return { head: 'Wire it to', items: fields.map(f => {
+        const make = now => wired(now, f, from), label = wireLabel(C, f, T);
+        return unaimed(f) ? { ...item(label, f.name, make), run: undefined, items: [...values(f.index), '-', onlyWire('Only wire it', make)] } : item(label, f.name, make);
+      }) };
+    }
+    const offers = wireOffers(C), rest = offers.filter(n => n !== 'inputMapping').map(n => item(T(DRAW_COMPONENTS[n].title), n, now => addWired(now, n, from)));
+    const drive = offers.includes('inputMapping') ? values(0) : [];
+    const later = offers.includes('inputMapping') ? item(T(DRAW_COMPONENTS.inputMapping.title), 'inputMapping', now => addWired(now, 'inputMapping', from)) : null;
+    const items = [...(drive.length ? [{ head: 'Change a value while held' }, ...drive, '-'] : []), { head: 'Add and wire' }, ...(later ? [later] : []), ...rest];
+    return { items };
+  }
   // meant: a click after choosing it in a menu, so its own part is no slip of the hand, and a miss changes nothing
   function dropWire(q, ev, from, end, start, meant = false) {
     const sceneId = data.sceneId, to = wireTarget(q, ev);
     if (!to) {
       if (meant) return;
-      if (end && data.ents[end.to]) removeWire(end);
+      if (end && data.all[end.to]) removeWire(end);
       return;
     }
     if (to === end?.to) return;
-    const C = data.ents[to].components, fields = wireFields(C);
+    const fields = wireFields(data.all[to].components);
     // back on its own part: only for one that takes a wire, and not by a slip of the hand beside the dot
     if (to === from && !meant && (!fields.length || dist(q, start) < 12)) return;
-    const connect = make => {
+    const connectTo = target => make => {
       flushNudge(); endGesture();
-      if (!active || !sync() || data.sceneId !== sceneId || !data.ents[to] || !comps(from)) return;
+      if (!active || !sync() || data.sceneId !== sceneId || !data.all[target] || !comps(from)) return;
       const changes = {};
-      if (end && data.ents[end.to]) changes[end.to] = unwired(data.ents[end.to].components, end.field);
-      changes[to] = make(changes[to] || data.ents[to].components);
-      write(changes, end ? T('Move wire') : T('Wire'));
+      if (end && data.all[end.to]) wireInto(changes, end.to, now => unwired(now, end.field));
+      // a name the copy's scene has too would be read as its part: the page's part then takes a new one
+      const as = isInside(target) && insideOf(target).inner[from] ? rename(changes, from, Object.keys(insideOf(target).inner)) : from;
+      wireInto(changes, target, now => (as === from ? make(now) : renameSources(make(now), from, as)));
+      if (!write(changes, end ? T('Move wire') : T('Wire'), as === from ? undefined : selected.map(x => (x === from ? as : x)))) return;
+      if (as !== from) api.note?.('The button or sensor got a new name: the copy has a part of its own with the old one.');
     };
-    if (fields.length === 1) return connect(now => wired(now, fields[0], from));
-    const item = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: () => connect(make) });
-    const items = fields.length
-      ? fields.map(field => item(wireLabel(C, field, T), field.name, now => wired(now, field, from)))
-      : wireOffers(C).map(name => item(T(DRAW_COMPONENTS[name].title), name, now => addWired(now, name, from)));
-    if (!items.length) return;
-    api.menu(ev.clientX, ev.clientY, [{ head: fields.length ? 'Wire it to' : 'Add and wire' }, ...items]);
+    const choice = wireChoices(wireParts(to), from, connectTo(to));
+    if (choice.run) return choice.run();
+    const head = choice.head ? [{ head: choice.head }] : [];
+    let items = choice.items;
+    // a part inside a copy: the menu says which, and the copy as a whole can still be chosen
+    if (isInside(to)) {
+      const whole = wireChoices(data.ents[topOf(to)].components, from, connectTo(topOf(to)));
+      head.unshift({ head: `${T('In the copy')}: ${partName(to)}`, raw: true });
+      if (whole.items?.length) items = [...items, '-', { label: T('The whole copy'), raw: true, icon: 'layers', help: 'Works the copy itself, not one of its parts.', items: whole.items }];
+    }
+    if (items.length) api.menu(ev.clientX, ev.clientY, [...head, ...items]);
   }
+  // the page's part `from` under a new name that `taken` does not hold, everywhere it is named
+  function rename(changes, from, taken) {
+    const name = freshId(data.ents, wordFor(data.ents[from].components), [...taken, ...Object.values(data.scenes).flatMap(s => Object.keys(s?.entities || {}))]);
+    const set = Object.fromEntries(Object.entries(data.ents).map(([id, e]) => [id, { id, components: structuredClone(changes[id] || e.components) }]));
+    for (const [id, e] of Object.entries(renameDrawEntities(set, x => (x === from ? name : x)))) {
+      if (e.components.instance) e.components.instance = renameOutside(data.scenes, e.components.instance, x => (x === from ? name : x));
+      if (id === name) { changes[from] = null; changes[name] = e.components; }
+      else if (JSON.stringify(e.components) !== JSON.stringify(changes[id] || data.ents[id].components)) changes[id] = e.components;
+    }
+    return name;
+  }
+  const renameSources = (C, from, as) => renameDrawEntities({ x: { id: 'x', components: C }, [from]: { id: from, components: {} } }, id => (id === from ? as : id)).x.components;
 
   function removeWire(w) {
-    if (sync() && data.ents[w.to]) write({ [w.to]: unwired(data.ents[w.to].components, w.field) }, T('Remove wire'));
+    if (!sync() || !data.all[w.to]) return;
+    const changes = {};
+    wireInto(changes, w.to, now => unwired(now, w.field));
+    write(changes, T('Remove wire'));
   }
 
   /* ----- delete, duplicate ----- */
@@ -2128,7 +2243,13 @@ export function createDrawEdit({ host, game, api }) {
     for (const id of going) changes[id] = null;
     for (const [id, e] of Object.entries(data.ents)) {
       if (going.has(id)) continue;
-      const now = changes[id] || e.components, next = unhooked(now, gone);
+      const now = changes[id] || e.components;
+      let next = unhooked(now, gone);
+      // a copy's own values let go too: a new part given the old name would be wired by them
+      if (next?.instance && !data.nested) {
+        const I = renameOutside(data.scenes, next.instance, x => (gone.has(x) ? '' : x));
+        if (I !== next.instance) next = { ...next, instance: I };
+      }
       if (next !== now) changes[id] = next;
     }
   }
@@ -2151,6 +2272,8 @@ export function createDrawEdit({ host, game, api }) {
     for (const [m, name] of inside) { names[m] = name; set[m] = { id: m, components: {} }; }
     const out = renameDrawEntities(set, id => names[id]);
     for (const [, name] of inside) delete out[name];
+    // what a copy's own values name outside it: the new part where that one is copied too, else the same
+    for (const e of Object.values(out)) if (e.components.instance) e.components.instance = renameOutside(data.scenes, e.components.instance, x => names[x] || (data.nested || data.all[x] ? x : ''));
     for (const id of list) {
       const C = of(id);
       if (whole(C)) for (const { p, i } of pinParts(C)) if (!p.body) out[names[id]].components.pinJoint.parts[i].at = rpt(add(pt(p.at), off));
@@ -2851,6 +2974,7 @@ export function createDrawEdit({ host, game, api }) {
         if (Object.keys(C).some(n => !['pinJoint', 'link', 'forceSource', 'follow'].includes(n) && stable(swapped.components[n]) !== stable(C[n]))) return 'Something else in the scene is aimed at one of them, and it would be lost.';
       }
     }
+    for (const e of Object.values(all)) if (e.components.instance && outsideRefs(data.scenes, e.components.instance).some(x => x !== base && ids.includes(x))) return 'A wire into a copy comes from one of them, and it would be lost.';
     for (const scene of Object.values(data.scenes)) for (const e of Object.values(scene?.entities || {})) {
       const inst = e.components?.instance;
       if (inst?.scene === data.scene && ids.some(id => id !== base && inst.overrides?.[id])) return 'A copy of this scene changes one of them, and that would be lost.';
@@ -3287,7 +3411,7 @@ export function createDrawEdit({ host, game, api }) {
   // anything but a mouse, the nearest dot within reach of the touch is the one meant.
   const TOUCH_REACH = 18;
   function nearHandle(e) {
-    if (e.pointerType === 'mouse' || picking || !selected.length || !data) return null;
+    if (e.pointerType === 'mouse' || picking || (!selected.length && !api.allWires?.()) || !data) return null;
     const q = localPx(e);
     let best = null, least = TOUCH_REACH;
     // (a line is meant only where no dot is as near)
@@ -3371,8 +3495,8 @@ export function createDrawEdit({ host, game, api }) {
 
   function onHandle(e, key) {
     const id = selected[0];
-    const h = id && allHandles().list.find(x => x.key === key);
-    if (!h) return;
+    const h = allHandles().list.find(x => x.key === key);
+    if (!h || (!id && h.kind !== 'wire-end')) return;
     if (h.kind === 'wire' || h.kind === 'wire-end') return dragWire(e, h);
     if (!data.ents[id]) return;
     const C = data.ents[id].components, px = localPx(e);
@@ -3513,9 +3637,18 @@ export function createDrawEdit({ host, game, api }) {
     return partMenu(px, x, y, [entry('Remove corner', 'cornerOff', 'Takes this corner away, while enough are left', () => removeCorner(id, h.name, h.index), { disabled: !run || run[1] - run[0] <= CORNERED[h.name] }), '-']);
   }
   function wireMenu(w, x, y) {
-    const C = data.ents[w.to].components;
+    const C = wireParts(w.to), sceneId = data.sceneId;
+    const aim = (name, path) => {
+      if (!active || !sync() || data.sceneId !== sceneId || !data.all[w.to]) return;
+      const changes = {};
+      wireInto(changes, w.to, now => aimed(now, w.field.index, w.from, name, path));
+      write(changes, T('Choose the value'));
+    };
+    const drive = w.field.name === 'inputMapping' && drivesOf(C)[w.field.index], values = drive ? valueEntries(C, aim, drive) : [];
     api.menu(x, y, [
-      { head: `${T('Wire')} · ${wireLabel(C, w.field, T)}`, raw: true },
+      { head: `${T('Wire')} · ${isInside(w.to) ? `${partName(w.to)} · ` : ''}${wireLabel(C, w.field, T)}`, raw: true },
+      // the values it can be aimed at, one menu for each thing they belong to
+      ...(values.length ? [{ head: drivenBy(C, w.field.index) ? 'Change another value' : 'Choose the value it changes' }, ...values, '-'] : []),
       entry('Connect it to another part', 'wire', 'Then click the part this wire should work.', () => carryWire(w.from, w)),
       entry('Remove wire', 'trash', 'Takes the wire away; both parts stay.', () => removeWire(w))
     ]);
@@ -3619,7 +3752,18 @@ export function createDrawEdit({ host, game, api }) {
     if (isSource(C)) {
       const connect = make => later(id, () => write({ [id]: make(data.ents[id].components) }, T('Wire')));
       const mine = (label, name, make) => ({ label, raw: true, icon: componentIcon(name), help: WIRE_TAKERS[name], run: connect(make) });
-      const onIt = [...wireFields(C).map(f => mine(wireLabel(C, f, T), f.name, now => wired(now, f, id))), ...wireOffers(C).map(n => mine(T(DRAW_COMPONENTS[n].title), n, now => addWired(now, n, id)))];
+      // (a drive with no value yet: the values are listed, as when the wire is dropped on the part)
+      const aimable = (item, index, make) => {
+        const values = valueEntries(C, (name, path) => connect(now => aimed(now, index, id, name, path))());
+        return values.length ? { ...item, run: undefined, items: [...values, '-', { label: T('Only wire it'), raw: true, icon: 'wire', help: 'Wires it now; the value it changes is chosen later.', run: connect(make) }] } : item;
+      };
+      const onIt = [...wireFields(C).map(f => {
+        const make = now => wired(now, f, id), item = mine(wireLabel(C, f, T), f.name, make);
+        return f.name === 'inputMapping' && !drivenBy(C, f.index) ? aimable(item, f.index, make) : item;
+      }), ...wireOffers(C).map(n => {
+        const make = now => addWired(now, n, id), item = mine(T(DRAW_COMPONENTS[n].title), n, make);
+        return n === 'inputMapping' ? aimable(item, 0, make) : item;
+      })];
       out.push({ ...entry('Wire', 'wire', 'What pressing it, or something entering it, works'), items: [
         entry('To a part on the page', 'wire', 'Then click the part it should work.', later(id, () => carryWire(id))),
         ...(onIt.length ? ['-', { head: 'On this part' }, ...onIt] : [])

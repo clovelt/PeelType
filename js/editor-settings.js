@@ -163,6 +163,7 @@ const UXI = {
   sensor: '<circle cx="12" cy="12" r="2"/><path d="M7.8 16.200a6 6 0 0 1 0-8.400M16.2 7.800a6 6 0 0 1 0 8.400M4.9 19.100a10 10 0 0 1 0-14.200M19.1 4.900a10 10 0 0 1 0 14.2"/>',
   weight: '<circle cx="12" cy="5" r="2.5"/><path d="M7 9h10l3 12H4z"/>',
   wire: '<circle cx="5" cy="6" r="2.5"/><path d="M7.5 6H12a3 3 0 0 1 3 3v6a3 3 0 0 0 3 3h3"/><path d="m18 15 3 3-3 3"/>',
+  wires: '<circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 6h2.5l6.6 5M7.5 18h2.5l6.6-5"/>',
   wireOff: '<circle cx="5" cy="6" r="2.5"/><path d="M7.5 6H12a3 3 0 0 1 3 3v3M14 16l6 6M20 16l-6 6"/>',
   copyPlus: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M15 12v6M12 15h6"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   selectAll: '<path d="M4 7V5a1 1 0 0 1 1-1h2M11 4h2M17 4h2a1 1 0 0 1 1 1v2M20 11v2M20 17v2a1 1 0 0 1-1 1h-2M13 20h-2M7 20H5a1 1 0 0 1-1-1v-2M4 13v-2"/><rect x="8.5" y="8.5" width="7" height="7"/>',
@@ -1025,6 +1026,7 @@ const UX_SHORTCUTS = [
   { id: 'toolPick', keys: 'c', group: 'Tools', label: 'Pick a colour tool (from the page)', run: () => state.uxSetTool?.('pick') },
   { id: 'mergeShapes', keys: 'shift+m', group: 'Tools', label: 'Merge shapes (the chosen drawn parts)', run: () => state.uxDxMerge?.() },
   { id: 'snap', keys: 'shift+s', group: 'Tools', label: 'Snapping on / off (parts in the Objects scene)', run: () => state.uxDxToggleSnap?.() },
+  { id: 'allWires', keys: 'shift+w', group: 'Tools', label: 'Show every wire (parts in the Objects scene)', run: () => state.uxDxToggleWires?.() },
   { id: 'fitPage', keys: 'shift+1', group: 'Tools', label: 'Fit the page (after zooming the parts)', run: () => state.uxDxFitPage?.() },
   // editor
   { id: 'tabScene', keys: '1', group: 'Editor', label: 'Scene tab', run: tab('scene') },

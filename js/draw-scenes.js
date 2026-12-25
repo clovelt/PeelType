@@ -57,6 +57,80 @@ function mapRefs(components, change) {
 }
 const refsOf = components => { const out = []; mapRefs(components, id => { out.push(id); return id; }); return out; };
 
+/* ---------- a wire into a copy ---------- */
+
+// Something outside a copy works a part inside it the way the draw engine's own files can: the copy's
+// `instance.overrides[member]` holds the wired values. A name there that the member's own scene knows means
+// that scene's part; any other is read as it stands, so it can only name a part of the page's own scene.
+
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// the scene that holds the part `rel` ('member', 'copy/member') of a copy `I`
+function holderOf(scenes, I, rel) {
+  let sid = I?.scene;
+  const parts = rel.split('/');
+  for (let i = 0; i < parts.length - 1; i++) sid = scenes?.[sid]?.entities?.[parts[i]]?.components.instance?.scene;
+  return { sceneId: sid, name: parts[parts.length - 1], entities: scenes?.[sid]?.entities || {} };
+}
+// a part inside a copy in its own scene's terms: what it holds before the copy's own values (`base`) and with
+// them (`own`), and the parts of its scene, whose names come first there. null: no such part
+export function memberOwn(scenes, I, rel) {
+  const holder = holderOf(scenes, I, rel), source = holder.entities[holder.name];
+  if (!source) return null;
+  const merge = (into, set) => { for (const [n, props] of Object.entries(set || {})) into[n] = { ...into[n], ...structuredClone(props) }; return into; };
+  const parts = rel.split('/'), chain = [I];
+  for (let i = 0, sid = I.scene; i < parts.length - 1; i++) { const inner = scenes[sid]?.entities?.[parts[i]]?.components.instance; chain.push(inner); sid = inner?.scene; }
+  const base = structuredClone(source.components);
+  for (let i = chain.length - 1; i > 0; i--) merge(base, chain[i]?.overrides?.[parts.slice(i).join('/')]);
+  return { base, own: merge(structuredClone(base), I.overrides?.[rel]), inner: holder.entities };
+}
+// the copy's `instance` with the part `rel` changed to `after`: only what differs from its scene is kept
+export function setMember(I, rel, base, after) {
+  const next = structuredClone(I), top = next.overrides?.[rel] || {}, entry = structuredClone(top);
+  for (const [name, data] of Object.entries(after)) {
+    const was = { ...base[name], ...top[name] };
+    if (base[name] && sameValue(data, was)) continue;
+    if (!base[name]) { entry[name] = structuredClone(data); continue; }
+    const set = { ...top[name] };
+    for (const key of new Set([...Object.keys(data), ...Object.keys(was)])) {
+      if (sameValue(data[key], was[key])) continue;
+      if (sameValue(data[key], base[name][key]) || (data[key] === undefined && base[name][key] === undefined)) delete set[key];
+      else set[key] = data[key] === undefined ? '' : structuredClone(data[key]);
+    }
+    if (Object.keys(set).length) entry[name] = set; else delete entry[name];
+  }
+  const all = { ...next.overrides };
+  if (Object.keys(entry).length) all[rel] = entry; else delete all[rel];
+  if (Object.keys(all).length) next.overrides = all; else delete next.overrides;
+  return next;
+}
+// a copy's `instance` with every name of an outside part in its own values changed by `change` ('': none)
+export function renameOutside(scenes, I, change) {
+  if (!I?.overrides || typeof I.overrides !== 'object') return I;
+  const all = {};
+  for (const [rel, set] of Object.entries(I.overrides)) {
+    const holder = holderOf(scenes, I, rel), inner = holder.entities, has = inner[holder.name]?.components || {};
+    const next = mapRefs(set, id => (inner[id] ? id : change(id)));
+    for (const [name, data] of Object.entries(next)) {
+      const named = data?.source === '';
+      if (named) delete data.source;
+      for (const d of data?.drives || []) if (d?.source === '') delete d.source;
+      // nothing left to say about a component the part has anyway (one the copy added stays, unwired)
+      if (named && has[name] && !Object.keys(data).length) delete next[name];
+    }
+    if (Object.keys(next).length) all[rel] = next;
+  }
+  if (sameValue(all, I.overrides)) return I;
+  const out = { ...I, overrides: all };
+  if (!Object.keys(all).length) delete out.overrides;
+  return out;
+}
+// the outside parts a copy's own values name
+export function outsideRefs(scenes, I) {
+  const out = [];
+  renameOutside(scenes, I, id => { out.push(id); return id; });
+  return out;
+}
+
 /* ---------- which scene holds which ---------- */
 
 const instancedBy = (scenes, sid) => Object.values(authoredOf(scenes?.[sid]?.entities)).map(e => e.components.instance?.scene).filter(Boolean);
@@ -203,6 +277,7 @@ function followNames(full, view, target, rename) {
       const C = mapRefs(e.components, ref => path(sid, ref));
       const I = C.instance;
       if (I?.overrides && typeof I.overrides === 'object') I.overrides = Object.fromEntries(Object.entries(I.overrides).map(([k, v]) => [I.scene === target ? rename(k) : path(I.scene, k), v]));
+      if (I && sid === view.root) C.instance = renameOutside(view.scenes, I, ref => path(sid, ref));
       if (JSON.stringify(C) !== JSON.stringify(e.components)) changes[id] = C;
     }
     if (Object.keys(changes).length) out = applyTo(out, view, sid, changes);
@@ -247,6 +322,8 @@ export function makeScene(view, chosen, { sceneId, name }) {
     delete own.follow; // the camera may follow a part inside a copy
     for (const r of [...new Set(refsOf(own).map(topOf))]) if (r !== id && ents[r] && moved.has(id) !== moved.has(r)) return { error: 'crossing', ids: [id, r] };
   }
+  const into = [...moved].find(id => ents[id].components.instance && outsideRefs(view.scenes, ents[id].components.instance).length);
+  if (into) return { error: 'wired-into', ids: [into] };
   // where the copy stands: the middle of what moves. A part whose place is driven keeps its own numbers.
   const spots = [...moved].flatMap(id => {
     const C = ents[id].components;
@@ -277,6 +354,7 @@ export function makeScene(view, chosen, { sceneId, name }) {
   for (const [id, e] of Object.entries(ents)) {
     if (moved.has(id)) { changes[id] = null; continue; }
     const C = mapRefs(e.components, ref => (moved.has(topOf(ref)) ? `${inst}/${ref}` : ref));
+    if (C.instance) C.instance = renameOutside(view.scenes, C.instance, ref => (moved.has(topOf(ref)) ? `${inst}/${ref}` : ref));
     if (lifted[id] !== undefined || JSON.stringify(C) !== JSON.stringify(e.components)) changes[id] = ordered(id, C);
   }
   let patch = applyHere(view, changes);
@@ -329,6 +407,7 @@ export function takeApart(view, inst) {
   for (const [id, e] of Object.entries(ents)) {
     if (id === inst) continue;
     const C = mapRefs(e.components, out);
+    if (C.instance) C.instance = renameOutside(view.scenes, C.instance, out);
     if (JSON.stringify(C) !== JSON.stringify(e.components)) changes[id] = C;
   }
   let patch = applyHere(view, changes);

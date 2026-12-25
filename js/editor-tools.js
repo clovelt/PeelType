@@ -2714,6 +2714,7 @@ function uxRenderToolbar() {
     ${parts ? `<button type="button" class="ux-tb-act" data-act="merge"${uxDxMergeable() ? '' : ' disabled'} aria-label="${esc(T('Merge shapes'))}" data-help-title="${esc(T('Merge shapes'))}${key('mergeShapes') ? ` (${esc(key('mergeShapes'))})` : ''}" data-help="${esc(T('Choose drawn parts (Shift-click for several), then this makes them one part; shapes of one colour that overlap become one shape.'))}">${I('merge')}</button>
     <div class="ux-tb-sep"></div>
     <button type="button" class="ux-tb-act" data-act="snap" aria-pressed="${uxDxSnapOn()}" aria-label="${esc(T('Snapping'))}" data-help-title="${esc(T('Snapping'))}${key('snap') ? ` (${esc(key('snap'))})` : ''}" data-help="${esc(T('A part you drag catches on the edges and middles of other parts and the middle of the page. Holding Ctrl (Cmd) while dragging does the opposite.'))}">${I('magnet')}</button>
+    <button type="button" class="ux-tb-act" data-act="wires" aria-pressed="${uxDxWiresOn()}" aria-label="${esc(T('Show every wire'))}" data-help-title="${esc(T('Show every wire'))}${key('allWires') ? ` (${esc(key('allWires'))})` : ''}" data-help="${esc(T('Shows all the wires of the page at once: drag the dot of one to move it, or rest on the dot to read what it does.'))}">${I('wires')}</button>
     <button type="button" class="ux-tb-act" data-act="fit"${uxDx.on && uxDx.view && !uxDx.view.isFit() ? '' : ' disabled'} aria-label="${esc(T('Fit the page'))}" data-help-title="${esc(T('Fit the page'))}${key('fitPage') ? ` (${esc(key('fitPage'))})` : ''}" data-help="${esc(T('Puts the view back to the whole page. Ctrl (Cmd) with the wheel, or a pinch, zooms; hold Space and drag, or use two fingers, to move around.'))}">${I('fitPage')}</button>` : ''}
     <div class="ux-tb-sep"></div>
     <button type="button" class="ux-tb-act" data-act="undo" aria-label="${esc(T('Undo'))}" data-help-title="${esc(T('Undo'))} (${esc(key('undo'))})" data-help="${esc(T('Step back to the previous saved state.'))}">${I('undo')}</button>
@@ -2731,6 +2732,18 @@ state.uxDxToggleSnap = () => {
   showToast(T(on ? 'Snapping on' : 'Snapping off'), 1600);
 };
 state.uxDxFitPage = () => uxDx.view?.fit();
+// every wire of the page shown at once (off unless turned on; kept while this tab is open)
+const UX_WIRES_KEY = 'tirita.partsWires';
+function uxDxWiresOn() { try { return sessionStorage.getItem(UX_WIRES_KEY) === '1'; } catch { return false; } }
+state.uxDxToggleWires = () => {
+  if (!uxHasParts()) return;
+  const on = !uxDxWiresOn();
+  try { sessionStorage.setItem(UX_WIRES_KEY, on ? '1' : '0'); } catch {}
+  uxToolbar.querySelector('[data-act=wires]')?.setAttribute('aria-pressed', String(on));
+  if (on && state.uxTool !== 'select') uxSetTool('select'); // wires are drawn while the parts are edited
+  uxDx.edit?.refresh();
+  showToast(T(on ? 'Every wire is shown' : 'Only the chosen part’s wires are shown'), 1600);
+};
 const uxDxChosen = () => (uxDx.on && uxDx.edit && uxDx.sel ? uxDx.sel.ids : []);
 const uxDxMergeable = () => { const ids = uxDxChosen(); return Boolean(ids.length && uxDx.edit.canMerge(ids)); };
 state.uxDxMerge = () => {
@@ -2820,6 +2833,7 @@ uxToolbar.addEventListener('click', (e) => {
   if (!a || a.disabled) return;
   if (a.dataset.act === 'merge') state.uxDxMerge();
   else if (a.dataset.act === 'snap') state.uxDxToggleSnap();
+  else if (a.dataset.act === 'wires') state.uxDxToggleWires();
   else if (a.dataset.act === 'fit') state.uxDxFitPage();
   else document.getElementById(a.dataset.act === 'undo' ? 'editorUndo' : 'editorRedo')?.click();
 });
@@ -3145,6 +3159,7 @@ function uxDxMake(ids) {
   const M = uxDx.mods.scenes, sceneId = `scene-${[...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
   const made = M.makeScene(sc, ids, { sceneId, name: M.newSceneName(sc.scenes, T('Scene')) });
   if (made.error === 'fixed') return showToast(T('The camera and the walls stay on the page: no group was made.'), 5000);
+  if (made.error === 'wired-into') return showToast(T('A wire runs into a copy among these parts and would stop working inside a group: take that wire away first.'), 5000);
   if (made.error === 'crossing') return showToast(T('A joint or a wire runs between a chosen part and one that stays: no group was made.'), 5000);
   if (made.error) return;
   const inside = Object.keys(made.patch.scenes?.[sceneId]?.entities || {});
@@ -3214,6 +3229,7 @@ function uxDxPageItems() {
       { label: 'Picture with the scene inside (PNG)', icon: 'image', help: 'Downloads a picture of the scene as it is now, which can be opened again as the scene itself.', run: () => save('png') }
     ] },
     { label: 'Snapping', icon: uxDxSnapOn() ? 'check' : 'magnet', keys: keyOf('snap'), help: uxDxSnapOn() ? 'On: a dragged part catches on others. Click to turn it off.' : 'Off. Click to make a dragged part catch on others and on the middle of the page.', run: () => state.uxDxToggleSnap() },
+    { label: 'Show every wire', icon: uxDxWiresOn() ? 'check' : 'wires', keys: keyOf('allWires'), help: uxDxWiresOn() ? 'On: all the wires of the page are shown. Click to show only the chosen part’s.' : 'Off: a wire shows while one of its ends is chosen. Click to show all of them at once.', run: () => state.uxDxToggleWires() },
     { label: 'Play', icon: 'play', keys: keyOf('toolPlay'), help: 'Lets the scene run. Select puts every part back where it starts.', run: () => uxSetTool('play') }
   ];
 }
@@ -3310,7 +3326,7 @@ function uxDxSync() {
     uxDx.host = host;
     uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => { const now = uxDxGame(); return now && { editScenes: () => uxDxScenes(now) }; }, api: {
       T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake,
-      marks: uxDxMarks, mark: uxDxMark, showAll: uxDxShowAll, snapping: uxDxSnapOn,
+      marks: uxDxMarks, mark: uxDxMark, showAll: uxDxShowAll, snapping: uxDxSnapOn, allWires: uxDxWiresOn,
       fresh: (view, ids) => uxDx.mods.marks.forget(uxDxMarkKey(view.scene), ids),
       view: () => uxDx.view.matrix(), zoomed: () => !uxDx.view.isFit(), fitPage: () => uxDx.view.fit(), fitKey: () => keyOf('fitPage'), note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last

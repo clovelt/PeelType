@@ -1,7 +1,8 @@
 // draw-wire.js — the wires of a draw scene (his editor's: what a button or a sensor says, and what it works),
 // for the on-page tools (js/draw-edit.js) and the panel (js/draw-inspector.js). A wire is nothing but a part's
 // id in a field of the part it works; which fields, and what reads them, is js/body-systems.js.
-import { DRAW_COMPONENTS, propLabel } from './draw-components.js';
+import { DRAW_COMPONENTS, DRAW_UNITS, propLabel } from './draw-components.js';
+import { PROPS } from './body-systems.js';
 import { drawComponentDefault } from './draw-upgrade.js';
 
 // what gives something out: a button (pressed, on press) and a sensor (is inside, on enter)
@@ -85,4 +86,53 @@ export function wireLabel(C, field, T) {
   const prop = driven?.props.find(p => p.path === drive.prop);
   const what = drive?.component && drive.prop ? ` · ${driven ? T(driven.title) : drive.component} ${T(prop ? propLabel(prop) : drive.prop)}` : '';
   return `${T('Drive')} ${field.index + 1}${what}`;
+}
+
+/* ---------- the values a drive can change ---------- */
+
+// (a copy's own place is read when the copy is made: a drive would change nothing there)
+const NOT_DRIVEN = ['inputMapping', 'instance', 'nestedDemo'];
+const FIRST = ['transform', 'motor', 'linkDrive', 'bend', 'circle', 'box', 'capsule', 'line', 'rope', 'filled', 'graphic', 'dynamicBody', 'collision'];
+const rank = n => (FIRST.includes(n) ? FIRST.indexOf(n) : FIRST.length);
+// what of this part a drive can change: [{ name, props }]. The engine's own table of drivable values
+// (js/body-systems.js), of the values the panel names, on the components the part has
+export function drivables(C) {
+  if (C?.instance) return []; // (nothing of a copy's own is read again once it is made)
+  return Object.keys(DRAW_COMPONENTS).filter(n => C?.[n] && PROPS[n] && !NOT_DRIVEN.includes(n)).sort((a, b) => rank(a) - rank(b))
+    .map(name => ({ name, props: DRAW_COMPONENTS[name].props.filter(p => Object.hasOwn(PROPS[name], p.path) && ['number', 'point', 'color', 'boolean'].includes(p.kind)) }))
+    .filter(g => g.props.length);
+}
+const read = (data, path) => path.split('.').reduce((o, k) => o?.[k], data);
+// the two ends of a new drive: it rests at what the value is now, and pressing makes a difference one can see
+function driveEnds(name, prop, data) {
+  const kept = read(data, prop.path) ?? prop.def;
+  if (prop.kind === 'boolean') return { invert: (kept ?? prop.path === 'visible') === true };
+  if (prop.kind === 'color') {
+    const from = Array.isArray(kept) ? [...kept] : [1, 1, 1, 1], light = from[0] * 0.3 + from[1] * 0.6 + from[2] * 0.1 > 0.5;
+    return { from, to: [...(light ? [0, 0, 0] : [1, 1, 1]), from[3] ?? 1] };
+  }
+  if (prop.kind === 'point') {
+    const min = { x: kept?.x ?? 0, y: kept?.y ?? 0 }, by = ['force', 'applied'].includes(prop.path) ? 9.81 : 0.2;
+    return { min, max: { x: min.x, y: Math.round((min.y + by) * 1e4) / 1e4 } };
+  }
+  const off = typeof kept === 'number' ? kept : prop.path === 'opacity' || prop.path === 'scale' ? 1 : 0, unit = DRAW_UNITS[prop.unit];
+  const on = unit ? unit.from(unit.to(off) > 0.5 ? 0 : 1)
+    : prop.path === 'opacity' ? (off > 0.5 ? 0.2 : 1)
+    : prop.path === 'rotation' ? off + 90
+    : name === 'bend' && prop.path === 'offset' ? off - 30
+    : ['order', 'layers', 'watches'].includes(prop.path) ? off + 1
+    : ['scale', 'radius', 'width', 'height', 'length', 'segment'].includes(prop.path) ? (off ? off * 1.5 : 1)
+    : off ? off * 2 : name === 'motor' ? 360 : 1;
+  return { off, on: Math.round(Math.max(prop.min ?? -Infinity, Math.min(prop.max ?? Infinity, on)) * 1e6) / 1e6 };
+}
+// the part with its drive number `index` (made, with the mapping, when there is none) wired from `from` and
+// aimed at one value
+export function aimed(C, index, from, name, path) {
+  const base = structuredClone(C);
+  addComponent(base, 'inputMapping');
+  const next = wired(base, { name: 'inputMapping', index, path: ['inputMapping', 'drives', index, 'source'] }, from);
+  const prop = DRAW_COMPONENTS[name].props.find(p => p.path === path), drive = next.inputMapping.drives[index];
+  delete drive.invert;
+  Object.assign(drive, { component: name, prop: path, invert: false }, driveEnds(name, prop, next[name]));
+  return next;
 }

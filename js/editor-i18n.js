@@ -2591,6 +2591,27 @@ Face colour ⟶ Color de la cara
 Wire ⟶ Conectar
 Move wire ⟶ Mover el cable
 Remove wire ⟶ Quitar el cable
+Show every wire ⟶ Ver todos los cables
+Shows all the wires of the page at once: drag the dot of one to move it, or rest on the dot to read what it does. ⟶ Muestra a la vez todos los cables de la página: arrastra el punto de uno para moverlo, o deja el puntero en él para leer qué hace.
+On: all the wires of the page are shown. Click to show only the chosen part’s. ⟶ Activado: se ven todos los cables de la página. Haz clic para ver solo los de la pieza elegida.
+Off: a wire shows while one of its ends is chosen. Click to show all of them at once. ⟶ Desactivado: un cable se ve mientras uno de sus extremos está elegido. Haz clic para verlos todos a la vez.
+Every wire is shown ⟶ Se ven todos los cables
+Only the chosen part’s wires are shown ⟶ Solo se ven los cables de la pieza elegida
+Show every wire (parts in the Objects scene) ⟶ Ver todos los cables (piezas de la escena de Objetos)
+A wire runs into a copy among these parts and would stop working inside a group: take that wire away first. ⟶ Un cable entra en una copia de estas piezas y dejaría de funcionar dentro de un grupo: quita antes ese cable.
+Change a value while held ⟶ Cambiar un valor mientras se pulsa
+Only wire it ⟶ Solo conectar
+Wires it now; the value it changes is chosen later. ⟶ Lo conecta ya; el valor que cambia se elige después.
+The values of these that a wire can change. ⟶ Los valores de esto que un cable puede cambiar.
+The wire changes this while it is on. ⟶ El cable cambia esto mientras está activo.
+In the copy ⟶ En la copia
+The whole copy ⟶ La copia entera
+Works the copy itself, not one of its parts. ⟶ Actúa sobre la copia misma, no sobre una de sus piezas.
+The button or sensor got a new name: the copy has a part of its own with the old one. ⟶ El botón o sensor tiene ahora otro nombre: la copia ya tiene una pieza propia con el anterior.
+Change another value ⟶ Cambiar otro valor
+Choose the value it changes ⟶ Elegir el valor que cambia
+Choose the value ⟶ Elegir el valor
+A wire into a copy comes from one of them, and it would be lost. ⟶ De una de ellas sale un cable hacia una copia, y se perdería.
 Wire it to ⟶ Conectar con
 Add and wire ⟶ Añadir y conectar
 The wire changes this drive’s value while the button is pressed or something is in the sensor. ⟶ El cable cambia el valor de este mando mientras el botón está pulsado o hay algo en el sensor.

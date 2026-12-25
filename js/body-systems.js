@@ -340,7 +340,7 @@ const drawOrder = (scene, list) => {
 
 const N = 'number', P = 'vec2', B = 'bool', C = 'color';
 const SOFT = [N, 'softness'];
-const PROPS = {
+export const PROPS = {
   transform: { pos: P, rotation: N, scale: N },
   viewport: { 'rect.center': P, 'rect.size': P, background: C },
   dynamicBody: { lockPosition: B, lockRotation: B, autoMass: B, mass: N, drag: N, angularDrag: N },

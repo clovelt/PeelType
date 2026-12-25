@@ -1,0 +1,176 @@
+// expr.js — the small sums a block's field may hold, and the {…} of a text.
+//
+// A number field of a block takes a number or a sum: "puntos + 1", "azar(1, 6)", "pulsado > 2 y no listo".
+// A text field takes text with sums in braces: "llevas {puntos} de {total}".
+//   value(src, scope)      → what the sum gives (a number, a text, true/false); 0 when it cannot be read
+//   template(text, scope)  → the text with every {sum} worked out
+//   check(src)             → null, or why it cannot be read (the editor shows it under the field)
+// scope: { get(name) → value | undefined, random() → 0…1 }. A name nobody knows is 0.
+// Words: y / o / no (and / or / not), the comparisons = != < > <= >=, + - * / %, brackets, and FUNCTIONS.
+// Nothing here runs code: a sum is read into a small tree and the tree is walked.
+//
+// Pure: no DOM.
+
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// a text that is a number ("3", "0,5", " -2.5 ") is that number
+export function toNumber(v, d = 0) {
+  if (isNum(v)) return v;
+  if (v === true) return 1;
+  if (typeof v !== 'string') return d;
+  const s = v.trim().replace(',', '.');
+  if (s === '' || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return d;
+  return Number(s);
+}
+const numeric = v => isNum(v) || v === true || v === false || (typeof v === 'string' && Number.isFinite(toNumber(v, NaN)));
+export const truth = v => (typeof v === 'string' ? v !== '' && toNumber(v, 1) !== 0 : Boolean(v));
+// a value as people read it: 3 not 3.0000000001, sí/no never shown
+export function toText(v) {
+  if (isNum(v)) return String(Math.round(v * 1000) / 1000);
+  if (v === true) return '1';
+  if (v === false || v == null) return '0';
+  return String(v);
+}
+
+// what a sum may call. es/en: its names; n: how many values it takes (null: any number)
+export const FUNCTIONS = {
+  random: { names: ['azar', 'random'], n: 2, es: 'un número al azar entre dos', en: 'a random number between two',
+    fn: (s, a, b) => { const lo = Math.min(toNumber(a), toNumber(b)), hi = Math.max(toNumber(a), toNumber(b)), r = s.random(); return Number.isInteger(lo) && Number.isInteger(hi) ? Math.min(hi, lo + Math.floor(r * (hi - lo + 1))) : lo + r * (hi - lo); } },
+  pick: { names: ['elegir', 'pick'], n: null, es: 'uno de varios, al azar', en: 'one of several, at random', fn: (s, ...a) => (a.length ? a[Math.min(a.length - 1, Math.floor(s.random() * a.length))] : 0) },
+  if: { names: ['si', 'if'], n: 3, es: 'si se cumple lo primero, lo segundo; si no, lo tercero', en: 'the second when the first holds, else the third', fn: (s, c, a, b) => (truth(c) ? a : b) },
+  min: { names: ['min', 'menor'], n: null, es: 'el menor', en: 'the smallest', fn: (s, ...a) => Math.min(...a.map(v => toNumber(v))) },
+  max: { names: ['max', 'mayor'], n: null, es: 'el mayor', en: 'the largest', fn: (s, ...a) => Math.max(...a.map(v => toNumber(v))) },
+  clamp: { names: ['entre', 'clamp'], n: 3, es: 'un número, sin salir de dos límites', en: 'a number kept between two limits', fn: (s, v, a, b) => Math.min(Math.max(toNumber(v), Math.min(toNumber(a), toNumber(b))), Math.max(toNumber(a), toNumber(b))) },
+  abs: { names: ['abs'], n: 1, es: 'sin signo', en: 'without its sign', fn: (s, v) => Math.abs(toNumber(v)) },
+  round: { names: ['redondear', 'round'], n: 1, es: 'el entero más cercano', en: 'the nearest whole number', fn: (s, v) => Math.round(toNumber(v)) },
+  floor: { names: ['suelo', 'floor'], n: 1, es: 'el entero de abajo', en: 'the whole number below', fn: (s, v) => Math.floor(toNumber(v)) },
+  ceil: { names: ['techo', 'ceil'], n: 1, es: 'el entero de arriba', en: 'the whole number above', fn: (s, v) => Math.ceil(toNumber(v)) },
+  sqrt: { names: ['raiz', 'raíz', 'sqrt'], n: 1, es: 'la raíz cuadrada', en: 'the square root', fn: (s, v) => Math.sqrt(Math.max(0, toNumber(v))) },
+  sin: { names: ['sen', 'sin'], n: 1, es: 'el seno (en grados)', en: 'the sine (degrees)', fn: (s, v) => Math.sin(toNumber(v) * Math.PI / 180) },
+  cos: { names: ['cos'], n: 1, es: 'el coseno (en grados)', en: 'the cosine (degrees)', fn: (s, v) => Math.cos(toNumber(v) * Math.PI / 180) },
+  len: { names: ['largo', 'len'], n: 1, es: 'cuántas letras tiene un texto', en: 'how many letters a text has', fn: (s, v) => Array.from(toText(v)).length }
+};
+const CALLS = new Map(Object.values(FUNCTIONS).flatMap(f => f.names.map(n => [n, f])));
+// words a variable cannot be called
+export const WORDS = new Set(['y', 'o', 'no', 'and', 'or', 'not', 'sí', 'si', 'true', 'false', 'verdad', 'falso', ...CALLS.keys()]);
+export const isName = s => typeof s === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(s) && !WORDS.has(s.toLowerCase());
+
+// ── reading ──
+const TOKEN = /\s*(?:(\d+(?:\.\d+)?|\.\d+)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([\p{L}_][\p{L}\p{N}_]*)|(<=|>=|!=|<>|==|&&|\|\||[-+*/%()<>=,!]))/uy;
+function tokens(src) {
+  const out = [];
+  let at = 0;
+  while (at < src.length) {
+    if (/^\s*$/.test(src.slice(at))) break;
+    TOKEN.lastIndex = at;
+    const m = TOKEN.exec(src);
+    if (!m) throw new Error(`no se entiende «${src.slice(at).trim().slice(0, 12)}»`);
+    at = TOKEN.lastIndex;
+    if (m[1] !== undefined) out.push({ k: 'n', v: Number(m[1]) });
+    else if (m[2] !== undefined) out.push({ k: 's', v: m[2].slice(1, -1).replace(/\\(.)/g, '$1') });
+    else if (m[3] !== undefined) out.push({ k: 'w', v: m[3] });
+    else out.push({ k: 'o', v: m[4] });
+  }
+  return out;
+}
+const OR = new Set(['o', 'or', '||']), AND = new Set(['y', 'and', '&&']), NOT = new Set(['no', 'not', '!']);
+const CMP = { '=': 'eq', '==': 'eq', '!=': 'ne', '<>': 'ne', '<': 'lt', '>': 'gt', '<=': 'le', '>=': 'ge' };
+const CONST = { si: true, 'sí': true, true: true, verdad: true, false: false, falso: false };
+
+function parse(src) {
+  const t = tokens(src);
+  let i = 0;
+  const peek = () => t[i], is = set => { const p = t[i]; return p && (p.k === 'o' || p.k === 'w') && set.has(p.k === 'w' ? p.v.toLowerCase() : p.v); };
+  const op = v => { const p = t[i]; return p && p.k === 'o' && p.v === v; };
+  const or = () => { let a = and(); while (is(OR)) { i++; a = { t: 'or', a, b: and() }; } return a; };
+  const and = () => { let a = not(); while (is(AND)) { i++; a = { t: 'and', a, b: not() }; } return a; };
+  const not = () => { if (is(NOT)) { i++; return { t: 'not', a: not() }; } return cmp(); };
+  const cmp = () => { let a = add(); for (;;) { const p = peek(); if (!p || p.k !== 'o' || !CMP[p.v]) return a; i++; a = { t: CMP[p.v], a, b: add() }; } };
+  const add = () => { let a = mul(); for (;;) { if (op('+')) { i++; a = { t: 'add', a, b: mul() }; } else if (op('-')) { i++; a = { t: 'sub', a, b: mul() }; } else return a; } };
+  const mul = () => { let a = neg(); for (;;) { if (op('*')) { i++; a = { t: 'mul', a, b: neg() }; } else if (op('/')) { i++; a = { t: 'div', a, b: neg() }; } else if (op('%')) { i++; a = { t: 'mod', a, b: neg() }; } else return a; } };
+  const neg = () => { if (op('-')) { i++; return { t: 'neg', a: neg() }; } if (op('+')) { i++; return neg(); } return atom(); };
+  const atom = () => {
+    const p = t[i++];
+    if (!p) throw new Error('falta algo al final');
+    if (p.k === 'n' || p.k === 's') return { t: 'lit', v: p.v };
+    if (p.k === 'o' && p.v === '(') { const a = or(); if (!op(')')) throw new Error('falta un )'); i++; return a; }
+    if (p.k !== 'w') throw new Error(`sobra «${p.v}»`);
+    const low = p.v.toLowerCase();
+    if (op('(')) {
+      const f = CALLS.get(low);
+      if (!f) throw new Error(`no hay ninguna función «${p.v}»`);
+      i++;
+      const args = [];
+      if (!op(')')) for (;;) { args.push(or()); if (op(',')) { i++; continue; } break; }
+      if (!op(')')) throw new Error('falta un )');
+      i++;
+      if (f.n !== null && args.length !== f.n) throw new Error(`«${p.v}» lleva ${f.n} ${f.n === 1 ? 'valor' : 'valores'}`);
+      return { t: 'call', f, args };
+    }
+    if (low in CONST && low !== 'si') return { t: 'lit', v: CONST[low] };
+    return { t: 'var', name: p.v };
+  };
+  const tree = or();
+  if (i < t.length) throw new Error(`sobra «${t[i].v}»`);
+  return tree;
+}
+
+// ── working it out ──
+const same = (a, b) => (numeric(a) && numeric(b) ? toNumber(a) === toNumber(b) : toText(a).trim().toLowerCase() === toText(b).trim().toLowerCase());
+function run(n, s) {
+  switch (n.t) {
+    case 'lit': return n.v;
+    case 'var': { const v = s.get(n.name); return v === undefined ? 0 : v; }
+    case 'or': { const a = run(n.a, s); return truth(a) ? a : run(n.b, s); }
+    case 'and': { const a = run(n.a, s); return truth(a) ? run(n.b, s) : a; }
+    case 'not': return !truth(run(n.a, s));
+    case 'neg': return -toNumber(run(n.a, s));
+    case 'add': { const a = run(n.a, s), b = run(n.b, s); return numeric(a) && numeric(b) ? toNumber(a) + toNumber(b) : toText(a) + toText(b); }
+    case 'sub': return toNumber(run(n.a, s)) - toNumber(run(n.b, s));
+    case 'mul': return toNumber(run(n.a, s)) * toNumber(run(n.b, s));
+    case 'div': { const b = toNumber(run(n.b, s)); return b === 0 ? 0 : toNumber(run(n.a, s)) / b; }
+    case 'mod': { const b = toNumber(run(n.b, s)); return b === 0 ? 0 : ((toNumber(run(n.a, s)) % b) + b) % b; }
+    case 'eq': return same(run(n.a, s), run(n.b, s));
+    case 'ne': return !same(run(n.a, s), run(n.b, s));
+    case 'lt': return toNumber(run(n.a, s)) < toNumber(run(n.b, s));
+    case 'gt': return toNumber(run(n.a, s)) > toNumber(run(n.b, s));
+    case 'le': return toNumber(run(n.a, s)) <= toNumber(run(n.b, s));
+    case 'ge': return toNumber(run(n.a, s)) >= toNumber(run(n.b, s));
+    case 'call': return n.f.fn(s, ...n.args.map(a => run(a, s)));
+    default: return 0;
+  }
+}
+
+const kept = new Map(); // a sum is read once
+function compiled(src) {
+  let c = kept.get(src);
+  if (c) return c;
+  try { c = { tree: parse(src), error: null }; } catch (e) { c = { tree: null, error: e.message }; }
+  if (kept.size > 2000) kept.clear();
+  kept.set(src, c);
+  return c;
+}
+const NO_SCOPE = { get: () => undefined, random: Math.random };
+
+// null, or why a sum cannot be read
+export const check = src => (typeof src === 'string' && src.trim() !== '' ? compiled(src.trim()).error : null);
+// every name a sum reads (the editor offers to make the ones nobody has made)
+export function namesIn(src) {
+  const out = new Set(), walk = n => { if (!n || typeof n !== 'object') return; if (n.t === 'var') out.add(n.name); for (const k of ['a', 'b']) walk(n[k]); n.args?.forEach(walk); };
+  if (typeof src === 'string') walk(compiled(src.trim()).tree);
+  return out;
+}
+export function value(src, scope = NO_SCOPE) {
+  if (typeof src !== 'string') return src == null ? 0 : src;
+  const s = src.trim();
+  if (s === '') return 0;
+  const plain = toNumber(s, NaN);
+  if (Number.isFinite(plain)) return plain;
+  const c = compiled(s);
+  return c.tree ? run(c.tree, scope) : 0;
+}
+export const number = (src, scope, d = 0) => { const v = toNumber(value(src, scope), NaN); return Number.isFinite(v) ? v : d; };
+// "llevas {puntos}": every {sum} worked out; a brace that cannot be read stays as written
+export function template(text, scope = NO_SCOPE) {
+  if (typeof text !== 'string' || !text.includes('{')) return typeof text === 'string' ? text : toText(text);
+  return text.replace(/\{([^{}]*)\}/g, (all, src) => { const c = compiled(src.trim()); return c.tree ? toText(run(c.tree, scope)) : all; });
+}

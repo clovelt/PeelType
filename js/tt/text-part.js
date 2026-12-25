@@ -1,8 +1,8 @@
 // text-part.js — a part made of text.
 //
-// A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `text` component:
-//   text: { text, size, font, weight, italic, color, align, width, leading, opacity, material }
-// The part's place, turn and size are its `transform` (metres, y up, like every part); `text.size` is the
+// A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
+//   ttText: { text, size, font, weight, italic, color, align, width, leading, opacity, material }
+// The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
 // letters out with layoutText(). A part is picked, dragged and collides by its `box`, which boxFor() sizes
@@ -118,5 +118,5 @@ export function boxFor(layout, old = null) {
 }
 // a text part's components with its box made to fit its text as it is now
 export function fitBox(components, measure, lang = 'es') {
-  return { ...components, box: boxFor(layoutText(components.text, measure, lang), components.box) };
+  return { ...components, box: boxFor(layoutText(components.ttText, measure, lang), components.box) };
 }

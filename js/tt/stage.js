@@ -4,34 +4,53 @@
 // (bodies, joints, dragging…) inside a letter world (js/letter-world.js), 60 ticks a second like every
 // draw scene. What is added here is only what a page of TEXT needs: the parts' letters are laid out
 // (js/tt/text-part.js) and drawn where the engine has each part (js/tt/text-draw.js), and a press is told
-// to whoever listens (the blocks, js/tt/rules.js; the editor).
+// to whoever listens (js/tt/player.js, which runs the blocks; the editor).
 //
-//   const stage = createStage(host, { doc, page, playing, lang, on: { press, release, tap, tick, built } });
+//   const stage = createStage(host, { doc, page, playing, lang, say, on: { fresh, before, press, release, tap, built } });
 //   stage.setDoc(doc, page) · setPage(id) · setPlaying(bool) · destroy()
+// on.fresh(): the running page has just started (a new page, play pressed, a restart); on.before(dt): a tick
+// is about to run. say(id, text) → the text a part shows (a text written with {sums} shows them worked out).
 // While not playing nothing moves: the page shows as it starts (the editor's view of it).
 // For the part tools (js/draw-edit.js): editScenes(), setView(matrix), setHidden(ids), like js/objects.js.
 
 import { createLetterWorld } from '../letter-world.js';
 import { createBodyHost } from '../body-host.js';
-import { pickLayout, stageFit, resolveWorld, drawEntityMat, matMul } from '../world-doc.js';
+import { pickLayout, stageFit, resolveWorld, drawEntityMat, matMul, pickText } from '../world-doc.js';
 import { pointInColliders } from '../body-systems.js';
 import { createTextDraw } from './text-draw.js';
-import { layoutText, measurer, cssColor, NOMINAL } from './text-part.js';
+import { layoutText, measurer, cssColor, boxFor, NOMINAL } from './text-part.js';
 import { pageLook, entitiesOf } from './doc.js';
+import { freshId } from '../draw-edits.js';
 
 const TICK = 60, SUBSTEPS = 32; // the draw engine's own step
 const TAP_MS = 450, TAP_PX = 10;
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+// a whole number stirred into another that looks nothing like it (which letters a scramble swaps)
+const stir = n => { let h = n | 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return (h ^ (h >>> 16)) >>> 0; };
+// a text's own letters in another order, a new one every `now` (L: a layout; kept on it until `now` changes)
+function shuffled(L, now) {
+  const pool = (L.pool ||= L.glyphs.filter(g => !g.space).map(g => g.ch)), n = pool.length;
+  if (L.mixAt !== now) {
+    const p = L.perm?.length === n ? L.perm : (L.perm = new Array(n));
+    for (let i = 0; i < n; i++) p[i] = i;
+    for (let i = n - 1; i > 0; i--) { const j = stir(i * 7919 + now * 104729) % (i + 1), t = p[i]; p[i] = p[j]; p[j] = t; }
+    L.mixAt = now;
+  }
+  return L.perm;
+}
 
 export function createStage(host, opts = {}) {
   const on = opts.on || {};
   let doc = opts.doc || null, pageId = opts.page || doc?.root || null, playing = opts.playing !== false, lang = opts.lang === 'en' ? 'en' : 'es';
   let W = 0, H = 0, DPR = 1, k = 1, ox = 0, oy = 0, layoutName = 'wide', built = false, alive = true, paused = false;
   let raf = 0, last = performance.now(), acc = 0, tickNo = 0, frames = 0;
-  let editView = null, unseen = null, ink = '#000000', dirty = true;
+  let editView = null, unseen = null, dirty = true;
+  // how the page looks now: its own look when it starts, then whatever the blocks make of it
+  const look = { bg: '#ffffff', ink: '#000000', shake: 0 };
+  let shownBg = '';
 
   const world = createLetterWorld({ gravity: 0, substeps: SUBSTEPS, sleep: false });
-  const bodies = createBodyHost({ world, audio: opts.audio || null, onRestart: () => on.restart?.() });
+  const bodies = createBodyHost({ world, audio: opts.audio || null, onRestart: () => fresh() });
   const draw = createTextDraw(host, { order: opts.order });
   const pointers = new Map(); // id → { id, x, y, down } in CSS px of the host, as the engine reads them
   const presses = new Map();  // id → { part, x, y, t, moved } of each press that began on the page
@@ -40,11 +59,18 @@ export function createStage(host, opts = {}) {
   // ── letters: measured once per font, laid out once per text ──
   let measure = measurer(document.createElement('canvas').getContext('2d'));
   const layouts = new Map(); // part id → { sig, layout }
-  const sigOf = t => `${typeof t.text === 'string' ? t.text : JSON.stringify(t.text)}|${t.size}|${t.font}|${t.weight}|${t.italic}|${t.align}|${t.width}|${t.leading}|${lang}`;
-  function layoutOf(id, t) {
-    const sig = sigOf(t);
+  const say = typeof opts.say === 'function' ? opts.say : null;
+  function layoutOf(id, t, c = null) {
+    // what it says now: its text in the page's language, a text with {sums} worked out by whoever runs the blocks
+    const raw = typeof t.text === 'string' ? t.text : pickText(t.text, lang), text = say && playing && raw.includes('{') ? say(id, raw) : raw;
+    const sig = `${text}|${t.size}|${t.font}|${t.weight}|${t.italic}|${t.align}|${t.width}|${t.leading}`;
     let L = layouts.get(id);
-    if (!L || L.sig !== sig) { L = { sig, layout: layoutText(t, measure, lang) }; layouts.set(id, L); }
+    if (!L || L.sig !== sig) {
+      L = { sig, layout: layoutText(text === t.text ? t : { ...t, text }, measure, lang) };
+      layouts.set(id, L);
+      // the part is picked and collides by its box: it is as big as the text it shows on this screen, with this screen's fonts
+      if (c?.box) { const b = boxFor(L.layout); c.box.width = b.width; c.box.height = b.height; }
+    }
     return L.layout;
   }
   // a font that arrives changes every width
@@ -59,12 +85,18 @@ export function createStage(host, opts = {}) {
     if (r.errors.length) console.warn('todo tipo: the page has errors:', r.errors);
     bodies.load(r.entities.filter(e => e.draw), doc.assets || {});
     bodies.setStage(k, ox, oy, W, H);
-    const look = pageLook(doc, pageId);
-    ink = look.ink; host.style.background = look.bg;
-    layouts.clear(); pointers.clear(); presses.clear();
-    built = true; acc = 0; tickNo = 0; dirty = true;
+    built = true;
     on.built?.();
+    fresh();
     return true;
+  }
+  // the running page has just started: as the document has it
+  function fresh() {
+    const own = pageLook(doc, pageId);
+    look.bg = own.bg; look.ink = own.ink; look.shake = 0;
+    layouts.clear(); pointers.clear(); presses.clear();
+    acc = 0; tickNo = 0; dirty = true;
+    on.fresh?.();
   }
   function resize() {
     const nw = host.clientWidth, nh = host.clientHeight;
@@ -88,30 +120,40 @@ export function createStage(host, opts = {}) {
     const ids = Object.keys(ents), sig = ids.length + ':' + ids[ids.length - 1];
     if (sig !== orderSig) {
       orderSig = sig;
-      order = ids.filter(id => ents[id].components.text).map((id, i) => ({ id, i, o: num(ents[id].components.graphic?.order, 0) })).sort((a, b) => a.o - b.o || a.i - b.i).map(x => x.id);
+      order = ids.filter(id => ents[id].components.ttText).map((id, i) => ({ id, i, o: num(ents[id].components.graphic?.order, 0) })).sort((a, b) => a.o - b.o || a.i - b.i).map(x => x.id);
     }
     return order;
   }
   function paint() {
     const t0 = performance.now();
     const it = bodies.items(editView)[0];
+    if (look.bg !== shownBg) host.style.background = shownBg = look.bg;
     draw.begin(Math.round(W * DPR), Math.round(H * DPR));
     if (it) {
-      const M = it.toPx, ents = bodies.scene.entities;
+      const ents = bodies.scene.entities, ink = look.ink, now = Math.floor(performance.now() / 90);
+      // a page that trembles: the whole picture a little off, anew each frame
+      const quake = look.shake > 0 ? look.shake * bodies.pxPerMetre : 0, M = quake ? matMul([1, 0, 0, 1, (Math.random() - 0.5) * 2 * quake, (Math.random() - 0.5) * 2 * quake], it.toPx) : it.toPx;
       for (const id of drawOrder(ents)) {
-        const c = ents[id]?.components, t = c?.text;
+        const c = ents[id]?.components, t = c?.ttText;
         if (!t || !c.transform || c.graphic?.visible === false || unseen?.has(id)) continue;
         const alpha = num(c.graphic?.opacity, 1) * num(t.opacity, 1);
         if (!(alpha > 0)) continue;
-        const L = layoutOf(id, t), m = matMul(M, drawEntityMat(c.transform)), s = L.size / NOMINAL;
+        const L = layoutOf(id, t, c), m = matMul(M, drawEntityMat(c.transform)), s = L.size / NOMINAL;
         // the letters' own frame has y down and NOMINAL px a line; the part's has y up and metres
         const a = m[0] * DPR, b = m[1] * DPR, cc = -m[2] * DPR, d = -m[3] * DPR, e = m[4] * DPR, f = m[5] * DPR;
-        const color = Array.isArray(t.color) ? cssColor(t.color) : ink, fx = c.textFx, sh = fx ? num(fx.shake, 0) : 0;
+        const color = Array.isArray(t.color) ? cssColor(t.color) : ink;
+        // what the blocks do to its letters (js/tt/rules.js PROPS): each trembles, some swap, all spread
+        const fx = c.ttFx, sh = fx ? num(fx.shake, 0) : 0, mix = fx ? num(fx.scramble, 0) : 0, wide = 1 + (fx ? num(fx.spacing, 0) : 0);
+        const perm = mix > 0 ? shuffled(L, now) : null;
+        let k = 0;
         for (const g of L.glyphs) {
           if (g.space) continue;
-          let x = g.x, y = g.y;
-          if (sh > 0) { x += (Math.random() - 0.5) * 2 * sh; y += (Math.random() - 0.5) * 2 * sh; } // (a part that trembles: js/tt/rules.js)
-          draw.letter(g.ch, L.font, color, a * s, b * s, cc * s, d * s, a * x + cc * y + e, b * x + d * y + f, alpha);
+          let x = g.x * wide, y = g.y, ch = g.ch;
+          if (sh > 0) { x += (Math.random() - 0.5) * 2 * sh; y += (Math.random() - 0.5) * 2 * sh; }
+          // (its letters change places among themselves, anew every 90 ms: the same ink, nothing new on the sheet;
+          // at less than 1 only that share of them does)
+          if (perm) { if ((stir(k * 31 + now * 17) & 1023) < mix * 1024) ch = L.pool[perm[k]]; k++; }
+          draw.letter(ch, L.font, color, a * s, b * s, cc * s, d * s, a * x + cc * y + e, b * x + d * y + f, alpha);
         }
       }
     }
@@ -174,8 +216,9 @@ export function createStage(host, opts = {}) {
   function tick() {
     if (bodies.pending) return;
     const t0 = performance.now();
+    on.before?.(1 / TICK); // (the blocks: what they change, this tick's physics sees)
+    if (!built || bodies.pending) return;
     bodies.tick(1 / TICK, [...pointers.values()]);
-    on.tick?.(1 / TICK);
     perf.tick[perf.n % 240] = performance.now() - t0;
     tickNo++;
   }
@@ -215,14 +258,24 @@ export function createStage(host, opts = {}) {
     setPage(id) { if (!doc?.scenes?.[id]) return false; pageId = id; built = false; W = 0; resize(); on.page?.(id); return true; },
     page: () => pageId, doc: () => doc,
     // playing: the clock runs and the page answers a touch. Not playing: the page as it starts, still.
-    setPlaying(yes) { yes = Boolean(yes); if (yes === playing) return; playing = yes; pointers.clear(); presses.clear(); acc = 0; if (built) bodies.restart(); dirty = true; },
+    setPlaying(yes) { yes = Boolean(yes); if (yes === playing) return; playing = yes; if (built) { bodies.restart(); fresh(); } },
     playing: () => playing,
-    restart() { if (built) { bodies.restart(); pointers.clear(); presses.clear(); acc = 0; tickNo = 0; dirty = true; } },
+    restart() { if (built) { bodies.restart(); fresh(); } },
     setLang(l) { lang = l === 'en' ? 'en' : 'es'; layouts.clear(); dirty = true; },
+    lang: () => lang,
     redraw() { dirty = true; },
+    // the page's look as it is now (the blocks change it: js/tt/rules.js PAPER)
+    look: () => look,
+    // every pointer on the page, in its metres
+    pointersWorld: () => [...pointers.values()].map(p => ({ ...bodies.toWorld(p.x, p.y), down: p.down })),
+    // a new part on the running page (a copy a block makes), and one taken off it
+    spawn(components, like = 'texto') { if (!built) return null; const id = freshId(bodies.scene.entities, like); bodies.scene.entities[id] = { id, components }; return id; },
+    remove(id) { if (built && bodies.scene.entities[id]) { delete bodies.scene.entities[id]; layouts.delete(id); } },
     // the running scene: its parts are read and changed in place (the blocks do)
     bodies: () => bodies, scene: () => bodies.scene, world: () => world,
-    partAt, layoutOf: id => { const t = bodies.scene.entities[id]?.components.text; return t ? layoutOf(id, t) : null; },
+    // its text parts, in the order they are drawn (the last is on top)
+    textIds: () => (built ? drawOrder(bodies.scene.entities) : []),
+    partAt, layoutOf: id => { const c = bodies.scene.entities[id]?.components; return c?.ttText ? layoutOf(id, c.ttText, c) : null; },
     measure: (font, ch) => measure(font, ch),
     toWorld: (x, y) => bodies.toWorld(x, y), toPx: (x, y) => bodies.toPx(x, y),
     // what shows of the page's world, in its metres: the page itself is the middle PAGE_M of it
@@ -245,7 +298,7 @@ export function createStage(host, opts = {}) {
     debug: () => ({
       W, H, DPR, k, page: pageId, playing, built, ticks: tickNo, frames, kind: draw.kind, letters: draw.letters, parts: bodies.count, pxPerMetre: bodies.pxPerMetre,
       tickMs: +mean(perf.tick).toFixed(3), drawMs: +mean(perf.draw).toFixed(3),
-      poses: Object.fromEntries(Object.entries(bodies.scene.entities).filter(([, e]) => e.components.text && e.components.transform).map(([id, e]) => [id, [+e.components.transform.pos.x.toFixed(4), +e.components.transform.pos.y.toFixed(4), +num(e.components.transform.rotation, 0).toFixed(2)]]))
+      poses: Object.fromEntries(Object.entries(bodies.scene.entities).filter(([, e]) => e.components.ttText && e.components.transform).map(([id, e]) => [id, [+e.components.transform.pos.x.toFixed(4), +e.components.transform.pos.y.toFixed(4), +num(e.components.transform.rotation, 0).toFixed(2)]]))
     })
   };
 }

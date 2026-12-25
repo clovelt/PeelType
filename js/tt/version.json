@@ -1,6 +1,7 @@
 {
- "v": "a55303f6f8",
+ "v": "7c72053922",
  "modules": [
+  "audio.js",
   "body-deform.js",
   "body-host.js",
   "body-physics.js",
@@ -15,9 +16,13 @@
   "letter-gpu.js",
   "letter-world.js",
   "scene-solids.js",
+  "sound-fx.js",
   "tt/app.js",
   "tt/doc.js",
   "tt/examples.js",
+  "tt/expr.js",
+  "tt/player.js",
+  "tt/rules.js",
   "tt/stage.js",
   "tt/text-draw.js",
   "tt/text-part.js",

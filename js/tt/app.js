@@ -2,7 +2,7 @@
 //   todotipo.html                 the editor, on the game last worked on
 //   todotipo.html?play            the same game, only played
 //   todotipo.html?ejemplo=hola    one of the games it comes with (js/tt/examples.js)
-import { createStage } from './stage.js';
+import { createPlayer } from './player.js';
 import { measurer } from './text-part.js';
 import { EXAMPLES } from './examples.js';
 
@@ -16,5 +16,5 @@ root.appendChild(host);
 
 const example = EXAMPLES[params.get('ejemplo')] || EXAMPLES.hola;
 const order = { gpu: ['gpu', 'gl', '2d'], gl: ['gl', '2d'], '2d': ['2d'] }[params.get('letras')] || undefined; // tests: which drawer first
-const stage = createStage(host, { doc: example(measure), playing: true, order });
-globalThis.__tt = { stage };
+const player = createPlayer(host, { doc: example(measure), playing: true, order });
+globalThis.__tt = { player, stage: player.stage };

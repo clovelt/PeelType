@@ -5,7 +5,8 @@
 // Each scene is a PAGE of the game: one draw scene (page.draw, metres, y up) whose parts are all text
 // (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules }. `root` is the page a
 // game starts on; the pages keep the order they have in `scenes`.
-// A part's own blocks are its `blocks` component: { rules: [{ when, do }] } (js/tt/rules.js).
+// A part's own blocks are its `ttBlocks` component: { rules: [{ when, do }] } (js/tt/rules.js).
+// What todo tipo adds to a part or a page is named tt…: a component the engine may one day call `text` is not ours.
 // Nothing here is new machinery: the engine (js/body-host.js) runs these pages as they are, the part tools
 // (js/draw-edit.js) edit them, and their edits come as patches (js/draw-edits.js) that bake() writes in.
 //
@@ -64,9 +65,9 @@ export function entitiesOf(doc, pageId) {
   return d?.scenes?.[d.root]?.entities || {};
 }
 // its text parts, in the order they are drawn (the last is on top)
-export const textIds = (doc, pageId) => Object.entries(entitiesOf(doc, pageId)).filter(([, e]) => e?.components?.text).map(([id]) => id);
+export const textIds = (doc, pageId) => Object.entries(entitiesOf(doc, pageId)).filter(([, e]) => e?.components?.ttText).map(([id]) => id);
 export const partOf = (doc, pageId, id) => entitiesOf(doc, pageId)[id]?.components || null;
-export const partRules = components => (Array.isArray(components?.blocks?.rules) ? components.blocks.rules : []);
+export const partRules = components => (Array.isArray(components?.ttBlocks?.rules) ? components.ttBlocks.rules : []);
 export const vars = doc => (isObj(doc?.settings?.tt?.vars) ? doc.settings.tt.vars : {});
 
 // ── writing ──
@@ -90,9 +91,20 @@ export const withPartRules = (doc, pageId, id, rules) => {
   const c = partOf(doc, pageId, id);
   if (!c) return doc;
   const next = { ...c };
-  if (rules?.length) next.blocks = { ...(c.blocks || {}), rules }; else delete next.blocks;
+  if (rules?.length) next.ttBlocks = { ...(c.ttBlocks || {}), rules }; else delete next.ttBlocks;
   return withPart(doc, pageId, id, next);
 };
+// how hard things fall on a page (m/s², 0: nothing falls: a page seen from above), and which of its edges stop them
+export const GRAVITY = 9.81;
+export const pageGravity = (doc, pageId) => { const g = pageOf(doc, pageId)?.draw?.settings?.gravity; return typeof g === 'number' && Number.isFinite(g) ? g : GRAVITY; };
+export const withGravity = (doc, pageId, g) => withPage(doc, pageId, page => ({ ...page, draw: { ...page.draw, settings: { ...(page.draw.settings || {}), gravity: Math.max(0, g) } } }));
+export const WALLS = ['bottom', 'left', 'right', 'top'];
+export const pageWalls = (doc, pageId) => { const b = partOf(doc, pageId, FRAME)?.boundary || {}; return Object.fromEntries(WALLS.map(k => [k, b[k] === true])); };
+export function withWalls(doc, pageId, walls) {
+  const c = partOf(doc, pageId, FRAME);
+  if (!c) return doc;
+  return withPart(doc, pageId, FRAME, { ...c, boundary: { ...(c.boundary || {}), ...Object.fromEntries(WALLS.filter(k => k in walls).map(k => [k, walls[k] === true])) } });
+}
 export const withTitle = (doc, text) => ({ ...doc, name: { ...(isObj(doc.name) ? doc.name : {}), es: text } });
 export const withVars = (doc, v) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION }), vars: v } } });
 
@@ -142,7 +154,7 @@ export function textPart({ text = '', x = 0, y = 0, rotation = 0, scale = 1, box
   return {
     transform: { pos: { x, y }, rotation, scale },
     box: { ...D('box'), ...(box || { width: TEXT_SIZE * 2, height: TEXT_SIZE * 1.2 }) },
-    text: normalizeText({ size: TEXT_SIZE, ...look, text })
+    ttText: normalizeText({ size: TEXT_SIZE, ...look, text })
   };
 }
 export const freshPartId = (doc, pageId, word = 'texto') => freshId(entitiesOf(doc, pageId), word);
@@ -159,6 +171,12 @@ export function withBody(components, kind) {
   if (kind === 'solid' || kind === 'falls') c.collision = components.collision || D('collision');
   if (kind === 'falls') c.dynamicBody = components.dynamicBody || D('dynamicBody');
   return c;
+}
+// how soon a part with weight stops by itself (the engine's drag: 0 coasts for ever, 2 stops at once): what
+// makes a thrown word glide on a page where nothing falls
+export function withDrag(components, drag, turn = drag) {
+  if (!components.dynamicBody) return components;
+  return { ...components, dynamicBody: { ...components.dynamicBody, drag, angularDrag: turn } };
 }
 // taken with a finger while the game plays (the engine's `draggable`)
 export const isDraggable = c => Boolean(c?.draggable);

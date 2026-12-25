@@ -512,6 +512,17 @@ function renderBugs(offX, offY) {
 export function drawPeelStroke(stroke, cx, cy, alpha = 1, offsetX = 0, offsetY = 0) {
   const fx = state.lineFxOffsets?.(stroke); // line effects (js/lineart-fx.js): drawn-only offsets
   if (fx) stroke = { ...stroke, nodes: stroke.nodes.map((n, i) => ({ x: n.x + fx[i * 2], y: n.y + fx[i * 2 + 1] })) };
+  // a stroke wholly outside the window is not drawn
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const n of stroke.nodes) {
+    if (n.x < left) left = n.x;
+    if (n.x > right) right = n.x;
+    if (n.y < top) top = n.y;
+    if (n.y > bottom) bottom = n.y;
+  }
+  const margin = 2 * (stroke.strokeLW || 1) + 8, x0 = cx + offsetX, y0 = cy + offsetY;
+  if (right + x0 < -margin || left + x0 > state.frameViewport.width + margin
+    || bottom + y0 < -margin || top + y0 > state.frameViewport.height + margin) return;
   if (stroke.texture === 'hand') {
     state.effectsCtx.setLineDash([]);
     state.effectsCtx.globalAlpha = alpha * 0.96;

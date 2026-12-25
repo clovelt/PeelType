@@ -448,7 +448,9 @@ function build(st) {
 function sync(st) {
   const { T } = st.api, state = st.model.state;
   const mark = st.root.querySelector('.dx-mark'), restore = st.root.querySelector('.dx-restore');
-  if (mark) mark.textContent = state === 'new' ? T('new') : state === 'edited' ? T('edited') : '';
+  // text is written only when it differs: writing the same words again still wakes the page watchers
+  const markText = state === 'new' ? T('new') : state === 'edited' ? T('edited') : '';
+  if (mark && mark.textContent !== markText) mark.textContent = markText;
   if (restore) restore.hidden = state !== 'edited';
   renderPen(st);
   for (const el of st.root.querySelectorAll('[data-scene-name]')) if (el !== document.activeElement) el.value = st.model.sceneNames?.[el.dataset.sceneName] ?? '';
@@ -461,7 +463,8 @@ function sync(st) {
     if (f.part === 'count') {
       const n = Array.isArray(value) ? value.length : isBag(value) ? Object.keys(value).length : 0;
       const word = p.kind === 'points' ? (n === 1 ? '1 corner' : '# corners') : (n === 1 ? '1 value' : '# values');
-      el.textContent = value === undefined && p.kind !== 'points' ? '—' : T(word).replace('#', n);
+      const text = value === undefined && p.kind !== 'points' ? '—' : T(word).replace('#', n);
+      if (el.textContent !== text) el.textContent = text;
     } else if (f.part === 'gone') el.hidden = !eventAbsent(st.model.assets, value, () => st.api.refresh?.());
     else if (p?.asset === 'scene') { refresh(el, sceneOptions(st, f.component, value)); el.value = typeof value === 'string' ? value : ''; }
     else if (p?.asset === 'audioEvent') { refresh(el, eventOptions(st, value)); el.value = typeof value === 'string' ? value : ''; }

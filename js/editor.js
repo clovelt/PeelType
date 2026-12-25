@@ -998,11 +998,13 @@ function refreshSpecialAdd() {
   for (const select of specialAddSelects) {
     const tab = select.closest('[data-editor-tab]')?.dataset.editorTab || 'behavior';
     const keep = select.value;
-    select.innerHTML = '<option value="">Choose…</option>' + (groupsByTab.get(tab) || []).map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
+    const html = '<option value="">Choose…</option>' + (groupsByTab.get(tab) || []).map(g => `<optgroup label="${g.title.replace(/"/g, '&quot;')}">${g.buttons.map(b => {
       specialAddButtons.push(b);
       const label = enTextOf(b).trim().replace(/^add\s+/i, '');
       return `<option value="${specialAddButtons.length - 1}">${label.charAt(0).toUpperCase() + label.slice(1)}</option>`;
     }).join('')}</optgroup>`).join('');
+    // written only when it differs (also when its words were translated since: they are read back in English)
+    if (select.uxHtml !== html || select.textContent !== select.uxText) { select.innerHTML = html; select.uxHtml = html; select.uxText = select.textContent; }
     if (keep && select.querySelector(`option[value="${keep}"]`)) select.value = keep;
   }
 }
@@ -1416,9 +1418,9 @@ function hideLocaleSyncMenu() {
   localeSyncMenu.dataset.field = '';
 }
 
-function hasLocaleOverrideForField(block, idx, field, locale = storedLocale) {
+function hasLocaleOverrideForField(block, idx, field, locale = storedLocale, store = null) {
   if (locale === getMainLocale()) return false;
-  const record = loadAttachmentSyncStore().blocks[getAttachmentSyncBlockKey(block, idx)];
+  const record = (store || loadAttachmentSyncStore()).blocks[getAttachmentSyncBlockKey(block, idx)];
   if (!record) return false;
   if (field === 'attachment') return Boolean(record.locales?.[locale]?.diverged);
   return Boolean(record.fields?.[field]?.locales?.[locale]?.diverged);
@@ -1442,8 +1444,10 @@ function resetLocaleOverrideForField(block, idx, field, locale = storedLocale) {
 function updateLocaleSyncMarkers() {
   const block = getEditableBlocks(pieceConfig)[selectedBlockIdx];
   const mainLocale = getMainLocale();
+  const isPoem = pieceConfig?.id === 'tirita-poema';
+  const store = isPoem && storedLocale !== mainLocale ? loadAttachmentSyncStore() : null; // read once for all fields
   for (const [field, getControls] of Object.entries(localeSyncControlGroups)) {
-    const diverged = pieceConfig?.id === 'tirita-poema' && hasLocaleOverrideForField(block, selectedBlockIdx, field);
+    const diverged = isPoem && hasLocaleOverrideForField(block, selectedBlockIdx, field, storedLocale, store);
     for (const control of getControls()) {
       if (!control) continue;
       if (control.dataset.localeSyncBaseTitle === undefined) control.dataset.localeSyncBaseTitle = control.title || '';

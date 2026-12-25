@@ -504,10 +504,10 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') uxRestartM
 // ── 6. Which settings restart the piece (↻), and numbers that look like sliders ───
 // Most settings apply live. The ones that rebuild the letters (peel order, layout, illustrations…)
 // carry a small ↻ after their label; with Auto update on, changing one restarts the piece.
-function uxLabelFor(control) {
+function uxLabelFor(control, labels) { // labels: id → label, collected once by a caller that asks for many
   if (!control) return null;
   if (control.id) {
-    const byFor = editorPanel.querySelector(`label[for="${CSS.escape(control.id)}"]`);
+    const byFor = labels ? labels.get(control.id) : editorPanel.querySelector(`label[for="${CSS.escape(control.id)}"]`);
     if (byFor) return byFor;
   }
   return control.closest('label') || control.closest('.editor-row, .property-field')?.querySelector(':scope > label') || null;
@@ -780,11 +780,13 @@ function uxComputeReferenceValues() {
 }
 function uxMarkChangedFields() {
   if (!uxRefValues.size) return;
+  const labels = new Map(); // one search of the panel; the first label for an id wins
+  for (const l of editorPanel.querySelectorAll('label[for]')) if (!labels.has(l.htmlFor)) labels.set(l.htmlFor, l);
   for (const el of uxRefControls()) {
     if (!uxRefValues.has(el.id)) continue;
     const changed = uxRefValues.get(el.id) !== uxControlValue(el);
     el.classList.toggle('ux-changed', changed);
-    const label = uxLabelFor(el);
+    const label = uxLabelFor(el, labels);
     if (label && !label.contains(el)) label.classList.toggle('ux-changed-label', changed);
     else el.closest('label')?.classList.toggle('ux-changed-label', changed);
   }

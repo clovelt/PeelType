@@ -66,6 +66,9 @@ export function cloneInlineStyle(style = {}) {
 // segmented (growing it when the grapheme fills it), since a grapheme's end depends only on itself and
 // the whole character after it. Segmenting the whole rest for every character made long texts quadratic.
 function graphemeAt(text, i) {
+  // two characters below U+0300 never join, except CR with LF: no need to ask the splitter
+  const c0 = text.charCodeAt(i);
+  if (c0 < 0x300 && c0 !== 13 && text.charCodeAt(i + 1) < 0x300) return text[i];
   for (let w = 16; ; w *= 4) {
     let end = Math.min(text.length, i + w);
     const c = text.charCodeAt(end - 1);

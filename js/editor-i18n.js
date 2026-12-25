@@ -2957,6 +2957,54 @@ Open the line ⟶ Abrir la línea
 Takes away the stretch from its last corner back to its first. ⟶ Quita el tramo que va de su última esquina a la primera.
 Close the line ⟶ Cerrar la línea
 Joins its last corner back to its first. ⟶ Une su última esquina con la primera.
+Choose a colour. ⟶ Elige un color.
+Colour picker ⟶ Selector de color
+What a colour swatch opens: the simple picker, or the one with every notation and wide colours. ⟶ Lo que abre una muestra de color: el selector sencillo, o el que tiene todas las notaciones y colores amplios.
+Normal picker ⟶ Selector normal
+Advanced picker ⟶ Selector avanzado
+Switch to the simple picker. ⟶ Cambia al selector sencillo.
+Switch to the picker with every notation and wide colours. ⟶ Cambia al selector con todas las notaciones y colores amplios.
+Colour space ⟶ Espacio de color
+The colours every screen shows. ⟶ Los colores que enseña cualquier pantalla.
+The wider colours of newer screens. The field keeps the nearest sRGB colour. ⟶ Los colores más amplios de las pantallas nuevas. El campo guarda el color sRGB más cercano.
+Pick from the screen ⟶ Coger de la pantalla
+Take a colour from anywhere on the screen. ⟶ Coge un color de cualquier punto de la pantalla.
+Picker options ⟶ Opciones del selector
+What the hue bar keeps when it changes the hue. ⟶ Lo que la barra de tono conserva al cambiar el tono.
+Close and keep the colour (Esc puts the old one back). ⟶ Cierra y se queda con el color (Esc devuelve el anterior).
+Saturation and brightness ⟶ Saturación y brillo
+Saturation ⟶ Saturación
+brightness ⟶ brillo
+Drag, or use the arrows (Shift for bigger steps). ⟶ Arrastra o usa las flechas (Mayús para pasos más grandes).
+How solid the colour is. ⟶ Lo sólido que es el color.
+Hue ⟶ Tono
+The hue, round the colour wheel. ⟶ El tono, a lo largo de la rueda de color.
+Previous ⟶ Anterior
+Previous colour ⟶ Color anterior
+Go back to the colour the picker opened with. ⟶ Vuelve al color con el que se abrió el selector.
+Clipped ⟶ Recortado
+This colour is outside sRGB: the field keeps the nearest colour it can. ⟶ Este color está fuera de sRGB: el campo guarda el más cercano que puede.
+Copy OKLCH ⟶ Copiar OKLCH
+Copy HSL ⟶ Copiar HSL
+Copy RGB ⟶ Copiar RGB
+Copy OKLab ⟶ Copiar OKLab
+Copy P3 ⟶ Copiar P3
+Copy these numbers as a CSS colour. ⟶ Copia estos números como un color de CSS.
+Colour value ⟶ Valor del color
+Type or paste a colour in any CSS notation. ⟶ Escribe o pega un color en cualquier notación de CSS.
+Notation ⟶ Notación
+How the colour is written here. ⟶ Cómo se escribe aquí el color.
+When changing hue… ⟶ Al cambiar el tono…
+Find closest colour ⟶ Buscar el color más cercano
+The nearest colour of the new hue. ⟶ El color más cercano del tono nuevo.
+Maintain chroma ⟶ Mantener el croma
+Keep how colourful it is; the lightness may change. ⟶ Conserva lo vivo que es; la claridad puede cambiar.
+Maintain lightness ⟶ Mantener la claridad
+Keep how light it is; the colour may fade. ⟶ Conserva lo claro que es; el color puede apagarse.
+Lightness, chroma, hue. ⟶ Claridad, croma y tono.
+Hue, saturation, lightness. ⟶ Tono, saturación y claridad.
+Red, green, blue. ⟶ Rojo, verde y azul.
+Six letters and numbers. ⟶ Seis letras y números.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

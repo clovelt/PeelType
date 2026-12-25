@@ -3928,3 +3928,17 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 /* a wire on its way to the part clicked next */
 .dx-edit.dx-carry :is(.dx-hit, .dx-handle), *:has(> .dx-edit.dx-carry) .ux-world-layer { cursor: crosshair !important; }
 .dx-edit.dx-carry .dx-handle { pointer-events: none; }
+
+/* ══ Colour fields (js/editor-colour.js): the field holds the value unseen, its swatch opens the picker ══ */
+input[type="color"].ux-col-held { display: none !important; }
+.ux-col-swatch { display: block; box-sizing: border-box; position: relative; overflow: hidden; align-self: center; width: 100%; min-width: 26px; height: 24px; flex: none; cursor: pointer;
+  background: transparent; border: 1px solid var(--ux-line, rgba(74, 74, 74, 0.28)); border-radius: max(0px, calc(var(--ux-radius, 0px) * 0.6)); transition: border-color .15s, box-shadow .15s; }
+.ux-col-swatch > i { position: absolute; inset: 0; }
+/* only a field that can be see-through shows the checks behind its colour */
+.ux-col-swatch.through { background: repeating-conic-gradient(rgba(128, 128, 128, .42) 0 25%, transparent 0 50%) 0 0 / 10px 10px padding-box #fff; }
+.ux-col-swatch:hover, .ux-col-swatch:focus-visible { border-color: var(--ux-accent, #1f6f52); box-shadow: 0 0 0 1px var(--ux-accent, #1f6f52); outline: none; }
+.ux-col-swatch[aria-disabled="true"] { opacity: .45; cursor: default; }
+.bbcode-toolbar .ux-col-swatch { width: 26px; height: 26px; }
+.ux-toolopts .ux-col-swatch { width: 28px; height: 28px; }
+.dx-color .ux-col-swatch, .dx-ctl > .ux-col-swatch { min-width: 34px; }
+.dx-face .ux-col-swatch { display: inline-block; vertical-align: middle; width: 22px; min-width: 22px; height: 22px; }

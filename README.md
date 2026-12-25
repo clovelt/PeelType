@@ -293,6 +293,7 @@ js/poems.json            Story manifest
 js/scenes.js             Example scenes and experiments
 js/locales/              Localized story text
 js/vendor/geometry.js    Local SVG geometry helpers
+js/vendor/vue.js, tweeq*.js  Bundled libraries of the editor's colour picker (credits below)
 docs/media/              README GIFs
 ```
 
@@ -309,5 +310,10 @@ See [LICENSE](LICENSE) for the full license text.
 Created by **[Gustavo Chico](https://gustavochico.com/)**.
 
 The censorship-peeling and meaning-shift interaction ideas came from [StuffedWombat](stuffedwomb.at).
+
+Bundled libraries of the editor's colour picker, both MIT licensed (the notice is at the top of each file):
+
+- [Vue](https://vuejs.org/) 3.5.48, © Yuxi (Evan) You and Vue contributors.
+- [Tweeq](https://github.com/baku89/tweeq) 0.2.1, © Baku Hashimoto, changed only so that it asks no outside server.
 
 Please credit the framework if you fork it, remix it, or publish a piece made with it, and [send it to me](https://gustavochico.com/) if you'd like. I would love to see what you make.

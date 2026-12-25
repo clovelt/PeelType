@@ -99,6 +99,8 @@ const UXI = {
   phone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
+  unfold: '<path d="m8 15 4 4 4-4M8 9l4-4 4 4"/>',
   note: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5z"/><path d="M15 3v6h6"/>',
   video: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
@@ -193,6 +195,7 @@ const UX_DEFAULTS = {
   theme: 'paper', accent: 'theme', uiFont: 'serif', uiSize: 'm', density: 'comfortable', solid: false, rounded: false, anim: true, icons: true,
   toggleStyle: 'icons', barButtons: 'icons', searchInBar: true, debugBadge: true,
   clickPick: true, dblEdit: true, handles: true, snap: true, bbColour: true, numFill: true, collapseUnused: true, multiSelect: true,
+  colourMode: 'normal', colourFormat: 'hex', colourHue: 'closest', colourSpace: 'srgb',
   sectionDots: true, changedDots: true, restartMarks: true, healthBadge: true, noteMarks: true, peelOrder: false, peelPreviewHover: true,
   tips: 'delay', tipDemos: true, helpButton: true,
   lang: 'en',
@@ -825,7 +828,8 @@ function uxSettingsSections() {
       ['layers', 'Shift-click selects several', 'Shift-click paragraphs (on the page or in the list) to change them together.', { sw: 'multiSelect' }, 'multi'],
       ['hash', 'BBCode in colour', 'Tint the [tags] in the Text box.', { sw: 'bbColour' }, 'bbcode'],
       ['sliders', 'Number field fill', 'A faint bar shows where a number sits in its range.', { sw: 'numFill' }, 'numfill'],
-      ['chevronUp', 'Fold sections not in use', 'When you pick a paragraph, sections it doesn’t use fold away.', { sw: 'collapseUnused' }]
+      ['chevronUp', 'Fold sections not in use', 'When you pick a paragraph, sections it doesn’t use fold away.', { sw: 'collapseUnused' }],
+      ['palette', 'Colour picker', 'What a colour swatch opens: the simple picker, or the one with every notation and wide colours.', seg('colourMode', [['normal', 'Normal picker'], ['advanced', 'Advanced picker']])]
     ] },
     { id: 'marks', icon: 'flag', title: 'Hints & marks', rows: [
       ['dot', 'Dots on section titles', 'A dot when something in the section is on for this paragraph.', { sw: 'sectionDots' }, 'dots'],

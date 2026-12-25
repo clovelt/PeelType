@@ -1280,7 +1280,7 @@ function initPalette(colors) {
           swatch.style.background = picker.value;
           localStorage.setItem('tirita.palette', JSON.stringify(currentPalette));
         };
-        picker.click();
+        if (state.uxColour) state.uxColour.open(picker, swatch); else picker.click();
       } else {
         lastFocusedColorInput.value = hex;
         applyLiveEditorState();

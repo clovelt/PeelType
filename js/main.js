@@ -13,6 +13,8 @@ const _fetchText = (url) => fetch(url).then((response) => {
 // them (loadEditor, further down); a reader's page, its interface hidden, never asks for them.
 const fetchEditorSources = () => Promise.all([
   _fetchText(`./js/editor.js?v=${_v}`),
+  // the colour fields' layer comes right after editor.js (its keys are heard first; the picker itself loads on use)
+  _fetchText(`./js/editor-colour.js?v=${_v}`).catch(e => { console.warn('editor-colour.js failed to load:', e?.message || e); return ''; }),
   // editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
   _fetchText(`./js/editor-ux.js?v=${_v}`).catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; }),
   // more editor layers, eval'd after editor-ux.js in the same scope (each wrapped in its own try)

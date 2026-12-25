@@ -4137,7 +4137,7 @@ function makeRoughPresetStrokes(preset) {
 // (used when the preset itself was just replaced, e.g. a regenerated Bluesky feed).
 function loadScene(key, { fresh = false } = {}) {
   const scene = scenePresets[key] || scenePresets.default;
-  const previousSceneKey = localStorage.getItem('tirita.scene') || 'default';
+  const previousSceneKey = currentSceneKey();
   if (fresh && previousSceneKey === key) {
     // Don't save the outgoing (stale) version of the scene we're replacing.
   } else if (editorInitialized) {
@@ -4163,14 +4163,13 @@ function loadScene(key, { fresh = false } = {}) {
   clearLocaleSyncStores();
   // History is kept across scenes (it holds the copies the editor promises to keep); undo steps belong to the old scene
   clearUndoRedo();
-  localStorage.setItem('tirita.scene', key);
+  setCurrentScene(key);
   localStorage.setItem('tirita.pieceConfig', JSON.stringify(config));
   localStorage.setItem('tirita.selectedBlockIdx', '0');
   localStorage.removeItem('tirita.focusedElementId');
   localStorage.removeItem('tirita.cursorStart');
   localStorage.removeItem('tirita.cursorEnd');
-  if (window.location.search) window.location.replace(`${window.location.pathname}${window.location.hash || ''}`);
-  else window.location.reload();
+  reloadWithoutLink();
 }
 
 // ── Scene gallery (grid of example previews) ──────────────────────────────
@@ -4375,7 +4374,7 @@ function initSceneGallery() {
     built = true;
   }
   function refreshActive() {
-    const activeKey = localStorage.getItem('tirita.scene') || sceneSelect.value || 'default';
+    const activeKey = currentSceneKey();
     grid.querySelectorAll('.scene-gallery-card').forEach((card) => {
       card.classList.toggle('active', card.dataset.key === activeKey);
     });
@@ -4736,7 +4735,7 @@ const localeSelect = document.getElementById('localeSelect');
 const mainLocaleSelect = document.getElementById('mainLocaleSelect');
 function setLocaleAndReload(newLocale) {
   localStorage.setItem('tirita.locale', newLocale);
-  const currentScene = localStorage.getItem('tirita.scene') || 'default';
+  const currentScene = currentSceneKey();
   if (currentScene === 'tirita') {
     // Rewrite only locale-dependent text in the stored config so all other settings
     // (peel, triggers, timedButton, behaviors, force fields, etc.) survive the switch.
@@ -4975,14 +4974,13 @@ async function resetSceneToOriginal() {
   removeStoredSceneConfig();
   clearLocaleSyncStores();
   clearAllPeelStates();
-  if (window.location.search) window.location.replace(`${window.location.pathname}${window.location.hash || ''}`);
-  else window.location.reload();
+  reloadWithoutLink();
 }
 state.resetSceneToOriginal = resetSceneToOriginal;
 sceneResetBtn.addEventListener('click', resetSceneToOriginal);
 
 sceneClearOnceBtn?.addEventListener('click', async () => {
-  const currentScene = localStorage.getItem('tirita.scene') || sceneSelect.value || 'default';
+  const currentScene = currentSceneKey();
   if (await showConfirm('Clear saved local state for this scene once?\nThis reloads the bundled example, but does not change other saved scenes.', 'Clean once', true)) {
     persistEditorPrefs();
     preserveSceneScrollForReload();
@@ -5011,7 +5009,7 @@ sceneNewBtn.addEventListener('click', async () => {
   clearLocaleSyncStores();
   clearUndoRedo();
   saveSceneScroll();
-  localStorage.setItem('tirita.scene', 'custom');
+  setCurrentScene('custom');
   persistPieceConfig(newConfig, 'custom');
   // We use a refresh to boot the new config properly
   window.location.reload();

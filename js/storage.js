@@ -112,6 +112,25 @@ export function resolveSceneKey(rawValue, scenePresets) {
   return null;
 }
 
+// The scene this tab shows. localStorage's 'tirita.scene' is shared by every tab of the site: a tab with no
+// scene in its address showed, on a reload, the scene another tab had opened last, and could save its own
+// changes under that scene's name. So each tab keeps its own (sessionStorage): every change of scene goes
+// through setCurrentScene and every question about it through currentSceneKey. The shared name is still
+// written, for a new tab with a bare address: it opens the scene shown last.
+const TAB_SCENE_KEY = 'tirita.tabScene';
+let tabScene = null;
+export function currentSceneKey() {
+  if (tabScene) return tabScene;
+  let own = null; try { own = sessionStorage.getItem(TAB_SCENE_KEY); } catch {}
+  return own || localStorage.getItem('tirita.scene') || 'default';
+}
+export function setCurrentScene(key) {
+  tabScene = key || 'default';
+  try { sessionStorage.setItem(TAB_SCENE_KEY, tabScene); } catch {}
+  localStorage.setItem('tirita.scene', tabScene);
+  return tabScene;
+}
+
 export function getSceneKeyFromQuery(scenePresets) {
   const params = new URLSearchParams(window.location.search);
   if (params.has('tirita') && scenePresets.tirita) return 'tirita';
@@ -123,7 +142,7 @@ export function getSceneKeyFromQuery(scenePresets) {
   return resolveSceneKey(decodeURIComponent(raw), scenePresets);
 }
 
-export function consumeClearSceneStorageQuery(sceneKey = localStorage.getItem('tirita.scene') || 'default') {
+export function consumeClearSceneStorageQuery(sceneKey = currentSceneKey()) {
   const params = new URLSearchParams(window.location.search);
   if (!params.has('clearSceneStorage') && !params.has('clearScene')) return false;
   removeStoredSceneConfig(sceneKey);
@@ -147,7 +166,7 @@ export function applySceneQueryOverride(scenePresets) {
   if (!sceneKey) return null;
   const params = new URLSearchParams(window.location.search);
   let applied = null; try { applied = sessionStorage.getItem(SCENE_LINK_APPLIED_KEY); } catch {}
-  localStorage.setItem('tirita.scene', sceneKey);
+  setCurrentScene(sceneKey);
   if (applied === sceneKey && !cleared && !params.has('reset')) return sceneKey; // a reload in this tab: keep the edits
   if (params.has('reset')) clearLocaleSyncStores();
   const config = structuredClone(scenePresets[sceneKey].config);
@@ -183,29 +202,29 @@ export function backupToEditorHistory(configStr) {
   } catch {}
 }
 
-export function getSceneConfigStorageKey(sceneKey = localStorage.getItem('tirita.scene') || 'default') {
+export function getSceneConfigStorageKey(sceneKey = currentSceneKey()) {
   return `tirita.sceneConfig.${sceneKey || 'default'}`;
 }
 
-export function getStoredSceneConfigString(sceneKey = localStorage.getItem('tirita.scene') || 'default') {
+export function getStoredSceneConfigString(sceneKey = currentSceneKey()) {
   try { return localStorage.getItem(getSceneConfigStorageKey(sceneKey)); }
   catch { return null; }
 }
 
-export function persistPieceConfig(config, sceneKey = localStorage.getItem('tirita.scene') || 'default') {
+export function persistPieceConfig(config, sceneKey = currentSceneKey()) {
   const configStr = typeof config === 'string' ? config : JSON.stringify(config);
   localStorage.setItem('tirita.pieceConfig', configStr);
   if (sceneKey) localStorage.setItem(getSceneConfigStorageKey(sceneKey), configStr);
   return configStr;
 }
 
-export function removeStoredSceneConfig(sceneKey = localStorage.getItem('tirita.scene') || 'default') {
+export function removeStoredSceneConfig(sceneKey = currentSceneKey()) {
   localStorage.removeItem(getSceneConfigStorageKey(sceneKey));
   localStorage.removeItem('tirita.pieceConfig');
 }
 
 export function getStoredSceneConfig(scenePresets, defaultPieceConfig) {
-  const sceneKey = localStorage.getItem('tirita.scene');
+  const sceneKey = currentSceneKey();
   return structuredClone(scenePresets[sceneKey]?.config || defaultPieceConfig);
 }
 
@@ -477,17 +496,28 @@ export function migrateStoredConfig(parsed, baseConfig, defaultOptimization = {}
 
 export function loadPieceConfig(scenePresets, defaultPieceConfig, defaultOptimization = {}, locale = localStorage.getItem('tirita.locale') || 'es') {
   const querySceneKey = getSceneKeyFromQuery(scenePresets);
-  const sceneKey = querySceneKey || localStorage.getItem('tirita.scene') || 'default';
-  if (querySceneKey) localStorage.setItem('tirita.scene', querySceneKey);
+  let ownBefore = null; try { ownBefore = sessionStorage.getItem(TAB_SCENE_KEY); } catch {}
+  const sharedKey = localStorage.getItem('tirita.scene') || 'default';
+  const sceneKey = querySceneKey || currentSceneKey();
+  setCurrentScene(sceneKey);
   consumeClearSceneStorageQuery(sceneKey);
-  const stored = getStoredSceneConfigString(sceneKey) || (querySceneKey ? null : localStorage.getItem('tirita.pieceConfig'));
+  let stored = getStoredSceneConfigString(sceneKey);
+  // A scene with no copy of its own may be in the shared copy of "the scene on screen" (kept there before each
+  // scene had its own). Every tab writes that copy, so it counts only if it is this scene: another scene's
+  // settings were laid over this one's, and the poem left there by another tab took a reloaded tab to the poem.
+  if (!stored && !querySceneKey) {
+    const shared = localStorage.getItem('tirita.pieceConfig'), presetId = scenePresets[sceneKey]?.config?.id;
+    let sharedId = null; try { sharedId = JSON.parse(shared)?.id; } catch {}
+    const asBefore = !ownBefore && sharedKey === sceneKey; // a new tab, and the shared name is this scene
+    if (shared && (presetId ? sharedId === presetId || (asBefore && sharedId === 'tirita-poema') : asBefore)) stored = shared;
+  }
   let baseConfig = structuredClone(scenePresets[sceneKey]?.config || defaultPieceConfig);
   if (!stored) return applyAttachmentSyncToConfig(withoutStockParts(baseConfig, sceneKey, scenePresets[sceneKey]), locale);
   try {
     const parsed = JSON.parse(stored);
     if (parsed?.id === 'tirita-poema') {
       baseConfig = structuredClone(scenePresets.tirita.config);
-      localStorage.setItem('tirita.scene', 'tirita');
+      setCurrentScene('tirita');
     }
     if (parsed.version !== defaultPieceConfig.version) {
       removeStoredSceneConfig(sceneKey);

@@ -11,7 +11,7 @@ const ux$$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const uxEditorOpen = () => document.body.classList.contains('editor-open');
 const uxOpt = (key) => state.uxSettings?.[key] !== false; // editor-settings.js can switch these behaviours off
 const uxEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function uxCurrentSceneKey() { return localStorage.getItem('tirita.scene') || 'default'; }
+function uxCurrentSceneKey() { return currentSceneKey(); }
 // after editor.js re-renders the panel (block switch, load…), the layers below refresh themselves
 const uxAfterRefreshHooks = [];
 const uxBaseRefresh = refreshVisualEditor; // editor.js's own, without the hooks below
@@ -938,12 +938,11 @@ state.uxNewScene = function uxNewScene() {
     clearLocaleSyncStores();
     clearUndoRedo();
     saveSceneScroll();
-    localStorage.setItem('tirita.scene', 'custom');
+    setCurrentScene('custom');
     localStorage.setItem('tirita.selectedBlockIdx', '0');
     persistPieceConfig(newConfig, 'custom');
     uxCloseNewDialog();
-    if (window.location.search) window.location.replace(`${window.location.pathname}${window.location.hash || ''}`);
-    else window.location.reload();
+    reloadWithoutLink();
   };
   uxNewDialog.onclick = (e) => {
     if (e.target === uxNewDialog) { uxCloseNewDialog(); return; }

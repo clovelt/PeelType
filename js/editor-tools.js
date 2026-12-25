@@ -12,7 +12,7 @@ const I = (name, cls) => (state.uxIcon ? state.uxIcon(name, cls) : '');
 const S = () => state.uxSettings || {};
 const es = () => S().lang === 'es';
 const editorIsOpen = () => document.body.classList.contains('editor-open');
-const sceneKeyNow = () => (X.sceneKey ? X.sceneKey() : localStorage.getItem('tirita.scene') || 'default');
+const sceneKeyNow = () => (X.sceneKey ? X.sceneKey() : currentSceneKey());
 const cfgNow = () => getMutableConfigFromEditor();
 const blocksOf = (cfg) => getEditableBlocks(cfg) || [];
 const clone = (v) => (v === undefined ? undefined : structuredClone(v));
@@ -1220,11 +1220,11 @@ function uxLoadIntoCustom(cfg, message) {
   clearLocaleSyncStores();
   clearUndoRedo();
   saveSceneScroll();
-  localStorage.setItem('tirita.scene', 'custom');
+  setCurrentScene('custom');
   localStorage.setItem('tirita.selectedBlockIdx', '0');
   persistPieceConfig(cfg, 'custom');
   try { sessionStorage.setItem('tirita.uxToast', `${message}${prev ? ` · ${T('your previous “My scene” is in Export → Recover deleted')}` : ''}`); } catch {}
-  location.replace(location.pathname);
+  reloadWithoutLink(false); // (without the #hash: it is the scene that has just been taken in)
 }
 try { const msg = sessionStorage.getItem('tirita.uxToast'); if (msg) { sessionStorage.removeItem('tirita.uxToast'); setTimeout(() => showToast(msg, 5000), 600); } } catch {}
 window.addEventListener('hashchange', uxImportShared);

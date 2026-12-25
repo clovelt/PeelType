@@ -27,6 +27,14 @@ const interfaceStartsHidden = () => {
   let shown = null; try { shown = sessionStorage.getItem('tirita.uiShown'); } catch {}
   return shown === '1' ? false : shown === '0' ? true : params.has('hideUI') ? truthy(params.get('hideUI')) : linked;
 };
+// A load that must not bring a link's scene back (a change of scene, a new scene, back to the original): the
+// address keeps only how the interface is. With a bare address a link's hideUI was lost too, and an interface
+// hidden by the link came back shown.
+function reloadWithoutLink(keepHash = true) {
+  const next = `${window.location.pathname}?hideUI=${document.body.classList.contains('ui-hidden') ? 1 : 0}${keepHash ? window.location.hash || '' : ''}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash || ''}` === next) window.location.reload();
+  else window.location.replace(next);
+}
 // what needs the editor even with the interface hidden: the phone preview, a capture, a shared scene in
 // the address, an editor left open, settings changed in it (theme, keys, language) or a message it left
 const editorKept = () => {
@@ -71,7 +79,7 @@ const [
   { normalizeDirectionVector, normalizeForceFields, getForceFieldWeight,
         getForceFieldAcceleration, forceFieldAffectsBlock, getWindGustMultiplier,
         wakeWindForceStarters, getForceFieldVisualPush },
-  { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getSceneKeyFromQuery, applySceneQueryOverride,
+  { loadBundledTiritaConfig, loadPoemsFromManifest, resolveSceneKey, getSceneKeyFromQuery, applySceneQueryOverride, setCurrentScene, currentSceneKey,
         getSceneConfigStorageKey, getStoredSceneConfigString, persistPieceConfig, backupToEditorHistory,
         removeStoredSceneConfig, getStoredSceneConfig, cloneAttachmentForSync, attachmentSignature,
         loadAttachmentSyncStore, saveAttachmentSyncStore, getAttachmentSyncBlockKey,
@@ -376,7 +384,7 @@ try {
         const label = record.value.title || 'Published scene';
         scenePresets['bluesky-feed'] = { label, config: remoteConfig };
         localStorage.setItem('tirita.bskyFeed', JSON.stringify({ label, config: remoteConfig }));
-        localStorage.setItem('tirita.scene', 'bluesky-feed');
+        setCurrentScene('bluesky-feed');
         // Writes both tirita.pieceConfig and the per-scene key, which loadPieceConfig prefers.
         persistPieceConfig(remoteConfig, 'bluesky-feed');
       }
@@ -2498,7 +2506,7 @@ async function openDrawFile(file) {
   if (!store.isDrawFile(json) || !preset) return false;
   const key = await store.saveDrawFile(json, file.name);
   scriptAsks.clear(); // a file opened again is asked about again
-  const current = localStorage.getItem('tirita.scene') || 'default';
+  const current = currentSceneKey();
   // a link's own file (?draw=…) would be read again over the one just chosen: it leaves the address. In the
   // editor's undo it is first a step of its own, so Undo goes back to it and not to the page from before the link
   { const q = new URLSearchParams(window.location.search); if (q.has('draw')) {
@@ -2517,7 +2525,7 @@ async function openDrawFile(file) {
   if (old && old !== next) backupToEditorHistory(old);
   localStorage.setItem(getSceneConfigStorageKey('objects'), next);
   if (state.loadScene) state.loadScene('objects');
-  else { localStorage.setItem('tirita.scene', 'objects'); localStorage.setItem('tirita.pieceConfig', next); window.location.replace(`${window.location.pathname}${window.location.hash || ''}`); }
+  else { setCurrentScene('objects'); localStorage.setItem('tirita.pieceConfig', next); reloadWithoutLink(); }
   return true;
 }
 state.openDrawFile = openDrawFile;
@@ -2653,7 +2661,7 @@ function beginAttachmentExit(blockIdx, driftY = 22) {
 // colour schemes of the game scenes (js/game-schemes.js)
 const gameScheme = createGameSchemes({
   state, lang: storedLocale === 'en' ? 'en' : 'es',
-  isGame: () => scenePresets[localStorage.getItem('tirita.scene') || 'default']?.group === 'game',
+  isGame: () => scenePresets[currentSceneKey()]?.group === 'game',
   style: () => pieceConfig?.style || {},
   games: () => [[state.ingrownGame, state.remountIngrown], [state.tapewormGame, state.remountTapeworm], [state.mastGame, state.remountMast], [state.pastaGame, state.remountPasta],
     [state.strandGame, state.remountStrand], [state.stairsGame, state.remountStairs], [state.zipperGame, state.remountZipper], [state.objectsGame, state.remountObjects], [state.inkDrawing, state.remountInk]]
@@ -6030,7 +6038,7 @@ function scenesByGroup() {
 }
 // the scene after the current one in its group (for the nextScene action); null at the end
 state.nextSceneKey = () => {
-  const cur = localStorage.getItem('tirita.scene') || 'default';
+  const cur = currentSceneKey();
   for (const g of scenesByGroup()) { const i = g.scenes.findIndex(([k]) => k === cur); if (i >= 0) return g.scenes[i + 1]?.[0] || null; }
   return null;
 };
@@ -6048,11 +6056,11 @@ function initSceneSelector() {
     }
     sceneSelect.appendChild(og);
   }
-  sceneSelect.value = localStorage.getItem('tirita.scene') || 'default';
+  sceneSelect.value = currentSceneKey();
 }
 initSceneSelector();
 {
-  const _sk = localStorage.getItem('tirita.scene') || 'default';
+  const _sk = currentSceneKey();
   const _sl = scenePresets[_sk]?.label;
   document.title = (!_sl || _sk === 'tirita') ? 'PeelType' : `${_sl} - PeelType`;
 }
@@ -6115,7 +6123,7 @@ loadEditor = () => editorLoading ||= (editorSources || fetchEditorSources()).the
 
 // a newer original of this scene than the one last seen: the editor says so (editor-ux.js)
 const newerOriginal = () => {
-  const key = localStorage.getItem('tirita.scene') || 'default', preset = scenePresets[key]?.config;
+  const key = currentSceneKey(), preset = scenePresets[key]?.config;
   if (!preset || key === 'custom') return false;
   const seenKey = `tirita.presetSeen.${storedLocale}.${key}`, seen = localStorage.getItem(seenKey), hash = uxHash(JSON.stringify(preset));
   if (getStoredSceneConfigString(key) && seen) return seen !== hash;

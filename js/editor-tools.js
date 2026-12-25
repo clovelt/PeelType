@@ -3333,6 +3333,8 @@ function uxDxSync() {
       write: (key, patch, name) => { flushLiveUndoStep(); uxDxWrite(key, patch, name); },
       // the page's own running scene, still while it is edited: a preview is laid on it and taken off again
       live: () => uxDxGame()?.inst.bodies?.().scene,
+      // and what a drag shows of the parts meanwhile (null: the drag is over)
+      drag: (d) => uxDxGame()?.inst.setDrag?.(d),
       // while a handle is dragged the panel's numbers follow it
       draft: (id, components) => uxDx.mods.insp.previewDrawInspector(uxDrawRoot?.querySelector('[data-insp]'), id, components),
       // where a marquee may start: not on a placed object or its handles (those are dragged)

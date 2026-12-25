@@ -2490,6 +2490,12 @@ Move link end ⟶ Mover extremo de la barra
 Move angle end ⟶ Mover extremo del ángulo
 Move line end ⟶ Mover extremo de la línea
 Remove corner ⟶ Quitar esquina
+A corner: drag it to reshape the part. Double-click an edge to add one; right-click a corner to remove it. ⟶ Una esquina: arrástrala para cambiar la forma de la parte. Doble clic en un borde para añadir otra; clic derecho en una esquina para quitarla.
+A point of the line: drag it to reshape the line. Double-click the line to add one; right-click a point to remove it. ⟶ Un punto de la línea: arrástralo para cambiar su forma. Doble clic en la línea para añadir otro; clic derecho en un punto para quitarlo.
+Add line point ⟶ Añadir punto a la línea
+Move line point ⟶ Mover punto de la línea
+Remove line point ⟶ Quitar punto de la línea
+Takes this point away: the line goes straight past it ⟶ Quita este punto: la línea pasa recta por su lado
 Takes this corner away, while enough are left ⟶ Quita esta esquina, mientras queden suficientes
 Makes a copy beside it ⟶ Hace una copia al lado
 Takes it off the page ⟶ Lo quita de la página

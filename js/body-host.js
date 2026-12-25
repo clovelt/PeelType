@@ -302,8 +302,13 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   function facesOf(assetId) {
     let list = paths.get(assetId);
     if (list) return list;
-    list = [];
-    for (const layer of assets[assetId]?.content?.layers || []) for (const face of layer?.faces || []) {
+    list = pathsOf(assets[assetId]);
+    paths.set(assetId, list);
+    return list;
+  }
+  function pathsOf(asset) {
+    const list = [];
+    for (const layer of asset?.content?.layers || []) for (const face of layer?.faces || []) {
       const pts = face?.area?.points || [], starts = face?.area?.contours?.length ? face.area.contours : [0], path = new Path2D();
       for (let i = 0; i < starts.length; i++) {
         const a = starts[i], b = i + 1 < starts.length ? starts[i + 1] : pts.length;
@@ -319,12 +324,11 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       if (spine.length > 1) { line = new Path2D(); line.moveTo(spine[0].x, spine[0].y); for (let j = 1; j < spine.length; j++) line.lineTo(spine[j].x, spine[j].y); }
       list.push({ path, color: face?.color || [0, 0, 0, 1], line });
     }
-    paths.set(assetId, list);
     return list;
   }
   // a bending part's faces: built again only when its anchors have moved (the deformer then gives a new one)
   function bentFaces(bend) {
-    return (bend.paths ||= bend.faces.map(({ rings, color }) => {
+    return (bend.paths ||= bend.faces.map(({ rings, color, spine }) => {
       const path = new Path2D();
       for (const ring of rings) {
         if (ring.length < 2) continue;
@@ -332,7 +336,9 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
         for (let j = 1; j < ring.length; j++) path.lineTo(ring[j].x, ring[j].y);
         path.closePath();
       }
-      return { path, color };
+      let line = null;
+      if (spine) { line = new Path2D(); line.moveTo(spine[0].x, spine[0].y); for (let j = 1; j < spine.length; j++) line.lineTo(spine[j].x, spine[j].y); }
+      return { path, color, line };
     }));
   }
   // what is drawn, back to front (his `graphic.order`; equal orders keep the scene's own order)
@@ -348,17 +354,21 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
   // g: a 2D context whose transform is CSS px → device px (the caller's dpr scale). look: 'original' = his
   // colours and fills; 'ink' = the page's ink, one line round every face, nothing filled (house style).
   // view: the editor's own zoom and pan over the page (a matrix in CSS px); hidden: ids it does not show while editing
-  function draw(g, { look = 'original', ink = '#4a4a4a', lineWidth = 1.2, dpr = 1, view = null, hidden = null } = {}) {
+  // drag: what a drag of the editor's tools shows meanwhile, nothing of the scene is changed:
+  //   move: ids drawn `by` (CSS px) from where they are, and left where they are `ghost` times as strong (0: not)
+  //   faces: id → a drawing asset shown in place of the part's own (a line or a shape being reshaped)
+  function draw(g, { look = 'original', ink = '#4a4a4a', lineWidth = 1.2, dpr = 1, view = null, hidden = null, drag = null } = {}) {
     frame();
     const seen = view ? matMul(view, toPx) : toPx;
     const base = [dpr * seen[0], dpr * seen[1], dpr * seen[2], dpr * seen[3], dpr * seen[4], dpr * seen[5]];
     g.save();
     g.lineJoin = 'round'; g.lineCap = 'round';
     drawing = { state: null };
-    for (const id of drawOrder()) {
+    const one = (id, base, fade) => {
       const c = scene.entities[id]?.components, gr = c?.graphic;
-      if (!c || gr.visible === false || hidden?.has(id)) continue;
-      const alpha = num(gr.opacity, 1); if (alpha <= 0) continue;
+      if (!c || gr.visible === false || hidden?.has(id)) return;
+      const alpha = num(gr.opacity, 1) * fade; if (alpha <= 0) return;
+      const shown = drag?.faces?.get(id);
       const t = c.transform, bend = c.deformable && c.drawing ? bendOf(scene, id) : undefined;
       // (anchors that agree on one move, turn and size move the whole picture instead of bending it)
       const under = bend?.rigid ? matMul(base, similarityMatrix(bend.rigid)) : base, m = t ? matMul(under, drawEntityMat(t)) : under;
@@ -366,7 +376,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
       if (c.drawing) {
         const tint = gr.tint;
-        for (const f of bend?.faces ? bentFaces(bend) : facesOf(c.drawing.asset)) {
+        for (const f of shown ? pathsOf(shown) : bend?.faces ? bentFaces(bend) : facesOf(c.drawing.asset)) {
           if (look === 'ink') { g.strokeStyle = ink; g.globalAlpha = alpha; g.lineWidth = lineWidth * dpr / scale; g.stroke(f.line || f.path); }
           else { const col = tint ? [f.color[0] * num(tint[0], 1), f.color[1] * num(tint[1], 1), f.color[2] * num(tint[2], 1), num(f.color[3], 1) * num(tint[3], 1)] : f.color; g.fillStyle = css(col, alpha); g.fill(f.path, 'nonzero'); }
         }
@@ -374,7 +384,7 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
       if (c.filled && !c.drawing) { // a plain shape drawn as it collides
         const path = keptShape(c);
         if (path) {
-          g.globalAlpha = look === 'ink' ? alpha : 1;
+          g.globalAlpha = look === 'ink' ? alpha : fade;
           if (look === 'ink') { g.strokeStyle = ink; g.lineWidth = lineWidth * dpr / scale; g.stroke(path); }
           else if (c.line && !c.line.closed) { g.strokeStyle = css(c.filled.color || DARK, alpha); g.lineWidth = Math.max(0, num(c.line.width, 0.008)); g.stroke(path); }
           else { g.fillStyle = css(c.filled.color || DARK, alpha); g.fill(path, 'nonzero'); if (c.line) { g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(0, num(c.line.width, 0.008)); g.stroke(path); } }
@@ -397,6 +407,12 @@ export function createBodyHost({ world = null, audio = null, onRestart = null } 
         }
       }
       g.globalAlpha = 1;
+    };
+    const by = drag?.move && [...base.slice(0, 4), base[4] + dpr * drag.by.x, base[5] + dpr * drag.by.y];
+    for (const id of drawOrder()) {
+      if (!by || !drag.move.has(id)) { one(id, base, 1); continue; }
+      one(id, base, drag.ghost);
+      one(id, by, 1);
     }
     drawing = null;
     g.restore();

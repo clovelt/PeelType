@@ -101,18 +101,67 @@ export const rigidFit = handles => {
   return t.off <= RIGID_SLACK * t.spread ? t.fit : undefined;
 };
 
+/* ---------- ours: a drawing that stretches like a spring (`deformable.stretch: 'along'`, two anchors) ---------- */
+
+// The picture is lengthened along the line through its two anchors and nowhere else: its width across and the
+// width of its brush line stay, and so does the room between the ink and each anchor, so its ends stay put.
+function alongFaces(content, [a, b]) {
+  const from = Math.hypot(b.rest.x - a.rest.x, b.rest.y - a.rest.y), to = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
+  if (from < TINY || to < TINY) return undefined;
+  const u = { x: (b.rest.x - a.rest.x) / from, y: (b.rest.y - a.rest.y) / from }, v = { x: (b.pos.x - a.pos.x) / to, y: (b.pos.y - a.pos.y) / to };
+  const faces = facesOf(content), along = p => (p.x - a.rest.x) * u.x + (p.y - a.rest.y) * u.y;
+  let t0 = Infinity, t1 = -Infinity;
+  for (const f of faces) for (const p of f.spine?.length > 1 ? f.spine : f.area.points) { const t = along(p); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+  if (!(t1 - t0 > TINY)) return undefined;
+  const k = Math.max(0.05, (to - from + t1 - t0) / (t1 - t0));
+  const map = p => {
+    const t = along(p), s = (p.y - a.rest.y) * u.x - (p.x - a.rest.x) * u.y;
+    const m = t <= t0 ? t : t0 + (Math.min(t, t1) - t0) * k + Math.max(0, t - t1);
+    return { x: a.pos.x + v.x * m - v.y * s, y: a.pos.y + v.y * m + v.x * s };
+  };
+  return faces.map(f => {
+    const color = f.color || [0, 0, 0, 1];
+    if (!(f.spine?.length > 1)) return { rings: ringsOf(f.area).map(r => r.map(map)), color };
+    // a brush line: its middle line is moved, and the line is laid round it again at its own width
+    const half = halfWidth(f), spine = f.spine.map(map);
+    return { rings: spine.slice(1).map((q, i) => roundSegment(spine[i], q, half)), spine, color };
+  });
+}
+// half the width of a brush line: how far its outline lies from its middle line (the middle value of all)
+function halfWidth(face) {
+  const s = face.spine, d = face.area.points.map(p => {
+    let least = Infinity;
+    for (let i = 1; i < s.length; i++) {
+      const x = s[i].x - s[i - 1].x, y = s[i].y - s[i - 1].y, l = x * x + y * y;
+      const t = l > 0 ? Math.max(0, Math.min(1, ((p.x - s[i - 1].x) * x + (p.y - s[i - 1].y) * y) / l)) : 0;
+      least = Math.min(least, Math.hypot(p.x - s[i - 1].x - x * t, p.y - s[i - 1].y - y * t));
+    }
+    return least;
+  }).sort((x, y) => x - y);
+  return d[d.length >> 1] || 0;
+}
+// a segment as wide as the line, with round ends (all wound the same way, so they add up)
+function roundSegment(a, b, r) {
+  const turn = Math.atan2(b.y - a.y, b.x - a.x), ring = [];
+  for (const [c, from] of [[b, turn - Math.PI / 2], [a, turn + Math.PI / 2]]) {
+    for (let i = 0; i <= 6; i++) ring.push({ x: c.x + r * Math.cos(from + Math.PI * i / 6), y: c.y + r * Math.sin(from + Math.PI * i / 6) });
+  }
+  return ring;
+}
+
 /* ---------- where the anchors are ---------- */
 
 // resolve(pointId, end) → world place or undefined. `anchors` as written in the part (its own frame).
 // → { rigid } (a world similarity laid over the part's own transform) or { handles } (in the part's frame)
-export function anchorPlan(anchors, pose, resolve) {
+// (bent: handles even where one move, turn and size would do)
+export function anchorPlan(anchors, pose, resolve, bent = false) {
   const placed = !isIdentity(pose);
   const world = anchors.map(a => {
     const rest = placed ? applySimilarity(pose, a.rest) : a.rest;
     const target = placed ? applySimilarity(pose, a.target) : a.target;
     return { rest, pos: (a.pointId ? resolve(a.pointId, a.end) : undefined) ?? target };
   });
-  const rigid = rigidFit(world);
+  const rigid = !bent && rigidFit(world);
   if (rigid) return { rigid };
   return { handles: placed ? world.map((h, i) => ({ rest: anchors[i].rest, pos: invertPoint(pose, h.pos) })) : world };
 }
@@ -1356,15 +1405,24 @@ export function createDeformer({ stateOf, assetOf, keep = true }) {
     let made = state;
     const resolve = (holder, end) => holderPlace(scene, () => (made ||= stateOf(scene)), holder, end);
     const anchors = (c.deformable.anchors || []).map(a => ({ ...a, rest: a.rest || { x: 0, y: 0 }, target: a.target || { x: 0, y: 0 } }));
-    const plan = anchorPlan(anchors, poseOf(c.transform), resolve);
+    const along = c.deformable.stretch === 'along' && anchors.length === 2;
+    const plan = anchorPlan(anchors, poseOf(c.transform), resolve, along);
+    // (at rest it is the drawing itself)
+    if (along && plan.handles.every(h => Math.hypot(h.pos.x - h.rest.x, h.pos.y - h.rest.y) < RIGID_SLACK)) return { rigid: null, move: p => p };
     if (plan.rigid) {
       const rigid = isIdentity(plan.rigid) ? null : plan.rigid;
       return { rigid, move: rigid ? p => applySimilarity(rigid, p) : p => p };
     }
-    let key = String(weights);
+    let key = along ? 'along' : String(weights);
     for (const h of plan.handles) key += `;${h.rest.x},${h.rest.y},${h.pos.x},${h.pos.y}`;
     const old = parts.get(id);
     if (keep && old && old.content === content && old.layers === content.layers && old.key === key && old.settled) return old;
+    const long = along && alongFaces(content, plan.handles);
+    if (long) {
+      const next = { faces: long, key, content, layers: content.layers, settled: true, version: (old?.version || 0) + 1 };
+      parts.set(id, next);
+      return next;
+    }
     const warp = deformMap(content, plan.handles, weights, id);
     // (the cut outlines are the same every frame: kept with the drawing; a warp never writes into them)
     const cut = keptFor(content).cut ||= facesOf(content).map(f => ({ rings: cutArea(f.area), color: f.color || [0, 0, 0, 1] }));

@@ -234,7 +234,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   }
   // the editor's own way of looking at the page (never kept, gone when its tools are put down): zoomed and
   // panned (a matrix in CSS px), and without the parts hidden while editing
-  let editView = null, unseen = null;
+  let editView = null, unseen = null, dragged = null; // dragged: what a drag of the editor's tools shows (js/body-host.js draw)
   // the page as it plays, on a canvas of its own: what a saved picture is taken from while the editor looks otherwise
   function wholePage() {
     const c = document.createElement('canvas');
@@ -242,7 +242,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     paint(c.getContext('2d'), null, null);
     return c;
   }
-  function paint(g, view, hidden) {
+  function paint(g, view, hidden, drag = null) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
     const frame = cfg.look === 'original' ? bodies.view : null;
@@ -251,11 +251,11 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
       g.fillStyle = `rgb(${Math.round(b[0] * 255)},${Math.round(b[1] * 255)},${Math.round(b[2] * 255)})`;
       g.fillRect(0, 0, cv.width, cv.height);
     }
-    bodies.draw(g, { look: cfg.look, ink, lineWidth: cfg.lineWidth * Math.max(0.6, 1.15 * Math.min(VH, W * 0.8) / 900), dpr: DPR, view, hidden });
+    bodies.draw(g, { look: cfg.look, ink, lineWidth: cfg.lineWidth * Math.max(0.6, 1.15 * Math.min(VH, W * 0.8) / 900), dpr: DPR, view, hidden, drag });
   }
   function draw() {
     const t0 = performance.now();
-    paint(g, editView, unseen);
+    paint(g, editView, unseen, dragged);
     perf.draw[perf.n % 240] = performance.now() - t0; perf.n++;
   }
 
@@ -327,6 +327,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     // the editor's zoom and pan, and the parts it hides while editing (js/draw-view.js, js/draw-marks.js)
     setView(matrix) { editView = matrix && matrix.join() !== '1,0,0,1,0,0' ? matrix.slice() : null; },
     setHidden(ids) { unseen = ids?.size ? new Set(ids) : null; },
+    setDrag(d) { dragged = d || null; if (paused && built) draw(); },
     // tests: stop the clock, then run exactly n ticks and draw once
     pause() { paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!paused) return; paused = false; last = performance.now(); loop(last); },
@@ -343,7 +344,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     own: () => {
       const e = built && !loadError ? editable.find(x => x.path === '@draw') : null;
       if (!e || (!cfg.source && !Object.keys(e.run.patch?.entities || {}).length)) return null;
-      return { run: e.run, source: cfg.source, name: doc.name, get canvas() { return editView || unseen ? wholePage() : cv; } };
+      return { run: e.run, source: cfg.source, name: doc.name, get canvas() { return editView || unseen || dragged ? wholePage() : cv; } };
     },
     // for the editor's part tools (js/draw-edit.js): every draw scene on the page as it starts. Each one's
     // parts are in its own metres (y up); toPx maps them to CSS px of this layer. A change is written as

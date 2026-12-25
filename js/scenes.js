@@ -2518,7 +2518,7 @@ export function buildExampleScenes(defaultPieceConfig) {
           stepParagraphs: { enabled: false, visibleCount: 1, compactFlow: false }
         },
         objects: {
-          rev: 2, // bump when changing this preset: replaces untouched stored copies of the old one
+          rev: 3, // bump when changing this preset: replaces untouched stored copies of the old one
           look: 'ink', lineWidth: 1.2, sound: true, source: null,
           world: structuredClone(OBJECTS_PLAYGROUND), stock: worldMark(OBJECTS_PLAYGROUND)
         },
@@ -2969,7 +2969,7 @@ const OBJECTS_PLAYGROUND = {
         "circle-15":{"id":"circle-15","components":{"transform":{"pos":{"x":4,"y":4.3},"rotation":0,"scale":1},"circle":{"radius":0.09,"offset":{"x":0,"y":0}},"graphic":{"visible":true,"opacity":1,"tint":[1,1,1,1]},"filled":{"color":[0.0667,0.0667,0.0667,1]}}},
         "link":{"id":"link","components":{"link":{"length":2.3,"softness":0.007782871821598637,"damping":0.2,"mode":"dynamic","useMin":true,"min":1.92,"useMax":true,"max":1.92,"a":"circle-14","b":"box-10"}}},
         "link-2":{"id":"link-2","components":{"link":{"length":1.9,"softness":0,"damping":0.2,"mode":"dynamic","useMin":true,"min":0.8,"useMax":true,"max":1.9,"a":"circle-15","b":"circle-3"}}},
-        "drawing-2":{"id":"drawing-2","components":{"transform":{"pos":{"x":2.405,"y":3.325},"rotation":0,"scale":1},"drawing":{"asset":"drawing-2b27f27170fc"},"graphic":{"visible":true,"opacity":1,"tint":[1,1,1,1],"order":2},"deformable":{"anchors":[{"id":"anchor-1","rest":{"x":-0.005,"y":0.975},"target":{"x":-0.005,"y":0.975},"pointId":"circle-14"},{"id":"anchor-2","rest":{"x":-0.005,"y":-1.325},"target":{"x":-0.005,"y":-1.325},"pointId":"box-10"}]}}},
+        "drawing-2":{"id":"drawing-2","components":{"transform":{"pos":{"x":2.405,"y":3.325},"rotation":0,"scale":1},"drawing":{"asset":"drawing-2b27f27170fc"},"graphic":{"visible":true,"opacity":1,"tint":[1,1,1,1],"order":2},"deformable":{"anchors":[{"id":"anchor-1","rest":{"x":-0.005,"y":0.975},"target":{"x":-0.005,"y":0.975},"pointId":"circle-14"},{"id":"anchor-2","rest":{"x":-0.005,"y":-1.325},"target":{"x":-0.005,"y":-1.325},"pointId":"box-10"}],"stretch":"along"}}},
         "drawing-3":{"id":"drawing-3","components":{"transform":{"pos":{"x":4,"y":3.541},"rotation":0,"scale":1},"drawing":{"asset":"drawing-f0e79917e15b"},"graphic":{"visible":true,"opacity":1,"tint":[1,1,1,1],"order":3},"deformable":{"anchors":[{"id":"anchor-1","rest":{"x":0,"y":0.759},"target":{"x":0,"y":0.759},"pointId":"circle-15"},{"id":"anchor-2","rest":{"x":0,"y":-1.141},"target":{"x":0,"y":-1.141},"pointId":"circle-3"}]}}}
       },
       "assets": {

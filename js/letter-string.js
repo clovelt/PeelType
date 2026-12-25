@@ -3,8 +3,8 @@
 //
 // A string is { glyphs, nodes, rest, arc, L }: one Verlet node per letter, `rest[i]` the link
 // between letter i and i+1 (their half advances × k), `arc[i]` the length of string before letter i,
-// `L` its whole length. PeelType's letter physics: fixed 120 Hz ticks, damping ~0.97, gravity
-// 0.15 × scale, speed clamp 40 px a tick, then the links solved `iters` times.
+// `L` its whole length. The scenes move them in the shared letter world (js/letter-world.js):
+// fixed 120 Hz ticks, damping ~0.97, gravity 0.15 × scale.
 //
 // Grab and pull helpers (§3 of the plan): measured in letters (÷ letter size F), so the same
 // setting feels the same on every screen.
@@ -39,49 +39,6 @@ export function makeString(glyphs, rest, from, to) {
   const L = arc[arc.length - 1] || 0, nodes = [];
   for (let i = 0; i < glyphs.length; i++) { const t = L ? arc[i] / L : 0; nodes.push(node(lerp(from.x, to.x, t), lerp(from.y, to.y, t))); }
   return { glyphs, nodes, rest, arc, L };
-}
-
-export function link(a, b, rest) {
-  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001, k = (d - rest) / d;
-  const pa = a.pin || a.held, pb = b.pin || b.held;
-  if (pa && pb) return;
-  if (pa) { b.x -= dx * k; b.y -= dy * k; } else if (pb) { a.x += dx * k; a.y += dy * k; }
-  else { a.x += dx * k * 0.5; a.y += dy * k * 0.5; b.x -= dx * k * 0.5; b.y -= dy * k * 0.5; }
-}
-
-// one tick: move (pins hold, held follows the hand), then the links; gravity px/tick², heavyEnd =
-// extra weight on the last letter (a knob)
-// collide(s): called every 8 iterations and at the end, to push letters out of solid things
-export function stepString(s, { gravity = 0.15, damp = 0.97, iters = 8, heavyEnd = 0, collide = null } = {}) {
-  const n = s.nodes.length;
-  s.nodes.forEach((p, i) => {
-    if (p.pin) { p.x = p.px = p.pin.x; p.y = p.py = p.pin.y; return; }
-    if (p.held) { p.px = p.x; p.py = p.y; p.x = p.held.x; p.y = p.held.y; return; }
-    let vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp; const sp = Math.hypot(vx, vy);
-    if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
-    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gravity * (heavyEnd && i === n - 1 ? heavyEnd : 1);
-  });
-  for (let it = 0; it < iters; it++) {
-    for (let i = 0; i < s.rest.length; i++) link(s.nodes[i], s.nodes[i + 1], s.rest[i]);
-    if (collide && (it % 8 === 7 || it === iters - 1)) collide(s);
-  }
-}
-
-// letters keep their volume: two that are not neighbours can't come closer than `md`
-export function keepApart(s, md) {
-  const ns = s.nodes, n = ns.length, md2 = md * md;
-  for (let ii = 0; ii < n; ii++) {
-    const a = ns[ii];
-    for (let jj = ii + 2; jj < n; jj++) {
-      const b = ns[jj], dx = b.x - a.x; if (dx > md || dx < -md) continue;
-      const dy = b.y - a.y; if (dy > md || dy < -md) continue;
-      const d2 = dx * dx + dy * dy; if (d2 >= md2 || d2 < 1e-6) continue;
-      const d = Math.sqrt(d2), k = (md - d) / d * 0.5, fa = a.pin || a.held ? 0 : 1, fb = b.pin || b.held ? 0 : 1;
-      if (!fa && !fb) continue;
-      const wa = fa / (fa + fb), wb = fb / (fa + fb);
-      a.x -= dx * k * 2 * wa; a.y -= dy * k * 2 * wa; b.x += dx * k * 2 * wb; b.y += dy * k * 2 * wb;
-    }
-  }
 }
 
 // the letters drawn along the string, each turned to its neighbours. shift(p) → {x, y} offsets a

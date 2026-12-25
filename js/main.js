@@ -2232,7 +2232,6 @@ function mountIngrown() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   ingrownGame = createIngrownGame(layer, cfg, {
-    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -2271,7 +2270,6 @@ function mountTapeworm() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   tapewormGame = createTapewormGame(layer, cfg, {
-    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -2294,18 +2292,16 @@ function mountTapeworm() {
   return tapewormGame;
 }
 state.remountTapeworm = mountTapeworm;
-// The telephone mast (js/mast.js): a hill, a mast, and its wire made of text. Same layer approach.
-// The loose letters of every scene move in the shared letter world (js/letter-world.js). ?letters=old in the link
-// goes back to each scene's own older loop, to compare the two; it stays for the tab (changing scenes reloads the
-// page without the link's parameters) until ?letters=new.
-const testLetters = (() => {
-  const asked = new URLSearchParams(window.location.search).get('letters');
+// ?sleep=1: loose letters that lie still go to sleep (js/physics.js). It stays for the tab (changing scenes reloads
+// the page without the link's parameters) until ?sleep=0.
+state.letterSleep = (() => {
+  const asked = new URLSearchParams(window.location.search).get('sleep');
   try {
-    if (asked === 'new' || asked === 'old') sessionStorage.setItem('tirita.testLetters', asked);
-    return sessionStorage.getItem('tirita.testLetters') === 'old' ? 'old' : 'new';
-  } catch (_) { return asked === 'old' ? 'old' : 'new'; }
+    if (asked === '1' || asked === '0') sessionStorage.setItem('tirita.sleep', asked);
+    return sessionStorage.getItem('tirita.sleep') === '1';
+  } catch (_) { return asked === '1'; }
 })();
-state.testLetters = testLetters; // the text scenes' letters too (js/physics.js, stepTextWorld)
+// The telephone mast (js/mast.js): a hill, a mast, and its wire made of text. Same layer approach.
 let mastGame = null;
 function mountMast() {
   mastGame?.destroy(); mastGame = null; state.mastGame = null;
@@ -2317,7 +2313,6 @@ function mountMast() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   mastGame = createMastGame(layer, cfg, {
-    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -2377,7 +2372,6 @@ function mountStrand() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   strandGame = createStrandGame(layer, cfg, {
-    letters: testLetters,
     covered,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
@@ -2438,7 +2432,6 @@ function mountZipper() {
   container.appendChild(layer);
   const family = pieceConfig.style?.fontFamily || (state.FONT || '').replace(/^[\d.]+px\s*/, '').trim();
   zipperGame = createZipperGame(layer, cfg, {
-    letters: testLetters,
     lang: storedLocale === 'en' ? 'en' : 'es',
     fontFamily: family ? quoteFontFamily(family.replace(/["']/g, '')) + ', Georgia, serif' : '',
     ink: sceneInk(), paper: schemePaper(),
@@ -3990,7 +3983,7 @@ function updateDebugStats(now, frameMs, cpuMs, renderMs, steps) {
     ? Math.round(debugStats.looseVisible / dynamicLetterLimit * 100)
     : 0;
   const heapStr = debugStats.memoryMb !== null ? ` · ${debugStats.memoryMb}mb` : '';
-  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}${testLetters === 'old' ? ' · old letters' : ''}`;
+  debugHeaderStats.textContent = ` ${debugStats.fps.toFixed(0)}fps · ${usedPct}%${heapStr}`;
 }
 
 const blockGizmos = [];

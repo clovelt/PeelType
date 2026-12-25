@@ -20,7 +20,7 @@
 import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { catmull } from './ink-line.js';
-import { measureGlyphs, restsFor, makeString, stepString, keepApart, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
+import { measureGlyphs, restsFor, makeString, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
 import { createLetterWorld } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -66,7 +66,6 @@ export function normalizeMastConfig(raw = {}, lang = 'es') {
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createMastGame(host, rawConfig, hooks = {}) {
   const lang = hooks.lang === 'en' ? 'en' : 'es';
-  const onWorld = hooks.letters === 'new'; // the line's letters in the shared letter world (?letters=old in the link: this file's own older loop)
   let world = null;
   const cfg = normalizeMastConfig(rawConfig || {}, lang);
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
@@ -137,7 +136,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     if (!cfg.text) { wire = null; return; }
     const P = [mast.tie, end], S = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
     const line = makeString(m.glyphs, rest, P[0], P[1]); // the poem, a string of letters (js/letter-string.js)
-    if (onWorld) worldString(line);
+    worldString(line);
     line.nodes[0].pin = { ...P[0] }; line.nodes[line.nodes.length - 1].pin = { ...P[1] };
     wire = { ...line, mid: 0, P, S };
     for (let k = 0; k < 400; k++) step(); // let it settle before it shows
@@ -146,11 +145,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
   // ── Physics ──
   function step() {
     if (!wire) return;
-    if (world) world.step();
-    else {
-      stepString(wire, { gravity: 0.15 * cfg.gravity * U, damp: DAMP, iters: ITER });
-      keepApart(wire, F * 0.55); // letters keep their volume
-    }
+    world.step();
     // the hill is the ground (letters rest on it, half a letter up)
     const lift = F * 0.32;
     for (const p of wire.nodes) {
@@ -338,7 +333,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     restart: () => { W = 0; resize(); hooks.onRestart?.(); },
     poke() { if (!alive) return; const r = host.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible) frame(performance.now()); },
     debug: () => ({
-      W, H, F, ripped, ringing: Boolean(ringing), pull: pull(), letters: world ? 'new' : 'old',
+      W, H, F, ripped, ringing: Boolean(ringing), pull: pull(),
       P: wire?.P, mid: wire?.mid, n: wire?.nodes.length, lettered: wire ? [0, wire.nodes.length - 1] : null,
       nodes: wire ? wire.nodes.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) : [],
       at: wire ? wire.nodes.map(p => [p.x, p.y]) : [], // unrounded, for recorded comparisons

@@ -347,7 +347,7 @@ function listLinks() {
     if (state.restLengths[i] === null) return;
     const a = state.letters[i], b = state.letters[i + 1];
     if (a.deleted || b.deleted) return;
-    if (!extras && a.locked && b.locked) return;
+    if (!extras && (a.locked || a.asleep) && (b.locked || b.asleep)) return;
     if (frozenMemo(i) && frozenMemo(i + 1)) return;
     if (linkCount >= linkList.length) { const grown = new Int32Array(linkList.length * 2 + 256); grown.set(linkList); linkList = grown; }
     linkList[linkCount++] = i;
@@ -355,8 +355,100 @@ function listLinks() {
   return linkCount;
 }
 
-// ── The text's letters in the shared letter world (js/letter-world.js); ?letters=old: the loop further down ──
-// The same tick as above: the loose letters are particles (one step, TICK_DAMPING, gravity), the chain links are
+// ── Letters at rest go to sleep (?sleep=1; off unless the link asks) ──
+// A loose letter is still when it has stayed within SLEEP_BOX px of one place for SLEEP_TICKS ticks (a heap hums by
+// up to two thirds of a pixel for ever). Letters that are linked or lie against each other fall asleep together,
+// once all of them are still: they keep their places, with no speed, and are not stepped (the links hold them as
+// fixed points). The heap wakes when one of them is dragged, moved by anything else, reached by a force field, hit
+// faster than SLEEP_HIT px a tick, or a neighbour on its chain or the floor under it changes; every heap wakes when
+// gravity, damping, the force fields or the window change.
+const SLEEP_BOX = 1, SLEEP_TICKS = 60, SLEEP_HIT = 1;
+const heaps = new Set(); // each: [{ i, l, x, y, unlocked, floor, sides }]
+let sleepWorld = '';
+const sideAt = { x: 0, y: 0 };
+
+function wakeHeap(heap) {
+  for (const e of heap) { e.l.asleep = false; e.l.heap = null; e.l.napN = 0; e.l.napX = undefined; }
+  heaps.delete(heap);
+}
+const fieldOn = (i, l) => {
+  if (!state.FORCE_FIELDS.length) return false;
+  const f = getForceFieldAcceleration(i, l, { FORCE_FIELDS: state.FORCE_FIELDS, textBlocks: state.textBlocks, getRenderedY: state.getRenderedY, LINE_HEIGHT: state.LINE_HEIGHT, cursorForcePointers: state.cursorForcePointers });
+  return Boolean(f && (f.x || f.y));
+};
+// what holds letter i on one side of its chain: the link's length, and the neighbour (0 none, 1 stuck, 2 asleep, 3 moving)
+function sideOf(i, j) {
+  const rest = state.restLengths[Math.min(i, j)], n = state.letters[j];
+  if (j < 0 || !n || n.deleted || rest === null || rest === undefined) return [0, 0, 0, 0];
+  if (!n.locked) return [n.asleep ? 2 : 3, 0, 0, rest];
+  const c = state.getLetterConstraintCenter(j, sideAt);
+  return [1, c.x, c.y, rest];
+}
+const sideChanged = (was, now) => was[0] !== now[0] || was[3] !== now[3] || Math.abs(was[1] - now[1]) > 0.05 || Math.abs(was[2] - now[2]) > 0.05;
+const floorUnder = l => state.getPileFloor(l.x + state.frameViewport.containerLeft, l.w);
+
+function mustWake(e) {
+  const { i, l } = e;
+  return state.letters[i] !== l || l.deleted || l.locked || l.unlockedAt !== e.unlocked || state.isDragged(i) ||
+    l.x !== e.x || l.y !== e.y || l.px !== e.x || l.py !== e.y || floorUnder(l) !== e.floor || fieldOn(i, l) ||
+    sideChanged(e.sides[0], sideOf(i, i - 1)) || sideChanged(e.sides[1], sideOf(i, i + 1));
+}
+// before the letters move
+function wakeSleepers() {
+  const v = state.frameViewport;
+  const now = `${state.gravityOn}|${state.TICK_GRAVITY}|${state.TICK_DAMPING}|${v.width}|${v.height}|${v.containerLeft}|${v.containerTop}|${state.FORCE_FIELDS.length}`;
+  const all = now !== sleepWorld;
+  sleepWorld = now;
+  for (const heap of heaps) if (all || heap.some(mustWake)) wakeHeap(heap);
+}
+// after they have moved: count how long each has been still, and every few ticks put the still heaps to sleep
+let napTick = 0;
+function settleSleepers() {
+  let ready = false;
+  state.forEachFrameLetter((i, l) => {
+    if (l.asleep) return;
+    if (l.deleted || l.locked || state.isDragged(i)) { l.napN = 0; return; }
+    if (l.napX === undefined || Math.abs(l.x - l.napX) > SLEEP_BOX || Math.abs(l.y - l.napY) > SLEEP_BOX) { l.napX = l.x; l.napY = l.y; l.napN = 0; }
+    else if (++l.napN >= SLEEP_TICKS) ready = true;
+  });
+  if (!ready || ++napTick % 10) return;
+  // the loose letters on screen, joined by their chain links and by touching (the pairs the collisions see)
+  const list = [], root = [];
+  state.forEachFrameLetter((i, l) => {
+    if (l.deleted || l.locked || l.starterIdle || state.isLetterFrozen(i)) return;
+    root.push(list.length);
+    list.push({ i, l, r: state.getLetterCollisionRadius(i), x: l.x + l.w / 2, y: l.y + getLetterLineHeight(l) / 2 });
+  });
+  const find = a => { while (root[a] !== a) a = root[a] = root[root[a]]; return a; };
+  for (let a = 1; a < list.length; a++) if (list[a].i === list[a - 1].i + 1 && state.restLengths[list[a - 1].i] !== null) root[find(a - 1)] = find(a);
+  // touching: letters in order of x, each looked at only against those near enough (a heap can hold a thousand)
+  const byX = list.map((_, a) => a).sort((a, b) => list[a].x - list[b].x);
+  const reach = list.reduce((m, p) => Math.max(m, p.r), 0);
+  for (let a = 0; a < byX.length; a++) {
+    const p = list[byX[a]];
+    for (let b = a + 1; b < byX.length; b++) {
+      const q = list[byX[b]];
+      if (q.x - p.x >= p.r + reach + 1) break;
+      if (p.l.blockIdx === q.l.blockIdx && Math.hypot(q.x - p.x, q.y - p.y) < p.r + q.r + 1) root[find(byX[a])] = find(byX[b]);
+    }
+  }
+  const groups = new Map();
+  list.forEach((p, a) => { const k = find(a); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(p); });
+  for (const g of groups.values()) {
+    if (g.every(p => p.l.asleep)) continue;
+    if (!g.every(p => p.l.asleep || (p.l.napN >= SLEEP_TICKS && !state.isDragged(p.i) && !fieldOn(p.i, p.l) && !getMotionItemsForBlock(p.l.blockIdx).length))) continue;
+    const heap = [];
+    for (const { i, l } of g) {
+      if (l.heap) { heaps.delete(l.heap); l.heap = null; } // it lies against one already asleep: one heap now
+      l.asleep = true; l.px = l.x; l.py = l.y;
+    }
+    for (const { i, l } of g) { heap.push({ i, l, x: l.x, y: l.y, unlocked: l.unlockedAt, floor: floorUnder(l), sides: [sideOf(i, i - 1), sideOf(i, i + 1)] }); l.heap = heap; }
+    heaps.add(heap);
+  }
+}
+
+// ── The text's letters in the shared letter world (js/letter-world.js) ──
+// One tick: the loose letters are particles (one step, TICK_DAMPING, gravity), the chain links are
 // the world's links, solved EFFECTIVE_ITERATIONS times in the same order, each holding a letter by its middle
 // (holdAt). A particle has the letter's own x, y, px, py; the letters are written back before anything else reads
 // them. What is not a letter on a link stays in this file: letter motions, force fields and speeds over 80 are
@@ -385,10 +477,10 @@ function hookTextLinks(linkCount) {
     const aFrozen = frozenMemo(i);
     const bFrozen = frozenMemo(i + 1);
     if ((aFrozen && a.locked) || (bFrozen && b.locked)) continue;
-    if (a.locked && b.locked) continue;
+    if ((a.locked || a.asleep) && (b.locked || b.asleep)) continue;
     const pa = textParticle(i), pb = textParticle(i + 1);
-    pa.w = a.locked || aFrozen || state.isDragged(i) ? 0 : 1;
-    pb.w = b.locked || bFrozen || state.isDragged(i + 1) ? 0 : 1;
+    pa.w = a.locked || a.asleep || aFrozen || state.isDragged(i) ? 0 : 1;
+    pb.w = b.locked || b.asleep || bFrozen || state.isDragged(i + 1) ? 0 : 1;
     const l = textLink[i] || (textLink[i] = { a: pa, b: pb, rest: 0, k: 1, breakAt: Infinity, broken: false, tag: null, edge: null, force: 0 });
     l.rest = state.restLengths[i];
     links.push(l);
@@ -407,11 +499,12 @@ function stepTextWorld() {
   textTick++; state.textWorldTicks = textTick;
   textW.gravity = state.gravityOn ? state.TICK_GRAVITY : 0;
   textW.damping = state.TICK_DAMPING;
-  textW.iterations = state.EFFECTIVE_ITERATIONS;
+  const linked = state.EFFECTIVE_ITERATIONS >= 1; // with no passes set, the letters only move: no links
+  textW.iterations = linked ? state.EFFECTIVE_ITERATIONS : 1;
   textNow = textW.particles = [];
   textW.links.length = 0;
   state.forEachFrameLetter((i, l) => {
-    if (l.deleted || l.locked || state.isDragged(i) || state.isLetterFrozen(i)) return;
+    if (l.deleted || l.locked || l.asleep || state.isDragged(i) || state.isLetterFrozen(i)) return;
     const vxRaw = l.x - l.px;
     const vyRaw = l.y - l.py;
     const speed = Math.hypot(vxRaw, vyRaw);
@@ -431,14 +524,14 @@ function stepTextWorld() {
   });
   textMoved = textNow.length;
 
-  const extras = Boolean(state.crossBlockConstraints.length || state.ties?.length || state.tangledLines?.length);
+  const extras = linked && Boolean(state.crossBlockConstraints.length || state.ties?.length || state.tangledLines?.length);
   const between = () => { writeTextLetters(); solveCrossBlocks(); applyTieConstraints(); applyTangledConstraints(); };
   let linkCount = 0;
   textW.pass = (w, it) => {
     if (!it) { // the letters have just moved
       for (let k = 0; k < textMoved; k++) { const p = textNow[k]; if (p.drag === 0) continue; const l = state.letters[p.idx]; l.x = p.x; l.y = p.y; l.px = p.px; l.py = p.py; }
       beginFrozenMemo();
-      linkCount = listLinks();
+      linkCount = linked ? listLinks() : 0;
       hookTextLinks(linkCount);
     } else if (extras) { between(); hookTextLinks(linkCount); }
   };
@@ -563,61 +656,8 @@ export function simulate() {
     }
   }
 
-  // the Verlet step and the links are done by the letter world (stepTextWorld); with ?letters=old, by the loop below
-  const onWorld = state.testLetters === 'new' && state.EFFECTIVE_ITERATIONS >= 1;
-  if (onWorld) stepTextWorld(); else {
-  // Verlet
-  state.forEachFrameLetter((i, l) => {
-    if (l.deleted || l.locked || state.isDragged(i) || state.isLetterFrozen(i)) return;
-    const vxRaw = l.x - l.px;
-    const vyRaw = l.y - l.py;
-    const speed = Math.hypot(vxRaw, vyRaw);
-    const vScale = speed > 80 ? 80 / speed : 1;
-    const vx = vxRaw * vScale * state.TICK_DAMPING;
-    const vy = vyRaw * vScale * state.TICK_DAMPING;
-    const fieldForce = l.starterIdle ? null : getForceFieldAcceleration(i, l, { FORCE_FIELDS: state.FORCE_FIELDS, textBlocks: state.textBlocks, getRenderedY: state.getRenderedY, LINE_HEIGHT: state.LINE_HEIGHT, cursorForcePointers: state.cursorForcePointers });
-    const motion = applyLetterMotion(i, l, { x: vx, y: vy }, fieldForce);
-    l.px = l.x;
-    l.py = l.y;
-    l.x += motion.x;
-    l.y += motion.y;
-  });
-
-  // Distance constraints
-  beginFrozenMemo();
-  const linkCount = listLinks();
-  for (let iter = 0; iter < state.EFFECTIVE_ITERATIONS; iter++) {
-    for (let k = 0; k < linkCount; k++) {
-      const i = linkList[k];
-      const a = state.letters[i], b = state.letters[i + 1];
-      if (a.deleted || b.deleted) continue;
-      const aFrozen = frozenMemo(i);
-      const bFrozen = frozenMemo(i + 1);
-      if ((aFrozen && a.locked) || (bFrozen && b.locked)) continue;
-      if (a.locked && b.locked) continue;
-      const aCenter = state.getLetterConstraintCenter(i, centerA);
-      const bCenter = state.getLetterConstraintCenter(i + 1, centerB);
-      const ax = aCenter.x, ay = aCenter.y;
-      const bx = bCenter.x, by = bCenter.y;
-      const dx = bx - ax, dy = by - ay;
-      const dist = Math.hypot(dx, dy) || 0.001;
-      const diff = (dist - state.restLengths[i]) / dist;
-      const aFixed = a.locked || aFrozen || state.isDragged(i);
-      const bFixed = b.locked || bFrozen || state.isDragged(i + 1);
-      if (aFixed && !bFixed) {
-        b.x -= dx * diff; b.y -= dy * diff;
-      } else if (!aFixed && bFixed) {
-        a.x += dx * diff; a.y += dy * diff;
-      } else if (!aFixed && !bFixed) {
-        a.x += dx * diff * 0.5; a.y += dy * diff * 0.5;
-        b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
-      }
-    }
-    solveCrossBlocks();
-    applyTieConstraints();
-    applyTangledConstraints();
-  }
-  }
+  if (state.letterSleep) wakeSleepers();
+  stepTextWorld(); // the Verlet step and the links
   applyCrossBlockIdleArcs();
   simulateTieRopes();
   simulateTangledLines();
@@ -641,7 +681,7 @@ export function simulate() {
       const j = collisionIndices[jj];
       if (Math.abs(i - j) === 1) continue;
       const b = state.letters[j];
-      if (a.blockIdx !== b.blockIdx) continue;
+      if (a.blockIdx !== b.blockIdx || (a.asleep && b.asleep)) continue;
       const bRadius = state.getLetterCollisionRadius(j);
       const bcx = b.x + b.w / 2, bcy = b.y + getLetterLineHeight(b) / 2;
       const dx = bcx - acx, dy = bcy - acy;
@@ -651,7 +691,13 @@ export function simulate() {
         const overlap = (minDist - dist) / dist * 0.5;
         const aD = state.isDragged(i);
         const bD = state.isDragged(j);
-        if (aD) { b.x += dx * overlap; b.y += dy * overlap; b.px += dx * overlap; b.py += dy * overlap; }
+        if (a.asleep || b.asleep) { // a hit or a held letter wakes the heap; anything gentler rests against it
+          const other = a.asleep ? b : a;
+          if (aD || bD || Math.hypot(other.x - other.px, other.y - other.py) > SLEEP_HIT) wakeHeap((a.asleep ? a : b).heap);
+        }
+        if (a.asleep) { b.x += dx * overlap; b.y += dy * overlap; }
+        else if (b.asleep) { a.x -= dx * overlap; a.y -= dy * overlap; }
+        else if (aD) { b.x += dx * overlap; b.y += dy * overlap; b.px += dx * overlap; b.py += dy * overlap; }
         else if (bD) { a.x -= dx * overlap; a.y -= dy * overlap; a.px -= dx * overlap; a.py -= dy * overlap; }
         else { a.x -= dx * overlap; a.y -= dy * overlap; b.x += dx * overlap; b.y += dy * overlap; }
       }
@@ -665,7 +711,7 @@ export function simulate() {
   const maxY = state.frameViewport.height - state.frameViewport.containerTop;
   const bounce = 0.4;
   state.forEachFrameLetter((i, l) => {
-    if (l.deleted || l.locked || state.isDragged(i) || state.isLetterFrozen(i)) return;
+    if (l.deleted || l.locked || l.asleep || state.isDragged(i) || state.isLetterFrozen(i)) return;
     const offsetY = state.getLetterRenderOffsetY(i);
     if (l.x < minX) { l.x = minX; l.px = l.x + (l.x - l.px) * bounce; }
     if (l.x + l.w > maxX) { l.x = maxX - l.w; l.px = l.x + (l.x - l.px) * bounce; }
@@ -686,6 +732,7 @@ export function simulate() {
     }
     state.pileStampedSegs.clear();
   }
+  if (state.letterSleep) settleSleepers();
   // Reflow animation: lerp anchor letters toward compact positions
   if (state.reflowStarted.size > 0) {
     for (const [blockIdx, posMap] of state.reflowPositions) {

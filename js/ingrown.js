@@ -206,7 +206,6 @@ function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } cat
 // ── Game ──────────────────────────────────────────────────────────────────────
 export function createIngrownGame(host, rawConfig, hooks = {}) {
   const cfg = normalizeIngrownConfig(rawConfig || {}, hooks.lang === 'en' ? 'en' : 'es');
-  const onWorld = hooks.letters === 'new'; // the letters that are out, in the shared letter world (?letters=old in the link: this file's own older loop)
   // fontFamily: one family name, or a whole CSS stack (e.g. 'ui-monospace, Menlo, monospace')
   const fontFamily = cfg.fontFamily ? (/,|^(monospace|serif|sans-serif)$/.test(cfg.fontFamily) ? cfg.fontFamily : `"${cfg.fontFamily}", Georgia, serif`) : (hooks.fontFamily || "'EB Garamond', Georgia, serif");
   let INK, PALE, INK_S, PALE_S, duo = false; // duo: a colour scheme, two colours only (no reds; the pale lines are ink thinned with paper)
@@ -548,10 +547,6 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     if (d < 1e-6) { p.x = ax; p.y = ay + rest; return; }
     p.x = ax + dx / d * rest; p.y = ay + dy / d * rest;
   }
-  function link(a, b, rest) {
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001, k = (d - rest) / d * 0.5;
-    a.x += dx * k; a.y += dy * k; b.x -= dx * k; b.y -= dy * k;
-  }
   function pinGrip(c) {
     const gl = c.glyphs, i0 = c.i0 || 0, N = c.n, s = c.grip.s;
     let j = i0 - 1; for (let i = i0; i < N; i++) if (gl[i].sc <= s) j = i;
@@ -570,7 +565,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     if (c.poreA && N > i0) anchorTo(nodes[i0], c.poreA.x, c.poreA.y, K * Math.max(0, gl[i0].sc - c.poreA.s));
     if (c.grip) pinGrip(c);
   }
-  // A chain as particles and links of the letter world, set to do what tickChain's own loop does: one step a
+  // A chain as particles and links of the letter world, one step a
   // tick, the links solved ITER times in order, hold() after each pass, no friction. Its nodes become the
   // particles (the same objects). Each chain has its own world, so they are stepped one after another as before;
   // it is made again when letters come out or leave. Contacts, the floor and the walls stay in this file.
@@ -599,18 +594,10 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     for (let i = i0; i < N; i++) {
       const p = nodes[i];
       let vx = (p.x - p.px) * DAMP, vy = (p.y - p.py) * DAMP; const sp = Math.hypot(vx, vy);
-      if (!onWorld) { // (the letter world moves them itself, in stepWorld)
-        if (sp > 40) { vx *= 40 / sp; vy *= 40 / sp; }
-        p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + gr;
-      }
       if (p.a) p.a = Math.abs(p.a) < 1e-3 ? 0 : wrapA(p.a) * ANGLE_EASE;
       motion += sp;
     }
-    if (onWorld) stepWorld(c, gr);
-    else for (let it = 0; it < ITER; it++) {
-      for (let i = i0; i < N - 1; i++) link(nodes[i], nodes[i + 1], K * (gl[i + 1].sc - gl[i].sc));
-      hold(c);
-    }
+    stepWorld(c, gr);
     if (!c.stiff) collide(c);
     const p0 = nodes[i0];
     const fl = (p0 ? floorAt(p0.x, p0.y) : H - 6) - F * 0.45, wl = wallL + F * 0.4, wr = wallR - F * 0.4;
@@ -1265,7 +1252,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
     get editTool() { return editTool; },
     select(lineIdx) { editSel = lineIdx; },
     showPatch(idx) { if (!(idx >= 0)) return; previewPatch = idx; restart(idx); },
-    debug: () => ({ letters: onWorld ? 'new' : 'old',
+    debug: () => ({
       // unrounded, for recorded comparisons
       at: { hairs: hairs.map(h => h.nodes.slice(h.i0 || 0, h.n).map(p => [p.x, p.y])), strands: strands.map(s => s.nodes.map(p => [p.x, p.y])) },
       level, W, H, F, S, pain, stun, finished, cam: { ...cam }, panning: !!pan, rounds: [...rounds.keys()], strands: strands.map(s => ({ text: s.text, n: s.n, grip: !!s.grip, maxY: Math.max(...s.nodes.map(p => p.y)) })), hairs: hairs.map(h => ({ round: h.round, type: h.type, state: h.state, ext: h.ext, sA: h.sA, L: h.L, text: h.text, cover: h.cover, hole: { x: h.hole.x, y: h.hole.y }, holeA: h.holeA ? { x: h.holeA.x, y: h.holeA.y } : null, bridge: !!h.bridge, surface: !!h.surface, snags: h.snags.slice(), n: h.n, i0: h.i0 || 0, appear: h.appear })) })

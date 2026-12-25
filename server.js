@@ -27,6 +27,11 @@ const mime = {
   '.json': 'application/json; charset=utf-8'
 };
 
+// What a file is sent as. One with no extension goes out as plain bytes, which a browser saves as a download instead
+// of showing: LICENSE is text to read.
+const typeOf = (file) => mime[path.extname(file).toLowerCase()]
+  || (path.basename(file) === 'LICENSE' ? 'text/plain; charset=utf-8' : 'application/octet-stream');
+
 function send(res, status, body, headers = {}) {
   res.writeHead(status, headers);
   res.end(body);
@@ -259,7 +264,7 @@ const server = http.createServer(async (req, res) => {
     }
     const data = await fs.readFile(resolvedPath);
     send(res, 200, data, {
-      'Content-Type': mime[path.extname(resolvedPath).toLowerCase()] || 'application/octet-stream',
+      'Content-Type': typeOf(resolvedPath),
       'Cache-Control': 'no-store, max-age=0'
     });
   } catch (err) {

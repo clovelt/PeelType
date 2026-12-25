@@ -17,7 +17,7 @@ import { createStage } from './stage.js';
 import { createRules } from './rules.js';
 import { createMechanics } from './mechanics.js';
 import { pageIds, partRules, pageRules, gameRules, consoleVars, vars as startVars } from './doc.js';
-import { template } from './expr.js';
+import { template, number } from './expr.js';
 import { note, createVoices, startAudio } from './sound.js';
 import { playSoundFx, SOUND_FX } from '../sound-fx.js';
 
@@ -56,7 +56,13 @@ export function createGame(opts, makeStage) {
     log(text, look) { heard.logs.push(text); if (look) console.log('%c' + text, look); else console.log(text); },
     // for what a text does in a hand (js/tt/mechanics.js): a finger on the screen, and the screen and the page in each other's measures
     pointer: id => stage.pointer?.(id) || null, scale: () => stage.bodies().pxPerMetre,
-    toScreen: (x, y) => stage.toScreen(x, y), fromScreen: (x, y) => stage.fromScreen(x, y)
+    toScreen: (x, y) => stage.toScreen(x, y), fromScreen: (x, y) => stage.fromScreen(x, y),
+    // a sum, or a text with {sums}, worked out as one of that text's own blocks would; a name called out to the
+    // blocks; a text as it is laid out now; and what the page itself says of a font at a size, of how wide its
+    // own box of a text is, and of how many of its own pixels a CSS px has
+    sum: (id, src, d = 0) => number(src, rules.scope(id), d), say: (id, text) => template(text, rules.scope(id)), send: name => rules.send(name),
+    layout: id => stage.layoutOf?.(id) || null,
+    face: (font, px) => stage.face?.(font, px) || null, wide: (font, px, text) => stage.wide?.(font, px, text) ?? null, grid: () => stage.grid?.() || 1
   };
   const rules = createRules(io), mech = createMechanics(io);
 
@@ -105,7 +111,7 @@ export function createGame(opts, makeStage) {
 
   stage = makeStage({
     doc: opts.doc, page: opts.page, playing: opts.playing, lang: opts.lang, order: opts.order,
-    answers: id => rules.answers(id) || mech.answers(id),
+    answers: (id, at) => rules.answers(id) || mech.answers(id, at),
     say: (id, text) => template(text, rules.scope(id)),
     on: {
       built: () => on.built?.(),

@@ -10,11 +10,16 @@
 //   toScreen(x, y) → { x, y }           a place of the page, on the screen as it is scrolled (CSS px)
 //   fromScreen(x, y) → { x, y }         a place of the screen, in the page's metres as if it were not scrolled
 //   scale() → px a metre on this screen column() → { top, bottom } | null: the page's column of texts (metres)
+//   layout(id) → a text as it is laid out now (js/tt/text-part.js)      send(name): a name called out to the blocks
+//   sum(id, src, d), say(id, text): a sum, or a text with {sums}, worked out as one of that text's blocks would
+//   face(font, px) → { up, down } | null, wide(font, px, text) → px | null, grid(): what the page itself says of
+//   a font at a size, of how wide its own box of a text is, and of how many of its own pixels a CSS px has
 // A press is { part, pointer, px: { x, y }, button, touch }, as the stage tells it; a move, { pointer, px, down, touch }.
-// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, release(e), tick(dt), debug(all) }.
+// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, hand(id, px)?, release(e), tick(dt), debug(all) }.
 // press: a finger on a text that does it; pressed: a finger anywhere on the page; moved: a finger or the mouse
 // that moves anywhere on it, pressed or not, each time the page hears it; add: a text that does it from the
-// start, without being touched (the table says which: `always`).
+// start, without being touched (the table says which: `always`); hand: is the pointer a hand at that place of
+// the screen, over that text? (without it, it is a hand all over the text).
 //
 // Pure: no DOM.
 
@@ -22,6 +27,8 @@ import { createBoxes } from './boxes.js';
 import { createCloth, CLOTH } from './cloth.js';
 import { EASES, bezier } from './ease.js';
 import { F } from './rules.js';
+import { fingerSquare, fingerAim } from './finger.js';
+import { footOf, insideOutline, shrunkOutline } from './text-part.js';
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -289,8 +296,245 @@ function cloth(io) {
   };
 }
 
+// ── pull: words taken out of a text with the hand ──
+// The web page this comes from (Gustavo's "Cuántos años. Cuántas cosas") is followed step for step. A press on
+// one of the words that can be taken leaves its place in the text empty and puts the word in the hand: a text
+// of its own on the screen, its letters as big as the text says they are (not as the text is seen), held by
+// its middle, the hand eight tenths of a letter under its top. Let go inside the text's shape (its outline, or
+// its box when it has none; every corner drawn in a little), the word is back in its place; let go outside, it
+// fades in the hand and is gone for good. There is one hand on the page: a word taken while another fades takes
+// its place in it, and leaves it when the first is gone, as on that page; with several fingers down the word
+// goes with the one that has been down longest, and any finger that lifts lets it go where that finger is. A
+// finger still down on a word that has since been thrown away and is gone is no longer heard: neither its
+// moves nor its lifting (that page hears a finger through what it landed on, and that is no longer on the page).
+// The first finger down takes a word it only comes near, the one a browser would take for it (js/tt/finger.js:
+// that page's words that can be taken are things a browser aims a finger at); the word is still carried where
+// the finger is. A second finger, and the mouse, take only the word they are on.
+// What it sounds like is the blocks': a name is called out when a word is taken and another when one is thrown
+// away (js/tt/rules.js "al oír …").
+// Counted in px of the screen and in the text's own measure: hundredths of a metre from its own place, y down.
+const runsOf = L => {
+  const out = [];
+  let cur = null;
+  L.glyphs.forEach((g, at) => {
+    if (g.space) { cur = null; return; }
+    if (!cur || g.line !== cur.line) out.push(cur = { n: out.length, text: '', at, len: 0, x: (g.x - g.w / 2) * 100, y: (g.y + footOf(L) * L.size) * 100, w: 0, line: g.line });
+    cur.text += g.ch; cur.len++; cur.w = (g.x + g.w / 2) * 100 - cur.x;
+  });
+  return out;
+};
+function pull(io, ticksSoFar) {
+  const texts = new Map();   // text → { o: its fields, serial, said, L, words, out: the words that are not in their place, can, canOf }
+  const fingers = new Map(); // finger → where it is on the screen, in the order they landed
+  const deaf = new Set();    // the fingers that are not heard any more
+  const hand = { part: null, on: false, text: '', px: 0, wide: 0, half: 0, left: 0, top: 0, alpha: glide([1]) }; // the one hand of the page
+  let active = null, timers = [], tickNo = ticksSoFar;
+  const later = (ms, run) => timers.push({ at: tickNo + ticksIn(ms), run });
+  const grid = () => io.grid?.() || 1;
+  const sum = (id, v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && io.sum ? io.sum(id, v, d) : d);
+
+  // which of a text's letters are not there: those of the words that are out
+  function mask(id, h) {
+    const c = io.part(id);
+    if (!c || !h.L || (!h.out.size && !c.ttFx?.blank)) return;
+    const fx = (c.ttFx ||= {}), n = h.L.glyphs.length;
+    if (!fx.blank || fx.blank.on?.length !== n) fx.blank = { on: new Uint8Array(n), serial: num(fx.blank?.serial) };
+    fx.blank.on.fill(0);
+    for (const w of h.words) if (h.out.has(w.n)) fx.blank.on.fill(1, w.at, w.at + w.len);
+    fx.blank.serial++;
+  }
+  // the words of a text as it is laid out now (a text that says something else has all its words again)
+  function wordsOf(id, h) {
+    const L = io.layout?.(id), c = io.part(id);
+    if (!L || !c?.ttText) return null;
+    if (h.serial !== L.serial) {
+      h.serial = L.serial; h.L = L;
+      h.words = L.words ? L.words.map(w => ({ n: w.n, text: w.text, at: w.at, len: w.len, x: w.x * 100, y: w.y * 100, w: w.w * 100 })) : runsOf(L);
+      const said = typeof c.ttText.text === 'string' ? c.ttText.text : JSON.stringify(c.ttText.text);
+      if (said !== h.said) { h.said = said; h.out.clear(); if (active && active.id === id) active = null; }
+      mask(id, h);
+    }
+    return h.words;
+  }
+  const can = (id, h, text) => {
+    const list = typeof h.o.words === 'string' ? h.o.words : '';
+    if (!list.trim()) return true;
+    const said = io.say ? io.say(id, list) : list;
+    if (said !== h.canOf) { h.canOf = said; h.can = new Set(said.split(/\s+/).filter(Boolean)); }
+    return h.can.has(text);
+  };
+  // a place of the screen in a text's own measure, and the px one unit of it takes there
+  function local(c, x, y) {
+    const k = Math.abs(num(c.transform.scale, 1)) * (io.scale() || 100) / 100;
+    if (!(k > 0)) return null;
+    const p0 = io.toScreen(num(c.transform.pos.x), num(c.transform.pos.y)), a = -num(c.transform.rotation) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), dx = x - p0.x, dy = y - p0.y;
+    return { x: (co * dx + si * dy) / k, y: (co * dy - si * dx) / k, k };
+  }
+  // how far above and below its line the face reaches at a size, as the page has it there: in whole pixels of its own
+  const reachOf = (L, px) => { const G = grid(), cut = Math.floor(Math.fround(px * G) * 100) / 100 / G, f = io.face?.(L.font, cut); return f || { up: Math.round(L.up * cut * G) / G, down: Math.round(L.down * cut * G) / G }; };
+  // The word of a text under a place of the screen, if it is in its place and can be taken. A word answers where
+  // a page has its box: from the start of its first letter to the end of its last, and as far above and below
+  // its line as the face reaches at the size it is seen. (A browser takes the pointer for a square one unit of
+  // the drawing wide whose corner is the place, cut to a sixty-fourth of a unit counted from the corner of the
+  // text's frame: a word answers that far to its left and above it too.)
+  function wordAt(id, px) {
+    const h = texts.get(id), c = io.part(id);
+    if (!h || !px || !c?.transform?.pos || c.graphic?.visible === false) return null;
+    const words = wordsOf(id, h), q = words && words.length ? local(c, px.x, px.y) : null;
+    if (!q) return null;
+    const f = reachOf(h.L, h.L.size * 100 * q.k), up = f.up / q.k + 1, down = f.down / q.k;
+    // (a text seen as a drawing tells how long its words are at the size it is seen now)
+    const F = h.L.fit ? h.L.fit(Math.fround(q.k * grid())) : null;
+    const hw = h.L.width * 50, hh = h.L.height * 50, x = Math.floor((q.x + hw) * 64) / 64 - hw, y = Math.floor((q.y - num(h.L.cy) * 100 + hh) * 64) / 64 - hh + num(h.L.cy) * 100;
+    for (let i = words.length - 1; i >= 0; i--) {
+      const w = words[i];
+      if (x > w.x - 1 && x < w.x + (F ? F.wide(i) * 100 : w.w) && y > w.y - up && y < w.y + down) return !h.out.has(w.n) && can(id, h, w.text) ? w : null;
+    }
+    return null;
+  }
+  // The boxes of a text's words on the screen (px), as a page has them: from the start of a word's first letter
+  // to the end of its last, and as far above and below its line as the face reaches at the size it is seen,
+  // each side taken out to the next sixty-fourth of the text's own measure counted from the corner of its frame
+  // (a browser keeps a word's box so). → { k, up, down, wide(i), box(i) }, the first four in the text's own measure
+  function boxesOf(id, h, c) {
+    const k = Math.abs(num(c.transform.scale, 1)) * (io.scale() || 100) / 100;
+    if (!(k > 0)) return null;
+    const f = reachOf(h.L, h.L.size * 100 * k), up = f.up / k, down = f.down / k, F = h.L.fit ? h.L.fit(Math.fround(k * grid())) : null;
+    const p0 = io.toScreen(num(c.transform.pos.x), num(c.transform.pos.y)), a = num(c.transform.rotation) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+    const seen = (x, y) => [p0.x + k * (co * x + si * y), p0.y + k * (co * y - si * x)], wide = i => (F ? F.wide(i) * 100 : h.words[i].w);
+    const ox = h.L.width * 50, oy = h.L.height * 50 - num(h.L.cy) * 100, out = (v, o, round) => round((v + o) * 64) / 64 - o;
+    const box = i => {
+      const w = h.words[i], x0 = out(w.x, ox, Math.floor), x1 = out(w.x + wide(i), ox, Math.ceil), y0 = out(w.y - up, oy, Math.floor), y1 = out(w.y + down, oy, Math.ceil), q = [seen(x0, y0), seen(x1, y0), seen(x0, y1), seen(x1, y1)];
+      return { x0: Math.min(...q.map(v => v[0])), y0: Math.min(...q.map(v => v[1])), x1: Math.max(...q.map(v => v[0])), y1: Math.max(...q.map(v => v[1])) };
+    };
+    return { k, up, down, wide, box };
+  }
+  // Where the first finger down is taken to be pressing a text: at the word that can be taken, and is in its
+  // place, that the finger's square reaches best (the square meets a word as a place does: in the text's own
+  // measure, in sixty-fourths counted from the corner of its frame); where the finger is when it reaches none.
+  function aimed(id, e) {
+    const h = texts.get(id), c = io.part(id);
+    if (!h || !c?.transform?.pos || c.graphic?.visible === false) return e.px;
+    const words = wordsOf(id, h), sq = fingerSquare(e.px.x, e.px.y, e.size?.w, e.size?.h, grid()), B = words && words.length ? boxesOf(id, h, c) : null;
+    const ends = B ? [[sq.x0, sq.y0], [sq.x1, sq.y0], [sq.x0, sq.y1], [sq.x1, sq.y1]].map(([x, y]) => local(c, x, y)) : null;
+    if (!ends || ends.some(q => !q)) return e.px;
+    const hw = h.L.width * 50, hh = h.L.height * 50, cy = num(h.L.cy) * 100, xs = ends.map(q => q.x), ys = ends.map(q => q.y);
+    const x0 = Math.floor((Math.min(...xs) + hw) * 64) / 64 - hw, x1 = Math.ceil((Math.max(...xs) + hw) * 64) / 64 - hw;
+    const y0 = Math.floor((Math.min(...ys) - cy + hh) * 64) / 64 - hh + cy, y1 = Math.ceil((Math.max(...ys) - cy + hh) * 64) / 64 - hh + cy;
+    const reached = [];
+    for (let i = words.length - 1; i >= 0; i--) {
+      const w = words[i];
+      if (!h.out.has(w.n) && x1 > w.x && x0 < w.x + B.wide(i) && y1 > w.y - B.up && y0 < w.y + B.down && can(id, h, w.text)) reached.push(B.box(i));
+    }
+    return (reached.length && fingerAim(sq, reached)) || e.px;
+  }
+  // Is a place of the screen inside a text's shape? Its corners are drawn in by the margin, and the place is
+  // taken towards the shape's middle by as much as the shape is said to be stretched.
+  function inside(id, h, c, x, y) {
+    const L = h.L || io.layout?.(id), q = L ? local(c, x, y) : null;
+    if (!q) return false;
+    const o = c.ttText.outline, W = L.width * 100, H = L.height * 100, shaped = Array.isArray(o?.points) && o.points.length >= 3;
+    const pts = shaped ? o.points : [[0, 0], [W, 0], [W, H], [0, H]], fw = shaped ? num(o.width, W) : W, fh = shaped ? num(o.height, H) : H;
+    const wide = Math.max(0.01, sum(id, h.o.wide, 1)), tall = Math.max(0.01, sum(id, h.o.tall, 1));
+    return insideOutline(q.x / wide + fw / 2, (q.y - num(L.cy) * 100) / tall + fh / 2, shrunkOutline(pts, num(h.o.margin, 0.3) * 100));
+  }
+
+  // the word in the hand where the hand has it (a page keeps a box's place in sixty-fourths of its own pixels,
+  // what is left over dropped)
+  function place() {
+    const c = hand.part ? io.part(hand.part) : null;
+    if (!c) return;
+    const G = grid() * 64, q = io.fromScreen(Math.trunc(hand.left * G) / G + hand.half, Math.trunc(hand.top * G) / G);
+    c.transform.pos.x = q.x; c.transform.pos.y = q.y;
+    c.ttText.opacity = hand.alpha.now[0];
+    if ((c.graphic?.visible !== false) !== hand.on) c.graphic = { ...(c.graphic || {}), visible: hand.on };
+  }
+  // a word goes into the hand: a text of its own on the screen, made the first time one is taken
+  function hold(text, from) {
+    const src = io.part(from), look = { ...structuredClone(src.ttText), text, outline: null, seen: 0, cols: 0, rows: 0, width: 0, wrap: false, fill: false, align: 'left', hang: 'top', leading: 0, opacity: 1 };
+    let c = hand.part ? io.part(hand.part) : null;
+    if (c) { c.ttText = look; c.graphic = { ...(c.graphic || {}), visible: true }; }
+    else { hand.part = io.spawn({ transform: { pos: { x: 0, y: 0 }, rotation: 0, scale: 1 }, box: structuredClone(src.box), ttText: look, ttFx: { screen: true, sharp: true }, graphic: { visible: true } }, 'mano'); c = io.part(hand.part); }
+    hand.on = true; hand.text = text; hand.alpha = glide([1]);
+    const ppm = io.scale() || 100, L = c ? io.layout?.(hand.part) : null;
+    hand.px = fine(num(src.ttText.size, 0.22) * ppm); // its letters, in px: as big as the text says, whatever size the text is seen at
+    // how wide a page's own box of it is, and how far to the left of its own place its letters start
+    const asked = L ? io.wide?.(L.font, hand.px, text) : null;
+    hand.wide = asked !== null && asked !== undefined ? asked : L ? Math.ceil(L.width * ppm * 64 - 1e-6) / 64 : 0;
+    hand.half = L ? L.width * ppm / 2 : 0;
+  }
+  // the hand is somewhere: the word by its middle (the page tells a box's width in whole px; one that is not
+  // shown has none), the hand eight tenths of a letter under its top
+  function carry(x, y) {
+    hand.left = x - (hand.on ? Math.round(hand.wide) : 0) / 2;
+    hand.top = y - hand.px * 0.8;
+    place();
+  }
+  function take(id, w, x, y, by) {
+    const h = texts.get(id);
+    active = { id, n: w.n, by };
+    h.out.add(w.n); mask(id, h);
+    hold(w.text, id);
+    if (h.o.taken) io.send?.(String(h.o.taken));
+    carry(x, y);
+  }
+  function drop(x, y) {
+    if (!active) return;
+    const { id, n, by } = active, h = texts.get(id), c = io.part(id);
+    active = null;
+    if (!h || !c) return;
+    if (inside(id, h, c, x, y)) { h.out.delete(n); mask(id, h); hand.on = false; place(); return; }
+    if (h.o.gone) io.send?.(String(h.o.gone));
+    const fade = Math.max(0, num(h.o.fade, 0.35));
+    if (fade > 0) aim(hand.alpha, [0], fade, EASES.ease); else hand.alpha = glide([0]);
+    later(fade * 1000, () => { hand.on = false; hand.alpha = glide([1]); place(); if (by !== null && fingers.has(by)) deaf.add(by); });
+  }
+
+  return {
+    add(id, o) { const h = texts.get(id); if (h) h.o = o; else texts.set(id, { o, serial: -1, said: null, L: null, words: [], out: new Set(), can: null, canOf: null }); },
+    pressed(e) { if (e.touch && e.px) fingers.set(e.pointer, e.px); },
+    press(e, o) {
+      const h = texts.get(e.part);
+      if (!h || !e.px) return;
+      h.o = o;
+      const w = wordAt(e.part, e.touch && e.first ? aimed(e.part, e) : e.px);
+      if (!w) return;
+      const at = e.touch && fingers.size ? fingers.values().next().value : e.px;
+      take(e.part, w, at.x, at.y, e.touch ? e.pointer : null);
+    },
+    moved(e) {
+      if (e.touch) { if (fingers.has(e.pointer)) fingers.set(e.pointer, e.px); if (active && fingers.size && !deaf.has(e.pointer)) { const f = fingers.values().next().value; carry(f.x, f.y); } }
+      else if (active) carry(e.px.x, e.px.y);
+    },
+    // (a finger the browser took away is not one that lifted: the page it comes from does not hear it)
+    release(e) { fingers.delete(e.pointer); if (!deaf.delete(e.pointer) && !e.cancelled && e.px) drop(e.px.x, e.px.y); },
+    hand: (id, px) => Boolean(px && wordAt(id, px)),
+    tick(dt) {
+      if (timers.length && timers.some(t => t.at <= tickNo)) { const due = timers.filter(t => t.at <= tickNo); timers = timers.filter(t => t.at > tickNo); for (const t of due) t.run(); }
+      for (const [id, h] of texts) {
+        if (!io.part(id)) { texts.delete(id); if (active && active.id === id) active = null; continue; }
+        if (h.out.size) wordsOf(id, h); // (laid out anew, its words that are out are still out)
+      }
+      if (!resting(hand.alpha)) { advance(hand.alpha, dt); place(); }
+      tickNo++;
+    },
+    debug: () => ({
+      tick: tickNo, timers: timers.length, fingers: fingers.size, deaf: deaf.size, active: active ? { ...active } : null,
+      hand: { part: hand.part, on: hand.on, text: hand.text, left: hand.left, top: hand.top, wide: hand.wide, px: hand.px, alpha: hand.alpha.now[0], fading: hand.alpha.want[0] === 0 },
+      texts: Object.fromEntries([...texts].map(([id, h]) => [id, { words: h.words.length, out: [...h.out].sort((a, b) => a - b) }])),
+      // (tests: which of a text's words, counted as they are laid out, would be taken at a place of the screen; -1: none)
+      which: (id, x, y, size = null) => { const w = wordAt(id, size ? aimed(id, { px: { x, y }, size }) : { x, y }); return w ? texts.get(id).words.indexOf(w) : -1; },
+      // (and where a first finger of a size ({ w, h }) there would be taken to be pressing)
+      aim: (id, x, y, size) => aimed(id, { px: { x, y }, size }),
+      // (and the box of each of a text's words on the screen)
+      boxes: id => { const h = texts.get(id), c = io.part(id), B = h && c && wordsOf(id, h) ? boxesOf(id, h, c) : null; return B ? h.words.map((w, i) => B.box(i)) : []; }
+    })
+  };
+}
+
 // ── every mechanic there is ──
 // always: it runs from the moment the page starts, not from a press. pointer: false, the pointer is not a hand over it.
+// sums: its number fields may hold a sum, worked out when it is needed.
 export const MECHANICS = {
   pluck: {
     es: 'se arranca tirando de él', en: 'it is plucked by pulling it', make: pluck,
@@ -318,10 +562,23 @@ export const MECHANICS = {
       F('push', 'number', CLOTH.push, { min: 0, es: 'con esta fuerza', en: 'this hard' }),
       F('take', 'number', 3.1623, { min: 0, es: 'y coge una letra que esté a menos de tantas casillas', en: 'and takes a letter within so many cells' })
     ]
+  },
+  pull: {
+    es: 'se le sacan palabras con la mano', en: 'words are taken out of it with the hand', make: pull, always: true, sums: true,
+    fields: [
+      F('words', 'long', '', { es: 'las palabras que se dejan coger (vacío: todas)', en: 'the words that can be taken (empty: all of them)' }),
+      F('margin', 'number', 0.3, { min: 0, unit: 'm', es: 'la palabra vuelve a su sitio si se suelta dentro de su silueta, metida hacia dentro', en: 'a word goes back if let go inside its outline, drawn in by' }),
+      F('wide', 'number', 1, { min: 0.01, unit: '×', es: 'con la silueta estirada a lo ancho', en: 'with the outline stretched across' }),
+      F('tall', 'number', 1, { min: 0.01, unit: '×', es: 'y a lo alto', en: 'and down' }),
+      F('fade', 'number', 0.35, { min: 0, unit: 's', es: 'si no, se desvanece en', en: 'else it fades in' }),
+      F('taken', 'word', '', { es: 'avisa al cogerla', en: 'it calls out when one is taken' }),
+      F('gone', 'word', '', { es: 'y al tirarla', en: 'and when one is thrown away' })
+    ]
   }
 };
-// a part's mechanic with every field it leaves out at its default
-const filled = d => { const M = MECHANICS[d?.type]; return M ? { ...Object.fromEntries(M.fields.map(f => [f.key, f.def])), ...Object.fromEntries(M.fields.filter(f => typeof d[f.key] === 'number' && Number.isFinite(d[f.key])).map(f => [f.key, d[f.key]])) } : null; };
+// a part's mechanic with every field it leaves out at its default (a text in a field of numbers is a sum: kept
+// where the mechanic works sums out)
+const filled = d => { const M = MECHANICS[d?.type]; return M ? { ...Object.fromEntries(M.fields.map(f => [f.key, f.def])), ...Object.fromEntries(M.fields.filter(f => (typeof d[f.key] === 'number' && Number.isFinite(d[f.key])) || (typeof d[f.key] === 'string' && (f.kind !== 'number' || M.sums === true))).map(f => [f.key, d[f.key]])) } : null; };
 export const newMechanic = type => { const M = MECHANICS[type]; return M ? { type, ...Object.fromEntries(M.fields.map(f => [f.key, f.def])) } : null; };
 
 export function createMechanics(io) {
@@ -347,7 +604,8 @@ export function createMechanics(io) {
     release(e) { for (const m of made.values()) m.release(e); },
     tick(dt) { always(); for (const m of made.values()) m.tick(dt); ticks++; },
     // does this text answer a finger by one of these? (the pointer is a hand over it)
-    answers: id => does(id).some(d => MECHANICS[d?.type] && MECHANICS[d.type].pointer !== false),
+    // (px: where on the screen, when the one who asks knows: a mechanic may make it a hand over part of the text only)
+    answers: (id, px = null) => does(id).some(d => { const M = MECHANICS[d?.type]; if (!M || M.pointer === false) return false; const m = made.get(d.type); return m?.hand && px ? m.hand(id, px) : true; }),
     debug: all => Object.fromEntries([...made].map(([k, m]) => [k, m.debug(all)]))
   };
 }

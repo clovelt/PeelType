@@ -6,7 +6,7 @@
 //
 //   const td = createTextDraw(host, { order });        // order: which kinds to try, first to last
 //   td.begin(w, h);                                    // device px: sizes and clears the canvas
-//   td.run(font, color, a, b, c, d, state, glow, glowColor)
+//   td.run(font, color, a, b, c, d, state, glow, glowColor, exact)
 //                                                      // the letters that follow share a font (at NOMINAL px), a
 //                                                      //   colour and a transform: the letter's own frame (NOMINAL
 //                                                      //   px a line, y down, the line it stands on at 0) to device px
@@ -16,6 +16,8 @@
 //   td.end();
 // state: MOVING (its size is changing), SIZED (it moves or turns, at a size it keeps), REST (as it was last frame).
 // glow: a blur around every letter of the run, in px of the letter's own frame; glowColor: a CSS colour.
+// exact: its letters are kept at the very size the transform says (a text that keeps a size is otherwise shown
+// at the sixty-fourth of a px nearest to it).
 //
 // Why a run: what a letter costs is finding its cell in the sheet, and that depends on the font, the colour
 // and the size on the screen, which a text's letters share. They are worked out once a run, and each letter
@@ -87,13 +89,13 @@ export function createTextDraw(host, { order = ['gpu', 'gl', '2d'] } = {}) {
 
   return {
     begin(w, h) { stale = false; ensure(); R.begin(w, h); letters = 0; on = false; heldN = 0; dropped(); },
-    run(font, color, a, b, c, d, state = MOVING, glowPx = 0, glowColor = '') {
+    run(font, color, a, b, c, d, state = MOVING, glowPx = 0, glowColor = '', exact = false) {
       if (heldN) flush();
       const s = Math.sqrt(Math.abs(a * d - b * c)); // device px for one px of the letter's own frame
       on = s > 0;
       if (!on) return;
       const turned = Math.abs(b) > 0.02 * s, unit = NOMINAL * EXACT;
-      const shown = Math.min(turned ? MAX_RASTER / 2 : MAX_RASTER, state === MOVING ? 2 ** (Math.ceil(Math.log2(s) * STEPS) / STEPS) : Math.max(1, Math.round(s * unit)) / unit);
+      const shown = Math.min(turned ? MAX_RASTER / 2 : MAX_RASTER, state === MOVING ? 2 ** (Math.ceil(Math.log2(s) * STEPS) / STEPS) : exact ? s : Math.max(1, Math.round(s * unit)) / unit);
       rFont = font; rColor = color; rShown = shown; rTurned = turned; ra = a; rb = b; rc = c; rd = d;
       rKey = font + '|' + color + '|' + shown + (turned ? 't' : 'u');
       rq = s / (turned && shown < 2 ? shown * 2 : shown); // screen px for one px of a cell

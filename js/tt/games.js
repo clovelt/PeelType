@@ -168,9 +168,50 @@ function cortinas(measure) {
   ]);
 }
 
+// ── Cuántos años. Cuántas cosas ──
+// A house drawn with a story: what a mother keeps and will not throw away. Among its words, eighty-three of a
+// hundred of her things, somewhere else every time the page starts. A thing is taken out with a finger; let go
+// outside the house it is gone, let go inside it is back where it was.
+const CASA = 'Cuando alguna de las cosas que dijimos que tirase se le da uso se reafirma: “¿Ves?” dice. Si fuese inmortal probablemente tendría razón y a ver quien le decía algo…Que jaleo. Junto a todo eso que sobra una etiqueta en un cofre que pone “Corales y Caracolas”. Cientos de piedras y conchas traídas de distintos lugares apliadas en el jardín, en los alféizar, en las mesas, en las estanterías. Ubicuas. La nevera llena de imanes de todos los museos que visitó. Decenas de libros que no sé si se habrá leído. Y fotos de toda una vida que, supuestamente, tuvo antes de que existiéramos. De cuando no tenía que cuidarnos. O de cuando sí pero que ni yo ni mis hermanos recordamos. Todo eso también eres tú. Todo eso sí guárdalo mamá. Ya lo tiro yo cuando no estés.';
+const COSAS = 'botes espiralizadora yogurtera cargadores heladera cables vhs bolsas tazas parrilla manteles cajas estuches catálogos sobres folios bolígrafos tapas gomas cubiteras túpers exprimidor botellas cartas velas tarros sellos copas sillas telas bombillas hdmi cestas tickets pinzas fuelle zapatos espátulas cinta tornillos especias tijeras enciclopedias retales botones mantas revistas publicidad grapas cáscaras cartón palillos pajitas agujas macetas bicis infusiones fundas carpetas fruteros bolsos cepillos jabones detergentes dvds notas sartenes coladores bandejas juguetes canicas cordones tiritas medicamentos azucareros fuentes salvamanteles ralladores plancha pilas recibos toallas abrigos sombreros palos piñas esculturas figuritas esterillas flautas móviles alambres jarrones varilla termos cortinas relojes calendarios mandos marcos';
+// the house: its corners in px of its own drawing, 1129.3 by 787.1
+const PLANO = [[618.2, 0.5], [618.2, 71.8], [643.8, 71.8], [643.8, 96.5], [710.9, 96.5], [710.9, 49.7], [1072.2, 49.7], [1072.2, 393.5], [1128.8, 393.5], [1128.8, 599.2], [1035.1, 654], [778.1, 654], [743.6, 615.1], [743.6, 357.2], [714.5, 357.2], [714.5, 305.9], [390.2, 305.9], [390.2, 526.8], [407.9, 651.3], [314.3, 786.5], [238.5, 764.5], [87.5, 764.5], [87.5, 418.5], [0.5, 418.5], [0.5, 0.5]];
+
+function casa(measure) {
+  let doc = withVars(withTitle(newGame(), 'Cuántos años.Cuántas cosas'), { cosas: COSAS, hueco: 565 });
+  doc = withPageLook(doc, 'p1', { bg: '#ffffff', ink: '#000000', fit: 'px' });
+  // The page's own measures, in px. The drawing is shown as big as the screen lets it be with empty room all
+  // round it: `hueco` on every side, 565 px of the drawing's own on a screen wider than tall and 30 on one
+  // taller than wide, settled when the page starts. Letters of 22 px of the drawing, lines 1.6 of that apart.
+  // (A browser keeps the sides of a drawing's frame in numbers of seven digits: 1129.300048828125 and
+  // 787.0999755859375 are 1129.3 and 787.1 as it has them, and what it shows the drawing with.)
+  const ANCHO = 1129.300048828125, ALTO = 787.0999755859375;
+  const escala = `min(redondear(ancho * 100) / (${ANCHO} + 2 * hueco), redondear(alto * 100) / (${ALTO} + 2 * hueco))`;
+  // let go, a thing stays if the hand is inside the house with its corners drawn in 30 px; the page it comes
+  // from reads the hand as if the drawing filled the screen both ways, which stretches the house one way
+  const estirada = (lado, de) => `redondear(${lado} * 100) / ((${de} + 2 * hueco) * de("", "tamaño"))`;
+  doc = put(doc, 'p1', measure, [['casa', {
+    ...textPart({ text: CASA, size: 22 * PX, leading: 1.6, outline: { points: PLANO, width: ANCHO, height: ALTO } }),
+    ttDoes: [{ type: 'pull', words: '{cosas}', margin: 30 * PX, wide: estirada('ancho', 1129.3), tall: estirada('alto', 787.1), fade: 0.35, taken: 'coger', gone: 'tirar' }]
+  }]]);
+  return withPageRules(doc, 'p1', [
+    // the room round the drawing, the size its words are measured at, and the things among them: once, as the page starts
+    when('start',
+      B('var', { name: 'hueco', op: 'set', value: 'redondear(1129.3 * (1 / si(redondear(ancho * 100) < redondear(alto * 100), 0.95, 0.5) - 1) * 0.5)' }),
+      B('set', { prop: 'seen', target: 'casa', value: escala }),
+      B('scatter', { target: 'casa', n: 83, words: '{cosas}', run: 3 })),
+    // (a screen that changes size shows the same drawing bigger or smaller: nothing is set again)
+    when('screen', B('set', { prop: 'scale', target: 'casa', value: escala })),
+    // a note that climbs when a thing is taken, one that falls when it is thrown away
+    when({ type: 'message', name: 'coger' }, B('tone', { hz: 320, slide: 160, s: 0.12, vol: 0.45, fade: 'line' })),
+    when({ type: 'message', name: 'tirar' }, B('tone', { hz: 280, slide: -120, s: 0.18, vol: 0.45, fade: 'line' }))
+  ]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
   'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
   'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor },
-  'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas }
+  'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas },
+  'cuantos-anos': { title: 'Cuántos años.Cuántas cosas', make: casa }
 };

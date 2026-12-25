@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows }
+//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows, outline, seen }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -45,11 +45,25 @@ export function normalizeText(raw = {}) {
     // a text in cells: so many letters a line, each in the middle of a cell of its own (0: a text as a page sets it),
     // and so many lines, the text said again until they are full (0: the text once). See setInCells().
     cols: cellCount(t.cols), rows: num(t.cols, 0) >= 1 ? clamp(Math.round(num(t.rows, 0)), 0, MAX_CELLS) : 0,
+    // a text set inside an outline: its words fill a shape, line by line, from side to side of it (null: a text
+    // as a page sets it). See setInOutline(). seen: the px a hundredth of a metre of it took on the screen when
+    // it was set: its words are measured as a browser measures the words of a drawing shown at that size
+    // (0: by their letters alone, the same on every screen)
+    outline: outlineOf(t.outline), seen: Math.max(0, num(t.seen, 0)),
     glow: clamp(num(t.glow, 0), 0, 2), // metres of blur around every letter (0: none)
     glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null // null: the text's own colour
   };
 }
-const MAX_CELLS = 400;
+const MAX_CELLS = 400, MAX_CORNERS = 2000;
+// an outline: { points: [[x, y]…], width, height } in hundredths of a metre (a px, when the text is seen at its
+// own size), x to the right and y down from the corner of a frame `width` by `height`. The frame's middle is the
+// part's own place.
+function outlineOf(o) {
+  if (!o || typeof o !== 'object' || !Array.isArray(o.points)) return null;
+  const points = o.points.filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, MAX_CORNERS).map(q => [q[0], q[1]]);
+  if (points.length < 3) return null;
+  return { points, width: Math.max(1, num(o.width, Math.max(...points.map(q => q[0])))), height: Math.max(1, num(o.height, Math.max(...points.map(q => q[1])))) };
+}
 const cellCount = v => { const n = Math.round(num(v, 0)); return n < 1 ? 0 : clamp(n, 2, MAX_CELLS); };
 export const fontFamily = t => FONTS[t.font] || t.font;
 // the canvas font string of a text, at `px`
@@ -154,6 +168,52 @@ export function measurer(ctx) {
     }
     return f;
   };
+  // A word's length as the page measures the words of a drawing (SVG) whose letters are `size` units tall while
+  // a unit takes `seen` px of the screen: in units. A browser sets such letters at the size they are seen, cut
+  // to a precision of its own, so what it tells is a little different at every scale. null: no page to ask.
+  const SVG = 'http://www.w3.org/2000/svg', drawn = new Map();
+  let board = null, ink = null, boardKey = '';
+  measure.drawn = (font, s, size, seen) => {
+    if (!page() || !(seen > 0) || typeof document.createElementNS !== 'function') return null;
+    const key = font + '|' + size + '|' + seen;
+    let m = drawn.get(key);
+    if (!m) { if (drawn.size > 6) drawn.clear(); drawn.set(key, m = new Map()); }
+    let w = m.get(s);
+    if (w === undefined) {
+      if (!board) {
+        board = document.createElementNS(SVG, 'svg'); ink = document.createElementNS(SVG, 'text');
+        const g = document.createElementNS(SVG, 'g'); g.appendChild(ink); board.appendChild(g);
+        board.setAttribute('width', '10'); board.setAttribute('height', '10'); board.setAttribute('aria-hidden', 'true');
+        board.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;overflow:hidden';
+      }
+      if (boardKey !== key) { ink.parentNode.setAttribute('transform', `scale(${seen})`); ink.style.font = font.replace(NOMINAL + 'px', size + 'px'); boardKey = key; }
+      if (!board.isConnected) document.body.appendChild(board);
+      ink.textContent = s;
+      w = ink.getComputedTextLength();
+      if (!Number.isFinite(w)) w = null;
+      m.set(s, w);
+    }
+    return w;
+  };
+  measure.drawn.done = () => { if (board?.isConnected) board.remove(); };
+  // A text's width as a page's own box of it has it at that size, in CSS px. null: no page to ask.
+  const boxes = new Map();
+  measure.box = (font, px, s) => {
+    if (!page()) return null;
+    const key = font + '|' + px + '|' + s;
+    let w = boxes.get(key);
+    if (w === undefined) {
+      const el = document.createElement('span');
+      el.style.cssText = HIDDEN; el.style.font = font.replace(NOMINAL + 'px', px + 'px'); el.style.lineHeight = 'normal';
+      el.textContent = s;
+      document.body.appendChild(el);
+      w = el.getBoundingClientRect().width;
+      el.remove();
+      if (boxes.size > 600) boxes.clear();
+      boxes.set(key, w);
+    }
+    return w;
+  };
   // How far above the line its letters stand on a canvas has the "middle" of a font, in ems, at that size: where
   // a letter drawn by its middle (textBaseline 'middle') is held. Asked of the canvas itself, at the size it is used.
   const mids = new Map();
@@ -227,6 +287,70 @@ export function setInCells(str, cols, rows = 0) {
   return { cells, lines: lines.length };
 }
 
+// Words set inside an outline, the way Gustavo's "Cuántos años. Cuántas cosas" fills its house with text, sum
+// for sum. Lines go down the shape one `pitch` apart, the first one a pitch under its top. Where a line crosses
+// the shape (asked 0.4 of a letter above the line the letters stand on) it gives stretches from one edge to the
+// next; each, less 0.3 of a letter at both ends and if 3 letters wide or more, takes the words that fit, one
+// space apart, and is then taken out to both ends with the room shared among its gaps. The last stretch stays
+// as it is. Words that find no room are left out.
+//   widths: how wide each word is; space: a space; points: the shape's corners; size: a letter's height; all in
+//   the shape's own measure → [{ word, x, y, line }]: where each word starts and the line it stands on, in
+//   hundredths (as a page writes a drawing's numbers), and which stretch it is on
+export function setInOutline(widths, space, points, size, pitch) {
+  const pad = size * 0.3, ys = points.map(q => q[1]), minY = Math.min(...ys), maxY = Math.max(...ys), out = [];
+  let wi = 0, row = 0;
+  for (let y = minY + pitch; y < maxY && wi < widths.length; y += pitch) {
+    const edges = crossings(y - size * 0.4, points);
+    if (edges.length < 2) continue;
+    for (let ei = 0; ei + 1 < edges.length; ei += 2) {
+      const lx = edges[ei] + pad, rx = edges[ei + 1] - pad;
+      if (rx - lx < size * 3) continue;
+      const first = wi;
+      let lineW = 0;
+      while (wi < widths.length) {
+        const ww = widths[wi], needed = wi === first ? ww : ww + space;
+        if (lineW + needed > rx - lx) break;
+        lineW += needed; wi++;
+      }
+      if (wi === first) continue;
+      const gaps = wi - first - 1;
+      let textW = 0;
+      for (let i = first; i < wi; i++) textW += widths[i];
+      const last = wi >= widths.length || y + pitch >= maxY, extra = gaps > 0 && !last ? (rx - lx - textW - space * gaps) / gaps : 0;
+      let cx = lx;
+      for (let i = first; i < wi; i++) {
+        out.push({ word: i, x: Number(cx.toFixed(2)), y: Number(y.toFixed(2)), line: row });
+        cx += widths[i] + space + (i - first < gaps ? extra : 0);
+      }
+      row++;
+    }
+  }
+  return out;
+}
+// where a level line at `y` crosses a shape's edges, from left to right
+function crossings(y, pts) {
+  const xs = [];
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi <= y && yj > y) || (yj <= y && yi > y)) xs.push(xi + (y - yi) / (yj - yi) * (xj - xi));
+  }
+  return xs.sort((a, b) => a - b);
+}
+// is a place inside a shape? (a line from it to the right crosses the shape's edges an odd number of times)
+export function insideOutline(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// a shape with every corner drawn in by `margin` towards the middle of its corners
+export function shrunkOutline(pts, margin) {
+  const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+  return pts.map(([x, y]) => { const dx = x - cx, dy = y - cy, len = Math.sqrt(dx * dx + dy * dy) || 1; return [x - dx / len * margin, y - dy / len * margin]; });
+}
+
 // where a block so tall starts from the part's own place, by what of it hangs there
 const topOf = (hang, height) => (hang === 'top' ? 0 : hang === 'bottom' ? -height : -height / 2);
 
@@ -240,6 +364,18 @@ const topOf = (hang, height) => (hang === 'top' ? 0 : hang === 'bottom' ? -heigh
 // A text in cells (ttText.cols): every cell is a letter, spaces too, in the order of the cells (i: its cell);
 // each stands in the middle of its cell, `width` shared out among the cells of a line (a cell 0.6 of a letter's
 // height wide when it has no width) and a line from the next as any text's. `cells`: how many a line (0: not in cells).
+// A text in an outline (ttText.outline): its words where setInOutline() puts them, the frame of the outline as
+// its block (its middle on the part's own place, whatever it hangs from), lines `leading` apart. `placed`: its
+// letters stand exactly where they are told here, each word's first one where the word starts (whoever draws
+// them asks no page where its lines go). `words`: [{ n, text, at, len, x, y, w, line }], every word that found
+// room: its place among the text's words, among `glyphs` and how many of them it has, where it starts, the line
+// it stands on and how wide it was measured (metres, y down). `shown` (a text with `seen`; 0 without): its
+// letters are drawn at that share of its size, each word's first one starting, and its line lying, on a whole
+// sixty-fourth of a pixel, as a browser draws the text of a drawing; whoever draws it puts each line on the row
+// of pixels nearest to it. Its words stay where they were put when it was measured (`seen`), but its letters
+// are drawn as the screen shows it now: `fit(now)` gives { xs, ys, shown, wide(k) } for the text seen at `now`
+// px of the screen (its own pixels) a unit: where each letter is, the share of its size it is drawn at, and
+// how long the k-th of `words` is told to be.
 // measure(font, ch) → advance in ems; lang picks { es, en } texts.
 export function layoutText(textComp, measure, lang = 'es') {
   const t = normalizeText(textComp), font = fontOf(t), str = pickText(t.text, lang);
@@ -250,7 +386,57 @@ export function layoutText(textComp, measure, lang = 'es') {
     const glyphs = set.cells.map((ch, i) => { const col = i % t.cols, line = (i - col) / t.cols; return { ch, i, x: (col + 0.5) * pitch - width / 2, y: top + (line + 0.5) * leading * t.size, w: measure(font, ch) * t.size, k: 0, line, space: ch === ' ' }; });
     return { glyphs, width, height, cy: top + height / 2, lines: set.lines, leading, font, size: t.size, up: face.up, down: face.down, cells: t.cols };
   }
-  const maxW = t.width > 0 && t.wrap ? t.width / t.size : Infinity, pair = measure.pair || null, room = t.fill && t.width > 0 ? t.width / t.size : 0;
+  const pair = measure.pair || null;
+  if (t.outline) {
+    const o = t.outline, U = Math.round(t.size * 100 * 64) / 64; // a letter's height in the outline's own measure
+    // Seen at a size, a browser sets a drawing's letters at that size cut to hundredths of a px (of its own
+    // pixels), tells a word's length in whole sixty-fourths of one, rounded up, and starts each word, and has
+    // the line it stands on, on a sixty-fourth: what is over is cut off. `emAt`: what an em is then.
+    const grid = t.seen > 0 && measure.grid ? measure.grid() : 1, seen = t.seen > 0 ? Math.fround(t.seen * grid) : 0;
+    const emAt = now => (now > 0 ? Math.floor(Math.fround(Math.fround(Math.fround(U) * now) * 100)) / 100 / now : U);
+    const cut = (v, now) => (now > 0 ? Math.trunc(Math.fround(Math.fround(v) * now) * 64) / 64 / now : v);
+    const ems = chars => { let w = 0, prev = ''; for (const ch of chars) { w += measure(font, ch) + (pair && prev ? pair(font, prev, ch) : 0); prev = ch; } return w; };
+    const told = (n, now) => (now > 0 ? Math.ceil(n * emAt(now) * now * 64 - 1e-6) / 64 / now : n * U);
+    const ask = seen > 0 && measure.drawn ? measure.drawn : null;
+    const wide = s => { const w = ask ? ask(font, s, U, t.seen) : null; return w !== null && w !== undefined ? w : told(ems(graphemes(s)), seen); };
+    const words = [];
+    let cur = null, at = 0;
+    for (const ch of graphemes(str)) { const i = at++; if (/^\s+$/.test(ch)) { cur = null; continue; } if (!cur) words.push(cur = { chars: [], i, text: '' }); cur.chars.push(ch); cur.text += ch; }
+    const widths = words.map(w => wide(w.text)), space = wide('a b') - wide('ab');
+    if (ask) ask.done?.();
+    const placed = setInOutline(widths, space, o.points, U, leading * U), foot = (face.up - face.down) / 2 * U, glyphs = [], set = [];
+    const of = [], mid = []; // each letter: the word it is of (among those placed) and how far into it its middle is, in ems
+    for (const q of placed) {
+      const w = words[q.word], first = glyphs.length;
+      let pen = 0, prev = '';
+      for (let j = 0; j < w.chars.length; j++) {
+        const ch = w.chars[j], a = measure(font, ch);
+        if (pair && prev) pen += pair(font, prev, ch);
+        glyphs.push({ ch, i: w.i + j, x: 0, y: 0, w: a * U / 100, k: 0, line: q.line, space: false });
+        of.push(set.length); mid.push(pen + a / 2);
+        pen += a; prev = ch;
+      }
+      set.push({ n: q.word, text: w.text, at: first, len: w.chars.length, x: (q.x - o.width / 2) / 100, y: (q.y - o.height / 2) / 100, w: widths[q.word] / 100, line: q.line, ems: pen });
+    }
+    // Where the letters are, the text seen at a size (`now`: px of the screen for one of the outline's units; 0: at
+    // none). x: the middle of each letter, as wide as it is drawn; y: so far above its line that the line is
+    // where the word's is. `wide(k)`: how long the page tells the k-th word to be at that size (metres).
+    const fitted = now => {
+      const em = emAt(now), xs = new Float64Array(glyphs.length), ys = new Float64Array(glyphs.length);
+      let k = -1, x0 = 0, y0 = 0;
+      for (let i = 0; i < glyphs.length; i++) {
+        if (of[i] !== k) { k = of[i]; x0 = cut(placed[k].x, now) - o.width / 2; y0 = (cut(placed[k].y, now) - foot - o.height / 2) / 100; }
+        xs[i] = (x0 + mid[i] * em) / 100; ys[i] = y0;
+      }
+      return { now, xs, ys, shown: now > 0 ? em / U : 0, wide: k => (now === seen ? set[k].w : told(set[k].ems, now) / 100) };
+    };
+    const first = fitted(seen);
+    glyphs.forEach((g, i) => { g.x = first.xs[i]; g.y = first.ys[i]; });
+    let last = first;
+    const fit = seen > 0 ? now => (now === first.now || !(now > 0) ? first : now === last.now ? last : (last = fitted(now))) : null;
+    return { glyphs, width: o.width / 100, height: o.height / 100, cy: 0, lines: placed.length ? placed[placed.length - 1].line + 1 : 0, leading, font, size: t.size, up: face.up, down: face.down, cells: 0, placed: true, words: set, shown: first.shown, fit };
+  }
+  const maxW = t.width > 0 && t.wrap ? t.width / t.size : Infinity, room = t.fill && t.width > 0 ? t.width / t.size : 0;
   const lines = [];
   let line = { glyphs: [], w: 0 }, word = [], wordW = 0, gap = [], gapW = 0, i = 0, prev = '';
   const endLine = () => { lines.push(line); line = { glyphs: [], w: 0 }; };

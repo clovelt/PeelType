@@ -89,6 +89,7 @@ export const PROPS = {
   leading: { es: 'interlineado', en: 'line spacing', kind: 'number', min: 0, max: 4, unit: '×', note: { es: '0: el de la letra, como en una página', en: '0: the face\'s own, as on a page' }, get: c => num(c.ttText.leading, 1.2), set: (c, v) => { c.ttText.leading = v > 0 ? clamp(v, 0.6, 4) : 0; } },
   cols: { es: 'casillas por línea', en: 'cells a line', kind: 'number', min: 0, max: 400, note: { es: '0: un texto corriente; si no, cada letra en su casilla', en: '0: a plain text; else every letter in a cell of its own' }, get: c => num(c.ttText.cols), set: (c, v) => { c.ttText.cols = Math.max(0, Math.round(v)); } },
   rows: { es: 'líneas de casillas', en: 'lines of cells', kind: 'number', min: 0, max: 400, note: { es: 'el texto se repite hasta llenarlas (0: una sola vez)', en: 'the text is said again until they are full (0: once)' }, get: c => num(c.ttText.rows), set: (c, v) => { c.ttText.rows = Math.max(0, Math.round(v)); } },
+  seen: { es: 'medida de pantalla', en: 'screen measure', kind: 'number', min: 0, note: { es: 'un texto en una silueta mide sus palabras como la pantalla pinta un dibujo a tantos px por centésima de metro (0: por sus letras, igual en cualquier pantalla)', en: 'a text in an outline measures its words as the screen shows a drawing at so many px a hundredth of a metre (0: by their letters, the same on any screen)' }, get: c => num(c.ttText.seen), set: (c, v) => { c.ttText.seen = Math.max(0, v); } },
   hang: { es: 'cuelga de', en: 'hangs from', kind: 'choice', options: ['middle', 'top', 'bottom'], labels: { es: { middle: 'su centro', top: 'su primera línea', bottom: 'su última línea' }, en: { middle: 'its middle', top: 'its first line', bottom: 'its last line' } }, get: c => c.ttText.hang || 'middle', set: (c, v) => { c.ttText.hang = v; } },
   glow: { es: 'resplandor', en: 'glow', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.glow), set: (c, v) => { c.ttText.glow = clamp(v, 0, 2); } },
   glowColor: { es: 'color del resplandor', en: 'glow colour', kind: 'color', get: (c, io) => (Array.isArray(c.ttText.glowColor) ? c.ttText.glowColor : PROPS.color.get(c, io)), set: (c, v) => { c.ttText.glowColor = [v[0], v[1], v[2], num(v[3], num(c.ttText.glowColor?.[3], 1))]; } },
@@ -197,6 +198,33 @@ export const ACTIONS = {
     } },
   rewind: { es: '{target} vuelve al principio de su lista', en: '{target} goes back to the start of its list', group: 'text', fields: [TARGET],
     run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.seq(id).i = 0; } },
+  // (The way Gustavo's "Cuántos años. Cuántas cosas" mixes its things into its story, draw for draw: the list in
+  // a random order, its first `n`; each put at a random place among the text's words, tried again up to a hundred
+  // times while that would leave `run` of them or more around it, and after that put behind the text's first word.)
+  scatter: { es: 'meter en {target} {n} palabras de {words}, al azar, nunca más de {run} seguidas', en: 'put {n} words of {words} into {target} at random, never more than {run} in a row', group: 'text',
+    fields: [TARGET, F('n', 'number', 5, { min: 1 }), F('words', 'long', '', { es: 'lista de palabras', en: 'list of words' }), F('run', 'number', 3, { min: 1 })],
+    run(ctx, a) {
+      const rnd = ctx.io.random || Math.random, list = pieces(ctx.S(a.words), 'word'), n = Math.floor(ctx.N(a.n, 5)), most = Math.max(1, Math.floor(ctx.N(a.run, 3)));
+      if (!(n >= 1) || !list.length) return;
+      for (const id of ctx.targets(a.target)) {
+        const c = ctx.io.part(id); if (!c?.ttText) continue;
+        const mixed = [...list].sort(() => rnd() - 0.5), had = new Set(), picked = [];
+        for (const w of mixed) { if (!had.has(w)) { had.add(w); picked.push(w); } if (picked.length >= n) break; }
+        const pool = pieces(ctx.rt.str(c.ttText.text), 'word').map(text => ({ text, own: true }));
+        for (const text of picked) {
+          let done = false;
+          for (let attempt = 0; attempt < 100 && !done; attempt++) {
+            const pos = Math.floor(rnd() * (pool.length + 1));
+            let streak = 0;
+            for (let i = pos - 1; i >= 0 && !pool[i].own; i--) streak++;
+            for (let j = pos; j < pool.length && !pool[j].own; j++) streak++;
+            if (streak < most) { pool.splice(pos, 0, { text, own: false }); done = true; }
+          }
+          if (!done) pool.splice(pool.findIndex(w => w.own) + 1, 0, { text, own: false });
+        }
+        c.ttText.text = pool.map(w => w.text).join(' ');
+      }
+    } },
   // — how it looks and where it is —
   set: { es: 'poner {prop} de {target} a {value} en {s} s', en: 'set {prop} of {target} to {value} over {s} s', group: 'look',
     fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS, CURVE],

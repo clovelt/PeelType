@@ -1,5 +1,5 @@
 {
- "v": "faaa8b8a98",
+ "v": "c6bf0c1361",
  "modules": [
   "audio.js",
   "body-deform.js",
@@ -24,6 +24,7 @@
   "tt/ease.js",
   "tt/examples.js",
   "tt/expr.js",
+  "tt/finger.js",
   "tt/flow.js",
   "tt/games.js",
   "tt/make.js",

@@ -6,7 +6,7 @@
 // only parts and blocks, so each can be opened in the editor and changed like any other.
 // Their pages are of real size (page.tt.fit 'px': a metre is a hundred px on every screen), as the web pages
 // they come from: 0.48 m is 48 px.
-import { newGame, textPart, withTitle, withVars, withPageLook, withGameRules } from './doc.js';
+import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole } from './doc.js';
 import { put, when, B, pages } from './make.js';
 
 const PX = 0.01; // a px of the original page, in metres
@@ -86,7 +86,45 @@ function semana(measure) {
   ]);
 }
 
+// ── While_Inseguirdad=True ──
+// A flower with many petals, one under another down a long page: "Me quiere." "No me quiere." A petal is
+// pulled off with a finger and blows away; its place stays empty, and there are always more further down.
+// Typed in the browser's console, `inseguridad = false` leaves only the ones that say yes.
+function flor(measure) {
+  let doc = withConsole(withVars(withTitle(newGame(), 'While_Inseguirdad=True'), { inseguridad: true }), ['inseguridad']);
+  // a column 420 px wide at most (92% of the screen), 12 px in from each of its sides, that starts half a screen
+  // down; under its last petal, a mark 1 px tall, 4 px below; then three screens of empty page
+  doc = withPageLook(doc, 'p1', { bg: '#ffffff', ink: '#111111', fit: 'px', scroll: { past: 3, after: 0.05 } });
+  const line = { size: 20 * PX, leading: 1.4, hang: 'top', align: 'left', width: 3.96, fill: true };
+  const petal = text => ({ ...textPart({ text, ...line }), ttFlow: { above: 0.04, below: 0.04 }, ttDoes: [{ type: 'pluck' }] });
+  doc = put(doc, 'p1', measure, [
+    ['titulo', { ...textPart({ text: 'Era una flor con muchos pétalos', ...line, wrap: false }), ttFlow: { above: 0, below: 0.06 } }],
+    ['me', petal('Me quiere.')],
+    // without the doubt the petals that say no are not there: each leaves its room, a little less tall
+    ['no', petal('No me quiere.'), [
+      when({ type: 'message', name: 'calma' }, B('hide'), B('set', { prop: 'leading', value: 1.3 })),
+      when({ type: 'message', name: 'duda' }, B('show'), B('set', { prop: 'leading', value: 1.4 }))
+    ]]
+  ]);
+  const fit = B('set', { prop: 'width', target: '@all', value: 'min(4.2, ancho * 0.92) - 0.24' });
+  const more = pairs => [
+    B('repeat', { times: pairs, do: [B('clone', { target: 'me', as: 'start' }), B('clone', { target: 'no', as: 'start' })] }),
+    fit, B('if', { test: 'no inseguridad', do: [B('send', { name: 'calma' })] })
+  ];
+  const said = 'background:#222;color:#bada55;padding:2px 6px;border-radius:3px;font-family:monospace';
+  return withPageRules(doc, 'p1', [
+    when('screen', fit),
+    // twenty-four pairs to begin with; twenty more each time the mark under the last comes within 600 px of the screen
+    when('start', ...more(23)),
+    when({ type: 'when', test: 'fondo - desplazamiento - 0.01 <= alto + 6 y fondo - desplazamiento >= -6' }, ...more(20)),
+    when({ type: 'console', name: 'inseguridad' }, B('if', { test: 'inseguridad',
+      do: [B('send', { name: 'duda' }), B('log', { text: 'inseguridad == True', look: said })],
+      else: [B('send', { name: 'calma' }), B('log', { text: 'inseguridad == False', look: said })] }))
+  ]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
-  'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana }
+  'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
+  'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor }
 };

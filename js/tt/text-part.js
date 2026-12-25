@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, leading, hang, opacity, glow, glowColor }
+//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -37,6 +37,8 @@ export function normalizeText(raw = {}) {
     color: Array.isArray(t.color) && t.color.length >= 3 ? t.color.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null, // null: the page's ink
     align: ALIGNS.includes(t.align) ? t.align : 'center',
     width: Math.max(0, num(t.width, 0)), // metres a line may be before it wraps (0: only where the text says)
+    wrap: t.wrap !== false, // false: its lines end only where the text says, however long they get (it still has its line width, if it takes it whole)
+    fill: t.fill === true, // it takes its whole line width, as a paragraph on a page does: its lines are set inside that (false: it is as wide as its longest line)
     leading: t.leading === 0 ? 0 : clamp(num(t.leading, 1.2), 0.6, 4), // lines apart, in letter sizes; 0: what the face itself says, as a web page spaces its lines
     hang: HANGS.includes(t.hang) ? t.hang : 'middle',
     opacity: clamp(num(t.opacity, 1), 0, 1),
@@ -175,7 +177,7 @@ export function measurer(ctx) {
 // measure(font, ch) → advance in ems; lang picks { es, en } texts.
 export function layoutText(textComp, measure, lang = 'es') {
   const t = normalizeText(textComp), font = fontOf(t), str = pickText(t.text, lang);
-  const maxW = t.width > 0 ? t.width / t.size : Infinity, pair = measure.pair || null;
+  const maxW = t.width > 0 && t.wrap ? t.width / t.size : Infinity, pair = measure.pair || null, room = t.fill && t.width > 0 ? t.width / t.size : 0;
   const leading = t.leading > 0 ? t.leading : measure.normal ? measure.normal(font, t.size * 100) : 1.2;
   const lines = [];
   let line = { glyphs: [], w: 0 }, word = [], wordW = 0, gap = [], gapW = 0, i = 0, prev = '';
@@ -210,12 +212,12 @@ export function layoutText(textComp, measure, lang = 'es') {
   // where the block is from the part's own place (hang), and how far below a line's middle its letters go
   const top = t.hang === 'top' ? 0 : t.hang === 'bottom' ? -height : -height / 2, face = measure.metrics ? measure.metrics(font) : { up: 0.5, down: 0.5 };
   lines.forEach((l, n) => {
-    const x0 = t.align === 'left' ? -width / 2 : t.align === 'right' ? width / 2 - l.ink : -l.ink / 2;
+    const side = room || width, x0 = t.align === 'left' ? -side / 2 : t.align === 'right' ? side / 2 - l.ink : -l.ink / 2;
     const y = top + (n + 0.5) * leading;
     for (const g of l.glyphs) { g.x = (x0 + g.x) * t.size; g.y = y * t.size; g.w *= t.size; g.line = n; glyphs.push(g); }
   });
   // cy: the middle of the block, below the part's own place (y down like the letters)
-  return { glyphs, width: width * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down };
+  return { glyphs, width: (room || width) * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down };
 }
 // How far below the middle of its line the line the letters stand on is, in ems, as the face has it.
 export const footOf = layout => (layout.up - layout.down) / 2;

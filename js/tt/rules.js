@@ -17,6 +17,8 @@
 //   hum(key, o | null): a tone that is held (null lets it go; key null: all of them)
 //   pages() → { at, n }: which page this is (from 1) of how many      touch() → was the last press a finger's?
 //   size(id) → { w, h, lines }: a text as it is laid out now (metres)
+//   reach() → { scroll, end }: how far down a long page is, and where its column of texts ends (metres)
+//   original(id) → a part as the document has it (a copy)      log(text, look): a line in the browser's console
 // pageRules() gives the rules that run on this page: the game's own (they run on every page), then the page's.
 // tick() gives back the page a block asked to go to (or null): whoever runs the page changes it.
 // A field of a block holds a number, a sum or a text with {sums} (js/tt/expr.js).
@@ -65,7 +67,7 @@ const shown = c => c && c.graphic?.visible !== false;
 // kind: number (a sum) · text (with {sums}) · long (text of several lines) · test (a sum that is true or not) ·
 // part (which text: '' this one, '@other', '@all' or a part's id) · choice (one of `options`) · color ·
 // var (a variable's name) · word (a short name) · page · blocks (a list of blocks inside this one)
-const F = (key, kind, def, more = {}) => ({ key, kind, def, ...more });
+export const F = (key, kind, def, more = {}) => ({ key, kind, def, ...more });
 const TARGET = F('target', 'part', '');
 const SECONDS = F('s', 'number', 0, { min: 0, unit: 's' });
 // how a value that takes seconds gets there (js/tt/ease.js)
@@ -82,6 +84,8 @@ export const PROPS = {
   color: { es: 'color', en: 'colour', kind: 'color', get: (c, io) => (Array.isArray(c.ttText.color) ? c.ttText.color : parseColor(io.look().ink)), set: (c, v) => { c.ttText.color = v; } },
   size: { es: 'tamaño de letra', en: 'letter size', kind: 'number', min: 0.02, unit: 'm', get: c => num(c.ttText.size, 0.6), set: (c, v) => { c.ttText.size = clamp(v, 0.02, 20); } },
   width: { es: 'ancho de línea', en: 'line width', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.width), set: (c, v) => { c.ttText.width = Math.max(0, v); } },
+  wrap: { es: 'parte sus líneas', en: 'breaks its lines', kind: 'test', get: c => c.ttText.wrap !== false, set: (c, v) => { c.ttText.wrap = truth(v); } },
+  fill: { es: 'ocupa todo su ancho', en: 'takes its whole width', kind: 'test', get: c => c.ttText.fill === true, set: (c, v) => { c.ttText.fill = truth(v); } },
   leading: { es: 'interlineado', en: 'line spacing', kind: 'number', min: 0, max: 4, unit: '×', note: { es: '0: el de la letra, como en una página', en: '0: the face\'s own, as on a page' }, get: c => num(c.ttText.leading, 1.2), set: (c, v) => { c.ttText.leading = v > 0 ? clamp(v, 0.6, 4) : 0; } },
   hang: { es: 'cuelga de', en: 'hangs from', kind: 'choice', options: ['middle', 'top', 'bottom'], labels: { es: { middle: 'su centro', top: 'su primera línea', bottom: 'su última línea' }, en: { middle: 'its middle', top: 'its first line', bottom: 'its last line' } }, get: c => c.ttText.hang || 'middle', set: (c, v) => { c.ttText.hang = v; } },
   glow: { es: 'resplandor', en: 'glow', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.glow), set: (c, v) => { c.ttText.glow = clamp(v, 0, 2); } },
@@ -115,6 +119,8 @@ export const BUILTINS = {
   page: { names: ['pagina', 'página', 'page'], es: 'qué página es esta (la primera es 1)', en: 'which page this is (the first is 1)', get: (rt) => rt.pages().at },
   pages: { names: ['paginas', 'páginas', 'pages'], es: 'cuántas páginas tiene el juego', en: 'how many pages the game has', get: (rt) => rt.pages().n },
   touch: { names: ['tactil', 'táctil', 'touch'], es: '1 si lo último que tocó la página fue un dedo, 0 si fue el ratón', en: '1 when what last pressed the page was a finger, 0 when it was the mouse', get: (rt) => (rt.touch() ? 1 : 0) },
+  scroll: { names: ['desplazamiento', 'scroll'], es: 'metros que se ha bajado por la página', en: 'metres the page has been scrolled down', get: (rt) => rt.reach().scroll },
+  bottom: { names: ['fondo', 'bottom'], es: 'dónde acaba la columna de textos, en metros desde lo alto de la pantalla antes de bajar', en: 'where the column of texts ends, in metres from the top of the screen before any scrolling', get: (rt) => rt.reach().end },
   texts: { names: ['textos', 'texts'], es: 'cuántos textos se ven en la página', en: 'how many texts show on the page', get: (rt) => rt.count() }
 };
 const BUILT = new Map(Object.values(BUILTINS).flatMap(b => b.names.map(n => [n, b])));
@@ -154,10 +160,12 @@ export const EVENTS = {
   away: { es: 'cuando el dedo se aleja a más de {dist} m', en: 'when the finger goes further than {dist} m', scope: 'part', fields: [F('dist', 'number', 1, { min: 0, unit: 'm' })],
     poll: (q, w, st) => edge(st, q.pointerDist() <= q.N(w.dist, 1), false) },
   out: { es: 'al salir de la pantalla', en: 'when it leaves the screen', scope: 'part', fields: [], poll: (q, w, st) => edge(st, q.outside()) },
-  screen: { es: 'al empezar y cuando cambia la pantalla', en: 'at the start and when the screen changes', scope: 'any', fields: [],
+  screen: { es: 'al empezar y cuando cambia la pantalla', en: 'at the start and when the screen changes', scope: 'any', fields: [], first: true,
     poll: (q, w, st) => { const v = q.span(), sig = v.w.toFixed(3) + 'x' + v.h.toFixed(3), changed = st.sig !== sig; st.sig = sig; return changed; } },
   when: { es: 'cuando {test}', en: 'when {test}', scope: 'any', fields: [F('test', 'test', 'puntos >= 10')], poll: (q, w, st) => edge(st, q.T(w.test)) },
-  message: { es: 'al oír {name}', en: 'when it hears {name}', scope: 'any', fields: [F('name', 'word', 'aviso')] }
+  message: { es: 'al oír {name}', en: 'when it hears {name}', scope: 'any', fields: [F('name', 'word', 'aviso')] },
+  // (a variable the game opens to the browser's console: doc.settings.tt.console)
+  console: { es: 'cuando alguien cambia {name} desde la consola', en: 'when someone changes {name} from the console', scope: 'any', fields: [F('name', 'var', '')] }
 };
 
 // ── what a block does ──
@@ -208,8 +216,9 @@ export const ACTIONS = {
     run(ctx, a) { for (const id of ctx.targets(a.target)) { const c = ctx.io.part(id); if (!c) continue; const on = a.on !== 'no'; ctx.rt.swap(c, withDraggable(on && !c.dynamicBody ? withBody(c, 'falls') : c, on), ['collision', 'dynamicBody', 'draggable']); } } },
   push: { es: 'empujar {target} con {x} , {y} m/s', en: 'push {target} at {x} , {y} m/s', group: 'body', fields: [TARGET, F('x', 'number', 0, { unit: 'm/s' }), F('y', 'number', 3, { unit: 'm/s' })],
     run(ctx, a) { const vx = ctx.N(a.x), vy = ctx.N(a.y); for (const id of ctx.targets(a.target)) ctx.rt.push(id, vx, vy); } },
-  clone: { es: 'hacer una copia de {target}, a {dx} , {dy} m', en: 'make a copy of {target}, {dx} , {dy} m away', group: 'body', fields: [TARGET, F('dx', 'number', 0, { unit: 'm' }), F('dy', 'number', 0, { unit: 'm' })],
-    run(ctx, a) { const dx = ctx.N(a.dx), dy = ctx.N(a.dy); for (const id of ctx.targets(a.target)) ctx.rt.clone(id, dx, dy); } },
+  clone: { es: 'hacer una copia de {target}, a {dx} , {dy} m', en: 'make a copy of {target}, {dx} , {dy} m away', group: 'body',
+    fields: [TARGET, F('dx', 'number', 0, { unit: 'm' }), F('dy', 'number', 0, { unit: 'm' }), F('as', 'choice', 'now', { options: ['now', 'start'], es: { now: 'como está ahora', start: 'como era al empezar' }, en: { now: 'as it is now', start: 'as it was at the start' } })],
+    run(ctx, a) { const dx = ctx.N(a.dx), dy = ctx.N(a.dy); for (const id of ctx.targets(a.target)) ctx.rt.clone(id, dx, dy, a.as === 'start'); } },
   remove: { es: 'quitar {target}', en: 'remove {target}', group: 'body', fields: [TARGET], run(ctx, a) { for (const id of ctx.targets(a.target)) ctx.rt.remove(id); } },
   // — sound —
   tone: { es: 'sonar a {hz} Hz durante {s} s', en: 'sound {hz} Hz for {s} s', group: 'sound',
@@ -241,6 +250,8 @@ export const ACTIONS = {
         if (n <= 0 && ctx.rt.time === before) yield 0; // for ever: once a tick at most
       }
     })() },
+  log: { es: 'escribir {text} en la consola', en: 'write {text} in the console', group: 'flow', fields: [F('text', 'text', ''), F('look', 'word', '', { es: 'con este estilo (CSS)', en: 'in this style (CSS)' })],
+    run(ctx, a) { ctx.io.log?.(ctx.S(a.text), typeof a.look === 'string' ? a.look : ''); } },
   send: { es: 'avisar {name}', en: 'call out {name}', group: 'flow', fields: [F('name', 'word', 'aviso')], run(ctx, a) { ctx.rt.send(ctx.S(a.name)); } },
   go: { es: 'ir a {to}', en: 'go to {to}', group: 'flow', fields: [F('to', 'page', 'next')], run(ctx, a) { ctx.rt.go(String(a.to || 'next')); return STOP; } },
   stop: { es: 'parar {what}', en: 'stop {what}', group: 'flow',
@@ -256,7 +267,7 @@ export const TARGETS = { '': { es: 'este texto', en: 'this text' }, '@other': { 
 export const newBlock = type => { const A = ACTIONS[type]; return A ? { type, ...Object.fromEntries(A.fields.map(f => [f.key, structuredClone(f.def)])) } : null; };
 export const newRule = (type = 'tap') => { const E = EVENTS[type]; return E ? { when: { type, ...Object.fromEntries(E.fields.map(f => [f.key, structuredClone(f.def)])) }, do: [] } : null; };
 
-const MAX_OPS = 20000, MAX_PARTS = 400;
+const MAX_OPS = 20000, MAX_PARTS = 20000;
 
 export function createRules(io) {
   const PAGE = '';              // the owner of the page's own rules
@@ -267,6 +278,7 @@ export function createRules(io) {
   const written = new Map();    // part → the text it started with
   const presses = new Map();    // pointer → { part, t }
   let time = 0, dt = 1 / 60, ops = 0, moved = null, tickNo = 0; // tickNo: the tick under way (what starts in it does not also move on in it)
+  let parts = 0;                // how many texts the page has (counted each tick, and as copies are made and texts removed)
 
   let ticking = false;
   const rulesOf = owner => (owner === PAGE ? io.pageRules() : io.rulesOf(owner)) || [];
@@ -280,6 +292,7 @@ export function createRules(io) {
     // how much of the page shows, in its metres
     span: () => { const v = io.view(); return { w: v.x1 - v.x0, h: v.y1 - v.y0 }; },
     pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()),
+    reach: () => io.reach?.() || { scroll: 0, end: 0 },
     // what a sum reads of a text: de("name", "what")
     of(id, what) {
       const c = io.part(id); if (!c?.ttText) return 0;
@@ -317,18 +330,19 @@ export function createRules(io) {
       const f = c.force && typeof c.force === 'object' ? c.force : (c.force = { force: { x: 0, y: 0 }, torque: 0 });
       f.force = { x: num(f.force?.x) + mass * vx / dt, y: num(f.force?.y) + mass * vy / dt };
     },
-    clone(id, dx, dy) {
-      const c = io.part(id); if (!c || io.ids().length >= MAX_PARTS) return null;
-      const copy = structuredClone(c);
-      copy.transform.pos = { x: num(c.transform.pos.x) + dx, y: num(c.transform.pos.y) + dy };
+    // (as it was at the start: the part the document has, whatever has become of it since)
+    clone(id, dx, dy, old = false) {
+      const c = io.part(id); if (!c || parts >= MAX_PARTS) return null;
+      const copy = (old && io.original?.(id)) || structuredClone(c);
+      copy.transform.pos = { x: num(copy.transform.pos.x) + dx, y: num(copy.transform.pos.y) + dy };
       delete copy.force; if (copy.draggable) copy.draggable = { ...copy.draggable, held: false, hands: [] };
       const made = io.spawn(copy, id);
-      if (made) { written.set(made, rt.written(id)); emit('start', [made]); }
+      if (made) { parts++; written.set(made, rt.written(id)); emit('start', [made]); }
       return made;
     },
     remove(id) {
       if (!io.part(id)) return;
-      io.remove(id);
+      io.remove(id); parts--;
       for (const k of [...tweens.keys()]) if (k.startsWith(id + '|')) tweens.delete(k);
       for (const r of [...runs]) if (r.owner === id) runs.delete(r);
       seqs.delete(id); written.delete(id); io.hum?.(id, null);
@@ -415,15 +429,21 @@ export function createRules(io) {
     memory.clear(); runs.clear(); tweens.clear(); seqs.clear(); written.clear(); presses.clear();
     time = 0; moved = null; ticking = false;
     io.hum?.(null, null); // (a page that starts is silent)
-    for (const id of io.ids()) rt.written(id);
+    const ids = io.ids();
+    parts = ids.length;
+    for (const id of ids) rt.written(id);
     ops = 0;
-    emit('start', [PAGE, ...io.ids()]);
+    emit('start', [PAGE, ...ids]);
+    // what a page sets by its screen is set before the page is first seen
+    for (const owner of [PAGE, ...io.ids()]) rulesOf(owner).forEach((rule, n) => { const E = EVENTS[rule?.when?.type]; if (E?.first && E.poll(asker(owner), rule.when, mem(owner, n))) fire(owner, n, rule, null); });
   }
   function tick(step = 1 / 60) {
     if (moved) { const to = moved; moved = null; return to; } // asked by a tap since the last tick
     dt = step; time = Math.round((time + dt) * 1e9) / 1e9; ops = 0; tickNo++; ticking = true; // (132 ticks are 2.2 s, not a hair less)
     // what happens by itself: clocks, a finger near, texts that meet, sums that come true
-    for (const owner of [PAGE, ...io.ids()]) {
+    const ids = io.ids();
+    parts = ids.length;
+    for (const owner of [PAGE, ...ids]) {
       const rules = rulesOf(owner);
       let q = null;
       for (let n = 0; n < rules.length; n++) {
@@ -463,6 +483,8 @@ export function createRules(io) {
     release(e) { told('release', e); presses.delete(e.pointer); },
     tap(e) { told('tap', e); },
     send: name => rt.send(name),
+    // someone changed a variable from the browser's console
+    typed(name) { ops = 0; emit('console', [PAGE, ...io.ids()], null, w => String(w.name || '') === name); },
     // what a sum reads on this page, for a text (or the page: '') — a text written with {sums} shows them live
     scope: scopeOf,
     // does this text answer a finger? (the pointer says so over it)

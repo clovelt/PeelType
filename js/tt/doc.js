@@ -1,13 +1,16 @@
 // doc.js — a todo tipo game as a document.
 //
 // It is a prefab document (js/world-doc.js, docs/prefabs-schema.md), the same kind the Objects page runs:
-//   { format, id, name, rev, root, scenes: { pageId: page }, assets, settings: { tt: { v, vars } } }
+//   { format, id, name, rev, root, scenes: { pageId: page }, assets, settings: { tt: { v, vars, rules, console } } }
 // Each scene is a PAGE of the game: one draw scene (page.draw, metres, y up) whose parts are all text
-// (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules, fit }. `root` is the page a
+// (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules, fit, cursor, scroll }. `root` is the page a
 // game starts on; the pages keep the order they have in `scenes`. page.tt.fit: 'page' (the whole page always
 // shows, as big as the screen lets it) or 'px' (a metre is a hundred px on every screen, the page's middle in
-// the screen's: what a web page does). settings.tt.rules: the game's own rules, which run on every page.
-// A part's own blocks are its `ttBlocks` component: { rules: [{ when, do }] } (js/tt/rules.js).
+// the screen's: what a web page does). page.tt.scroll: { past, after } makes it a page longer than the screen,
+// that scrolls (js/tt/stage.js). settings.tt.rules: the game's own rules, which run on every page.
+// settings.tt.console: names of variables a player may change from the browser's console (js/tt/player.js).
+// A part's own blocks are its `ttBlocks` component: { rules: [{ when, do }] } (js/tt/rules.js); what it does in
+// a hand, its `ttDoes` (js/tt/mechanics.js); `ttFlow` stands it under the text before it (js/tt/flow.js).
 // What todo tipo adds to a part or a page is named tt…: a component the engine may one day call `text` is not ours.
 // Nothing here is new machinery: the engine (js/body-host.js) runs these pages as they are, the part tools
 // (js/draw-edit.js) edit them, and their edits come as patches (js/draw-edits.js) that bake() writes in.
@@ -73,6 +76,8 @@ export const partRules = components => (Array.isArray(components?.ttBlocks?.rule
 export const vars = doc => (isObj(doc?.settings?.tt?.vars) ? doc.settings.tt.vars : {});
 // the rules that run on every page of the game
 export const gameRules = doc => (Array.isArray(doc?.settings?.tt?.rules) ? doc.settings.tt.rules : []);
+// the variables a player may change from the browser's console
+export const consoleVars = doc => (Array.isArray(doc?.settings?.tt?.console) ? doc.settings.tt.console.filter(n => typeof n === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(n)) : []);
 
 // ── writing ──
 export function withPage(doc, pageId, change) {
@@ -111,6 +116,7 @@ export function withWalls(doc, pageId, walls) {
 }
 export const withTitle = (doc, text) => ({ ...doc, name: { ...(isObj(doc.name) ? doc.name : {}), es: text } });
 export const withVars = (doc, v) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION }), vars: v } } });
+export const withConsole = (doc, names) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), console: names } } });
 export const withGameRules = (doc, rules) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), rules } } });
 
 // the part tools' edit of a page (a patch over its parts, js/draw-edits.js), written into the page itself:

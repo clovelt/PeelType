@@ -8,10 +8,15 @@
 // played: a change of page keeps them; play pressed again, or the block "go to the start of the game", starts
 // them over. Sound is the page's (js/audio.js): it starts with the first touch. A block's own notes and held
 // tones are made by js/tt/sound.js, the named sounds by js/sound-fx.js.
+// What a text does in a hand beyond its blocks (its `ttDoes`) is run beside them (js/tt/mechanics.js).
+// A variable the game opens to the browser's console (doc.settings.tt.console) can be read and changed by its
+// name there while the game is on the page: `inseguridad = false`. One that starts as true or false takes
+// true, false, "true" or "false", and has a twin that reads a sentence: evalInseguridad("inseguridad == false").
 
 import { createStage } from './stage.js';
 import { createRules } from './rules.js';
-import { pageIds, partRules, pageRules, gameRules, vars as startVars } from './doc.js';
+import { createMechanics } from './mechanics.js';
+import { pageIds, partRules, pageRules, gameRules, consoleVars, vars as startVars } from './doc.js';
 import { template } from './expr.js';
 import { note, createVoices, startAudio } from './sound.js';
 import { playSoundFx, SOUND_FX } from '../sound-fx.js';
@@ -24,7 +29,7 @@ export const createPlayer = (host, opts = {}) => createGame(opts, options => cre
 export function createGame(opts, makeStage) {
   const on = opts.on || {};
   let vars = { ...startVars(opts.doc) }, stage = null;
-  const heard = { tones: 0, sounds: 0, last: null, hums: {} }; // (tests: what was asked to sound; nobody hears a headless page)
+  const heard = { tones: 0, sounds: 0, last: null, hums: {}, logs: [] }; // (tests: what was asked to sound or be written; nobody hears a headless page)
   const voices = createVoices();
 
   const io = {
@@ -43,9 +48,43 @@ export function createGame(opts, makeStage) {
     // a tone that is held: one per text (and one for the page); null lets it go, a null key lets them all go
     hum(key, o) { if (key === null) { voices.releaseAll(); heard.hums = {}; } else if (o) { voices.hold(key, o); heard.hums[key] = o; } else { voices.release(key); delete heard.hums[key]; } },
     sound(name, o) { heard.sounds++; heard.last = { name, ...o }; playSoundFx(name, o); },
-    random: Math.random
+    random: () => Math.random(),
+    // a long page: how far down it is and where its column of texts ends; a part as the document has it
+    reach: () => stage.reach?.() || { scroll: 0, end: 0 }, column: () => stage.column?.() || null,
+    original: id => stage.original?.(id) || null,
+    // a line in the browser's console, in a look of its own if it has one
+    log(text, look) { heard.logs.push(text); if (look) console.log('%c' + text, look); else console.log(text); },
+    // for what a text does in a hand (js/tt/mechanics.js): a finger on the screen, and the screen and the page in each other's measures
+    pointer: id => stage.pointer?.(id) || null, scale: () => stage.bodies().pxPerMetre,
+    toScreen: (x, y) => stage.toScreen(x, y), fromScreen: (x, y) => stage.fromScreen(x, y)
   };
-  const rules = createRules(io);
+  const rules = createRules(io), mech = createMechanics(io);
+
+  // ── the variables a player may change from the browser's console ──
+  const opened = [];
+  function closeConsole() { for (const n of opened.splice(0)) { try { delete globalThis[n]; } catch (_) {} } }
+  function openConsole(doc) {
+    closeConsole();
+    for (const name of consoleVars(doc)) {
+      const kind = typeof startVars(doc)[name];
+      const cast = v => (kind === 'boolean' ? (typeof v === 'string' ? (v.toLowerCase() === 'false' ? false : v.toLowerCase() === 'true' ? true : Boolean(v)) : Boolean(v)) : kind === 'number' ? (Number.isFinite(Number(v)) ? Number(v) : vars[name]) : v);
+      try {
+        Object.defineProperty(globalThis, name, { configurable: true, enumerable: true, get: () => vars[name], set(v) { vars[name] = cast(v); rules.typed(name); } });
+        opened.push(name);
+        if (kind !== 'boolean') continue;
+        const twin = 'eval' + name[0].toUpperCase() + name.slice(1), read = new RegExp(name + '\\s*(==|=)\\s*(true|false)', 'i');
+        Object.defineProperty(globalThis, twin, { configurable: true, enumerable: true, writable: true, value(expr) {
+          if (typeof expr !== 'string') return console.warn(`${twin} expects a string like "${name} == false"`);
+          const m = expr.match(read);
+          if (!m) return console.warn(`expresión no reconocida. Usa "${name} = false" o "${name} == false"`);
+          const val = m[2].toLowerCase() === 'true';
+          globalThis[name] = val;
+          return val;
+        } });
+        opened.push(twin);
+      } catch (_) {}
+    }
+  }
   // the rules of the page that is playing: the game's own first, then the page's (kept while the page is the same)
   let here = null, hereOf = null, hereDoc = null;
   function rulesHere() {
@@ -66,27 +105,29 @@ export function createGame(opts, makeStage) {
 
   stage = makeStage({
     doc: opts.doc, page: opts.page, playing: opts.playing, lang: opts.lang, order: opts.order,
-    answers: id => rules.answers(id),
+    answers: id => rules.answers(id) || mech.answers(id),
     say: (id, text) => template(text, rules.scope(id)),
     on: {
       built: () => on.built?.(),
       page: id => on.page?.(id),
-      fresh: () => { if (stage.playing()) rules.start(); on.fresh?.(); },
-      before: dt => { const to = rules.tick(dt); if (to) go(to); },
+      fresh: () => { if (stage.playing()) { mech.start(); rules.start(); } on.fresh?.(); },
+      before: dt => { const to = rules.tick(dt); if (to) { go(to); return; } mech.tick(dt); },
       gesture: () => startAudio(),
-      press: e => { rules.press(e); on.press?.(e); },
-      release: e => { rules.release(e); on.release?.(e); },
+      press: e => { rules.press(e); mech.press(e); on.press?.(e); },
+      release: e => { mech.release(e); rules.release(e); on.release?.(e); },
       tap: e => { rules.tap(e); on.tap?.(e); }
     }
   });
 
+  openConsole(opts.doc);
+
   return {
-    stage, rules, go,
+    stage, rules, mech, go,
     vars: () => vars,
-    setDoc(doc, page) { vars = { ...startVars(doc) }; stage.setDoc(doc, page); },
+    setDoc(doc, page) { vars = { ...startVars(doc) }; openConsole(doc); stage.setDoc(doc, page); },
     setPlaying(yes) { if (yes && !stage.playing()) vars = { ...startVars(stage.doc()) }; if (!yes) io.hum(null, null); stage.setPlaying(yes); },
     restart() { go('restart'); },
-    destroy: () => { io.hum(null, null); stage.destroy(); },
-    debug: () => ({ ...stage.debug(), rules: rules.debug(), heard: { ...heard, hums: { ...heard.hums } }, look: { ...stage.look() }, texts: Object.fromEntries(stage.textIds().map(id => [id, stage.scene().entities[id].components.ttText.text])) })
+    destroy: () => { io.hum(null, null); closeConsole(); stage.destroy(); },
+    debug: () => ({ ...stage.debug(), rules: rules.debug(), does: mech.debug(), heard: { ...heard, hums: { ...heard.hums }, logs: heard.logs.slice(-20) }, look: { ...stage.look() }, texts: Object.fromEntries(stage.textIds().map(id => [id, stage.scene().entities[id].components.ttText.text])) })
   };
 }

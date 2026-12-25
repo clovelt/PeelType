@@ -78,9 +78,10 @@ function menuEntries(root, buttons) {
 }
 
 // ---- the catalogue's flat paths ("drives[].min") as a tree ----
-const trees = new Map();
+const trees = new WeakMap(); // by the catalogue's entry: a script's changes with its code
 function treeOf(name) {
-  if (trees.has(name)) return trees.get(name);
+  const info = DRAW_COMPONENTS[name];
+  if (trees.has(info)) return trees.get(info);
   const root = { kids: new Map() };
   for (const prop of DRAW_COMPONENTS[name].props) {
     let node = root;
@@ -93,7 +94,7 @@ function treeOf(name) {
     }
     node.prop = prop;
   }
-  trees.set(name, root);
+  trees.set(info, root);
   return root;
 }
 // what a new list item holds: every field that is not optional, at its default
@@ -385,7 +386,15 @@ function listOf(st, component, node, path, label) {
   const add = control(st, field, 'add', (a) => iconButton(st.api, 'plus', `${a}${full ? ' aria-disabled="true"' : ''}`, T('Add'), T(full ? 'A pin holds two parts at most.' : 'Add an item to the list.'), 'dx-i dx-add-item'));
   return `<div class="dx-list-head">${label}${add}</div>${html ? `<div class="dx-list">${html}</div>` : ''}`;
 }
+// a script's name and its fields' are the person's own words: shown as written, never translated
 function blockOf(st, name) {
+  const info = DRAW_COMPONENTS[name];
+  if (!info?.script) return blockHtml(st, name);
+  const api = st.api, own = new Set([info.title, ...info.props.map(propLabel)]);
+  st.api = { ...api, T: (s) => (own.has(s) ? s : api.T(s)) };
+  try { return blockHtml(st, name); } finally { st.api = api; }
+}
+function blockHtml(st, name) {
   const { T } = st.api, info = DRAW_COMPONENTS[name];
   const needers = requiredBy(name, st.comps);
   const removeHelp = needers.length
@@ -406,7 +415,7 @@ function blockOf(st, name) {
   }
   const title = info ? T(info.title) : name, fold = T('Click to show or hide its values.');
   const closed = Boolean(body) && shut.has(name);
-  const head = control(st, { component: name, path: [name] }, 'fold', (a) => `<button type="button" class="dx-fold" data-ico="${closed ? 'chevronDown' : 'chevronUp'}" data-menu="${esc(T(closed ? 'Show its values' : 'Hide its values'))}" ${a}${body ? ` aria-expanded="${!closed}"` : ' aria-disabled="true"'} data-help="${esc([info?.help ? T(info.help).replace(/[.\s]*$/, '.') : '', body ? fold : ''].filter(Boolean).join(' ') || title)}">${icon(st.api, 'chevronDown')}${icon(st.api, ICONS[name] || 'dot')}<span class="dx-title">${esc(title)}</span></button>`);
+  const head = control(st, { component: name, path: [name] }, 'fold', (a) => `<button type="button" class="dx-fold" data-ico="${closed ? 'chevronDown' : 'chevronUp'}" data-menu="${esc(T(closed ? 'Show its values' : 'Hide its values'))}" ${a}${body ? ` aria-expanded="${!closed}"` : ' aria-disabled="true"'} data-help="${esc([info?.help ? T(info.help).replace(/[.\s]*$/, '.') : '', body ? fold : ''].filter(Boolean).join(' ') || title)}">${icon(st.api, 'chevronDown')}${icon(st.api, ICONS[name] || (info?.script ? 'code' : 'dot'))}<span class="dx-title">${esc(title)}</span></button>`);
   return `<div class="dx-comp${openMore.has(name) ? ' dx-open' : ''}${closed ? ' dx-shut' : ''}" data-c="${esc(name)}"><div class="dx-comp-head">${head}${name === 'drawing' ? penTools(st) : ''}${more}${remove}</div>${body ? `<div class="dx-grid">${body}</div>` : ''}</div>`;
 }
 // under a scene field: the chosen scene's name, and for a copy the two things that can be done with it
@@ -423,7 +432,7 @@ function addSelect(st) {
   const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
   const groups = DRAW_GROUPS.map((g) => {
     const options = Object.entries(DRAW_COMPONENTS).filter(([n, c]) => c.group === g.id && !has(n))
-      .map(([n, c]) => `<option value="${n}"${canAdd(n, st.comps) ? '' : ' disabled'}>${esc(T(c.title))}</option>`).join('');
+      .map(([n, c]) => `<option value="${esc(n)}"${canAdd(n, st.comps) ? '' : ' disabled'}>${esc(c.script ? c.title : T(c.title))}</option>`).join('');
     return options ? `<optgroup label="${esc(T(g.title))}">${options}</optgroup>` : '';
   }).join('');
   const help = T('Give this part something new. What it needs comes with it; greyed ones need a shape first.');
@@ -513,7 +522,7 @@ function shapeOf(st) {
   for (const n of names) if (DRAW_COMPONENTS[n]) walk(treeOf(n), st.comps[n], n);
   // (the name row is there only for a scene that exists)
   for (const n of ['instance', 'instantiator']) if (st.comps[n]) lengths.push(n, st.comps[n].scene);
-  return JSON.stringify([st.model.sceneId, st.model.id, names, lengths, entityWord(st.comps), st.api.T('Add…'), Boolean(st.api.onPick), Boolean(st.api.onArm)]);
+  return JSON.stringify([st.model.sceneId, st.model.id, names, DRAW_GROUPS.sig, lengths, entityWord(st.comps), st.api.T('Add…'), Boolean(st.api.onPick), Boolean(st.api.onArm)]);
 }
 
 // ---- the inspector's changes ----
@@ -1051,7 +1060,7 @@ export function renderDrawParts(root, model, api) {
   st.model = model;
   st.api = api;
   const { T } = api;
-  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div data-inside></div><div></div><div data-list-head></div><div data-list></div><div data-insp></div><div data-scene-group></div><div data-sounds></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
+  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div data-inside></div><div></div><div data-list-head></div><div data-list></div><div data-insp></div><div data-scene-group></div><div data-sounds></div><div data-scripts></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
   const panel = root.querySelector(':scope > .dx-parts'), [inside, scope, add, list, , scene, sounds] = panel.children;
 
   // inside a copy's scene: where this is, and the way back
@@ -1103,4 +1112,5 @@ export function renderDrawParts(root, model, api) {
   const input = scene.querySelector('[data-setting]');
   if (input && input !== document.activeElement) input.value = round(model.settings?.gravity ?? GRAVITY.def);
   renderSounds(st, sounds);
+  api.scripts?.(panel.querySelector(':scope > [data-scripts]'));
 }

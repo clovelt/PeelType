@@ -148,7 +148,7 @@ function passesOf(entry, def, log) {
   const attempt = (what, fn) => {
     if (failed) return false;
     try { fn(); return true; }
-    catch (e) { failed = true; log(`${name}.${what} threw: ${e instanceof Error ? e.message : String(e)}`); return false; }
+    catch (e) { failed = true; log(`${name}.${what} threw: ${e instanceof Error ? e.message : String(e)}`, e, name); return false; }
   };
   for (const kind of ['start', 'update']) {
     const fn = def[kind];

@@ -127,6 +127,7 @@ const shapeDefault = (shape) => {
   }
   return KIND_DEFAULTS[shape.kind]?.();
 };
+export const scriptDefault = shapeDefault; // a script field's starting value (js/script-editor.js)
 const shapeRefs = (shape, path) => {
   if (shape.kind === 'entity') return [path.join('.')];
   if (shape.kind === 'struct') return Object.entries(shape.fields).flatMap(([k, f]) => shapeRefs(f, [...path, k]));
@@ -138,7 +139,8 @@ const componentTypes = (doc) => {
   const types = {};
   for (const [name, create] of Object.entries(DEFAULTS)) types[name] = { create, refs: REFS[name] ?? [], needsRefs: NEEDS_REFS[name], trim: name === 'pinJoint' };
   for (const script of Object.values(doc.scripts ?? {})) {
-    const props = script.manifest.props;
+    const props = script.manifest?.props;
+    if (!props?.fields) continue;
     types[script.name] = { create: () => shapeDefault(props), refs: shapeRefs(props, []) };
   }
   return types;
@@ -789,8 +791,8 @@ export const drawComponentNames = () => Object.keys(DEFAULTS);
 export const DRAW_REFS = REFS;
 // entities as a file's would be after loading: values left out are filled in, references to entities that
 // are gone are cleared, and what cannot live without them (a link with one end) is removed. A new object.
-export function tidyDrawEntities(entities) {
-  const types = componentTypes({}), scene = { entities: structuredClone(entities) };
+export function tidyDrawEntities(entities, scripts) {
+  const types = componentTypes({ scripts }), scene = { entities: structuredClone(entities) };
   for (const [id, e] of Object.entries(scene.entities)) { if (!e || typeof e !== 'object' || !e.components || typeof e.components !== 'object') delete scene.entities[id]; else e.id = id; }
   fillDefaults(scene, types);
   dropDeadReferences(scene, types);

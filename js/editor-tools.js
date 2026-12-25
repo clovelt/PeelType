@@ -3131,8 +3131,8 @@ document.addEventListener('input', (e) => { // capture: before any panel reads t
 // js/draw-inspector.js shows every component's values. An edit is the scene's patch in
 // <game config>.world (js/draw-edits.js): one undo step, and the game takes it at once, without remounting.
 function uxDxLoad() {
-  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits', 'draw-scenes', 'draw-pen', 'draw-marks', 'draw-view', 'draw-arrange']
-    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits, scenes, pen, marks, view, arrange]) => (uxDx.mods = { edit, insp, edits, scenes, pen, marks, view, arrange, views: scenes.createSceneViews() })));
+  return uxDx.mods ? Promise.resolve(uxDx.mods) : (uxDx.wait ||= Promise.all(['draw-edit', 'draw-inspector', 'draw-edits', 'draw-scenes', 'draw-pen', 'draw-marks', 'draw-view', 'draw-arrange', 'draw-scripts']
+    .map(n => import(new URL(`js/${n}.js`, document.baseURI).href))).then(([edit, insp, edits, scenes, pen, marks, view, arrange, scripts]) => (uxDx.mods = { edit, insp, edits, scenes, pen, marks, view, arrange, scripts, views: scenes.createSceneViews() })));
 }
 function uxDxGame() {
   const g = uxWD ? uxWorldGame() : null;
@@ -3371,9 +3371,11 @@ function uxDxRender() {
   const sel = uxDx.sel?.sceneId === sc.sceneId ? uxDx.sel.ids.filter(id => sc.entities[id]) : [];
   const assets = M.edits.applyAssets(sc.fileAssets, sc.patch); // this scene's own, with what the editor changed
   const numbers = X.afterRefreshHooks?.find(h => h.name === 'uxPrepareNumberInputs'); // new number fields get their fill and their drag hint at once
+  M.scripts.registerScripts(g.inst.scriptInfo?.()?.scripts); // the scene's scripts are components of its parts
   const marks = uxDxMarks(sc), alignable = uxDx.on && sel.length > 1 && uxDx.edit ? uxDx.edit.alignable() : 0;
   M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets, marks, alignable }, {
     T, menu: uxOpenCtx, icon: I, numbers, refresh: uxDxRender, confirm: (message, label) => showConfirm(message, label, true),
+    scripts: (slot) => M.scripts.renderScripts(slot, sc.own && !sc.nested ? uxScriptHost : null),
     onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
     onSelect: (id, more) => uxDxSelect({ sceneId: sc.sceneId, ids: more ? (sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]) : sel.length === 1 && sel[0] === id ? [] : [id] }),
     onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.into = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
@@ -3392,8 +3394,33 @@ function uxDxRender() {
     ...(uxDx.edit ? { onDuplicate: () => { uxDx.edit.setScope(sceneId); uxDx.edit.duplicate([id]); }, onPick: (filter, done) => uxDx.edit.pickPart(filter, done), onArm: uxDxArm, onRecolor: (layer, face, color) => { uxDx.edit.setScope(sceneId); uxDx.edit.recolor(id, layer, face, color); } } : {})
   });
 }
+// the scene's scripts (js/draw-scripts.js lists them; js/script-editor.js, fetched at the first use, writes them)
+const uxScriptCode = () => import(new URL('js/script-editor.js', document.baseURI).href);
+const uxScriptOwn = () => uxDxGame()?.inst.editScenes().find(x => x.path === '@draw') || null;
+let uxScriptMod = null;
+const uxScriptHost = {
+  T, icon: I, menu: uxOpenCtx, toast: (message) => showToast(message, 5000), prompt: (message, value) => showPrompt(message, value),
+  confirm: (message, label) => showConfirm(message, label, true),
+  get es() { return es(); },
+  get key() { return uxDxFileKey(); },
+  info: () => uxDxGame()?.inst.scriptInfo?.() || null,
+  item: uxScriptOwn,
+  line: (name, stack) => (uxScriptMod ? uxScriptMod.errorLine(uxScriptHost.info(), name, stack) : (uxScriptCode().then(m => { uxScriptMod = m; uxDxRender(); }), 0)),
+  run: (op, name) => uxScriptCode().then(m => { uxScriptMod = m; return m.runOp(uxScriptHost, op, name, op === 'jump' ? m.errorLine(uxScriptHost.info(), name, uxScriptHost.info()?.errors.get(name)?.stack) : 0); }),
+  // one undo step of its own; the game takes it at once, and after Apply it plays
+  commit(label, patch, { trust, play }) {
+    const g = uxDxGame(), item = uxScriptOwn();
+    if (!g || !item) return;
+    flushLiveUndoStep();
+    if (trust) g.inst.trustNext();
+    uxDxPut(item.sceneId, patch, label);
+    flushLiveUndoStep();
+    if (play && state.uxTool === 'select') uxSetTool('play');
+  }
+};
+window.addEventListener('tirita:scripts', () => { if (uxDx.mods) uxDxRender(); });
 // with a part chosen, its keys are the tools' own (the shortcuts ask before running: Ctrl+D is not Duplicate paragraph then)
-state.uxPageKeys = e => Boolean(uxDx.edit?.takesKey?.(e));
+state.uxPageKeys = e => Boolean(e.target.closest?.('.sx-panel') || uxDx.edit?.takesKey?.(e)); // typing code: no shortcut
 // the page's own tools: on with the Select tool in a game that runs draw scenes
 function uxDxSync() {
   const g = uxDxGame(), host = g && document.querySelector(g.layer);

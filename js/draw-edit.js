@@ -75,7 +75,7 @@ const ADDS = [
 ];
 const GROUP_ICONS = {
   shapes: 'shapes', bodies: 'weight', joints: 'pin', drives: 'motor', input: 'hand', forces: 'force',
-  sensors: 'sensor', graphics: 'palette', sound: 'volume', structure: 'layers', transforms: 'move'
+  sensors: 'sensor', graphics: 'palette', sound: 'volume', structure: 'layers', transforms: 'move', scripts: 'code'
 };
 const COMPONENT_ICONS = { // the panel's own (js/draw-inspector.js)
   transform: 'move', drawing: 'curve', graphic: 'eye', filled: 'palette', ropeLine: 'brush',

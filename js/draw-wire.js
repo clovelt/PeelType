@@ -24,9 +24,9 @@ export const requiresOf = (name, components) => (DRAW_COMPONENTS[name]?.requires
 export const canAdd = (name, components) => !Object.hasOwn(components, name) && (!DRAW_COMPONENTS[name].needsAny || DRAW_COMPONENTS[name].needsAny.some(n => Object.hasOwn(components, n)));
 export function addComponent(components, name) {
   if (Object.hasOwn(components, name)) return;
-  const needed = [...requiresOf(name, components), ...(DRAW_COMPONENTS[name].brings || [])];
+  const needed = [...requiresOf(name, components), ...(DRAW_COMPONENTS[name]?.brings || [])];
   for (const r of needed) addComponent(components, r);
-  components[name] = drawComponentDefault(name) ?? {};
+  components[name] = drawComponentDefault(name) ?? DRAW_COMPONENTS[name]?.make?.() ?? {}; // make: a script's (js/draw-scripts.js)
 }
 
 /* ---------- the fields ---------- */

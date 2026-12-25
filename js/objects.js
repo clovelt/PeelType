@@ -123,12 +123,19 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     return base;
   }
   async function open() {
-    if (!cfg.source) return;
+    if (!cfg.source) return openOwnScripts();
     loading = true;
     try { base = (await loadDraw(cfg.source, { height: 1000 })).doc; }
     catch (e) { loadError = String(e?.message || e); console.warn('objects: could not open', cfg.source, e); }
     if (!loadError) await openScripts();
     loading = false; W = 0; // build again at the next frame
+  }
+  // the empty page with scripts written on it
+  async function openOwnScripts() {
+    if (!scriptsNow(pageDoc())) return;
+    loading = true;
+    await syncScripts(pageDoc());
+    loading = false; W = 0;
   }
 
   // ── the file's scripts: found, and run only with the person's yes ──
@@ -138,40 +145,79 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
   const started = () => { if (starting) { starting = 0; startMark(null); } };
   window.addEventListener('pagehide', started);
   const changed = () => { if (alive) window.dispatchEvent(new CustomEvent('tirita:scripts')); };
+  let fileFound = null, fileBundle = '', scriptKey = '', scriptVer = 0, trustNext = false;
+  const errors = new Map(); // script name → { message, stack }: what last stopped it, until the scripts change or run again (shown by the editor)
+  function threw(message, e, name) {
+    console.error(message);
+    errors.set(name, { message: e instanceof Error ? e.message : String(e), stack: e?.stack || '' });
+    setTimeout(changed, 0);
+  }
+  function unfit(...said) {
+    console.warn(...said);
+    const m = /^scene script (.*?): (.*)$/.exec(String(said[0]));
+    if (m) errors.set(m[1], { message: m[2], stack: '' });
+  }
   async function openScripts() {
     try {
       const file = await (cfg.source.url ? fetchDrawFile(cfg.source.url) : loadDrawFile(cfg.source.store));
       fileScripts = file?.scripts;
-      const found = scriptsOf(file);
-      if (!found || !alive) return;
-      code = { ...found, hash: await scriptsHash(found) };
+      fileFound = scriptsOf(file);
+      fileBundle = typeof file?.scriptBundle === 'string' ? file.scriptBundle : '';
     } catch (e) { console.warn('scene scripts:', e); return; }
+    await syncScripts(pageDoc());
+  }
+  // the scripts the page has now: those written in the editor (the page's patch), else the file's
+  const patchOf = d => d?.scenes?.[d.root]?.draw?.patch;
+  function scriptsNow(d) {
+    const p = patchOf(d);
+    return p?.scripts ? scriptsOf({ scripts: p.scripts, scriptBundle: p.scriptBundle }) : fileFound;
+  }
+  // when they are not the ones in hand: those stop, and these run if the person has said yes to them
+  async function syncScripts(d) {
+    const found = scriptsNow(d), key = found ? JSON.stringify([found.bundle, found.scripts]) : '';
+    const trusted = trustNext;
+    trustNext = false;
+    if (key === scriptKey) return;
+    scriptKey = key;
+    const mine = ++scriptVer;
+    errors.clear();
+    if (code) { code = null; codeOn = codeBroken = false; started(); bodies.scripts(null); changed(); }
+    if (!found) return;
+    try {
+      const hash = await scriptsHash(found);
+      if (mine !== scriptVer || !alive) return;
+      code = { ...found, hash };
+    } catch (e) { console.warn('scene scripts:', e); return; }
+    if (trusted) setAllowed(code.hash, true); // written here, by the person, just now
     const again = startedBadly(code.hash);
     if (again) { startMark(null); setAllowed(code.hash, false); }
     if (allowedScripts().includes(code.hash)) run(true);
     else {
       // asked once for this code while the page is open; a game mounted while the question is up waits for it
-      const asks = hooks.scriptAsks;
-      if (asks?.has(code.hash)) asks.get(code.hash).then(yes => { if (yes && alive) run(true); });
+      const asks = hooks.scriptAsks, hash = code.hash;
+      if (asks?.has(hash)) asks.get(hash).then(yes => { if (yes && alive && code?.hash === hash) run(true); });
       else ask(again);
     }
     changed();
   }
   function ask(again = false) {
     if (!hooks.ask) return;
+    const hash = code.hash;
     const answer = Promise.resolve(hooks.ask(again ? [ASK_AGAIN, ASK] : ASK, 'Run them', 'Not now')).then(yes => {
-      if (yes === true) setAllowed(code.hash, true);
+      if (yes === true) setAllowed(hash, true);
       return yes === true;
     });
-    hooks.scriptAsks?.set(code.hash, answer);
-    answer.then(yes => { if (yes && alive) run(true); });
+    hooks.scriptAsks?.set(hash, answer);
+    answer.then(yes => { if (yes && alive && code?.hash === hash) run(true); });
   }
   // the scene starts over, with the scripts or without them
   function run(on) {
     codeOn = on; codeBroken = false; acc = 0;
     started();
     if (on) { starting = 1; startMark(code.hash); }
-    bodies.scripts(on ? () => compileScripts(code).then(program => { codeBroken = !program; changed(); return program; }) : null);
+    errors.clear();
+    const running = code;
+    bodies.scripts(on ? () => { return compileScripts(running, { log: threw, warn: unfit }).then(program => { codeBroken = !program; changed(); return program; }); } : null);
     changed();
   }
   // the files the page's scenes name, read from the store before it builds (once each)
@@ -315,7 +361,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     destroy,
     restart: () => { built = false; W = 0; resize(); },
     // the editor's edits, live: the page builds again with them (the settings are saved by the editor itself)
-    setWorld(world) { cfg.world = world && typeof world === 'object' ? world : null; built = false; W = 0; resize(); },
+    setWorld(world) { cfg.world = world && typeof world === 'object' ? world : null; built = false; W = 0; resize(); if (!loading) syncScripts(doc || pageDoc()); },
     world: () => cfg.world,
     setInk(v) { ink = v || ink; },
     // for the editor's handles: where the page is on screen (x = ox + sketch x · k) and its document
@@ -337,6 +383,16 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     bodies: () => bodies,
     // for the panel: null when the file holds no code; allow asks the question, stop also forgets the yes
     scripts: () => (code ? { on: codeOn, broken: codeBroken } : null),
+    // for the Scripts list and the code field: every script of the page, its built module, whether what is here has
+    // the person's yes, and what stopped while running. null until the page's file has been read.
+    scriptInfo: () => {
+      if (loading || loadError) return null;
+      const p = patchOf(doc);
+      return { scripts: (p?.scripts ?? fileScripts) || {}, bundle: p?.scripts ? p.scriptBundle : fileBundle, errors, on: codeOn,
+        trusted: !scriptsNow(doc) || Boolean(code && allowedScripts().includes(code.hash)), fileHas: Boolean(fileScripts && Object.keys(fileScripts).length) };
+    },
+    // the next change of scripts was written here by the person: that is their yes to it
+    trustNext: () => { trustNext = true; },
     allowScripts: () => { if (code && !codeOn) ask(); },
     stopScripts: () => { if (!code) return; setAllowed(code.hash, false); hooks.scriptAsks?.set(code.hash, Promise.resolve(false)); run(false); },
     // for saving a copy as a file (js/draw-export.js): the page's own scene as it is edited, and its canvas.

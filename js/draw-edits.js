@@ -1,5 +1,6 @@
 // draw-edits.js — the editor's changes to a draw scene (docs/prefabs-schema.md §9), kept beside it:
 //   draw.patch = { entities: { id: { id, components } }, removed: [id, …], settings: { … },
+//                  scripts: { name: entry }, scriptBundle,  (all of the scene's scripts, when changed: §9)
 //                  assets: { id: asset }, removedAssets: [id, …],
 //                  scenes: { sceneId: { new, name, entities, removed, exposed } }, unfold: true }
 // `scenes` holds what changed in the document's other scenes (a scene inside a scene), and whole new ones.
@@ -40,6 +41,8 @@ export function readPatch(patch) {
   };
   if (isObj(patch?.scenes) && Object.keys(patch.scenes).length) out.scenes = patch.scenes;
   if (patch?.unfold) out.unfold = true;
+  // the scene's scripts, when the editor changed them: all of them and their bundle, in place of the file's
+  if (isObj(patch?.scripts)) { out.scripts = patch.scripts; out.scriptBundle = typeof patch.scriptBundle === 'string' ? patch.scriptBundle : ''; }
   return out;
 }
 // one scene of the patch's `scenes`, readable whether it is there or not
@@ -65,6 +68,7 @@ export function trimPatch(patch) {
   if (p.removedAssets.length) out.removedAssets = p.removedAssets;
   if (p.scenes) out.scenes = p.scenes;
   if (p.unfold && Object.keys(out).length) out.unfold = true;
+  if (p.scripts) { out.scripts = p.scripts; out.scriptBundle = p.scriptBundle; }
   return Object.keys(out).length ? out : null;
 }
 
@@ -74,6 +78,7 @@ export function trimPatch(patch) {
 export function applyDrawPatch(fileEntities, fileSettings, patch, fileAssets, doc) {
   const p = readPatch(patch), unfold = Boolean(doc && (p.unfold || p.scenes));
   const settings = { ...(fileSettings || {}), ...p.settings }, assets = applyAssets(fileAssets, p);
+  const scripts = p.scripts ?? doc?.scripts;
   const over = (ents, own, mine) => {
     const gone = new Set(own.removed), out = {};
     for (const [id, e] of Object.entries(ents || {})) if (!gone.has(id)) out[id] = e;
@@ -82,7 +87,7 @@ export function applyDrawPatch(fileEntities, fileSettings, patch, fileAssets, do
   };
   if (!unfold) {
     const ents = over(fileEntities, p, () => true);
-    const run = Object.keys(p.entities).length || p.removed.length ? tidyDrawEntities(ents) : ents;
+    const run = Object.keys(p.entities).length || p.removed.length || p.scripts ? tidyDrawEntities(ents, scripts) : ents;
     return { entities: run, settings, assets, ...(doc ? { scenes: { ...doc.scenes, [doc.root]: { ...doc.scenes[doc.root], entities: run } } } : {}) };
   }
   // the copies are made again from the scenes as they are now, by his loader
@@ -96,14 +101,14 @@ export function applyDrawPatch(fileEntities, fileSettings, patch, fileAssets, do
     if (exposed.length) sc.exposed = [...new Set(exposed)].filter(id => ents[id]);
     scenes[sid] = sc;
   }
-  const made = upgradeDrawDoc({ version: DRAW_VERSION, root: doc.root, scenes, ...(doc.scripts ? { scripts: doc.scripts } : {}) }).scenes;
+  const made = upgradeDrawDoc({ version: DRAW_VERSION, root: doc.root, scenes, ...(scripts ? { scripts: structuredClone(scripts) } : {}) }).scenes;
   // a copy's part that was edited or deleted on its own (a patch from before scenes could be entered)
   let entities = made[doc.root].entities;
   const gone = p.removed.filter(isMemberId), edits = Object.entries(p.entities).filter(([id, e]) => isMemberId(id) && isObj(e?.components));
   if (gone.length || edits.length) {
     for (const id of gone) delete entities[id];
     for (const [id, e] of edits) entities[id] = { ...e, id };
-    entities = tidyDrawEntities(entities);
+    entities = tidyDrawEntities(entities, scripts);
     made[doc.root] = { ...made[doc.root], entities };
   }
   return { entities, settings, assets, scenes: made };

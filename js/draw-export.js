@@ -67,7 +67,7 @@ export async function sceneDocument(own, { lang = 'en' } = {}) {
   if (source) file = upgradeDrawDoc(source.url ? await fetchDrawFile(source.url) : await loadDrawFile(source.store));
   const draw = structuredClone({ root: run.draw.root, scenes: run.draw.scenes, settings: run.draw.settings || {}, assets: run.assets || {} });
   const root = draw.scenes[draw.root];
-  if (!file) { root.entities = tidyDrawEntities(root.entities || {}); root.exposed = root.exposed || []; }
+  if (!file) { root.entities = tidyDrawEntities(root.entities || {}, run.patch?.scripts); root.exposed = root.exposed || []; }
   const doc = {
     id: file?.id || `doc-${crypto.randomUUID?.() || Date.now().toString(36)}`,
     name: file?.name || own.name?.[lang] || own.name?.en || 'Scene',
@@ -79,6 +79,12 @@ export async function sceneDocument(own, { lang = 'en' } = {}) {
   };
   for (const key of CARRIED) if (file?.[key] !== undefined) doc[key] = file[key];
   doc.settings = draw.settings;
+  // scripts written or changed in the editor take the place of the file's
+  const written = run.patch?.scripts;
+  if (written) {
+    if (Object.keys(written).length) Object.assign(doc, { scripts: written, scriptBundle: run.patch.scriptBundle });
+    else { delete doc.scripts; delete doc.scriptBundle; }
+  }
   // his two lists of sounds follow the assets: those added here are in them, those removed are not
   for (const [kind, key] of [['sound', 'sounds'], ['audioEvent', 'audioEvents']]) {
     const gone = new Set(run.patch?.removedAssets || []), had = (doc[key] || []).filter(id => !gone.has(id));

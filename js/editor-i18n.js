@@ -3052,6 +3052,69 @@ How pressure (or speed) turns into width: evenly, slowly at first, slowly at the
 Easing of pressure ⟶ Curva de la presión
 Pressure from the pen ⟶ Presión del lápiz
 On: a pen’s own pressure sets the width. Off, and always with a mouse or a finger: speed does. ⟶ Activado: la presión del lápiz marca el grosor. Desactivado, y siempre con ratón o dedo: la marca la velocidad.
+Scripts ⟶ Scripts
+Add script ⟶ Añadir script
+Edit code ⟶ Editar el código
+Rename script ⟶ Renombrar script
+Duplicate script ⟶ Duplicar script
+Delete script ⟶ Borrar script
+Apply script ⟶ Aplicar script
+Apply ⟶ Aplicar
+Go to the line ⟶ Ir a la línea
+Line {n} ⟶ Línea {n}
+not applied ⟶ sin aplicar
+Script code ⟶ Código del script
+A value of this script. ⟶ Un valor de este script.
+A script of this scene. ⟶ Un script de esta escena.
+The wire names this button or sensor for the script. ⟶ El cable le dice al script qué botón o sensor es.
+Edit this script’s code. Right-click for more. ⟶ Editar el código de este script. Clic derecho para más.
+Opens its code. ⟶ Abre su código.
+Gives it another name, here and on the parts that use it. ⟶ Le da otro nombre, aquí y en las piezas que lo usan.
+Makes another script with the same code. ⟶ Hace otro script con el mismo código.
+Deletes it, and takes it off the parts that use it. ⟶ Lo borra, y lo quita de las piezas que lo usan.
+Opens the code at the line that stopped. ⟶ Abre el código en la línea que se paró.
+Code that runs with this scene. A script put on a part gives it something of its own to do. ⟶ Código que se ejecuta con esta escena. Un script puesto en una pieza le da algo propio que hacer.
+Writes a new script that turns its part, ready to change. ⟶ Escribe un script nuevo que hace girar su pieza, listo para cambiarlo.
+These scripts are not running: you have not said yes to them. ⟶ Estos scripts no se están ejecutando: no les has dado permiso.
+Drag to move. The corner below changes the size. ⟶ Arrastra para mover. La esquina de abajo cambia el tamaño.
+Checks the code, keeps it in the scene and starts the scene again with it (Ctrl or Cmd + Enter). ⟶ Comprueba el código, lo guarda en la escena y vuelve a empezarla con él (Ctrl o Cmd + Intro).
+Close the code (Esc). ⟶ Cerrar el código (Esc).
+This script was built elsewhere: what runs is its built code. Applying replaces it with what is written here. ⟶ Este script se montó en otro sitio: lo que se ejecuta es su código ya montado. Al aplicar, lo sustituye lo que escribas aquí.
+Your changes that were not applied are back. ⟶ Han vuelto tus cambios sin aplicar.
+This script has changes that are not applied. Discard them? ⟶ Este script tiene cambios sin aplicar. ¿Descartarlos?
+A new name for the script “{n}”: ⟶ Nuevo nombre para el script «{n}»:
+1 part uses the script “{n}”. Delete it? It comes off that part. ⟶ 1 pieza usa el script «{n}». ¿Borrarlo? Se le quitará a esa pieza.
+{c} parts use the script “{n}”. Delete it? It comes off those parts. ⟶ {c} piezas usan el script «{n}». ¿Borrarlo? Se les quitará a esas piezas.
+The script “{n}” needs this one: change that first. ⟶ El script «{n}» necesita este: cambia eso primero.
+That script is not in the scene any more. ⟶ Ese script ya no está en la escena.
+The scene is not ready: try again. ⟶ La escena aún no está lista: prueba otra vez.
+Imports cannot be used in a script. ⟶ En un script no se puede usar import.
+The script must export one object: export default { … }. ⟶ El script tiene que exportar un objeto: export default { … }.
+Only one export: export default { … }. ⟶ Solo puede haber un export: export default { … }.
+The code cannot be read here: {m} ⟶ El código no se puede leer aquí: {m}
+The script stopped while being read: {m} ⟶ El script se paró al leerlo: {m}
+The name must be written as plain text: name: 'spin'. ⟶ El nombre tiene que estar escrito como texto: name: 'spin'.
+A name can hold letters, numbers, spaces, _ and -, and begins with a letter. ⟶ Un nombre puede llevar letras, números, espacios, _ y -, y empieza por una letra.
+Another script already has the name “{n}”. ⟶ Otro script ya se llama «{n}».
+“{n}” is a built-in component: choose another name. ⟶ «{n}» es un componente propio del editor: elige otro nombre.
+{k} must be a function. ⟶ {k} tiene que ser una función.
+systems must be a list of passes, each with a run. ⟶ systems tiene que ser una lista de pasadas, cada una con su run.
+impacts must be true or false. ⟶ impacts tiene que ser true o false.
+{k} must be a list of names. ⟶ {k} tiene que ser una lista de nombres.
+requires names “{n}”, which is not a component. ⟶ requires nombra «{n}», que no es un componente.
+props must be a group of fields: { … }. ⟶ props tiene que ser un grupo de campos: { … }.
+kinds must be a group: { field: 'kind' }. ⟶ kinds tiene que ser un grupo: { campo: 'tipo' }.
+kinds names “{f}”, which is not a field. ⟶ kinds nombra «{f}», que no es un campo.
+The starting value of “{f}” is not a number that can be kept. ⟶ El valor inicial de «{f}» no es un número que se pueda guardar.
+The list “{f}” is empty: say its kind in kinds. ⟶ La lista «{f}» está vacía: di su tipo en kinds.
+The field “{f}” has no starting value: say its kind in kinds. ⟶ El campo «{f}» no tiene valor inicial: di su tipo en kinds.
+There is no field kind “{k}”. The kinds are: {all}, and lists. ⟶ No hay un tipo de campo «{k}». Los tipos son: {all}, y las listas.
+The starting value of “{f}” does not fit the kind “{k}”. ⟶ El valor inicial de «{f}» no encaja con el tipo «{k}».
+The items of the list “{f}” are not all of one kind. ⟶ Los elementos de la lista «{f}» no son todos del mismo tipo.
+A field name cannot hold “.” or “[”. ⟶ El nombre de un campo no puede llevar «.» ni «[».
+These scripts cannot run together: {m} ⟶ Estos scripts no pueden ejecutarse juntos: {m}
+The script “{n}” cannot be read. ⟶ El script «{n}» no se puede leer.
+The built code this file came with cannot be read, so it cannot be kept beside yours. Delete the file’s scripts first. ⟶ El código montado que traía este archivo no se puede leer, así que no puede quedarse junto al tuyo. Borra antes los scripts del archivo.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

@@ -49,6 +49,7 @@ const TICK = 120;
 // collision categories (bits) in the letter world
 const LETTER = 2, BODY = 4, DROP = 8, SHELL = 16, HARD = 32, STRIP = 64;
 const SOLID = 128; // what the bodies are to letters and solid links
+const FILM = 256;  // the packet's outline, for the bodies only: its own tear band lies on it and passes it, as it always did
 
 // The texts, when the config has none (sized for the layout: spaghetti ≤ ~32 letters, the strip ~16,
 // the surface ~50, a knob step ~14 repeated round the ring).
@@ -511,7 +512,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     world = createLetterWorld({ gravity: 0.15 * cfg.gravity * k, damping: 0.97, substeps: phone ? 6 : 8, maxSpeed: F * 3, bounds: { x0: 0, x1: W, y1: H } });
     wallR = cfg.lineWidth * k / 2 + 0.5;
     // (220 px a metre with the drawing 1 px a sketch unit: 9.81 m/s² is then this world's fall)
-    solids = sceneSolids().createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID }); things = []; groups = []; pins = []; calm = null; calmT = 0;
+    solids = sceneSolids().createSceneSolids(world, { pxPerMetre: 0.15 * k * TICK * TICK / 9.81, dt: 1 / TICK, bodyCat: SOLID | FILM }); things = []; groups = []; pins = []; calm = null; calmT = 0;
     const r = resolveWorld(doc, { layout: layoutName, lang }); ents = new Map(r.entities.map(e => [e.path, e])); conns = r.connections; if (r.errors.length) console.warn('pasta world:', r.errors);
     // the counters: floors across the whole screen (the upright phone has three)
     for (const e of r.entities) if (e.components.floor) world.floor(Pm(e.m, 0, 0).y);
@@ -582,7 +583,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     const mk = us => us.map((u, j) => ({ u, nodes: Array.from({ length: R + 1 }, (_, r) => node(u, r * rowStep, j)) }));
     const left = mk(colsAt(0, ripU - gap / 2, F * 1.6)), right = mk(colsAt(ripU + gap / 2, PL, F * 1.8));
     pk.left = left; pk.right = right; pk.film = [...left, ...right].flatMap(c => c.nodes);
-    const edge = { cat: SHELL | SOLID, r: F * 0.06, owner: pk };
+    const edge = { cat: SHELL | FILM, r: F * 0.06, owner: pk };
     const lk = (a, b, o = {}) => { const l = world.link(a, b, { k: M.stiffness, ...o }); pk.links.push(l); return l; };
     const film = (cols, zigAt) => {
       for (let j = 0; j < cols.length; j++) for (let r = 0; r <= R; r++) {

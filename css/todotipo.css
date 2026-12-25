@@ -16,3 +16,12 @@ body { font: 15px/1.3 var(--tt-ui); color: var(--tt-ink); -webkit-tap-highlight-
 .tt-stage .tt-scroll { position: absolute; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; outline: none; }
 .tt-stage .tt-scroll[hidden] { display: none; }
 .tt-stage .tt-more { width: 1px; }
+/* …with no scrollbar to show for it */
+.tt-stage .tt-scroll.tt-bare { scrollbar-width: none; overscroll-behavior: contain; }
+.tt-stage .tt-scroll.tt-bare::-webkit-scrollbar { display: none; }
+/* a spot: a round place of the page that is pressed as a button is (a part's ttSpot). Nothing of it shows but
+   the ring the keys put on it, in the colour of its text */
+.tt-stage .tt-spot { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tt-stage .tt-spot[hidden] { display: none; }
+.tt-stage .tt-spot:focus { outline: none; }
+.tt-stage .tt-spot:focus-visible { outline: 2px dashed currentColor; }

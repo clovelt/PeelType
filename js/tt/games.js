@@ -208,10 +208,183 @@ function casa(measure) {
   ]);
 }
 
+// ── ¿Qué hace un chicle dando la vuelta a un árbol? ──
+// A tree drawn with letters, a turn of it tall for every year since 1960 (sixty-six at least), and a piece of
+// gum at its foot. Pressed, the gum goes once round the trunk and four lines up, leaving its trail; pressed
+// while it turns, the turn is kept for after. The page follows it up. At the top: the title, a run of notes,
+// and the whole tree to scroll up and down. Wind, leaves and a bird now and then; at night the page is black.
+const MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace';
+const TONOS = {
+  b1: '#43342a', b2: '#6a5140', b3: '#8c6c54', o1: '#9c4f1c', o2: '#c96f24', o3: '#e39545', o4: '#efb877',
+  l1: '#244c33', l2: '#3a6b3a', l3: '#5c8a36', l4: '#8aab45', h1: '#138a1e', h2: '#22b52a', h3: '#5cc92e',
+  g: { color: '#e0338a', weight: 700 }, a: { color: '#6b5a1e', weight: 700 }, s: '#f09bc6', t: { weight: 700 }
+};
+const NOCHE = {
+  b1: '#8f7462', b2: '#ab8a72', b3: '#c8a488', o1: '#c4712f', o2: '#e08a3a', o3: '#f2a956', o4: '#ffd092',
+  l1: '#3f7d55', l2: '#559a52', l3: '#7db348', l4: '#abd062', h1: '#1f8f2c', h2: '#2fbf37', h3: '#72dd3c',
+  g: '#ff5fae', a: '#c4ab4e', s: '#a34a78'
+};
+// The tree, layer by layer (js/tt/char-art.js): the trunk, rough below and smooth above; dry twigs; its foot;
+// the crown, placed by eye (x from the middle, y from the top of the trunk): pads of leaves, the tufts at the
+// ends of the two long branches (drawn in on a narrow screen), twigs, six more lines of trunk, the two long
+// branches, the two thick ones; three lines of grass; the question.
+const HOJAS = { chars: '#*"%^&*#', tones: ['l1', 'l2', 'l3', 'l4'] }, RAMA = { tones: { lit: 'o3', mid: 'o2', shade: 'o1' } }, ESTRECHO = { keep: 8, full: 45, least: 2.5 };
+const CORTEZA = { half: 4, turn: [0.35, 0.4],
+  rough: { chars: [[0.3, '|'], [0.45, ';'], [0.57, ':'], [0.67, '#'], [0.74, '('], [0.81, ')'], [0.87, '=']], tones: [[0.25, 'b1'], [0.7, 'b2'], [null, 'b3']], rim: 'b1', nick: 0.12 },
+  smooth: { chars: [[0.2, '|'], [0.25, ':'], [0.29, '.']], tones: [[-1, 'o4'], [2, 'o3'], [null, 'o2']], rim: 'o1' } };
+const HIERBA = ['h1', 'h2', 'h3'];
+const ARBOL = { below: 9, tall: 264, above: 43, tones: TONOS, palettes: { noche: NOCHE }, palette: '', layers: [
+  { type: 'bark', ...CORTEZA, lines: 'tall' },
+  { type: 'stubs', half: 4, every: 7, on: 3, from: 0.5, stop: 2, long: 0.6, left: ['`-.', '`-.__'], right: [".-'", "__.-'"], tone: 'b2' },
+  { type: 'words', row: 0, col: -6, text: '_/', tone: 'b1' }, { type: 'words', row: 0, col: 5, text: '\\_', tone: 'b1' },
+  { type: 'clump', at: 'tall', ...HOJAS, pads: [[2, 35, 8, 3.4], [-7, 32.5, 7, 2.8], [11, 33, 7, 3], [-15, 31, 7, 3], [16, 29, 7, 3.2], [-7, 27, 5.5, 2.4], [6, 28.5, 5, 2], [-17, 22, 6.5, 2.8], [-11, 24.5, 5, 2], [17, 24.5, 6, 2.4], [9, 22, 4, 1.8], [-4, 20, 3.5, 1.6], [-13, 15.5, 5, 2], [14, 13, 5.5, 2.2], [-9, 6, 5, 2], [11, 5, 5, 2], [12, -2, 3.5, 1.6], [-12, -3, 3.5, 1.5]] },
+  { type: 'clump', at: 'tall', ...HOJAS, narrow: ESTRECHO, pads: [[-39, 18.3, 4.5, 1.8], [-33, 16.5, 3.5, 1.4], [-27, 14, 4, 1.6], [41, 23.8, 4.5, 1.8], [33, 22.5, 3.5, 1.5], [24, 21.8, 4, 1.7]] },
+  { type: 'limb', at: 'tall', ...RAMA, paths: [[[4, 21], [2, 25], [3, 28], [0, 31], [2, 35]], [[-12, 18], [-11, 16], [-13, 15]], [[5, 11], [10, 11], [14, 13]], [[-8, 26], [-6, 27]], [[3, 16], [0, 18], [-4, 20]], [[-3, 7], [-6, 6], [-9, 6]], [[3, 6], [7, 4], [11, 5]], [[4, -5], [8, -3], [12, -2]], [[-4, -6], [-8, -4], [-12, -3]]] },
+  { type: 'bark', at: 'tall', ...CORTEZA, lines: 6 },
+  { type: 'limb', at: 'tall', ...RAMA, narrow: ESTRECHO, paths: [[[-4, 7, 3], [-11, 10.6, 2], [-16, 11, 2], [-23, 11.5, 2], [-28, 12.3, 1], [-35, 13.2, 1], [-31, 14.6, 1], [-36, 15.2, 1], [-40, 17, 1]], [[4, 9, 3], [7, 14, 2], [12, 16.5, 2], [17, 18, 2], [22, 20, 2], [29, 20, 1], [32, 21, 1], [38, 21.3, 1], [42, 22.5, 1]]] },
+  { type: 'limb', at: 'tall', ...RAMA, paths: [[[-2.5, 5, 4], [-3, 10, 3], [-6, 15, 3], [-12, 18, 3], [-16, 20.5, 2], [-13, 22, 2], [-9, 23.5, 2], [-8, 26, 2], [-10, 29, 1], [-15, 31, 1]], [[2.5, 5, 4], [5, 11, 3], [3, 16, 3], [4, 22, 3], [7, 24, 2], [12, 25.5, 2], [15, 27, 2], [14, 29.5, 1], [10, 32, 1]]] },
+  { type: 'strip', row: 0, chars: ",'\"vw", tones: HIERBA, share: 0.55, gap: 6, seeds: [2, 5, 8] },
+  { type: 'strip', row: -1, chars: 'wWvV"w', tones: HIERBA, seeds: [null, -1, 10] },
+  { type: 'strip', row: -2, chars: '",\'.v"', tones: HIERBA, share: 0.6, seeds: [4, -2, 9] },
+  { type: 'words', row: -4, text: '¿QUÉ HACE UN CHICLE DANDO LA', tone: 't', tints: [['CHICLE', 'g']] },
+  { type: 'words', row: -5, text: 'VUELTA A UN ÁRBOL?', tone: 't', tints: [['ÁRBOL', 'a']] }
+] };
+
+function vuelta(measure) {
+  const V = (name, value) => B('var', { name, op: 'set', value }), mas = (name, value = 1) => B('var', { name, op: 'add', value });
+  const say = name => B('send', { name }), hear = (name, ...blocks) => when({ type: 'message', name }, ...blocks);
+  // prog: the turns it has gone, the one under way counted by what is done of it. camara: the lowest line of
+  // the tree that shows, eased; sincam: it has none yet (the page has just started, or the screen has changed).
+  let doc = withVars(withTitle(newGame(), '¿Qué hace un chicle dando la vuelta a un árbol?'), { vueltas: 66, hechas: 0, prog: 0, girando: 0, cola: 0, t0: 0, dur: 0.62, camara: 0, sincam: 1, libre: 0, noche: false, ene: -10 });
+  doc = withPageLook(doc, 'p1', { bg: '#ffffff', ink: '#222222', fit: 'px' });
+  doc = put(doc, 'p1', measure, [
+    ['arbol', {
+      ...textPart({ size: 22 * PX, font: MONO, leading: 1.15, hang: 'top', cols: 49, rows: 36, first: -7, seen: 1, art: ARBOL }),
+      ttDoes: [{ type: 'coil', at: 'prog', radius: 7, rise: 4, half: 4, step: 48, head: '(@)', headTone: 'g', front: '~', frontTone: 'g', back: '.', backTone: 's' }]
+    }],
+    // the gum is pressed as a button is: a round place 72 px across that goes with it
+    ['chicle', { ...textPart({ text: '', color: [0xe0 / 255, 0x33 / 255, 0x8a / 255, 1] }), ttSpot: { r: 36 * PX, label: 'Chicle: dar una vuelta' } }, [
+      when('tap', B('if', { test: 'hechas < vueltas', do: [B('if', { test: 'girando',
+        do: [V('cola', 'min(cola + 1, vueltas - hechas - 1)')],
+        else: [V('t0', 'redondear(tiempo * 60)'), V('girando', 1), say('chicle')] })] }))
+    ]]
+  ]);
+  return withPageRules(doc, 'p1', [
+    // a turn a year; a turn takes 0.62 s (0.18 for whoever has asked for less motion); night by the clock: about
+    // when the sun rises and sets in Spain, month by month; and the air: wind, and leaves over it
+    when('start',
+      V('vueltas', 'max(66, año - 1960)'),
+      B('set', { prop: 'tall', target: 'arbol', value: 'vueltas * 4' }),
+      V('dur', 'si(calma, 0.18, 0.62)'),
+      V('noche', 'hora < palabra("8.6 8.2 7.5 7.6 7 6.8 7 7.4 7.9 8.3 7.8 8.5", mes) o hora >= palabra("18.2 18.8 19.6 20.8 21.3 21.8 21.7 21.2 20.3 19.3 18 17.9", mes)'),
+      B('if', { test: 'noche', do: [say('luz')] }),
+      B('breath', { as: 'viento', kind: 'low', hz: 420, q: 0.5, vol: '0.07 / 0.4', sway: '0.035 / 0.4', swayHz: 0.09, drift: 160, driftHz: 0.06 }),
+      B('breath', { as: 'hojas', kind: 'band', hz: 4200, q: 0.7, vol: '0.012 / 0.4', sway: '0.009 / 0.4', swayHz: 0.17 })),
+    // a bird, now and then: two to five quick notes that climb, once the page can be heard
+    when('start', B('wait', { s: 0.7 }), B('repeat', { times: 0, do: [
+      B('if', { test: 'suena', do: [
+        V('trino', '2200 + suerte() * 1600'), V('notas', 'suelo(2 + suerte() * 4)'), V('fuerza', 'azar(0.015, 0.045)'), V('nota', 0),
+        B('repeat', { times: 'notas', do: [
+          V('f0', 'trino * azar(0.9, 1.1)'), V('f1', 'trino * azar(1.15, 1.5)'), V('dura', 'azar(0.06, 0.11)'),
+          B('tone', { hz: 'f0', to: 'f1', s: 'dura', vol: 'fuerza / 0.4', fade: 'pluck', after: 'nota * 0.13' }), mas('nota')] })] }),
+      B('wait', { s: '(1500 + suerte() * 4500) / 1000' })] })),
+    // The page's own measures, in px. Letters as big as let 49 of them into the screen less 16 px on each side
+    // (9 to 22 px); as many columns as fit, 49 to 93, an odd number; lines 1.15 letters apart; as many lines as
+    // the screen holds, and one more if the last is cut. Once the tree is let loose, the page stays on the same line.
+    when('screen',
+      B('if', { test: 'libre', do: [V('fila', 'desplazamiento * 100 / linea')] }),
+      V('hueco', 'redondear(ancho * 100) - 32'),
+      V('letra', 'entre(hueco / (49 * 0.62), 9, 22)'),
+      B('set', { prop: 'size', target: 'arbol', value: 'letra / 100' }),
+      V('celda', `medir("arbol", "${'M'.repeat(49)}") * 100 / 49`),
+      V('columnas', 'entre(suelo(hueco / celda), 49, 93)'),
+      V('columnas', 'columnas - si(columnas % 2 == 0, 1, 0)'),
+      B('set', { prop: 'cols', target: 'arbol', value: 'columnas' }),
+      B('set', { prop: 'y', target: 'arbol', value: 'alto / 2' }),
+      V('linea', 'letra * 1.15'),
+      V('filas', 'techo(redondear(alto * 100) / linea)'),
+      V('sincam', 1),
+      B('if', { test: 'libre', do: [B('paper', { prop: 'long', value: 'de("arbol", "altura")' }), B('paper', { prop: 'at', value: 'fila * linea / 100' })] }),
+      B('if', { test: 'tiempo == 0', do: [say('mirar')] })),
+    // sixty times a second: the turn under way goes on, and when it is done the next one kept starts; at the
+    // last one the gum is gone, the title is written over the tree and the notes sound
+    when({ type: 'timer', every: 1 / 60 },
+      B('if', { test: 'girando', do: [
+        V('t', 'entre((redondear(tiempo * 60) - t0) / (dur * 60), 0, 1)'),
+        V('prog', 'hechas + t'),
+        B('if', { test: 't >= 1', do: [
+          mas('hechas'), V('prog', 'hechas'), V('girando', 0),
+          B('if', { test: 'hechas == vueltas', do: [B('hide', { target: 'chicle' }), B('letters', { target: 'arbol', text: 'LA VUELTA CHICLISTA', row: 'vueltas * 4 + 41', tone: 'g' }), say('remate')] }),
+          B('if', { test: 'cola > 0 y hechas < vueltas', do: [mas('cola', -1), V('t0', 'redondear(tiempo * 60)'), V('girando', 1), say('chicle')] })] })] }),
+      say('mirar')),
+    // Where the page looks: at the start, so that the whole question reads at the bottom; then with the gum a
+    // little over a third of the way up the screen; at the end, the title at the top. It gets there a little at
+    // a time (at once for whoever has asked for less motion). The tree shows from that line up, the gum's
+    // button goes where the gum is, and when the page has got to the top the whole tree is let loose to scroll.
+    hear('mirar',
+      V('visible', 'redondear(alto * 100) / linea'),
+      V('meta', 'si(hechas == vueltas y no girando, vueltas * 4 + 44 - filas, max(-6 - (filas - visible), prog * 4 - visible * 0.38 - (filas - visible)))'),
+      V('camara', 'si(sincam o calma, meta, camara + (meta - camara) * 0.12)'),
+      V('sincam', 0),
+      B('if', { test: 'abs(meta - camara) < 0.05', do: [V('camara', 'meta')] }),
+      B('if', { test: 'no libre', do: [
+        B('set', { prop: 'first', target: 'arbol', value: 'suelo(camara)' }),
+        B('set', { prop: 'rows', target: 'arbol', value: 'filas' }),
+        V('columna', '(columnas - 1) / 2 + redondear(7 * sen(prog * 360))'),
+        V('piso', 'redondear(prog * 4)'),
+        B('set', { prop: 'x', target: 'chicle', value: '(16 + (hueco - celda * columnas) / 2 + (columna + 0.5) * celda) / 100 - ancho / 2' }),
+        B('set', { prop: 'y', target: 'chicle', value: 'alto / 2 - (filas - 1 - (piso - suelo(camara)) + 0.5) * linea / 100' }),
+        B('if', { test: 'hechas == vueltas y no girando y camara == meta', do: [
+          V('libre', 1),
+          B('set', { prop: 'rows', target: 'arbol', value: 0 }),
+          B('paper', { prop: 'scroll', value: 'bare' }),
+          B('paper', { prop: 'long', value: 'de("arbol", "altura")' }),
+          B('paper', { prop: 'cursor', value: 'updown' })] })] })),
+    // the gum: a sticky "ñac" and a pop, a little higher every turn; a smack; and while it turns, the stretch
+    // (rough, trembling more and more, from very low to tight) and the air it moves
+    hear('chicle',
+      V('sube', '1 + hechas / vueltas * 0.6'),
+      B('tone', { hz: '170 * sube', to: '90 * sube', s: 0.09, vol: '0.25 / 0.4', fade: 'pluck' }),
+      B('tone', { hz: '260 * sube', to: '900 * sube', s: 0.07, vol: '0.3 / 0.4', fade: 'pluck', after: 0.08 }),
+      B('hiss', { kind: 'band', hz: 1500, q: 2, s: 0.05, vol: '0.18 / 0.4', fade: 'drop', after: 0.14 }),
+      V('esfuerzo', 'hechas / (vueltas - 1)'),
+      V('tira', '0.34 * potencia(2, esfuerzo * 2.3)'),
+      B('tone', { wave: 'sawtooth', hz: '190 * tira', via: '520 * tira', viaAt: 0.8, to: '420 * tira', s: 'dur', vol: '0.11 / 0.4', fade: 'swell', peak: 0.6, tremble: '8 + esfuerzo * 7', trembleBy: '10 + esfuerzo * 22', muffle: '500 + 2200 * esfuerzo', after: 0.12 }),
+      B('hiss', { kind: 'band', q: 3, hz: '350 * tira', via: '1500 * tira', viaAt: 0.55, to: '400 * tira', s: 'dur', vol: '0.22 / 0.4', fade: 'swell', peak: 0.5, after: 0.12 })),
+    // the end: a run of notes made of the gum's own pop, another every time. A chord and a note to start from,
+    // taken at random; the chord over three octaves; in one of four orders (up; in zigzag; down and up; any old
+    // how); it always ends at the top
+    hear('remate',
+      V('acorde', 'elegir("0 4 7", "0 4 7 11", "0 4 7 9", "0 2 4 7", "0 5 7 10")'),
+      V('tono', '440 * potencia(2, elegir(-7, -5, -2, 0, 2, 3) / 12)'),
+      V('escalera', '""'), V('octava', 0),
+      B('repeat', { times: 3, do: [V('j', 1), B('repeat', { times: 'palabras(acorde)', do: [V('escalera', 'juntar(escalera, palabra(acorde, j) + 12 * octava)'), mas('j')] }), mas('octava')] }),
+      V('modo', 'elegir(1, 2, 3, 4)'),
+      V('orden', 'escalera'),
+      B('if', { test: 'modo == 2', do: [V('orden', '""'), V('j', 1), B('repeat', { times: 'palabras(escalera)', do: [
+        V('orden', 'juntar(orden, palabra(escalera, si(j % 2 == 1, si(j < palabras(escalera), j + 1, j), j - 1)))'), mas('j')] })] }),
+      B('if', { test: 'modo == 3', do: [V('orden', 'juntar(alreves(trozo(escalera, 1, 5)), trozo(escalera, 2, palabras(escalera)))')] }),
+      B('if', { test: 'modo == 4', do: [V('orden', 'barajar(escalera)')] }),
+      V('orden', 'juntar(orden, 36)'), V('cuando', 0.15), V('j', 1),
+      B('repeat', { times: 'palabras(orden)', do: [
+        V('f', 'tono * potencia(2, palabra(orden, j) / 12)'),
+        B('tone', { hz: 'f * 0.29', to: 'f', s: 0.11, vol: '0.3 / 0.4', fade: 'pluck', after: 'cuando' }),
+        mas('cuando', 'elegir(0.09, 0.11, 0.11, 0.16)'), mas('j')] })),
+    // to try the night: ñ and then, within two seconds, 9
+    when({ type: 'key' }, B('if', { test: 'tecla == "ñ"', do: [V('ene', 'tiempo')], else: [
+      B('if', { test: 'tecla == "9" y tiempo - ene < 2', do: [V('noche', 'no noche'), say('luz')] }),
+      V('ene', -10)] })),
+    hear('luz', B('if', { test: 'noche',
+      do: [B('paper', { prop: 'bg', value: '#000000' }), B('paper', { prop: 'ink', value: '#eeeeee' }), B('set', { prop: 'palette', target: 'arbol', value: 'noche' }), B('set', { prop: 'color', target: 'chicle', value: '#ff5fae' })],
+      else: [B('paper', { prop: 'bg', value: '#ffffff' }), B('paper', { prop: 'ink', value: '#222222' }), B('set', { prop: 'palette', target: 'arbol', value: '' }), B('set', { prop: 'color', target: 'chicle', value: '#e0338a' })] }))
+  ]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
   'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
   'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor },
   'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas },
-  'cuantos-anos': { title: 'Cuántos años.Cuántas cosas', make: casa }
+  'cuantos-anos': { title: 'Cuántos años.Cuántas cosas', make: casa },
+  'la-vuelta': { title: '¿Qué hace un chicle dando la vuelta a un árbol?', make: vuelta }
 };

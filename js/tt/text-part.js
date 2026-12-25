@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows, outline, seen }
+//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows, outline, seen, art, first }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -11,6 +11,7 @@
 // Pure: no DOM. Measuring letters is the caller's (measurer() below makes one from a canvas context).
 
 import { pickText } from '../world-doc.js';
+import { pictureOf, toneLook } from './char-art.js';
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -44,17 +45,22 @@ export function normalizeText(raw = {}) {
     opacity: clamp(num(t.opacity, 1), 0, 1),
     // a text in cells: so many letters a line, each in the middle of a cell of its own (0: a text as a page sets it),
     // and so many lines, the text said again until they are full (0: the text once). See setInCells().
-    cols: cellCount(t.cols), rows: num(t.cols, 0) >= 1 ? clamp(Math.round(num(t.rows, 0)), 0, MAX_CELLS) : 0,
+    cols: cellCount(t.cols), rows: num(t.cols, 0) >= 1 ? clamp(Math.round(num(t.rows, 0)), 0, isArt(t.art) ? MAX_LINES : MAX_CELLS) : 0,
     // a text set inside an outline: its words fill a shape, line by line, from side to side of it (null: a text
     // as a page sets it). See setInOutline(). seen: the px a hundredth of a metre of it took on the screen when
     // it was set: its words are measured as a browser measures the words of a drawing shown at that size
     // (0: by their letters alone, the same on every screen)
     outline: outlineOf(t.outline), seen: Math.max(0, num(t.seen, 0)),
+    // a picture drawn with letters in place of a text (js/tt/char-art.js): `cols` cells across, set as a page sets
+    // a <pre>. With `rows` it shows only that many of its lines, the lowest of them its line `first` (its lines
+    // are counted up from its ground line); without, all of it. See layoutArt().
+    art: isArt(t.art) ? t.art : null, first: Math.round(num(t.first, 0)),
     glow: clamp(num(t.glow, 0), 0, 2), // metres of blur around every letter (0: none)
     glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null // null: the text's own colour
   };
 }
-const MAX_CELLS = 400, MAX_CORNERS = 2000;
+const MAX_CELLS = 400, MAX_CORNERS = 2000, MAX_LINES = 100000;
+const isArt = a => a !== null && typeof a === 'object' && Array.isArray(a.layers);
 // an outline: { points: [[x, y]…], width, height } in hundredths of a metre (a px, when the text is seen at its
 // own size), x to the right and y down from the corner of a frame `width` by `height`. The frame's middle is the
 // part's own place.
@@ -380,6 +386,7 @@ const topOf = (hang, height) => (hang === 'top' ? 0 : hang === 'bottom' ? -heigh
 export function layoutText(textComp, measure, lang = 'es') {
   const t = normalizeText(textComp), font = fontOf(t), str = pickText(t.text, lang);
   const leading = t.leading > 0 ? t.leading : measure.normal ? measure.normal(font, t.size * 100) : 1.2, face = measure.metrics ? measure.metrics(font) : { up: 0.5, down: 0.5 };
+  if (t.art) return layoutArt(t, measure, font, leading, face);
   if (t.cols) {
     const set = setInCells(str, t.cols, t.rows), pitch = t.width > 0 ? t.width / t.cols : t.size * 0.6, width = pitch * t.cols, height = set.lines * leading * t.size;
     const top = topOf(t.hang, height);
@@ -476,6 +483,80 @@ export function layoutText(textComp, measure, lang = 'es') {
   });
   // cy: the middle of the block, below the part's own place (y down like the letters)
   return { glyphs, width: (room || width) * t.size, height: height * t.size, cy: (top + height / 2) * t.size, lines: lines.length, leading, font, size: t.size, up: face.up, down: face.down, cells: 0 };
+}
+// A picture of letters (ttText.art), set as a page sets a <pre> whose lines are runs of letters, a run for each
+// stretch of one tone. Seen at a size (`seen`: px of the screen for a hundredth of a metre), a browser gives each
+// letter the width its face says at that size cut to hundredths of a px, in 65536ths of a px and no more; adds a
+// run's letters up in single precision and takes the run to be that long in whole sixty-fourths of a px, rounded
+// up; and has its lines a whole number of sixty-fourths apart. So a line with many runs is a hair longer than its
+// letters, and where a letter stands depends on the tones before it. Without `seen` its letters are set by their
+// widths alone.
+// The layout has no letters of its own (`glyphs` is empty: whoever draws it asks `pre`):
+//   pre: { cols, lines, first, low, all, px, cut, pitch, exact, top, share, look(tone) → { font, color }, tone(name) → its number, names,
+//          set(over) → { width, rows: [{ chars, tones, base, xs, width }] } }
+// px: the height of its letters in px; cut: the size they are drawn at; pitch: from one line to the next;
+// top: where its first line starts under the part's own place (all in px, y down); share: cut / px.
+// set(over): its lines as they are shown, from the top one down: the letter and the tone of each cell of a line
+// from `base` on, and where each starts from the left of the line (xs, px). `over` lays other letters over the
+// picture's own: { serial, rows: Map(line → [[column, letter, tone name]…]) } (a line so changed is set again:
+// its runs are not the same); `serial` changes when it does.
+const artSets = new WeakMap(); // a painted sheet → its lines as they were last set (a size, a font, a palette)
+function layoutArt(t, measure, font, leading, face) {
+  const cols = t.cols || 49, pic = pictureOf(t.art, cols);
+  const lines = t.rows > 0 ? t.rows : pic.rows, first = t.rows > 0 ? t.first : pic.low;
+  const exact = t.seen > 0, M = 100 * (exact ? t.seen : 1), px = t.size * M;
+  // (a page sets its letters in pixels of its own: where those are the screen's (measure.grid), so many to a
+  // CSS px. own: the letters' size in them; cutOwn: the size they are set at)
+  const grid = exact && measure.grid ? measure.grid() : 1, own = Math.fround(Math.fround(px) * grid);
+  const cutOwn = exact ? Math.floor(Math.fround(own * 100)) / 100 : px, cut = cutOwn / grid;
+  // (a browser's line: the letters' size to the nearest 64th of a pixel of its own, times the leading taken as
+  // so much per cent, in single precision, and what is left over a 64th dropped)
+  const pitch = exact ? Math.trunc(Math.fround(Math.fround(Math.round(own * 64) / 64 * Math.fround(leading * 100)) / 100) * 64) / 64 / grid : px * leading;
+  const looks = [], advs = new Map();
+  const look = id => (looks[id] ||= (k => ({ color: k.color, font: k.weight && k.weight !== t.weight ? fontOf({ ...t, weight: k.weight }) : font }))(toneLook(t.art, pic.names[id])));
+  const adv = (f, ch) => {
+    let m = advs.get(f); if (!m) advs.set(f, m = new Map());
+    let a = m.get(ch);
+    if (a === undefined) { a = exact ? Math.fround(Math.trunc(measure(f, ch) * cutOwn * 65536 + 1e-4) / 65536) : measure(f, ch) * px; m.set(ch, a); } // (the page's own pixels)
+    return a;
+  };
+  const setRow = (chars, tones, base) => {
+    const xs = new Float64Array(cols);
+    let x = 0, at = 0;
+    while (at < cols) {
+      const tone = tones[base + at], f = look(tone).font;
+      let n = 1, sum = 0;
+      while (at + n < cols && tones[base + at + n] === tone) n++;
+      for (let i = 0; i < n; i++) { xs[at + i] = (x + sum) / grid; sum += adv(f, chars[base + at + i]); if (exact) sum = Math.fround(sum); }
+      x += exact ? Math.ceil(sum * 64) / 64 : sum; at += n;
+    }
+    return { chars, tones, base, xs, width: x / grid };
+  };
+  const key = [cut, px, grid, font, t.art.palette || '', exact ? 1 : 0].join('|');
+  let sets = artSets.get(pic);
+  if (!sets || sets.key !== key) artSets.set(pic, sets = { key, rows: new Map(), chars: new Array(cols).fill(' '), tones: new Uint8Array(cols) });
+  const rowOf = h => { let r = sets.rows.get(h); if (!r) { const at = pic.at(h); r = at < 0 ? setRow(sets.chars, sets.tones, 0) : setRow(pic.chars, pic.tones, at); sets.rows.set(h, r); } return r; };
+  let last = null;
+  const set = (over = null) => {
+    const serial = over ? over.serial : -1;
+    if (last && last.serial === serial) return last;
+    const rows = new Array(lines);
+    let width = 0;
+    for (let n = 0; n < lines; n++) {
+      const h = first + lines - 1 - n, patch = over?.rows?.get(h);
+      let r = rowOf(h);
+      if (patch?.length) {
+        const chars = r.chars.slice(r.base, r.base + cols), tones = r.tones.slice(r.base, r.base + cols);
+        for (const [x, ch, name] of patch) if (x >= 0 && x < cols) { chars[x] = ch; tones[x] = pic.tone(name); }
+        r = setRow(chars, tones, 0);
+      }
+      rows[n] = r; if (r.width > width) width = r.width;
+    }
+    return (last = { serial, rows, width });
+  };
+  const height = lines * pitch / M, top = topOf(t.hang, height);
+  return { glyphs: [], width: cols * adv(font, ' ') / grid / M, height, cy: top + height / 2, lines, leading: pitch / px, font, size: t.size, up: face.up, down: face.down, cells: 0,
+    pre: { cols, lines, first, low: pic.low, all: pic.rows, px, cut, pitch, exact, top: top * M, share: cut / px, look, tone: pic.tone, names: pic.names, set } };
 }
 // How far below the middle of its line the line the letters stand on is, in ems, as the face has it.
 export const footOf = layout => (layout.up - layout.down) / 2;

@@ -6,8 +6,8 @@
 // one with no screen).
 // The game's variables start as the document has them (doc.settings.tt.vars) and live as long as the game is
 // played: a change of page keeps them; play pressed again, or the block "go to the start of the game", starts
-// them over. Sound is the page's (js/audio.js): it starts with the first touch. A block's own notes and held
-// tones are made by js/tt/sound.js, the named sounds by js/sound-fx.js.
+// them over. Sound is the page's (js/audio.js): it starts with the first touch. A block's own notes, hisses and
+// held tones and breaths are made by js/tt/sound.js, the named sounds by js/sound-fx.js.
 // What a text does in a hand beyond its blocks (its `ttDoes`) is run beside them (js/tt/mechanics.js).
 // A variable the game opens to the browser's console (doc.settings.tt.console) can be read and changed by its
 // name there while the game is on the page: `inseguridad = false`. One that starts as true or false takes
@@ -18,7 +18,7 @@ import { createRules } from './rules.js';
 import { createMechanics } from './mechanics.js';
 import { pageIds, partRules, pageRules, gameRules, consoleVars, vars as startVars } from './doc.js';
 import { template, number } from './expr.js';
-import { note, createVoices, startAudio } from './sound.js';
+import { note, hiss, createVoices, startAudio, sounding } from './sound.js';
 import { playSoundFx, SOUND_FX } from '../sound-fx.js';
 
 // the named sounds the block "play …" offers
@@ -29,7 +29,7 @@ export const createPlayer = (host, opts = {}) => createGame(opts, options => cre
 export function createGame(opts, makeStage) {
   const on = opts.on || {};
   let vars = { ...startVars(opts.doc) }, stage = null;
-  const heard = { tones: 0, sounds: 0, last: null, hums: {}, logs: [] }; // (tests: what was asked to sound or be written; nobody hears a headless page)
+  const heard = { tones: 0, sounds: 0, hisses: 0, last: null, hums: {}, breaths: {}, logs: [] }; // (tests: what was asked to sound or be written; nobody hears a headless page)
   const voices = createVoices();
 
   const io = {
@@ -44,9 +44,27 @@ export function createGame(opts, makeStage) {
     pages: () => { const ids = pageIds(stage.doc()); return { at: ids.indexOf(stage.page()) + 1, n: ids.length }; },
     touch: () => stage.touch?.() === true,
     size: id => { const L = stage.layoutOf?.(id); return L ? { w: L.width, h: L.height, lines: L.lines } : null; },
-    tone(o) { heard.tones++; heard.last = o; note({ hz: o.hz, to: o.hz + (o.slide || 0), s: o.s, vol: o.vol, wave: o.wave, fade: o.fade, after: o.after }); },
-    // a tone that is held: one per text (and one for the page); null lets it go, a null key lets them all go
-    hum(key, o) { if (key === null) { voices.releaseAll(); heard.hums = {}; } else if (o) { voices.hold(key, o); heard.hums[key] = o; } else { voices.release(key); delete heard.hums[key]; } },
+    // how wide the page itself sets a text in the letters of a part, at the size they have now (metres)
+    measured(id, text) {
+      const c = io.part(id), L = c?.ttText ? stage.layoutOf?.(id) : null; if (!L) return 0;
+      const ppm = stage.bodies().pxPerMetre || 100, px = c.ttText.size * Math.abs(typeof c.transform?.scale === 'number' ? c.transform.scale : 1) * ppm, w = stage.wide?.(L.font, px, text);
+      if (typeof w === 'number') return w / ppm;
+      let sum = 0; for (const ch of text) sum += stage.measure(L.font, ch); // (no page to ask: by its letters)
+      return sum * px / ppm;
+    },
+    scrollTo: m => stage.scrollTo?.(m),
+    clock: () => new Date(), calm: () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    tone(o) { heard.tones++; heard.last = o; note({ ...o, to: o.to > 0 ? o.to : o.hz + (o.slide || 0) }); },
+    hiss(o) { heard.hisses++; heard.last = o; hiss(o); },
+    // a tone that is held: one per text (and one for the page); null lets it go (and that text's breaths), a null key lets them all go
+    hum(key, o) {
+      if (key === null) { voices.releaseAll(); heard.hums = {}; heard.breaths = {}; }
+      else if (o) { voices.hold(key, o); heard.hums[key] = o; }
+      else { voices.release(key); delete heard.hums[key]; for (const k of Object.keys(heard.breaths)) if (k.startsWith(key + '~')) delete heard.breaths[k]; }
+    },
+    // a breath of noise that is held, under a name of its own
+    breath(key, o) { heard.breaths[key] = o; voices.breathe(key, o); },
+    sounding: () => sounding(),
     sound(name, o) { heard.sounds++; heard.last = { name, ...o }; playSoundFx(name, o); },
     random: () => Math.random(),
     // a long page: how far down it is and where its column of texts ends; a part as the document has it
@@ -116,13 +134,14 @@ export function createGame(opts, makeStage) {
     on: {
       built: () => on.built?.(),
       page: id => on.page?.(id),
-      fresh: () => { if (stage.playing()) { mech.start(); rules.start(); } on.fresh?.(); },
+      fresh: () => { if (stage.playing()) { mech.start(); rules.start(); mech.settle(); } on.fresh?.(); },
       before: dt => { const to = rules.tick(dt); if (to) { go(to); return; } mech.tick(dt); },
       gesture: () => startAudio(),
       press: e => { rules.press(e); mech.press(e); on.press?.(e); },
       move: e => mech.move(e),
       release: e => { mech.release(e); rules.release(e); on.release?.(e); },
-      tap: e => { rules.tap(e); on.tap?.(e); }
+      tap: e => { rules.tap(e); on.tap?.(e); },
+      key: e => { rules.key(e); on.key?.(e); }
     }
   });
 
@@ -135,6 +154,6 @@ export function createGame(opts, makeStage) {
     setPlaying(yes) { if (yes && !stage.playing()) vars = { ...startVars(stage.doc()) }; if (!yes) io.hum(null, null); stage.setPlaying(yes); },
     restart() { go('restart'); },
     destroy: () => { io.hum(null, null); closeConsole(); stage.destroy(); },
-    debug: () => ({ ...stage.debug(), rules: rules.debug(), does: mech.debug(), heard: { ...heard, hums: { ...heard.hums }, logs: heard.logs.slice(-20) }, look: { ...stage.look() }, texts: Object.fromEntries(stage.textIds().map(id => [id, stage.scene().entities[id].components.ttText.text])) })
+    debug: () => ({ ...stage.debug(), rules: rules.debug(), does: mech.debug(), heard: { ...heard, hums: { ...heard.hums }, breaths: { ...heard.breaths }, logs: heard.logs.slice(-20) }, look: { ...stage.look() }, texts: Object.fromEntries(stage.textIds().map(id => [id, stage.scene().entities[id].components.ttText.text])) })
   };
 }

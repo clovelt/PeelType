@@ -19,6 +19,9 @@
 //   size(id) → { w, h, lines }: a text as it is laid out now (metres)
 //   reach() → { scroll, end }: how far down a long page is, and where its column of texts ends (metres)
 //   original(id) → a part as the document has it (a copy)      log(text, look): a line in the browser's console
+//   hiss(o): a hiss of noise      breath(key, o): a breath of noise that is held      sounding() → can the page be heard now?
+//   measured(id, text) → how wide the page sets a text in that part's letters (metres)      scrollTo(m): a long page, sent there
+//   clock() → the day and the time it is (a Date)      calm() → has the player asked their device for less motion?
 // pageRules() gives the rules that run on this page: the game's own (they run on every page), then the page's.
 // tick() gives back the page a block asked to go to (or null): whoever runs the page changes it.
 // A field of a block holds a number, a sum or a text with {sums} (js/tt/expr.js).
@@ -90,6 +93,10 @@ export const PROPS = {
   cols: { es: 'casillas por línea', en: 'cells a line', kind: 'number', min: 0, max: 400, note: { es: '0: un texto corriente; si no, cada letra en su casilla', en: '0: a plain text; else every letter in a cell of its own' }, get: c => num(c.ttText.cols), set: (c, v) => { c.ttText.cols = Math.max(0, Math.round(v)); } },
   rows: { es: 'líneas de casillas', en: 'lines of cells', kind: 'number', min: 0, max: 400, note: { es: 'el texto se repite hasta llenarlas (0: una sola vez)', en: 'the text is said again until they are full (0: once)' }, get: c => num(c.ttText.rows), set: (c, v) => { c.ttText.rows = Math.max(0, Math.round(v)); } },
   seen: { es: 'medida de pantalla', en: 'screen measure', kind: 'number', min: 0, note: { es: 'un texto en una silueta mide sus palabras como la pantalla pinta un dibujo a tantos px por centésima de metro (0: por sus letras, igual en cualquier pantalla)', en: 'a text in an outline measures its words as the screen shows a drawing at so many px a hundredth of a metre (0: by their letters, the same on any screen)' }, get: c => num(c.ttText.seen), set: (c, v) => { c.ttText.seen = Math.max(0, v); } },
+  // (a picture of letters: js/tt/char-art.js. A block never changes a picture in place: the text gets a new one)
+  first: { es: 'primera línea a la vista', en: 'first line in view', kind: 'number', note: { es: 'de un dibujo de letras del que se ven solo algunas líneas: la de más abajo, contada desde su suelo', en: 'of a picture of letters that shows only some of its lines: the lowest of them, counted from its ground' }, get: c => num(c.ttText.first), set: (c, v) => { c.ttText.first = Math.round(v); } },
+  tall: { es: 'altura del dibujo', en: 'height of the picture', kind: 'number', min: 1, note: { es: 'las líneas que mide la columna de un dibujo de letras', en: 'how many lines the column of a picture of letters is' }, get: c => num(c.ttText.art?.tall), set: (c, v) => { if (c.ttText.art) c.ttText.art = { ...c.ttText.art, tall: Math.max(1, Math.round(v)) }; } },
+  palette: { es: 'colores del dibujo', en: 'colours of the picture', kind: 'word', note: { es: 'el nombre de uno de los juegos de colores de un dibujo de letras (vacío: los suyos)', en: 'the name of one of the sets of colours of a picture of letters (empty: its own)' }, get: c => c.ttText.art?.palette || '', set: (c, v) => { if (c.ttText.art) c.ttText.art = { ...c.ttText.art, palette: String(v ?? '') }; } },
   hang: { es: 'cuelga de', en: 'hangs from', kind: 'choice', options: ['middle', 'top', 'bottom'], labels: { es: { middle: 'su centro', top: 'su primera línea', bottom: 'su última línea' }, en: { middle: 'its middle', top: 'its first line', bottom: 'its last line' } }, get: c => c.ttText.hang || 'middle', set: (c, v) => { c.ttText.hang = v; } },
   glow: { es: 'resplandor', en: 'glow', kind: 'number', min: 0, unit: 'm', get: c => num(c.ttText.glow), set: (c, v) => { c.ttText.glow = clamp(v, 0, 2); } },
   glowColor: { es: 'color del resplandor', en: 'glow colour', kind: 'color', get: (c, io) => (Array.isArray(c.ttText.glowColor) ? c.ttText.glowColor : PROPS.color.get(c, io)), set: (c, v) => { c.ttText.glowColor = [v[0], v[1], v[2], num(v[3], num(c.ttText.glowColor?.[3], 1))]; } },
@@ -108,7 +115,11 @@ export const PAPER = {
   ink: { es: 'tinta', en: 'ink', kind: 'color', get: io => parseColor(io.look().ink), set: (io, v) => { io.look().ink = hexColor(v); } },
   gravity: { es: 'gravedad', en: 'gravity', kind: 'number', min: 0, get: io => num(io.settings().gravity, 9.81), set: (io, v) => { io.settings().gravity = Math.max(0, v); } },
   shake: { es: 'temblor', en: 'shake', kind: 'number', min: 0, unit: 'm', get: io => num(io.look().shake), set: (io, v) => { io.look().shake = Math.max(0, v); } },
-  cursor: { es: 'puntero', en: 'pointer', kind: 'choice', options: ['show', 'hand', 'hide'], labels: { es: { show: 'a la vista', hand: 'una mano', hide: 'escondido' }, en: { show: 'shown', hand: 'a hand', hide: 'hidden' } }, get: io => io.look().cursor || 'show', set: (io, v) => { io.look().cursor = v === 'hide' || v === 'hand' ? v : 'show'; } }
+  cursor: { es: 'puntero', en: 'pointer', kind: 'choice', options: ['show', 'hand', 'hide', 'updown'], labels: { es: { show: 'a la vista', hand: 'una mano', hide: 'escondido', updown: 'una flecha arriba y abajo' }, en: { show: 'shown', hand: 'a hand', hide: 'hidden', updown: 'an arrow up and down' } }, get: io => io.look().cursor || 'show', set: (io, v) => { io.look().cursor = v === 'hide' || v === 'hand' || v === 'updown' ? v : 'show'; } },
+  // (a page longer than the screen, that the player scrolls)
+  scroll: { es: 'desplazarse', en: 'scrolling', kind: 'choice', options: ['off', 'on', 'bare'], labels: { es: { off: 'no se desplaza', on: 'se desplaza', bare: 'se desplaza, sin barra' }, en: { off: 'it does not scroll', on: 'it scrolls', bare: 'it scrolls, with no scrollbar' } }, get: io => io.look().scroll || 'off', set: (io, v) => { io.look().scroll = v === 'on' || v === 'bare' ? v : 'off'; } },
+  long: { es: 'largo', en: 'length', kind: 'number', min: 0, unit: 'm', note: { es: 'lo que mide de alto una página que se desplaza (0: lo que ocupen sus textos)', en: 'how long a page that scrolls is (0: as long as its texts make it)' }, get: io => num(io.look().long), set: (io, v) => { io.look().long = Math.max(0, v); } },
+  at: { es: 'bajada', en: 'scrolled to', kind: 'number', min: 0, unit: 'm', note: { es: 'cuánto se ha bajado por una página que se desplaza', en: 'how far down a page that scrolls is' }, get: io => num(io.reach?.().scroll), set: (io, v) => { io.scrollTo?.(Math.max(0, v)); } }
 };
 
 // ── names a sum may read besides the game's variables ──
@@ -124,7 +135,13 @@ export const BUILTINS = {
   touch: { names: ['tactil', 'táctil', 'touch'], es: '1 si lo último que tocó la página fue un dedo, 0 si fue el ratón', en: '1 when what last pressed the page was a finger, 0 when it was the mouse', get: (rt) => (rt.touch() ? 1 : 0) },
   scroll: { names: ['desplazamiento', 'scroll'], es: 'metros que se ha bajado por la página', en: 'metres the page has been scrolled down', get: (rt) => rt.reach().scroll },
   bottom: { names: ['fondo', 'bottom'], es: 'dónde acaba la columna de textos, en metros desde lo alto de la pantalla antes de bajar', en: 'where the column of texts ends, in metres from the top of the screen before any scrolling', get: (rt) => rt.reach().end },
-  texts: { names: ['textos', 'texts'], es: 'cuántos textos se ven en la página', en: 'how many texts show on the page', get: (rt) => rt.count() }
+  texts: { names: ['textos', 'texts'], es: 'cuántos textos se ven en la página', en: 'how many texts show on the page', get: (rt) => rt.count() },
+  key: { names: ['tecla', 'key'], es: 'la última tecla que se pulsó', en: 'the key that last went down', get: (rt) => rt.key() },
+  year: { names: ['año', 'year'], es: 'el año que es', en: 'what year it is', get: (rt) => rt.date().getFullYear() },
+  month: { names: ['mes', 'month'], es: 'el mes que es (enero es 1)', en: 'what month it is (January is 1)', get: (rt) => rt.date().getMonth() + 1 },
+  hour: { names: ['hora', 'hour'], es: 'la hora que es, con los minutos en decimales (las nueve y media: 9.5)', en: 'what time it is, the minutes as a fraction (half past nine: 9.5)', get: (rt) => { const d = rt.date(); return d.getHours() + d.getMinutes() / 60; } },
+  calm: { names: ['calma', 'calm'], es: '1 si quien juega ha pedido a su aparato menos movimiento', en: '1 when the player has asked their device for less motion', get: (rt) => (rt.calm() ? 1 : 0) },
+  sounding: { names: ['suena', 'sounding'], es: '1 si la página ya se oye (antes del primer toque no)', en: '1 when the page can be heard (not before the first touch)', get: (rt) => (rt.sounding() ? 1 : 0) }
 };
 const BUILT = new Map(Object.values(BUILTINS).flatMap(b => b.names.map(n => [n, b])));
 // what a sum reads of a text with de("its name", "what") — de("", …) is the text the rule is on: anything `set`
@@ -167,6 +184,7 @@ export const EVENTS = {
     poll: (q, w, st) => { const v = q.span(), sig = v.w.toFixed(3) + 'x' + v.h.toFixed(3), changed = st.sig !== sig; st.sig = sig; return changed; } },
   when: { es: 'cuando {test}', en: 'when {test}', scope: 'any', fields: [F('test', 'test', 'puntos >= 10')], poll: (q, w, st) => edge(st, q.T(w.test)) },
   message: { es: 'al oír {name}', en: 'when it hears {name}', scope: 'any', fields: [F('name', 'word', 'aviso')] },
+  key: { es: 'al pulsar la tecla {key}', en: 'when the key {key} goes down', scope: 'any', fields: [F('key', 'word', '', { es: 'vacío: cualquiera', en: 'empty: any key' })] },
   // (a variable the game opens to the browser's console: doc.settings.tt.console)
   console: { es: 'cuando alguien cambia {name} desde la consola', en: 'when someone changes {name} from the console', scope: 'any', fields: [F('name', 'var', '')] }
 };
@@ -177,7 +195,13 @@ export const EVENTS = {
 export const STOP = Symbol('stop');
 const BY = { word: /\s+/, line: /\n+/, letter: '' }, JOIN = { word: ' ', line: '\n', letter: '' };
 const pieces = (text, by) => (by === 'letter' ? Array.from(text) : String(text).split(BY[by] || BY.word).filter(s => s !== ''));
-const WAVES = ['sine', 'triangle', 'sawtooth', 'square'], FADES = ['out', 'line', 'pluck', 'flat'];
+const WAVES = ['sine', 'triangle', 'sawtooth', 'square'], FADES = ['out', 'line', 'pluck', 'flat', 'swell'], HISS_FADES = [...FADES, 'drop'], NOISES = ['band', 'low', 'high'];
+const FADE_ES = { out: 'se apaga', line: 'baja en línea recta', pluck: 'pellizco', flat: 'igual todo el rato', swell: 'crece y se apaga', drop: 'de golpe, y se apaga' }, FADE_EN = { out: 'dies away', line: 'falls in a straight line', pluck: 'plucked', flat: 'the same all along', swell: 'swells and dies away', drop: 'all at once, then gone' };
+const NOISE_ES = { band: 'una franja', low: 'lo grave', high: 'lo agudo' }, NOISE_EN = { band: 'a band of it', low: 'its low end', high: 'its high end' };
+// where a sound's pitch goes, when it swells, how it trembles: the fields a note and a hiss share
+const VOL = F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' }), AFTER = F('after', 'number', 0, { min: 0, unit: 's', es: 'empieza al cabo de', en: 'starts after' });
+const GOES = top => [F('to', 'number', 0, { min: 0, max: top, unit: 'Hz', es: 'acaba en (0: donde empieza)', en: 'ends at (0: where it starts)' }), F('via', 'number', 0, { min: 0, max: top, unit: 'Hz', es: 'pasando por (0: derecho)', en: 'by way of (0: straight there)' }), F('viaAt', 'number', 0.5, { min: 0, max: 1, es: 'a esta parte de su tiempo', en: 'at this share of its time' })];
+const PEAK = F('peak', 'number', 0.5, { min: 0, max: 1, es: 'si crece y se apaga: lo más fuerte, a esta parte de su tiempo', en: 'when it swells: loudest at this share of its time' });
 const WAVE_ES = { sine: 'suave', triangle: 'hueca', sawtooth: 'áspera', square: 'cuadrada' }, WAVE_EN = { sine: 'soft', triangle: 'hollow', sawtooth: 'rough', square: 'square' };
 export const ACTIONS = {
   // — the text itself —
@@ -225,6 +249,13 @@ export const ACTIONS = {
         c.ttText.text = pool.map(w => w.text).join(' ');
       }
     } },
+  // (a picture of letters: js/tt/char-art.js. The words are one more layer of it, painted over the others)
+  letters: { es: 'escribir {text} en la línea {row} del dibujo de {target}', en: 'write {text} on line {row} of the picture of {target}', group: 'text',
+    fields: [TARGET, F('text', 'text', ''), F('row', 'number', 0, { es: 'línea, contada desde su suelo', en: 'line, counted from its ground' }), F('tone', 'word', '', { es: 'con el tono (uno de los del dibujo)', en: 'in the tone (one of the picture\'s)' })],
+    run(ctx, a) {
+      const text = ctx.S(a.text), row = Math.round(ctx.N(a.row)), tone = String(a.tone || '');
+      for (const id of ctx.targets(a.target)) { const c = ctx.io.part(id), art = c?.ttText?.art; if (art && Array.isArray(art.layers)) c.ttText.art = { ...art, layers: [...art.layers, { type: 'words', row, text, tone }] }; }
+    } },
   // — how it looks and where it is —
   set: { es: 'poner {prop} de {target} a {value} en {s} s', en: 'set {prop} of {target} to {value} over {s} s', group: 'look',
     fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS, CURVE],
@@ -253,20 +284,49 @@ export const ACTIONS = {
   // — sound —
   tone: { es: 'sonar a {hz} Hz durante {s} s', en: 'sound {hz} Hz for {s} s', group: 'sound',
     fields: [F('hz', 'number', 440, { min: 20, max: 12000, unit: 'Hz' }), F('s', 'number', 0.15, { min: 0.01, max: 20, unit: 's' }), F('wave', 'choice', 'sine', { options: WAVES, es: WAVE_ES, en: WAVE_EN }),
-      F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' }), F('slide', 'number', 0, { unit: 'Hz', es: 'sube o baja', en: 'slides by' }),
-      F('fade', 'choice', 'out', { options: FADES, es: { out: 'se apaga', line: 'baja en línea recta', pluck: 'pellizco', flat: 'igual todo el rato' }, en: { out: 'dies away', line: 'falls in a straight line', pluck: 'plucked', flat: 'the same all along' } }),
-      F('after', 'number', 0, { min: 0, unit: 's', es: 'empieza al cabo de', en: 'starts after' })],
-    run(ctx, a) { ctx.io.tone({ hz: clamp(ctx.N(a.hz, 440), 20, 12000), s: clamp(ctx.N(a.s, 0.15), 0.01, 20), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1), slide: ctx.N(a.slide), fade: FADES.includes(a.fade) ? a.fade : 'out', after: Math.max(0, ctx.N(a.after)) }); } },
+      VOL, F('slide', 'number', 0, { unit: 'Hz', es: 'sube o baja', en: 'slides by' }),
+      F('fade', 'choice', 'out', { options: FADES, es: FADE_ES, en: FADE_EN }), AFTER, ...GOES(12000), PEAK,
+      F('tremble', 'number', 0, { min: 0, max: 60, es: 'tiembla tantas veces por segundo', en: 'it trembles so many times a second' }), F('trembleBy', 'number', 0, { min: 0, unit: 'Hz', es: 'subiendo y bajando', en: 'up and down by' }),
+      F('muffle', 'number', 0, { min: 0, max: 20000, unit: 'Hz', es: 'apagado: solo pasa lo que hay por debajo de (0: todo)', en: 'muffled: only what is under this gets through (0: all of it)' })],
+    run(ctx, a) {
+      const o = { hz: clamp(ctx.N(a.hz, 440), 20, 12000), s: clamp(ctx.N(a.s, 0.15), 0.01, 20), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1), slide: ctx.N(a.slide), fade: FADES.includes(a.fade) ? a.fade : 'out', after: Math.max(0, ctx.N(a.after)) };
+      // (what only some notes say is told only for them)
+      for (const k of ['to', 'via', 'tremble', 'trembleBy', 'muffle']) { const v = Math.max(0, ctx.N(a[k])); if (v > 0) o[k] = v; }
+      if (o.via > 0) o.viaAt = clamp(ctx.N(a.viaAt, 0.5), 0, 1);
+      if (o.fade === 'swell') o.peak = clamp(ctx.N(a.peak, 0.5), 0, 1);
+      ctx.io.tone(o);
+    } },
+  hiss: { es: 'un soplo de ruido a {hz} Hz durante {s} s', en: 'a hiss of noise at {hz} Hz for {s} s', group: 'sound',
+    fields: [F('hz', 'number', 1500, { min: 20, max: 16000, unit: 'Hz' }), F('s', 'number', 0.1, { min: 0.01, max: 20, unit: 's' }), F('kind', 'choice', 'band', { options: NOISES, es: NOISE_ES, en: NOISE_EN }),
+      F('q', 'number', 1, { min: 0.1, max: 30, es: 'cuánto se ciñe a ese tono', en: 'how close it keeps to that pitch' }), VOL, F('fade', 'choice', 'out', { options: HISS_FADES, es: FADE_ES, en: FADE_EN }), AFTER, ...GOES(16000), PEAK],
+    run(ctx, a) {
+      const o = { hz: clamp(ctx.N(a.hz, 1500), 20, 16000), s: clamp(ctx.N(a.s, 0.1), 0.01, 20), kind: NOISES.includes(a.kind) ? a.kind : 'band', q: clamp(ctx.N(a.q, 1), 0.1, 30), vol: clamp(ctx.N(a.vol, 0.5), 0, 1), fade: HISS_FADES.includes(a.fade) ? a.fade : 'out', after: Math.max(0, ctx.N(a.after)) };
+      for (const k of ['to', 'via']) { const v = Math.max(0, ctx.N(a[k])); if (v > 0) o[k] = v; }
+      if (o.via > 0) o.viaAt = clamp(ctx.N(a.viaAt, 0.5), 0, 1);
+      if (o.fade === 'swell') o.peak = clamp(ctx.N(a.peak, 0.5), 0, 1);
+      ctx.io.hiss?.(o);
+    } },
+  breath: { es: 'mantener un soplo de ruido a {hz} Hz', en: 'hold a breath of noise at {hz} Hz', group: 'sound',
+    fields: [F('hz', 'number', 1000, { min: 20, max: 16000, unit: 'Hz' }), F('kind', 'choice', 'band', { options: NOISES, es: NOISE_ES, en: NOISE_EN }), F('q', 'number', 1, { min: 0.1, max: 30, es: 'cuánto se ciñe a ese tono', en: 'how close it keeps to that pitch' }),
+      F('vol', 'number', 0.2, { min: 0, max: 1, es: 'volumen', en: 'volume' }),
+      F('sway', 'number', 0, { min: 0, max: 1, es: 'su volumen va y viene', en: 'its volume comes and goes by' }), F('swayHz', 'number', 0.1, { min: 0, max: 20, es: 'tantas veces por segundo', en: 'so many times a second' }),
+      F('drift', 'number', 0, { min: 0, unit: 'Hz', es: 'su tono va y viene', en: 'its pitch comes and goes by' }), F('driftHz', 'number', 0.1, { min: 0, max: 20, es: 'tantas veces por segundo', en: 'so many times a second' }),
+      F('as', 'word', '', { es: 'su nombre (para mantener varios)', en: 'its name (to hold several)' })],
+    run(ctx, a) {
+      ctx.io.breath?.((ctx.self || '') + '~' + String(a.as || ''), { hz: clamp(ctx.N(a.hz, 1000), 20, 16000), kind: NOISES.includes(a.kind) ? a.kind : 'band', q: clamp(ctx.N(a.q, 1), 0.1, 30), vol: clamp(ctx.N(a.vol, 0.2), 0, 1),
+        sway: clamp(ctx.N(a.sway), 0, 1), swayHz: clamp(ctx.N(a.swayHz, 0.1), 0, 20), drift: Math.max(0, ctx.N(a.drift)), driftHz: clamp(ctx.N(a.driftHz, 0.1), 0, 20) });
+    } },
   hum: { es: 'mantener un tono de {hz} Hz', en: 'hold a tone at {hz} Hz', group: 'sound',
     fields: [F('hz', 'number', 220, { min: 20, max: 12000, unit: 'Hz' }), F('wave', 'choice', 'sine', { options: WAVES, es: WAVE_ES, en: WAVE_EN }), F('vol', 'number', 0.5, { min: 0, max: 1, es: 'volumen', en: 'volume' })],
     run(ctx, a) { ctx.io.hum?.(ctx.self || '', { hz: clamp(ctx.N(a.hz, 220), 20, 12000), wave: WAVES.includes(a.wave) ? a.wave : 'sine', vol: clamp(ctx.N(a.vol, 0.5), 0, 1) }); } },
-  hush: { es: 'callar el tono', en: 'let the tone go', group: 'sound', fields: [], run(ctx) { ctx.io.hum?.(ctx.self || '', null); } },
+  hush: { es: 'callar el tono y los soplos', en: 'let the tone and the breaths go', group: 'sound', fields: [], run(ctx) { ctx.io.hum?.(ctx.self || '', null); } },
   sound: { es: 'sonar {name}', en: 'play {name}', group: 'sound', fields: [F('name', 'choice', 'click', { options: [], from: 'SOUNDS' }), F('vol', 'number', 1, { min: 0, max: 1, es: 'volumen', en: 'volume' }), F('pitch', 'number', 0, { unit: 'Hz', es: 'tono', en: 'pitch' })],
     run(ctx, a) { ctx.io.sound(String(a.name || 'click'), { volume: clamp(ctx.N(a.vol, 1), 0, 1), pitch: ctx.N(a.pitch) || undefined }); } },
   // — numbers the game keeps —
   var: { es: '{name} {op} {value}', en: '{name} {op} {value}', group: 'flow',
     fields: [F('name', 'var', 'puntos'), F('op', 'choice', 'add', { options: ['set', 'add'], es: { set: 'pasa a valer', add: 'sube en' }, en: { set: 'becomes', add: 'goes up by' } }), F('value', 'number', 1)],
-    run(ctx, a) { const name = String(a.name || '').trim(); if (!name) return; const v = ctx.V(a.value); ctx.io.vars[name] = a.op === 'set' ? v : num(Number(ctx.io.vars[name])) + ctx.N(a.value); } },
+    // (the value is worked out once: a sum that throws a die throws it once)
+    run(ctx, a) { const name = String(a.name || '').trim(); if (!name) return; ctx.io.vars[name] = a.op === 'set' ? ctx.V(a.value) : num(Number(ctx.io.vars[name])) + ctx.N(a.value); } },
   // — the order of things —
   wait: { es: 'esperar {s} s', en: 'wait {s} s', group: 'flow', fields: [F('s', 'number', 1, { min: 0, unit: 's' })], run: (ctx, a) => Math.max(0, ctx.N(a.s)) },
   if: { es: 'si {test}', en: 'if {test}', group: 'flow', fields: [F('test', 'test', 'puntos >= 10'), F('do', 'blocks', []), F('else', 'blocks', [], { es: 'si no', en: 'else' })],
@@ -309,6 +369,7 @@ export function createRules(io) {
   const presses = new Map();    // pointer → { part, t }
   let time = 0, dt = 1 / 60, ops = 0, moved = null, tickNo = 0; // tickNo: the tick under way (what starts in it does not also move on in it)
   let parts = 0;                // how many texts the page has (counted each tick, and as copies are made and texts removed)
+  let lastKey = '';             // the key that last went down
 
   let ticking = false;
   const rulesOf = owner => (owner === PAGE ? io.pageRules() : io.rulesOf(owner)) || [];
@@ -323,6 +384,7 @@ export function createRules(io) {
     span: () => { const v = io.view(); return { w: v.x1 - v.x0, h: v.y1 - v.y0 }; },
     pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()),
     reach: () => io.reach?.() || { scroll: 0, end: 0 },
+    key: () => lastKey, date: () => io.clock?.() || new Date(), calm: () => Boolean(io.calm?.()), sounding: () => Boolean(io.sounding?.()),
     // what a sum reads of a text: de("name", "what")
     of(id, what) {
       const c = io.part(id); if (!c?.ttText) return 0;
@@ -383,7 +445,7 @@ export function createRules(io) {
   };
 
   // what a sum reads: the game's variables, then the names every page has
-  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what) });
+  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what), wide: (id, text) => num(io.measured?.(id === '' || id == null ? owner : String(id), text)) });
 
   function ctxOf(owner, extra) {
     const scope = scopeOf(owner), self = owner === PAGE ? null : owner;
@@ -391,7 +453,7 @@ export function createRules(io) {
       io, rt, self, other: extra?.other || null,
       V: v => value(v, scope), N: (v, d = 0) => numOf(v, scope, d), S: v => template(rt.str(v), scope), T: v => truth(value(v, scope)),
       // a field's value as the property wants it
-      cast(P, v) { if (P.kind === 'number') return numOf(v, scope, undefined); if (P.kind === 'color') return /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v).trim()) ? parseColor(v) : undefined; if (P.kind === 'test') return truth(value(v, scope)); return P.options?.includes(v) ? v : undefined; },
+      cast(P, v) { if (P.kind === 'number') return numOf(v, scope, undefined); if (P.kind === 'color') return /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v).trim()) ? parseColor(v) : undefined; if (P.kind === 'test') return truth(value(v, scope)); if (P.kind === 'word') return template(rt.str(v), scope); return P.options?.includes(v) ? v : undefined; },
       targets(t) { if (t === '@all') return io.ids(); if (t === '@other') return ctx.other && io.part(ctx.other) ? [ctx.other] : []; if (!t || t === '@self') return self && io.part(self) ? [self] : []; return io.part(t) ? [t] : []; },
       list: blocks => steps(blocks, ctx)
     };
@@ -457,7 +519,7 @@ export function createRules(io) {
 
   function start() {
     memory.clear(); runs.clear(); tweens.clear(); seqs.clear(); written.clear(); presses.clear();
-    time = 0; moved = null; ticking = false;
+    time = 0; moved = null; ticking = false; lastKey = '';
     io.hum?.(null, null); // (a page that starts is silent)
     const ids = io.ids();
     parts = ids.length;
@@ -513,6 +575,8 @@ export function createRules(io) {
     release(e) { told('release', e); presses.delete(e.pointer); },
     tap(e) { told('tap', e); },
     send: name => rt.send(name),
+    // a key went down ({ key }): the rules that wait for it, or for any
+    key(e) { lastKey = String(e?.key ?? ''); ops = 0; const low = lastKey.toLowerCase(); emit('key', [PAGE, ...io.ids()], null, w => !w.key || String(w.key).toLowerCase() === low); },
     // someone changed a variable from the browser's console
     typed(name) { ops = 0; emit('console', [PAGE, ...io.ids()], null, w => String(w.name || '') === name); },
     // what a sum reads on this page, for a text (or the page: '') — a text written with {sums} shows them live

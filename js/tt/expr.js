@@ -5,7 +5,7 @@
 //   value(src, scope)      → what the sum gives (a number, a text, true/false); 0 when it cannot be read
 //   template(text, scope)  → the text with every {sum} worked out
 //   check(src)             → null, or why it cannot be read (the editor shows it under the field)
-// scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value }. A name nobody knows is 0.
+// scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value, wide(text, words) → metres }. A name nobody knows is 0.
 // Words: y / o / no (and / or / not), the comparisons = != < > <= >=, + - * / %, brackets, and FUNCTIONS.
 // Nothing here runs code: a sum is read into a small tree and the tree is walked.
 //
@@ -48,8 +48,20 @@ export const FUNCTIONS = {
   sin: { names: ['sen', 'sin'], n: 1, es: 'el seno (en grados)', en: 'the sine (degrees)', fn: (s, v) => Math.sin(toNumber(v) * Math.PI / 180) },
   cos: { names: ['cos'], n: 1, es: 'el coseno (en grados)', en: 'the cosine (degrees)', fn: (s, v) => Math.cos(toNumber(v) * Math.PI / 180) },
   of: { names: ['de', 'of'], n: 2, es: 'algo de un texto: de("su nombre", "altura")', en: 'something of a text: of("its name", "boxheight")', fn: (s, id, what) => (s.of ? s.of(typeof id === 'string' ? id : toText(id), toText(what)) : 0) },
-  len: { names: ['largo', 'len'], n: 1, es: 'cuántas letras tiene un texto', en: 'how many letters a text has', fn: (s, v) => Array.from(toText(v)).length }
+  len: { names: ['largo', 'len'], n: 1, es: 'cuántas letras tiene un texto', en: 'how many letters a text has', fn: (s, v) => Array.from(toText(v)).length },
+  chance: { names: ['suerte', 'chance'], n: 0, es: 'un número al azar desde 0, sin llegar a 1', en: 'a random number from 0 up to, never, 1', fn: s => s.random() },
+  pow: { names: ['potencia', 'pow'], n: 2, es: 'el primero elevado al segundo', en: 'the first to the power of the second', fn: (s, a, b) => Math.pow(toNumber(a), toNumber(b)) },
+  // a list is a text: its words, with spaces between them
+  word: { names: ['palabra', 'word'], n: 2, es: 'la palabra que hace tantas de una lista (la primera es 1)', en: 'the word of a list at a place (the first is 1)', fn: (s, l, n) => words(l)[Math.round(toNumber(n)) - 1] ?? '' },
+  words: { names: ['palabras', 'words'], n: 1, es: 'cuántas palabras tiene una lista', en: 'how many words a list has', fn: (s, l) => words(l).length },
+  slice: { names: ['trozo', 'slice'], n: 3, es: 'las palabras de una lista desde una hasta otra, las dos incluidas', en: 'the words of a list from one place to another, both included', fn: (s, l, a, b) => words(l).slice(Math.max(0, Math.round(toNumber(a)) - 1), Math.max(0, Math.round(toNumber(b)))).join(' ') },
+  join: { names: ['juntar', 'join'], n: null, es: 'una lista con las palabras de varias, unas tras otras', en: 'a list with the words of several, one after another', fn: (s, ...a) => a.flatMap(words).join(' ') },
+  reverse: { names: ['alreves', 'alrevés', 'reverse'], n: 1, es: 'una lista con sus palabras al revés', en: 'a list with its words the other way round', fn: (s, l) => words(l).reverse().join(' ') },
+  // (each word draws a number, in order, and they are put in the order of their numbers)
+  shuffle: { names: ['barajar', 'shuffle'], n: 1, es: 'una lista con sus palabras en un orden al azar', en: 'a list with its words in a random order', fn: (s, l) => words(l).map(w => [w, s.random()]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join(' ') },
+  measure: { names: ['medir', 'measure'], n: 2, es: 'lo que mide de ancho un texto escrito con la letra de otro: medir("su nombre", "texto"), en metros', en: 'how wide a text is in the letters of a text: measure("its name", "text"), in metres', fn: (s, id, text) => (s.wide ? s.wide(typeof id === 'string' ? id : toText(id), toText(text)) : 0) }
 };
+const words = l => toText(l).trim().split(/\s+/).filter(w => w !== '');
 const CALLS = new Map(Object.values(FUNCTIONS).flatMap(f => f.names.map(n => [n, f])));
 // words a variable cannot be called
 export const WORDS = new Set(['y', 'o', 'no', 'and', 'or', 'not', 'sí', 'si', 'true', 'false', 'verdad', 'falso', ...CALLS.keys()]);

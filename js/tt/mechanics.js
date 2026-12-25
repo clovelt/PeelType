@@ -15,11 +15,12 @@
 //   face(font, px) → { up, down } | null, wide(font, px, text) → px | null, grid(): what the page itself says of
 //   a font at a size, of how wide its own box of a text is, and of how many of its own pixels a CSS px has
 // A press is { part, pointer, px: { x, y }, button, touch }, as the stage tells it; a move, { pointer, px, down, touch }.
-// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, hand(id, px)?, release(e), tick(dt), debug(all) }.
+// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, hand(id, px)?, settle()?, release(e), tick(dt), debug(all) }.
 // press: a finger on a text that does it; pressed: a finger anywhere on the page; moved: a finger or the mouse
 // that moves anywhere on it, pressed or not, each time the page hears it; add: a text that does it from the
 // start, without being touched (the table says which: `always`); hand: is the pointer a hand at that place of
-// the screen, over that text? (without it, it is a hand all over the text).
+// the screen, over that text? (without it, it is a hand all over the text); settle: the page has just started
+// and its blocks have set it up: what the mechanic shows of it is put right before the page is first seen.
 //
 // Pure: no DOM.
 
@@ -532,6 +533,47 @@ function pull(io, ticksSoFar) {
   };
 }
 
+// ── coil: something that goes round and round a picture of letters, up its column, and leaves a trail ──
+// The web page this comes from (Gustavo's "¿Qué hace un chicle dando la vuelta a un árbol?") is followed step
+// for step. `at` says how many turns it has gone (a sum: the blocks move it). A turn takes it once round the
+// middle column of the picture, `radius` cells to each side, and `rise` lines up. Where it is, its `head` is
+// written; behind it, a trail: `step` marks a turn, each on the cell it falls in, `front` on the near side of
+// the column and `back` on the far side, where the column itself (`half` cells to each side of the middle)
+// hides both the trail and the head. Only what falls on the lines the picture shows is worked out, counted
+// from where the original starts counting, so the same marks fall on the same cells.
+// It writes nothing into the picture: its letters are laid over it (the part's ttFx.over: js/tt/stage.js).
+function coil(io) {
+  const wound = new Map(); // text → { o: its fields, key: what its marks were worked out from, over }
+  let serial = 0;
+  function wind(id, w) {
+    const c = io.part(id), P = c ? io.layout(id)?.pre : null;
+    if (!P) return;
+    const o = w.o, p = io.sum(id, o.at, 0), lo = P.first, rows = P.lines, cols = P.cols, key = p + '|' + lo + '|' + rows + '|' + cols;
+    if (key === w.key && c.ttFx?.over === w.over) return;
+    const radius = io.sum(id, o.radius, 7), rise = Math.max(1e-6, io.sum(id, o.rise, 4)), half = io.sum(id, o.half, 4), step = Math.max(1, io.sum(id, o.step, 48)), mid = Math.floor((cols - 1) / 2);
+    const head = Array.from(String(o.head ?? '')), front = String(o.front ?? ''), back = String(o.back ?? '');
+    const where = q => { const a = q * Math.PI * 2; return { x: mid + Math.round(radius * Math.sin(a)), h: Math.round(q * rise), front: Math.cos(a) >= -1e-9 }; };
+    const marks = new Map(); // line → [[column, letter, tone]…], in the order they are written
+    const mark = (x, h, ch, tone) => { if (h < lo || h > lo + rows - 1 || x < 0 || x >= cols || !ch) return; let m = marks.get(h); if (!m) marks.set(h, m = []); m.push([x, ch, tone]); };
+    const to = Math.min(p, (lo + rows) / rise);
+    for (let q = Math.max(0, (lo - 1) / rise); q < to; q += 1 / step) {
+      const g = where(q);
+      if (g.front) mark(g.x, g.h, front, o.frontTone); else if (Math.abs(g.x - mid) > half) mark(g.x, g.h, back, o.backTone);
+    }
+    const g = where(p);
+    if (g.front || Math.abs(g.x - mid) > half) head.forEach((ch, i) => mark(g.x - Math.floor(head.length / 2) + i, g.h, ch, o.headTone));
+    w.key = key; w.at = p; w.cell = [g.x, g.h];
+    w.over = { serial: ++serial, rows: marks };
+    (c.ttFx ||= {}).over = w.over;
+  }
+  const all = () => { for (const [id, w] of wound) { if (!io.part(id)) { wound.delete(id); continue; } wind(id, w); } };
+  return {
+    add(id, o) { if (!wound.has(id)) wound.set(id, { o, key: '', over: null, at: 0, cell: null }); },
+    settle: all, tick: all, release() {},
+    debug: () => ({ wound: Object.fromEntries([...wound].map(([id, w]) => [id, { at: w.at, cell: w.cell, lines: w.over ? w.over.rows.size : 0 }])) })
+  };
+}
+
 // ── every mechanic there is ──
 // always: it runs from the moment the page starts, not from a press. pointer: false, the pointer is not a hand over it.
 // sums: its number fields may hold a sum, worked out when it is needed.
@@ -561,6 +603,20 @@ export const MECHANICS = {
       F('near', 'number', 0.7746, { min: 0, unit: 'm', es: 'el dedo empuja las letras que tiene a menos de', en: 'a finger pushes the letters within' }),
       F('push', 'number', CLOTH.push, { min: 0, es: 'con esta fuerza', en: 'this hard' }),
       F('take', 'number', 3.1623, { min: 0, es: 'y coge una letra que esté a menos de tantas casillas', en: 'and takes a letter within so many cells' })
+    ]
+  },
+  coil: {
+    es: 'algo le da vueltas dejando un rastro', en: 'something goes round it and leaves a trail', make: coil, always: true, pointer: false, sums: true,
+    note: { es: 'el texto tiene que ser un dibujo de letras', en: 'the text has to be a picture of letters' },
+    fields: [
+      F('at', 'number', 0, { min: 0, es: 'vueltas que lleva dadas', en: 'turns it has gone' }),
+      F('radius', 'number', 7, { min: 0, es: 'se aparta del centro tantas casillas', en: 'it swings so many cells from the middle' }),
+      F('rise', 'number', 4, { min: 0, es: 'y sube tantas líneas cada vuelta', en: 'and climbs so many lines a turn' }),
+      F('half', 'number', 4, { min: 0, es: 'por detrás, la columna lo tapa hasta tantas casillas del centro', en: 'behind, the column hides it up to so many cells from the middle' }),
+      F('step', 'number', 48, { min: 1, es: 'marcas de rastro por vuelta', en: 'marks of trail a turn' }),
+      F('head', 'word', '(@)', { es: 'lo que da vueltas', en: 'what goes round' }), F('headTone', 'word', '', { es: 'con el tono', en: 'in the tone' }),
+      F('front', 'word', '~', { es: 'su rastro por delante', en: 'its trail in front' }), F('frontTone', 'word', '', { es: 'con el tono', en: 'in the tone' }),
+      F('back', 'word', '.', { es: 'y por detrás', en: 'and behind' }), F('backTone', 'word', '', { es: 'con el tono', en: 'in the tone' })
     ]
   },
   pull: {
@@ -603,6 +659,8 @@ export function createMechanics(io) {
     move(e) { for (const m of made.values()) m.moved?.(e); },
     release(e) { for (const m of made.values()) m.release(e); },
     tick(dt) { always(); for (const m of made.values()) m.tick(dt); ticks++; },
+    // the page has just started and its blocks have set it up
+    settle() { always(); for (const m of made.values()) m.settle?.(); },
     // does this text answer a finger by one of these? (the pointer is a hand over it)
     // (px: where on the screen, when the one who asks knows: a mechanic may make it a hand over part of the text only)
     answers: (id, px = null) => does(id).some(d => { const M = MECHANICS[d?.type]; if (!M || M.pointer === false) return false; const m = made.get(d.type); return m?.hand && px ? m.hand(id, px) : true; }),

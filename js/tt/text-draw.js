@@ -13,6 +13,8 @@
 //   td.put(ch, x, y, alpha);                           // one letter of the run: its middle at x, the line it stands on at y (device px)
 //   td.put(ch, x, y, alpha, cos, sin);                 // the same letter turned about that point (clockwise), on its own:
 //                                                      //   a letter of a text whose letters have come loose
+//   td.pen(ch, pen, y, alpha);                         // one letter of a run at rest by where it starts: `pen` (device px),
+//                                                      //   no sum between it and the quarter of a pixel it is put on
 //   td.end();
 // state: MOVING (its size is changing), SIZED (it moves or turns, at a size it keeps), REST (as it was last frame).
 // glow: a blur around every letter of the run, in px of the letter's own frame; glowColor: a CSS colour.
@@ -80,6 +82,18 @@ export function createTextDraw(host, { order = ['gpu', 'gl', '2d'] } = {}) {
     if (cell !== false) (which === 'glow' ? glowCells : n >= 0 ? subs[n] : cells).set(ch, cell);
     return cell;
   }
+  // A letter at rest that starts at `pen` (half: half of what it moves the pen on): the cell that has it starting
+  // at the quarter of a pixel nearest to that (a half goes up, as the page's own), and in `at` where that cell is put
+  let at = 0;
+  function quarter(ch, pen, half) {
+    let whole = Math.floor(pen), n = Math.round((pen - whole) * SUB);
+    if (n === SUB) { n = 0; whole++; }
+    const mid = n / SUB + half, px = Math.floor(mid);
+    let sub = subs[n].get(ch);
+    if (sub === undefined) sub = ask('', n, ch, mid - px);
+    at = whole + px;
+    return sub;
+  }
   // the letters of a run with a glow wait until its glows are all down: a glow never lies on its own text
   let held = [], heldN = 0;
   function flush() {
@@ -126,13 +140,8 @@ export function createTextDraw(host, { order = ['gpu', 'gl', '2d'] } = {}) {
         const oy = cell.oy * rq;
         y = Math.floor(y - oy + UP) + oy;
         // where the letter starts (its middle is half of what it moves the pen further on), to a quarter of a pixel
-        const half = cell.aw * rShown / 2, pen = x - half;
-        let whole = Math.floor(pen), n = Math.round((pen - whole) * SUB);
-        if (n === SUB) { n = 0; whole++; }
-        const mid = n / SUB + half, px = Math.floor(mid);
-        let sub = subs[n].get(ch);
-        if (sub === undefined) sub = ask('', n, ch, mid - px);
-        if (sub) { cell = sub; x = whole + px; }
+        const half = cell.aw * rShown / 2, sub = quarter(ch, x - half, half);
+        if (sub) { cell = sub; x = at; }
       }
       if (glowCells) {
         let g = glowCells.get(ch);
@@ -143,6 +152,17 @@ export function createTextDraw(host, { order = ['gpu', 'gl', '2d'] } = {}) {
         return;
       }
       R.add(cell, ra, rb, rc, rd, x, y, alpha);
+    },
+    pen(ch, pen, y, alpha = 1) {
+      if (!on || !(alpha > 0)) return;
+      let cell = cells.get(ch);
+      if (cell === undefined) cell = ask('', -1, ch);
+      if (cell === null) return;
+      if (cell === false || !snap || glowCells) { this.put(ch, pen + (cell ? cell.aw * rShown / 2 : 0), y, alpha); return; }
+      letters++;
+      const oy = cell.oy * rq, half = cell.aw * rShown / 2, sub = quarter(ch, pen, half);
+      if (sub) R.add(sub, ra, rb, rc, rd, at, Math.floor(y - oy + UP) + oy, alpha);
+      else R.add(cell, ra, rb, rc, rd, pen + half, Math.floor(y - oy + UP) + oy, alpha);
     },
     end() { if (heldN) flush(); R.end(); lastLetters = letters; },
     // true when what was drawn last may be out of date for a reason of the drawer's own (a kind became ready,

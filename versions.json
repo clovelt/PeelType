@@ -223,6 +223,11 @@
    "label": "Spaghetti",
    "versions": [
     {
+      "sha": "6079cd1454566e52d09fa41c4651cbf8a1633acf",
+      "date": "2026-12-25",
+      "note": "The tear band no longer catches on its own packet: let go over it, it lies flat on the table, and it lifts away clean."
+    },
+    {
      "sha": "86d2cba98ef937f7e1a08e5eb1e65d98f5141be9",
      "date": "2026-12-24",
      "note": "Jointed things from your library are solid pieces now: they swing, bend and come to rest by their real shape."

@@ -117,7 +117,8 @@ const requiredBy = (name, components) => Object.keys(components).filter((k) => k
 // where it is, how it looks, its shape, its body, what it touches; then the rest in the catalogue's order
 const FIRST = ['transform', 'drawing', 'graphic', 'filled', 'ropeLine', 'polygon', 'box', 'circle', 'capsule', 'line', 'rope', 'dynamicBody', 'collision', 'collisionGroup'];
 const placeOf = (n) => (FIRST.includes(n) ? FIRST.indexOf(n) : FIRST.length);
-const orderedNames = (components) => {
+const orderedNames = (all) => {
+  const components = Object.fromEntries(Object.entries(all).filter(([n]) => !n.startsWith('@'))); // (@m: a copy's parts)
   const known = Object.keys(DRAW_COMPONENTS).filter((n) => Object.hasOwn(components, n)).sort((a, b) => placeOf(a) - placeOf(b));
   return [...known, ...Object.keys(components).filter((n) => !Object.hasOwn(DRAW_COMPONENTS, n))];
 };
@@ -151,13 +152,14 @@ function refFilter(field) {
 }
 function refOptions(st, field, chosen) {
   const { T } = st.api, filter = refFilter(field);
-  const list = Object.entries(st.model.entities || {}).map(([id, e]) => ({ ...e, id })).filter(filter);
+  const known = field.entities || st.model.entities;
+  const list = Object.entries(known || {}).map(([id, e]) => ({ ...e, id })).filter(filter);
   if (field.prop.kind === 'entityRefList') {
     const taken = new Set(chosen);
     return `<option value="">${esc(T('Add…'))}</option>${list.filter((e) => !taken.has(e.id)).map((e) => `<option value="${esc(e.id)}">${esc(partName(e, e.id, T))}</option>`).join('')}`;
   }
   const value = typeof chosen === 'string' ? chosen : '';
-  if (value && !list.some((e) => e.id === value)) list.push({ ...(st.model.entities?.[value] || { missing: true }), id: value });
+  if (value && !list.some((e) => e.id === value)) list.push({ ...(known?.[value] || { missing: true }), id: value });
   return `<option value="">${isWireField(field.component, field.prop.path) ? esc(T('none')) : '—'}</option>${list.map((e) => `<option value="${esc(e.id)}">${esc(partName(e.missing ? null : e, e.id, T))}</option>`).join('')}`;
 }
 
@@ -273,7 +275,7 @@ const UI_STEP = (p) => p.step ?? (p.kind === 'point' || Math.abs(p.def ?? 0) < 1
 
 // one control; st.fields remembers what each stands for
 function control(st, field, part, tag) {
-  const i = st.fields.push({ ...field, part }) - 1;
+  const i = st.fields.push({ ...field, ...st.ref, part }) - 1; // st.ref: the fields are of a part inside a copy
   return tag(`data-f="${i}" data-key="${esc(JSON.stringify([...field.path, part]))}"${field.index === undefined ? '' : ` data-n="${field.index}"`}`);
 }
 function numberInput(st, field, part, help, aria) {
@@ -312,12 +314,12 @@ function controls(st, field) {
       const ids = Array.isArray(value) ? value : [];
       const chips = ids.map((id, i) => {
         if (typeof id !== 'string' || !id) return '';
-        const name = partName(st.model.entities?.[id], id, T);
+        const name = partName((st.ref?.entities || st.model.entities)?.[id], id, T);
         return `<span class="dx-chip"><span>${esc(name)}</span>${control(st, { ...field, index: i }, 'unref', (a) => iconButton(st.api, 'x', a, T('Remove'), T('Take it out of this list.')))}</span>`;
       }).join('');
       return `<div class="dx-refs">${chips}${control(st, field, 'addref', (a) => `<select ${a} aria-label="${esc(aria)}" data-help="${esc(help)}">${refOptions(st, field, ids)}</select>`)}</div>`;
     }
-    case 'points': return `<div class="dx-note" data-help="${esc(help)}">${control(st, field, 'count', (a) => `<span ${a}></span>`)}<small>${esc(T('Drag them on the page.'))}</small></div>`;
+    case 'points': return `<div class="dx-note" data-help="${esc(help)}">${control(st, field, 'count', (a) => `<span ${a}></span>`)}<small>${esc(T(st.ref || st.model.member ? 'Not one copy’s own: drag them inside the scene.' : 'Drag them on the page.'))}</small></div>`;
     default: return `<div class="dx-note" data-help="${esc(help)}">${control(st, field, 'count', (a) => `<span ${a}></span>`)}<small>${esc(T('Not editable here.'))}</small></div>`;
   }
 }
@@ -342,7 +344,7 @@ const SHORT_TEXT = new Set(['mode', 'prop', 'component', 'id']);
 const isHalf = (st, p, key) => p.kind === 'number' || p.kind === 'color' || (p.kind === 'string' && !p.asset && SHORT_TEXT.has(key))
   || (p.kind === 'enum' && p.options.every((o) => st.api.T(o.label).length <= 9));
 function rowsOf(st, component, node, path) {
-  const kids = [...node.kids.values()];
+  const kids = [...node.kids.values()].filter((k) => `${component}.${k.prop.path}` !== 'instance.overrides');
   const row = (kid) => rowOf(st, component, kid, [...path, kid.key], kids);
   const chips = kids.filter((k) => k.prop.kind === 'boolean');
   if (chips.length === 1 && !chips[0].prop.optional) {
@@ -414,14 +416,15 @@ function blockHtml(st, name) {
     if (name === 'drawing') body += '<div class="dx-full" data-pen></div>';
     body += rowsOf(st, name, treeOf(name), [name]);
     if (name === 'instance' || name === 'instantiator') body += sceneTools(st, name);
-    if (info.props.some((p) => isTucked(name, p))) {
+    if (info.props.some((p) => isTucked(name, p) && `${name}.${p.path}` !== 'instance.overrides')) {
       more = control(st, { component: name, path: [name] }, 'more', (a) => iconButton(st.api, 'more', `${a} aria-expanded="${openMore.has(name)}"`, T('More'), T('Show or hide the values that are seldom needed.'), 'dx-i dx-more'));
     }
   }
   const title = info ? T(info.title) : name, fold = T('Click to show or hide its values.');
   const closed = Boolean(body) && shut.has(name);
   const head = control(st, { component: name, path: [name] }, 'fold', (a) => `<button type="button" class="dx-fold" data-ico="${closed ? 'chevronDown' : 'chevronUp'}" data-menu="${esc(T(closed ? 'Show its values' : 'Hide its values'))}" ${a}${body ? ` aria-expanded="${!closed}"` : ' aria-disabled="true"'} data-help="${esc([info?.help ? T(info.help).replace(/[.\s]*$/, '.') : '', body ? fold : ''].filter(Boolean).join(' ') || title)}">${icon(st.api, 'chevronDown')}${icon(st.api, ICONS[name] || (info?.script ? 'code' : 'dot'))}<span class="dx-title">${esc(title)}</span></button>`);
-  return `<div class="dx-comp${openMore.has(name) ? ' dx-open' : ''}${closed ? ' dx-shut' : ''}" data-c="${esc(name)}"><div class="dx-comp-head">${head}${name === 'drawing' ? penTools(st) : ''}${more}${remove}</div>${body ? `<div class="dx-grid">${body}</div>` : ''}</div>`;
+  if (name === 'drawing' && st.model.member) body = `<div class="dx-note dx-full"><small>${esc(T('A drawing’s faces are shared by every copy: draw on them inside the scene.'))}</small></div>${body.replace('<div class="dx-full" data-pen></div>', '')}`;
+  return `<div class="dx-comp${openMore.has(name) ? ' dx-open' : ''}${closed ? ' dx-shut' : ''}" data-c="${esc(name)}"><div class="dx-comp-head">${head}${name === 'drawing' && !st.model.member ? penTools(st) : ''}${more}${remove}</div>${body ? `<div class="dx-grid">${body}</div>` : ''}</div>`;
 }
 // under a scene field: the chosen scene's name, and for a copy the two things that can be done with it
 function sceneTools(st, component) {
@@ -433,10 +436,11 @@ function sceneTools(st, component) {
   const tool = (act, ico, label, what) => `<button type="button" class="dx-small" data-ico="${ico}" data-scene="${act}" data-key="scene-${act}" data-help="${esc(T(what))}">${icon(st.api, ico)}<span>${esc(T(label))}</span></button>`;
   return `${name}<div class="dx-bar dx-full">${tool('enter', 'folder', 'Edit its scene', 'Goes into the scene this is a copy of: what changes there shows on every copy')}${tool('apart', 'apart', 'Ungroup', 'Puts plain copies of its scene’s parts in its place, each on its own')}</div>`;
 }
+const NOT_A_COPYS = ['instance', 'viewport', 'boundary']; // (joints too: they need names before they are anything)
 function addSelect(st) {
   const { T } = st.api, has = (n) => Object.hasOwn(st.comps, n);
   const groups = DRAW_GROUPS.map((g) => {
-    const options = Object.entries(DRAW_COMPONENTS).filter(([n, c]) => c.group === g.id && !has(n))
+    const options = Object.entries(DRAW_COMPONENTS).filter(([n, c]) => c.group === g.id && !has(n) && !(st.model.member && (UNNAMED[n] || NOT_A_COPYS.includes(n))))
       .map(([n, c]) => `<option value="${esc(n)}"${canAdd(n, st.comps) ? '' : ' disabled'}>${esc(c.script ? c.title : T(c.title))}</option>`).join('');
     return options ? `<optgroup label="${esc(T(g.title))}">${options}</optgroup>` : '';
   }).join('');
@@ -456,7 +460,85 @@ function build(st) {
       ${st.api.onDuplicate ? act('duplicate', 'copy', 'Duplicate', 'Makes a copy beside it', '') : ''}
       ${act('delete', 'trash', 'Delete', 'Delete this part from the scene.', 'dx-delete')}
     </div>`;
-  st.root.innerHTML = `<div class="dx-insp">${head}${orderedNames(st.comps).map((n) => blockOf(st, n)).join('')}${addSelect(st)}</div>`;
+  const blocks = orderedNames(st.comps).map((n) => blockOf(st, n)).join('');
+  st.root.innerHTML = `<div class="dx-insp">${st.model.member ? memberHead(st) : head}${blocks}${st.model.copy ? copyHtml(st) : ''}${addSelect(st)}</div>`;
+}
+
+/* ---- a copy of a scene: what it changes, and its parts ---- */
+// model.copy: { changes: [{ rel, own, inner, rows }] (js/draw-scenes.js copyChanges), parts: [{ rel, components }] }
+// model.member: { rel, changed: { component: [prop] | true } }: the part shown is one inside a copy
+const NEEDS_SCENE = 'It names a part outside the scene, so the scene cannot hold it.';
+function memberHead(st) {
+  const { T } = st.api, { member } = st.model;
+  const back = `<button type="button" class="dx-small" data-ico="arrowLeft" data-cp="whole" data-key="cp-whole" data-help="${esc(T('Goes back to the copy as a whole. Escape does the same.'))}">${icon(st.api, 'arrowLeft')}<span>${esc(T('Whole copy'))}</span></button>`;
+  return `<div class="dx-head"><span class="dx-word" data-help="${esc(`${T('A part inside the copy. Its name in the file:')} ${member.rel}`)}">${icon(st.api, partIcon(st.comps))}${esc(T(entityWord(st.comps)))}</span><span class="dx-id">${esc(shortId(member.rel))}</span><span class="dx-mark">${esc(T('in this copy'))}</span>${back}</div>
+    <div class="dx-note"><small>${esc(T('What you change here is this copy’s own: the scene and its other copies stay as they are.'))}</small></div>`;
+}
+// a value in a few words
+function valueText(st, component, prop, value, entities) {
+  const { T } = st.api, p = DRAW_COMPONENTS[component]?.props.find((x) => x.path === prop);
+  const num = (v) => (typeof v === 'number' ? round(p?.unit ? Number(DRAW_UNITS[p.unit].to(v).toFixed(4)) : v) : String(v));
+  if (value === undefined || value === '') return p?.kind === 'entityRef' ? T('none') : '—';
+  if (p?.kind === 'entityRef') return partName(entities?.[value] || st.model.entities?.[value], value, T);
+  if (p?.kind === 'color' && Array.isArray(value)) return `${toHex(value)}${Number(value[3] ?? 1) < 1 ? ` · ${round(Number(value[3]))}` : ''}`;
+  if (typeof value === 'boolean') return T(value ? 'ticked' : 'unticked');
+  if (p?.kind === 'enum') return T(p.options.find((o) => o.value === value)?.label || String(value));
+  if (p?.asset === 'audioEvent') return eventName(st.model.assets, value);
+  if (p?.asset === 'scene') return st.model.sceneNames?.[value] || shortId(value);
+  if (component === 'inputMapping' && Array.isArray(value)) {
+    // (a wire written in the copy: who works what)
+    return value.map((d) => [d?.source ? partName(entities?.[d.source] || st.model.entities?.[d.source], d.source, T) : '', d?.component ? `${T(DRAW_COMPONENTS[d.component]?.title || d.component)} ${T(propLabel(DRAW_COMPONENTS[d.component]?.props.find((x) => x.path === d.prop) || { path: d.prop || '' }))}` : ''].filter(Boolean).join(' → ') || '—').join(', ') || '—';
+  }
+  if (Array.isArray(value)) return T(value.length === 1 ? '1 value' : '# values').replace('#', value.length);
+  if (isBag(value)) return Object.values(value).map(num).join(', ');
+  return num(value);
+}
+const rowTitle = (T, row) => `${DRAW_COMPONENTS[row.component] ? T(DRAW_COMPONENTS[row.component].title) : row.component}${row.added ? '' : ` · ${T(propLabel(DRAW_COMPONENTS[row.component]?.props.find((p) => p.path === row.prop) || { path: row.prop }))}`}`;
+function wasText(st, group, row) {
+  const { T } = st.api;
+  if (!row.added) return `${T('Scene:')} ${valueText(st, row.component, row.prop, row.was, group.inner)} → ${T('this copy:')} ${valueText(st, row.component, row.prop, row.now, group.inner)}`;
+  const set = Object.entries(row.now || {}).map(([k, v]) => `${T(propLabel(DRAW_COMPONENTS[row.component]?.props.find((p) => p.path === k) || { path: k }))} ${valueText(st, row.component, k, v, group.inner)}`).join(' · ');
+  return `${T('Added by this copy')}${set ? `: ${set}` : ''}`;
+}
+function copyHtml(st) {
+  const { T } = st.api, { changes, parts } = st.model.copy;
+  const button = (act, ico, label, help, attrs = '') => iconButton(st.api, ico, `data-cp="${act}" data-key="cp-${act}${attrs ? `-${esc(attrs)}` : ''}"${attrs ? ` data-n="${esc(attrs)}"` : ''}`, T(label), T(help));
+  const groups = changes.map((group, g) => {
+    const rows = group.rows.map((row, r) => {
+      const n = `${g}.${r}`, tree = DRAW_COMPONENTS[row.component] && treeOf(row.component).kids.get(row.component);
+      const top = tree || (DRAW_COMPONENTS[row.component] && treeOf(row.component));
+      st.ref = { selfId: group.rel, entities: group.inner };
+      // the panel's own row for each value
+      const controls = (row.added ? Object.keys(row.now || {}) : [row.prop]).map((key) => {
+        const node = top?.kids.get(key);
+        return node ? rowOf(st, row.component, node, ['@m', group.rel, row.component, key]) : `<div class="dx-note dx-full"><small>${esc(T('Not editable here.'))}</small></div>`;
+      }).join('');
+      st.ref = null;
+      const apply = button('apply', 'forward', 'Apply to the scene', row.outside ? NEEDS_SCENE : 'Makes it the scene’s own value: every copy gets it, and this one no longer changes it.', n);
+      return `<div class="dx-change" data-chg="${n}"><div class="dx-change-head"><span class="dx-change-what">${esc(rowTitle(T, row))}</span>${row.outside ? apply.replace('<button ', '<button aria-disabled="true" ') : apply}${button('reset', 'undo', 'Reset', 'Puts the scene’s value back in this copy.', n)}</div><small class="dx-was" data-was="${n}"></small><div class="dx-grid">${controls}</div></div>`;
+    }).join('');
+    return `<div class="dx-change-part"><div class="dx-change-name">${esc(partName({ components: group.own }, group.rel, T))}</div>${rows}</div>`;
+  }).join('');
+  const all = changes.length ? button('all', 'restart', 'Reset all', 'Puts every value back as the scene has it: this copy then changes nothing.') : '';
+  const none = `<div class="dx-note"><small>${esc(T('This copy changes nothing.'))}</small></div>`;
+  const list = parts.map((p) => `<button type="button" class="dx-member" data-ico="${partIcon(p.components)}" data-cp="part" data-n="${esc(p.rel)}" data-key="cp-part-${esc(p.rel)}" data-help="${esc(T('Shows this part’s values: what you change there is this copy’s own.'))}">${icon(st.api, partIcon(p.components))}<span>${esc(partName(p, p.rel, T))}</span></button>`).join('');
+  const pick = st.api.onPickPart ? button('pick', 'target', 'Pick on the page', 'Click a part of this copy on the page to see its values.') : '';
+  return `<div class="dx-copy"><div class="dx-changes"><div class="dx-change-top"><span class="dx-section">${esc(T('Changes in this copy'))}</span>${all}</div>${groups || none}</div><div class="dx-members"><div class="dx-change-top"><span class="dx-section">${esc(T('Parts of this copy'))}</span>${pick}</div><div class="dx-scroll">${list}</div></div></div>`;
+}
+// what a copy changes, marked on the fields of its part as changed fields are elsewhere in the editor
+function markChanged(st) {
+  const changed = st.model.member?.changed;
+  for (const el of st.root.querySelectorAll('[data-f]')) {
+    const f = st.fields[Number(el.dataset.f)];
+    if (!f || !['value', 'x', 'y', 'hex', 'alpha', 'count', 'add'].includes(f.part)) continue;
+    const inCopy = f.path[0] === '@m';
+    const mine = inCopy || Boolean(changed && (changed[f.path[0]] === true || changed[f.path[0]]?.includes(f.path[1])));
+    if (!inCopy && !changed) continue;
+    el.classList.toggle('ux-changed', mine);
+    const row = el.closest('.dx-row, .dx-chk, .dx-group');
+    const label = row?.matches('.dx-chk') ? row.querySelector('span') : row?.querySelector(':scope > label, :scope > .dx-label, :scope > .dx-list-head > .dx-label, :scope > .dx-chk > span');
+    label?.classList.toggle('ux-changed-label', mine);
+  }
 }
 // put the model's values into the fields, leaving alone the one being typed in
 function sync(st) {
@@ -468,6 +550,10 @@ function sync(st) {
   if (restore) restore.hidden = state !== 'edited';
   renderPen(st);
   for (const el of st.root.querySelectorAll('[data-scene-name]')) if (el !== document.activeElement) el.value = st.model.sceneNames?.[el.dataset.sceneName] ?? '';
+  for (const el of st.root.querySelectorAll('[data-was]')) {
+    const [g, r] = el.dataset.was.split('.').map(Number), group = st.model.copy?.changes[g], text = group?.rows[r] ? wasText(st, group, group.rows[r]) : '';
+    if (el.textContent !== text) el.textContent = text;
+  }
   for (const note of st.root.querySelectorAll('[data-unnamed]')) note.hidden = !UNNAMED[note.dataset.unnamed]?.(st.comps[note.dataset.unnamed] || {});
   for (const el of st.root.querySelectorAll('[data-f]')) {
     const f = st.fields[Number(el.dataset.f)];
@@ -502,6 +588,7 @@ function sync(st) {
       if (el.value !== next) el.value = next;
     }
   }
+  markChanged(st);
 }
 // new options only when they differ (a list that is open stays as it is)
 function refresh(select, html) {
@@ -525,6 +612,10 @@ function shapeOf(st) {
   };
   const names = orderedNames(st.comps);
   for (const n of names) if (DRAW_COMPONENTS[n]) walk(treeOf(n), st.comps[n], n);
+  const { copy, member } = st.model;
+  for (const g of copy?.changes || []) for (const [n, c] of Object.entries(g.own)) if (DRAW_COMPONENTS[n]) walk(treeOf(n), c, `${g.rel}.${n}`);
+  if (copy) lengths.push(copy.changes.map((g) => [g.rel, entityWord(g.own), g.rows.map((r) => [r.component, r.prop || Object.keys(r.now || {}), r.outside])]), copy.parts.map((p) => [p.rel, entityWord(p.components)]));
+  if (member) lengths.push(member.rel);
   // (the name row is there only for a scene that exists)
   for (const n of ['instance', 'instantiator']) if (st.comps[n]) lengths.push(n, st.comps[n].scene);
   return JSON.stringify([st.model.sceneId, st.model.id, names, DRAW_GROUPS.sig, lengths, entityWord(st.comps), st.api.T('Add…'), Boolean(st.api.onPick), Boolean(st.api.onArm)]);
@@ -537,6 +628,12 @@ const applied = (components, ops) => {
   for (const op of ops.values()) setAt(next, op.path, structuredClone(op.value));
   return next;
 };
+function send(api, prev, next, name) {
+  const { '@m': was, ...before } = prev, { '@m': now, ...after } = next;
+  const rel = now && Object.keys(now).find((k) => !same(now[k], was?.[k]));
+  if (rel) api.onMember(rel, structuredClone(now[rel]), name);
+  else if (!same(before, after)) api.onChange(structuredClone(after), name);
+}
 function flush(st) {
   const job = st.pending;
   if (!job) return;
@@ -544,8 +641,9 @@ function flush(st) {
   st.pending = null;
   const next = applied(st.comps, job.ops);
   if (same(next, st.comps)) return;
+  const prev = st.comps;
   st.comps = next;
-  job.api.onChange(structuredClone(next), job.name);
+  send(job.api, prev, next, job.name);
 }
 function write(st, path, value, name, wait) {
   const job = st.pending || (st.pending = { api: st.api, ops: new Map() });
@@ -563,8 +661,9 @@ function change(st, mutate, name) {
   const next = structuredClone(st.comps);
   mutate(next);
   if (same(next, st.comps)) return;
+  const prev = st.comps;
   st.comps = next;
-  st.api.onChange(structuredClone(next), name);
+  send(st.api, prev, next, name);
 }
 const undoName = (st, f) => `${cap(st.api.T(propLabel(f.prop)))} · ${st.api.T(DRAW_COMPONENTS[f.component].title)}`;
 
@@ -639,6 +738,22 @@ function inspectorMenu(st, target) {
   const block = target.closest('.dx-comp'), face = target.closest('[data-face]'), chipEl = target.closest('.dx-chip'), item = target.closest('.dx-item');
   const items = [];
   const add = (head, buttons) => { const more = menuEntries(st.root, buttons); if (more.length) items.push({ head }, ...more); };
+  const change = target.closest('[data-chg]'), inCopy = target.closest('.dx-copy');
+  if (inCopy) {
+    if (change) add(change.querySelector('.dx-change-what').textContent, all('[data-cp]', change));
+    const member = target.closest('.dx-member');
+    if (member) add(member.textContent, [member]);
+    add(T('Changes in this copy'), all('.dx-copy [data-cp="all"], .dx-copy [data-cp="pick"]'));
+    return items;
+  }
+  // a value of a part inside a copy that the copy changes: back to the scene's, or made the scene's
+  const field = target.closest('.dx-row, .dx-chk, .dx-group')?.querySelector('[data-f]'), f = field && st.fields[Number(field.dataset.f)];
+  const changed = st.model.member?.changed, mine = f && (changed?.[f.path[0]] === true ? [f.path[0]] : changed?.[f.path[0]]?.includes(f.path[1]) ? [f.path[0], f.path[1]] : null);
+  if (mine) {
+    items.push({ head: T('This copy’s own value') },
+      { icon: 'undo', label: T('Back to the scene’s value'), raw: true, help: T('Puts the scene’s value back in this copy.'), run: () => st.api.onResetMember(...mine) },
+      { icon: 'forward', label: T('Apply to the scene'), raw: true, help: T('Makes it the scene’s own value: every copy gets it, and this one no longer changes it.'), run: () => st.api.onApplyMember(...mine) });
+  }
   if (!block) {
     const part = [...all('.dx-head button')];
     add(`${T(entityWord(st.comps))} · ${shortId(st.model.id)}`, part);
@@ -661,6 +776,20 @@ function inspectorMenu(st, target) {
 }
 function press(st, button) {
   const { T } = st.api;
+  if (button.dataset.cp) {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    flush(st);
+    const act = button.dataset.cp;
+    if (act === 'whole') st.api.onChoosePart(null);
+    else if (act === 'part') st.api.onChoosePart(button.dataset.n);
+    else if (act === 'pick') st.api.onPickPart();
+    else if (act === 'all') st.api.onReset();
+    else {
+      const [g, r] = button.dataset.n.split('.').map(Number), group = st.model.copy.changes[g], row = group.rows[r];
+      (act === 'reset' ? st.api.onReset : st.api.onApply)(group.rel, row.component, row.prop);
+    }
+    return;
+  }
   if (button.dataset.do) {
     if (st.pending) { clearTimeout(st.pending.timer); st.pending = null; }
     if (button.dataset.do === 'delete') st.api.onRemove(); else if (button.dataset.do === 'duplicate') st.api.onDuplicate(); else st.api.onRestore();
@@ -724,6 +853,14 @@ function listen(st) {
     const items = inspectorMenu(st, e.target);
     if (items.length) st.api.menu(e.clientX, e.clientY, items);
   });
+  // The list of a copy's changes keeps the row of a value that is in hand, typed in or dragged, also when the value is the
+  // scene's own again (js/editor-tools.js, uxDxListed). Let go, the panel is asked for again; never under a press.
+  const rowInHand = () => [...root.querySelectorAll('.dx-change')].some((n) => n.contains(document.activeElement) || n.querySelector('.tweaking'));
+  let pressed = false, owed = false;
+  const again = () => { if (pressed) { owed = true; return; } owed = false; if (st.model?.copy && !st.building && !rowInHand()) st.api.refresh?.(); };
+  window.addEventListener('pointerdown', (e) => { pressed = true; if (root.contains(e.target) && e.target.closest?.('.dx-change')) owed = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { pressed = false; if (owed) setTimeout(again, 60); }, true);
+  root.addEventListener('focusout', (e) => { if (!st.building && mine(e) && e.target.closest('.dx-change')) setTimeout(again, 0); });
   // on leaving a field it shows what was really written (clamped, or the old value)
   root.addEventListener('focusout', (e) => {
     // (taking the old fields away also blurs them)
@@ -744,10 +881,10 @@ export function renderDrawInspector(root, model, api) {
   }
   // typing that has not been sent belongs to the part it was typed on
   if (st.pending && (model?.id !== st.model?.id || model?.sceneId !== st.model?.sceneId)) {
-    const job = st.pending, next = applied(st.comps, job.ops);
+    const job = st.pending, prev = st.comps, next = applied(st.comps, job.ops);
     clearTimeout(job.timer);
     st.pending = null;
-    queueMicrotask(() => job.api.onChange(next, job.name));
+    queueMicrotask(() => send(job.api, prev, next, job.name));
   }
   st.model = model;
   st.api = api;
@@ -757,6 +894,7 @@ export function renderDrawInspector(root, model, api) {
     return;
   }
   st.comps = structuredClone(model.components || {});
+  if (model.copy?.changes.length) st.comps['@m'] = structuredClone(Object.fromEntries(model.copy.changes.map((g) => [g.rel, g.own])));
   const shape = shapeOf(st);
   if (shape !== st.shape || !root.querySelector('.dx-head')) {
     const focused = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -776,7 +914,7 @@ export function previewDrawInspector(root, id, components) {
   const st = root && inspectors.get(root);
   if (!st?.model || st.model.id !== id || !st.comps) return;
   const real = st.comps;
-  st.comps = components || real;
+  st.comps = components ? { ...components, ...(real['@m'] ? { '@m': real['@m'] } : {}) } : real;
   try { sync(st); } finally { st.comps = real; }
 }
 
@@ -937,6 +1075,27 @@ function pressSound(st, button) {
   else if (act === 'remove') removeSound(st, id);
 }
 
+// the file's scenes: which are in use and where; one that nothing uses can be deleted
+const UNUSED_HELP = 'No copy of this scene is on the page, or inside a scene that is: nothing shows it or puts it in play.';
+function scenesHtml(st) {
+  const { T } = st.api, list = st.model.sceneRows || [];
+  if (!list.length) return '';
+  const count = (one, many, n) => T(n === 1 ? one : many).replace('#', n);
+  const place = (w) => (w.holder === null ? T('on this page') : `${T(w.used ? 'inside' : 'inside the unused')} ${w.holder}`);
+  const rows = list.map((s) => {
+    const where = s.where.map((w) => [w.copies ? count('1 copy', '# copies', w.copies) : '', w.others ? count('put in play by 1 part', 'put in play by # parts', w.others) : '', place(w)].filter(Boolean).join(' · ')).join('; ');
+    const end = s.used ? '' : `<span class="dx-unused" data-help="${esc(T(UNUSED_HELP))}">${esc(T('unused'))}</span>${iconButton(st.api, 'trash', `data-scn="delete" data-of="${esc(s.id)}" data-key="scn-del-${esc(s.id)}"`, T('Delete scene'), T('Takes this scene out of the file, with the drawings and sounds only it has. Undo brings it back.'), 'dx-i dx-x')}`;
+    return `<div class="dx-srow${s.used ? '' : ' dx-srow-unused'}" data-sc="${esc(s.id)}"><div class="dx-srow-head">${icon(st.api, 'layers')}<span class="dx-sname dx-user">${esc(s.name)}</span>${end}</div>${where ? `<small class="dx-was">${esc(where)}</small>` : ''}</div>`;
+  }).join('');
+  const unused = list.filter((s) => !s.used);
+  const all = unused.length ? `<div class="dx-bar"><button type="button" class="dx-small" data-ico="trash" data-scn="all" data-key="scn-all" data-help="${esc(T('Takes every scene nothing uses out of the file, in one step. Undo brings them back.'))}">${icon(st.api, 'trash')}<span>${esc(`${T('Delete unused scenes')} (${unused.length})`)}</span></button></div>` : '';
+  return groupHtml(st.api, '@scenes', 'layers', T('Scenes'), T('The other scenes this file holds: the ones its copies show.'), '', `<div class="dx-slist">${rows}</div>${all}`, `<span class="dx-id">${list.length}</span>`);
+}
+function pressScene(st, button) {
+  const unused = (st.model.sceneRows || []).filter((s) => !s.used).map((s) => s.id);
+  if (button.dataset.scn === 'all') st.api.onDeleteScenes(unused, true); else st.api.onDeleteScenes([button.dataset.of], false);
+}
+
 // replace a section only when it differs, and keep the focus inside it
 function put(section, html) {
   if (section.dxHtml === html) return;
@@ -963,7 +1122,7 @@ function addItems(st) {
   return items;
 }
 function partsMenu(st, e) {
-  const { api, root } = st, { T } = api, row = e.target.closest('.dx-prow')?.querySelector('.dx-part') || e.target.closest('.dx-part'), sound = e.target.closest('.dx-snd'), group = e.target.closest('[data-sounds], [data-scene-group], [data-inside]');
+  const { api, root } = st, { T } = api, row = e.target.closest('.dx-prow')?.querySelector('.dx-part') || e.target.closest('.dx-part'), sound = e.target.closest('.dx-snd'), group = e.target.closest('[data-sounds], [data-scene-group], [data-scenes], [data-inside]'), sceneRow = e.target.closest('.dx-srow');
   if (row) {
     const id = row.dataset.id;
     if (!st.model.selected?.includes(id)) api.onSelect(id, false);
@@ -972,8 +1131,9 @@ function partsMenu(st, e) {
   }
   const items = [];
   const add = (head, buttons) => { const more = menuEntries(root, buttons); if (more.length) items.push({ head }, ...more); };
+  if (sceneRow) add(sceneRow.querySelector('.dx-sname').textContent, sceneRow.querySelectorAll('[data-scn]'));
   if (sound) add(sound.querySelector('.dx-snd-name').textContent, sound.querySelectorAll('.dx-snd-head button'));
-  if (group) add(group.querySelector('.dx-section')?.textContent || '', group.querySelectorAll('.dx-fold[aria-expanded], [data-snd="add"], [data-do]'));
+  if (group) add(group.querySelector('.dx-section')?.textContent || '', group.querySelectorAll('.dx-fold[aria-expanded], [data-snd="add"], [data-scn="all"], [data-do]'));
   else {
     add(T('All parts'), root.querySelectorAll('[data-do="make"], [data-do="cancel"]'));
     if (items.length) items.push('-');
@@ -1039,6 +1199,7 @@ function listenParts(st) {
     const { T } = st.api;
     if (b.dataset.fold) { if (b.getAttribute('aria-disabled') !== 'true') { flushSetting(st); flushSound(st); setShut(b.dataset.fold, !shut.has(b.dataset.fold)); renderDrawParts(st.root, st.model, st.api); } }
     else if (b.dataset.snd) pressSound(st, b);
+    else if (b.dataset.scn) { flushSetting(st); flushSound(st); pressScene(st, b); }
     else if (b.dataset.mark) st.api.onMark([b.dataset.of], b.dataset.mark, b.getAttribute('aria-pressed') !== 'true');
     else if (b.dataset.showall) st.api.onShowAll(b.dataset.showall);
     else if (b.dataset.align) { if (b.getAttribute('aria-disabled') !== 'true') st.api.onAlign(b.dataset.align); }
@@ -1065,8 +1226,8 @@ export function renderDrawParts(root, model, api) {
   st.model = model;
   st.api = api;
   const { T } = api;
-  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div data-inside></div><div></div><div data-list-head></div><div data-list></div><div data-insp></div><div data-scene-group></div><div data-sounds></div><div data-scripts></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
-  const panel = root.querySelector(':scope > .dx-parts'), [inside, scope, add, list, , scene, sounds] = panel.children;
+  if (!root.querySelector(':scope > .dx-parts')) root.innerHTML = '<div class="dx-parts"><div data-inside></div><div></div><div data-list-head></div><div data-list></div><div data-insp></div><div data-scene-group></div><div data-scenes></div><div data-sounds></div><div data-scripts></div><input type="file" data-sound-files multiple accept="audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac" hidden></div>';
+  const panel = root.querySelector(':scope > .dx-parts'), [inside, scope, add, list, , scene, scenesBox, sounds] = panel.children;
 
   // inside a copy's scene: where this is, and the way back
   const at = model.inside;
@@ -1116,6 +1277,7 @@ export function renderDrawParts(root, model, api) {
   put(scene, groupHtml(api, '@scene', 'settings', T('Scene settings'), T('What holds for the whole scene.'), '', `<div class="dx-grid"><div class="editor-row dx-row"><label data-help="${esc(help)}">${esc(T(GRAVITY.label))}</label><div class="dx-ctl"><input type="number" data-setting="gravity" data-key="gravity" min="${GRAVITY.min}" max="${GRAVITY.max}" step="${GRAVITY.step}" aria-label="${esc(T(GRAVITY.label))}" data-help="${esc(help)}"></div></div></div>`));
   const input = scene.querySelector('[data-setting]');
   if (input && !inHand(input)) input.value = round(model.settings?.gravity ?? GRAVITY.def);
+  put(scenesBox, scenesHtml(st));
   renderSounds(st, sounds);
   api.scripts?.(panel.querySelector(':scope > [data-scripts]'));
 }

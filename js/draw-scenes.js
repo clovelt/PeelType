@@ -4,7 +4,7 @@
 // is seen on one of its copies (a "view": what js/draw-edit.js and the panel edit), and parts are made into a
 // scene or taken out of one. Everything is pure: a patch comes in, a new patch comes out.
 
-import { patchMany, patchScene, patchWithScene, readPatch, isMemberId, authoredOf } from './draw-edits.js';
+import { patchMany, patchScene, patchWithScene, patchRemoveAsset, applyAssets, readPatch, isMemberId, authoredOf } from './draw-edits.js';
 import { DRAW_REFS } from './draw-upgrade.js';
 import { matMul } from './world-doc.js';
 
@@ -422,5 +422,186 @@ export function renameScene(view, sceneId, name) {
   if (out.scenes || hasCopies(view)) out.unfold = true;
   return out;
 }
+/* ---------- scenes nothing uses ---------- */
+
+const strings = (value, into = new Set()) => {
+  if (typeof value === 'string') into.add(value);
+  else if (value && typeof value === 'object') for (const v of Object.values(value)) strings(v, into);
+  return into;
+};
+const ownParts = (view, sid) => (sid === view.root ? view.rootEntities : authoredOf(view.scenes[sid]?.entities));
+// which scenes are used, and where each is named. A copy names its scene; so does anything else that holds
+// its id (a part that puts copies in play, a copy's own values, a script's field). Used: reached from the page.
+// where: { sceneId: { holderId: { copies, others } } }
+export function sceneUse(view) {
+  const where = {};
+  for (const holder of Object.keys(view.scenes)) {
+    for (const e of Object.values(ownParts(view, holder))) {
+      const copy = e.components.instance?.scene;
+      for (const sid of strings(e.components)) {
+        if (sid === view.root || sid === holder || !view.scenes[sid]) continue;
+        const at = ((where[sid] ||= {})[holder] ||= { copies: 0, others: 0 });
+        if (sid === copy) at.copies++; else at.others++;
+      }
+    }
+  }
+  const used = new Set([view.root]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [sid, holders] of Object.entries(where)) if (!used.has(sid) && Object.keys(holders).some(h => used.has(h))) { used.add(sid); grew = true; }
+  }
+  return { used, where };
+}
+
+// Takes unused scenes out of the file: their parts, the copies of them that other unused scenes hold, and the
+// drawings and sounds nothing else names. Gives { patch, ids } (ids: the scenes that went).
+export function deleteScenes(view, chosen) {
+  const { used } = sceneUse(view), going = new Set(chosen.filter(id => view.scenes[id] && !used.has(id)));
+  if (!going.size) return { error: 'nothing' };
+  let patch = readPatch(view.fullPatch);
+  const removed = new Set(patch.removedScenes || []);
+  const staying = Object.keys(view.scenes).filter(sid => !going.has(sid));
+  const after = {}; // the parts of the scenes that stay, as they are left
+  for (const sid of staying) {
+    const changes = {};
+    after[sid] = {};
+    for (const [id, e] of Object.entries(ownParts(view, sid))) {
+      if (going.has(e.components.instance?.scene)) { changes[id] = null; continue; }
+      let C = e.components;
+      if (going.has(C.instantiator?.scene)) C = changes[id] = { ...C, instantiator: { ...C.instantiator, scene: '' } };
+      after[sid][id] = C;
+    }
+    if (Object.keys(changes).length) patch = applyTo(patch, view, sid, changes);
+  }
+  const gone = [...going].flatMap(sid => Object.values(ownParts(view, sid)).map(e => e.components));
+  for (const sid of going) {
+    patch = patchWithScene(patch, sid, {});
+    if (view.fileScenes?.[sid]) removed.add(sid);
+  }
+  if (removed.size) patch = { ...patch, removedScenes: [...removed] };
+  // drawings and sounds: only what the parts that go name, and only when nothing that stays names it
+  const assets = applyAssets(view.fileAssets, patch), named = strings([after, patch.settings]);
+  const drop = new Set([...strings(gone)].filter(id => assets[id] && !named.has(id)));
+  const events = Object.entries(assets).filter(([id, a]) => a?.kind === 'audioEvent' && !drop.has(id));
+  const heard = strings(events.map(([, a]) => a.content));
+  for (const id of [...drop]) if (assets[id].kind === 'audioEvent') for (const clip of assets[id].content?.clips || []) if (assets[clip] && !named.has(clip)) drop.add(clip);
+  for (const id of drop) if (!(assets[id].kind === 'sound' && heard.has(id))) patch = patchRemoveAsset(patch, id, view.fileAssets);
+  if (patch.scenes || hasCopies(view)) patch.unfold = true;
+  return { patch, ids: [...going] };
+}
+
+/* ---------- what each copy changes ---------- */
+
+// does a value name a part that is not in the member's own scene? (that scene could not hold it)
+const namesOutside = (inner, component, data) => refsOf({ [component]: data }).some(id => id && !inner[topOf(id)]);
+// the changes of the copy `inst`, part by part: [{ rel, base, own, inner, rows }]; a row is one value, or a
+// component the copy added ({ component, added: true }). Entries for parts that are gone are not listed.
+export function copyChanges(view, inst) {
+  const I = view.entities[inst]?.components.instance;
+  return Object.entries(I?.overrides || {}).flatMap(([rel, set]) => {
+    const m = memberOwn(view.scenes, I, rel);
+    if (!m) return [];
+    const rows = Object.entries(set || {}).flatMap(([component, props]) => (m.base[component]
+      ? Object.keys(props || {}).map(prop => ({ component, prop, was: m.base[component][prop], now: props[prop], outside: namesOutside(m.inner, component, { [prop]: props[prop] }) }))
+      : [{ component, added: true, now: props, outside: namesOutside(m.inner, component, props) }]));
+    return rows.length ? [{ rel, ...m, rows }] : [];
+  });
+}
+// the copy's `instance` without one of its values (no prop: the component's; no rel: all of them)
+export function resetMember(I, rel, component, prop) {
+  const next = structuredClone(I);
+  if (rel === undefined) { delete next.overrides; return next; }
+  const set = next.overrides?.[rel];
+  if (set) {
+    if (prop === undefined) delete set[component]; else delete set[component]?.[prop];
+    if (set[component] && !Object.keys(set[component]).length) delete set[component];
+    if (!Object.keys(set).length) delete next.overrides[rel];
+    if (!Object.keys(next.overrides).length) delete next.overrides;
+  }
+  return next;
+}
+// a part of a copy changed in the panel: the copy's `instance` with it, or why it cannot be held
+// ('component': something of the scene's taken away; 'empty': a value the scene sets left empty)
+export function editMember(scenes, I, rel, after) {
+  const m = memberOwn(scenes, I, rel);
+  if (!m) return { error: 'nothing' };
+  for (const [name, data] of Object.entries(m.base)) {
+    if (!after[name]) return { error: 'component' };
+    // (a part's name can be left empty: '' says none)
+    if (Object.keys(data).some(key => after[name][key] === undefined && !DRAW_REFS[name]?.includes(key))) return { error: 'empty' };
+  }
+  const next = setMember(I, rel, m.base, after), set = next.overrides?.[rel];
+  for (const name of Object.keys(set || {})) if (!m.base[name] && !after[name]) delete set[name];
+  if (set && !Object.keys(set).length) delete next.overrides[rel];
+  if (next.overrides && !Object.keys(next.overrides).length) delete next.overrides;
+  return { instance: next };
+}
+// one change of a copy made the scene's own value: every copy gets it and this one no longer says it.
+// follow(before, after): what the editor does to a part whose value changed (a drive's resting end)
+export function applyToScene(view, inst, rel, component, prop, follow) {
+  const I = view.entities[inst]?.components.instance, set = I?.overrides?.[rel]?.[component];
+  if (!set || (prop !== undefined && !(prop in set))) return { error: 'nothing' };
+  const cut = rel.indexOf('/'), head = cut < 0 ? rel : rel.slice(0, cut), sid = I.scene;
+  const part = ownParts(view, sid)[head];
+  if (!part) return { error: 'nothing' };
+  const put = C => {
+    C[component] = prop === undefined ? structuredClone(set) : { ...C[component], [prop]: structuredClone(set[prop]) };
+    return C;
+  };
+  const C = structuredClone(part.components);
+  if (cut < 0) {
+    put(C);
+    if (C[component][prop] === '' && DRAW_REFS[component]?.includes(prop)) delete C[component][prop];
+    follow?.(part.components, C);
+  } else {
+    // a part of a copy inside the scene: the value becomes that copy's own, so every copy of the scene has it
+    const rest = rel.slice(cut + 1), m = memberOwn(view.scenes, C.instance, rest);
+    if (!m) return { error: 'nothing' };
+    const after = put(structuredClone(m.own));
+    follow?.(m.own, after);
+    C.instance = setMember(C.instance, rest, m.base, after);
+  }
+  const copy = structuredClone(view.entities[inst].components);
+  copy.instance = resetMember(I, rel, component, prop);
+  let patch = applyTo(readPatch(view.fullPatch), view, sid, { [head]: C });
+  patch = applyTo(patch, view, view.scene, { [inst]: copy });
+  patch.unfold = true;
+  return { patch };
+}
+
+// Parts were deleted from the scene a view edits: what copies said about them goes too, in the same change
+// (a part given the old name later would be changed by it). `patch`: the page's, after the change.
+export function dropLeftovers(view, patch) {
+  if (!view.nested) return patch;
+  const entry = patchScene(patch, view.nested), gone = new Set(entry.removed);
+  const now = new Set([...Object.keys(view.fileEntities).filter(id => !gone.has(id)), ...Object.keys(entry.entities)]);
+  const lost = Object.keys(view.entities).filter(id => !now.has(id));
+  if (!lost.length) return patch;
+  const goes = (sid, rel) => {
+    const parts = rel.split('/');
+    for (const part of parts) {
+      if (sid === view.nested && lost.includes(part)) return true;
+      sid = ownParts(view, sid)[part]?.components.instance?.scene;
+    }
+    return false;
+  };
+  let out = patch;
+  for (const sid of Object.keys(view.scenes)) {
+    const changes = {};
+    const parts = sid === view.nested ? Object.fromEntries(Object.entries(ownParts(view, sid)).filter(([id]) => now.has(id)).map(([id, e]) => [id, entry.entities[id] || e])) : ownParts(view, sid);
+    for (const [id, e] of Object.entries(parts)) {
+      const I = e.components.instance;
+      const dead = Object.keys(I?.overrides || {}).filter(rel => goes(I.scene, rel));
+      if (!dead.length) continue;
+      const overrides = Object.fromEntries(Object.entries(I.overrides).filter(([rel]) => !dead.includes(rel)));
+      const instance = { ...I, overrides };
+      if (!Object.keys(overrides).length) delete instance.overrides;
+      changes[id] = { ...e.components, instance };
+    }
+    if (Object.keys(changes).length) out = applyTo(out, view, sid, changes);
+  }
+  return out;
+}
+
 // the drawing assets parts of other scenes show
 export const assetsElsewhere = view => new Set((view.elsewhere || []).map(e => e.components.drawing?.asset).filter(Boolean));

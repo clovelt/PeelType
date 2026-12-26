@@ -3754,6 +3754,22 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 .dx-parts > :is([data-scene-group], [data-sounds], [data-insp], [data-list-head]):not(:empty) { padding-top: 4px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
 .dx-parts > [data-scene-group], .dx-parts > [data-sounds] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .dx-scroll { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); max-height: 121px; overflow-y: auto; }
+/* the file's scenes; what a copy changes, and its parts */
+.dx-parts > [data-scenes]:not(:empty) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-slist, .dx-srow, .dx-copy, .dx-changes, .dx-change-part, .dx-change, .dx-members { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+.dx-srow-head, .dx-change-head, .dx-change-top { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 22px; }
+.dx-srow-head > .dx-sname, .dx-change-what, .dx-change-top > .dx-section { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dx-srow-unused > .dx-srow-head > .dx-sname { opacity: .6; }
+.dx-unused { font-size: 11px; font-style: italic; color: var(--ux-ink-2, rgba(74, 74, 74, 0.62)); }
+.dx-was { min-width: 0; font-size: 11px; font-style: italic; overflow-wrap: anywhere; color: var(--ux-ink-2, rgba(74, 74, 74, 0.62)); }
+.dx-copy { gap: 6px; padding-top: 3px; border-top: 1px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-change-name { font-size: 11.5px; font-weight: 600; }
+.dx-change { padding-left: 6px; border-left: 2px solid var(--ux-line, rgba(74, 74, 74, 0.15)); }
+.dx-change-what, .dx-change-name::first-letter { font-size: 11.5px; }
+.dx-parts:not(#_):not(#_) button.dx-member { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; height: 22px; min-height: 0; padding: 0 6px; font: inherit; text-align: left; border: 1px solid transparent !important; background: transparent !important; }
+.dx-parts:not(#_):not(#_) button.dx-member:hover { background: var(--ux-hover) !important; }
+.dx-member > .ux-ico { opacity: .75; }
+@media (pointer: coarse) { .dx-parts:not(#_):not(#_) button.dx-member { height: 30px; } }
 .dx-parts:not(#_):not(#_) button.dx-part { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; height: 22px; min-height: 0; padding: 0 6px; font: inherit; text-align: left; border: 1px solid transparent !important; background: transparent !important; }
 .dx-parts:not(#_):not(#_) button.dx-part:hover { background: var(--ux-hover) !important; }
 .dx-parts:not(#_):not(#_) button.dx-part.on { color: var(--ux-accent, #1f6f52) !important; border-color: color-mix(in srgb, var(--ux-accent, #1f6f52) 45%, transparent) !important; background: color-mix(in srgb, var(--ux-accent, #1f6f52) 12%, transparent) !important; }
@@ -3902,6 +3918,10 @@ body.mobile-runtime #gameSchemeBtn { left: 12px; top: 84px; width: 32px; height:
 /* what a pin or the camera shows besides its dots: solid for the values, dashed for what they hang on */
 .dx-edit .dx-rig { stroke: var(--ux-accent, #1f6f52); pointer-events: none; }
 .dx-edit .dx-rig-dash { stroke-dasharray: 2 3; }
+/* a copy looked into: its parts in dashes, the chosen one whole */
+.dx-edit .dx-part.dx-opened > .dx-line { opacity: 0; }
+.dx-edit .dx-members .dx-line { stroke: var(--ux-accent, #1f6f52); stroke-width: 2.5px; }
+.dx-edit .dx-members .dx-rig-dash { stroke-dasharray: 4 3; stroke-linecap: butt; }
 /* where a driven value goes while pressed: the same ink, dashed and hollow */
 .dx-edit .dx-ghost { stroke-dasharray: 6 4; }
 .dx-edit .dx-h-ghost { fill: #fff; stroke: var(--ux-accent, #1f6f52); stroke-width: 1.5px; stroke-dasharray: 2.6 2.2; cursor: grab; }

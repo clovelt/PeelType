@@ -3173,8 +3173,9 @@ function uxDxPut(sceneId, patch, name, marks = null) {
 }
 // a change made in a view (its own patch). gone: parts deleted or new, which have no lock or hidden state
 function uxDxWrite(key, patch, name, gone = []) {
-  const g = uxDxGame(), view = g && uxDx.mods && uxDxView(g, key);
-  if (view) uxDxPut(view.pageSceneId, uxDx.mods.scenes.wrapPatch(view, patch), name, gone.length ? m => uxDx.mods.marks.forget(m, view.scene, gone) : null);
+  const g = uxDxGame(), view = g && uxDx.mods && uxDxView(g, key), M = view && uxDx.mods.scenes;
+  // (parts deleted inside a scene take with them what copies said about them)
+  if (view) uxDxPut(view.pageSceneId, M.dropLeftovers(view, M.wrapPatch(view, patch)), name, gone.length ? m => uxDx.mods.marks.forget(m, view.scene, gone) : null);
 }
 // one change to the scene as it is now (never to a copy read earlier)
 function uxDxChange(key, name, change) {
@@ -3326,6 +3327,72 @@ function uxDxRename(sceneId, name) {
   if (!sc || !next || !sc.scenes[sceneId] || sc.scenes[sceneId].name === next) return;
   uxDxPut(sc.pageSceneId, uxDx.mods.scenes.renameScene(sc, sceneId, next), `${T('Rename scene')} · ${next}`);
 }
+/* ----- what a copy changes, and scenes nothing uses ----- */
+// each of these is one undo step of its own, made at once
+function uxDxStep(run) { flushLiveUndoStep(); run(); flushLiveUndoStep(); }
+const uxDxMemberId = () => { const m = uxDx.member; return m && uxDx.sel?.ids.length === 1 && uxDx.sel.ids[0] === m.inst ? `${m.inst}/${m.rel}` : null; };
+function uxDxChoosePart(rel) {
+  uxDx.member = rel && uxDx.sel?.ids.length === 1 ? { sceneId: uxDx.sel.sceneId, inst: uxDx.sel.ids[0], rel } : null;
+  uxDx.edit?.refresh();
+  uxDxRender();
+}
+// the copy `inst` of a view with another `instance`
+function uxDxCopyPut(sceneId, inst, instance, name) {
+  uxDxStep(() => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, inst, { ...now.entities[inst].components, instance }, now.fileEntities)));
+}
+// a part inside a copy changed in the panel
+function uxDxMember(sceneId, inst, rel, components, name) {
+  const g = uxDxGame(), sc = g && uxDxView(g, sceneId), I = sc?.entities[inst]?.components.instance;
+  if (!I) return;
+  const M = uxDx.mods.scenes, was = M.memberOwn(sc.scenes, I, rel);
+  if (!was) return;
+  const done = M.editMember(sc.scenes, I, rel, uxDx.mods.edit.followDrives(was.own, components));
+  if (done.error) {
+    showToast(T(done.error === 'component' ? 'A copy cannot be without something its scene gives the part: take it away inside the scene, or ungroup the copy.' : 'A copy cannot leave empty a value that its scene sets.'), 5000);
+    return uxDxRender();
+  }
+  uxDxCopyPut(sceneId, inst, done.instance, `${name} · ${T('in this copy')}`);
+}
+function uxDxReset(sceneId, inst, rel, component, prop) {
+  const g = uxDxGame(), sc = g && uxDxView(g, sceneId), I = sc?.entities[inst]?.components.instance;
+  if (I) uxDxCopyPut(sceneId, inst, uxDx.mods.scenes.resetMember(I, rel, component, prop), T(rel === undefined ? 'Reset all values' : 'Reset value'));
+}
+function uxDxApply(sceneId, inst, rel, component, prop) {
+  const g = uxDxGame(), sc = g && uxDxView(g, sceneId);
+  const done = sc && uxDx.mods.scenes.applyToScene(sc, inst, rel, component, prop, uxDx.mods.edit.followDrives);
+  if (done?.patch) uxDxStep(() => uxDxPut(sc.pageSceneId, done.patch, T('Apply to the scene')));
+}
+function uxDxDeleteScenes(ids, all) {
+  const g = uxDxGame(), sc = g && uxDxScene(g);
+  const done = sc && uxDx.mods.scenes.deleteScenes(sc, ids);
+  if (done?.patch) uxDxStep(() => uxDxPut(sc.pageSceneId, done.patch, T(all ? 'Delete unused scenes' : 'Delete scene')));
+}
+// the scenes of the file for the panel's list: in use or not, and where each is named
+function uxDxSceneRows(sc, list) {
+  if (!list.length) return [];
+  const use = uxDx.mods.scenes.sceneUse(sc);
+  return list.map(x => ({ id: x.id, name: x.name, used: use.used.has(x.id),
+    where: Object.entries(use.where[x.id] || {}).map(([holder, n]) => ({ ...n, holder: holder === sc.root ? null : list.find(y => y.id === holder)?.name || T('Scene'), used: use.used.has(holder) })) }));
+}
+// The list of a copy's changes while one of its values is in hand (typed in, or its control dragged): that row stays where it
+// is, also when the value is the scene's own again and so no longer a change. Without it the row would go from under the
+// hand in the middle of a number. It goes when the field is let go (js/draw-inspector.js asks for the panel again then).
+function uxDxListed(sc, id, changes) {
+  const was = uxDx.listed, own = Boolean(was) && was.sceneId === sc.sceneId && was.inst === id;
+  const row = own ? [...uxDrawRoot.querySelectorAll('[data-insp] .dx-change')].find(n => n.contains(document.activeElement) || n.querySelector('.tweaking')) : null;
+  const [g, r] = row ? row.dataset.chg.split('.').map(Number) : [], at = row ? was.rows[g] : null, held = at?.rows[r];
+  if (held && !held.added && !changes.find(x => x.rel === at.rel)?.rows.some(x => x.component === held.component && x.prop === held.prop)) {
+    const m = uxDx.mods.scenes.memberOwn(sc.scenes, sc.entities[id].components.instance, at.rel);
+    if (m?.base[held.component]) {
+      const kept = { component: held.component, prop: held.prop, was: m.base[held.component][held.prop], now: m.own[held.component][held.prop], outside: false };
+      const i = changes.findIndex(x => x.rel === at.rel);
+      changes = i < 0 ? [...changes.slice(0, g), { rel: at.rel, ...m, rows: [kept] }, ...changes.slice(g)]
+        : changes.map((x, k) => (k === i ? { ...x, rows: [...x.rows.slice(0, r), kept, ...x.rows.slice(r)] } : x));
+    }
+  }
+  uxDx.listed = { sceneId: sc.sceneId, inst: id, rows: changes.map(x => ({ rel: x.rel, rows: x.rows.map(y => ({ component: y.component, prop: y.prop, added: Boolean(y.added) })) })) };
+  return changes;
+}
 function uxDxSelect(sel, fromPage) {
   uxDx.sel = sel && sel.ids?.length ? { sceneId: sel.sceneId, ids: [...sel.ids] } : null;
   if (uxDx.sel && uxW.sel) { uxW.sel = null; uxDrawWorld(); uxRenderWorldPanel(); } // a part or an object, not both
@@ -3426,7 +3493,7 @@ function uxDxRender() {
   const numbers = X.afterRefreshHooks?.find(h => h.name === 'uxPrepareNumberInputs'); // new number fields get their fill and their drag hint at once
   M.scripts.registerScripts(g.inst.scriptInfo?.()?.scripts); // the scene's scripts are components of its parts
   const marks = uxDxMarks(sc), alignable = uxDx.on && sel.length > 1 && uxDx.edit ? uxDx.edit.alignable() : 0;
-  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets, marks, alignable }, {
+  M.insp.renderDrawParts(uxDrawRoot.firstChild, { scenes: sc.nested ? [] : scenes, inside, others: sc.elsewhere, scope: sc.sceneId, entities: sc.entities, selected: sel, settings: sc.settings, armed: uxDx.armed, states, assets, marks, alignable, sceneRows: uxDxSceneRows(sc, list) }, {
     T, menu: uxOpenCtx, icon: I, numbers, refresh: uxDxRender, confirm: (message, label) => showConfirm(message, label, true),
     scripts: (slot) => M.scripts.renderScripts(slot, sc.own && !sc.nested ? uxScriptHost : null),
     onPatch: (name, change) => uxDxChange(sc.sceneId, name, change),
@@ -3434,17 +3501,45 @@ function uxDxRender() {
     onScope: (sceneId) => { uxDx.scope = sceneId; uxDx.path = null; uxDx.sel = null; uxDx.into = null; uxDx.edit?.setScope(sceneId); uxDxRender(); },
     onLeave: uxDxLeave, onRenameScene: uxDxRename, onMake: () => uxDxMake(sel),
     onArm: uxDxArm, onMenu: uxDxMenu,
+    onDeleteScenes: uxDxDeleteScenes,
     onMark: uxDxMark, onShowAll: uxDxShowAll, onAlign: (how) => { uxDx.edit?.setScope(sc.sceneId); uxDx.edit?.align(how); },
     onSetting: (key, value, name) => uxDxChange(sc.sceneId, name, (now, E) => E.patchSetting(now.patch, key, value, now.fileSettings))
   });
   const id = sel.length === 1 ? sel[0] : null, sceneId = sc.sceneId;
-  M.insp.renderDrawInspector(uxDrawRoot.querySelector('[data-insp]'), id ? { sceneId, id, components: sc.entities[id].components, entities: { ...sc.entities, ...sc.members }, choices, sceneNames: Object.fromEntries(list.map(x => [x.id, x.plain])), assets, state: states[id] || '', armed: uxDx.armed } : null, {
-    T, menu: uxOpenCtx, icon: I, numbers, count: sel.length, refresh: uxDxRender,
+  const box = uxDrawRoot.querySelector('[data-insp]'), sceneNames = Object.fromEntries(list.map(x => [x.id, x.plain]));
+  const placed = id && sc.entities[id].components.instance;
+  if (uxDx.member && (uxDx.member.sceneId !== sceneId || uxDx.member.inst !== id || !sc.members[`${id}/${uxDx.member.rel}`])) uxDx.member = null;
+  // (a copy's own values may name the page's buttons and sensors, unless its scene has the name)
+  const outer = sc.nested ? {} : Object.fromEntries(Object.entries(sc.entities).filter(([, e]) => e.components.onPress || e.components.sensor));
+  const copy = placed && sc.scenes[placed.scene] ? { changes: uxDxListed(sc, id, M.scenes.copyChanges(sc, id)).map(x => ({ ...x, inner: { ...outer, ...x.inner } })),
+    parts: Object.entries(sc.members).filter(([m, e]) => m.startsWith(`${id}/`) && !e.components.viewport).map(([m, e]) => ({ rel: m.slice(id.length + 1), components: e.components })) } : null;
+  const member = uxDx.member && M.scenes.memberOwn(sc.scenes, placed, uxDx.member.rel);
+  if (member) return uxDxRenderMember(box, sc, id, uxDx.member.rel, member, { list, outer, sceneNames, assets, numbers });
+  M.insp.renderDrawInspector(box, id ? { sceneId, id, components: sc.entities[id].components, entities: { ...sc.entities, ...sc.members }, choices, sceneNames, assets, state: states[id] || '', armed: uxDx.armed, copy } : null, {
+    T, menu: uxOpenCtx, ...(copy ? {
+      onChoosePart: uxDxChoosePart, onMember: (rel, components, name) => uxDxMember(sceneId, id, rel, components, name),
+      onReset: (rel, component, prop) => uxDxReset(sceneId, id, rel, component, prop), onApply: (rel, component, prop) => uxDxApply(sceneId, id, rel, component, prop),
+      ...(uxDx.edit ? { onPickPart: () => { uxDx.edit.setScope(sceneId); uxDx.edit.pickPart(() => true, (picked) => { if (picked) uxDxChoosePart(picked.slice(id.length + 1)); }, id); } } : {})
+    } : {}), icon: I, numbers, count: sel.length, refresh: uxDxRender,
     onChange: (components, name) => uxDxChange(sceneId, name, (now, E) => E.patchSet(now.patch, id, uxDx.mods.edit.followDrives((now.entities[id] || sc.entities[id]).components, components), now.fileEntities)),
     onRemove: () => { uxDx.sel = null; if (uxDx.edit?.remove) { uxDx.edit.setScope(sceneId); uxDx.edit.remove([id]); } else uxDxChange(sceneId, T('Delete part'), (now, E) => E.patchRemove(now.patch, id, now.fileEntities)); },
     onRestore: () => uxDxChange(sceneId, T('Back to the file’s own'), (now, E) => E.patchRestore(now.patch, id)),
     onEnter: () => uxDxEnter(id), onApart: () => uxDxApart(id), onRenameScene: uxDxRename,
     ...(uxDx.edit ? { onDuplicate: () => { uxDx.edit.setScope(sceneId); uxDx.edit.duplicate([id]); }, onPick: (filter, done) => uxDx.edit.pickPart(filter, done), onArm: uxDxArm, onRecolor: (layer, face, color) => { uxDx.edit.setScope(sceneId); uxDx.edit.recolor(id, layer, face, color); } } : {})
+  });
+}
+// the inspector on a part inside a copy: what is changed here is that copy's own
+function uxDxRenderMember(box, sc, inst, rel, m, { list, outer, sceneNames, assets, numbers }) {
+  const M = uxDx.mods, sceneId = sc.sceneId, placed = sc.entities[inst].components.instance, set = placed.overrides?.[rel] || {};
+  const changed = Object.fromEntries(Object.entries(set).map(([name, props]) => [name, m.base[name] ? Object.keys(props) : true]));
+  const can = list.filter(x => !M.scenes.sceneHolds(sc.scenes, x.id, sc.scene) && !M.scenes.sceneHolds(sc.scenes, x.id, placed.scene));
+  M.insp.renderDrawInspector(box, { sceneId, id: `${inst}/${rel}`, components: m.own, entities: { ...outer, ...m.inner }, choices: { instance: can, instantiator: list }, sceneNames, assets, state: '', armed: null, member: { rel, changed } }, {
+    T, menu: uxOpenCtx, icon: I, numbers, count: 1, refresh: uxDxRender,
+    onChange: (components, name) => uxDxMember(sceneId, inst, rel, components, name),
+    onChoosePart: uxDxChoosePart,
+    onResetMember: (component, prop) => uxDxReset(sceneId, inst, rel, component, prop),
+    onApplyMember: (component, prop) => uxDxApply(sceneId, inst, rel, component, prop),
+    ...(uxDx.edit ? { onPick: (filter, done) => uxDx.edit.pickPart(filter, done) } : {})
   });
 }
 // the scene's scripts (js/draw-scripts.js lists them; js/script-editor.js, fetched at the first use, writes them)
@@ -3503,6 +3598,7 @@ function uxDxSync() {
     uxDx.host = host;
     uxDx.edit = uxDx.mods.edit.createDrawEdit({ host, game: () => { const now = uxDxGame(); return now && { editScenes: () => uxDxScenes(now) }; }, api: {
       T, menu: uxOpenCtx, enter: uxDxEnter, leave: uxDxLeave, apart: uxDxApart, make: uxDxMake,
+      member: uxDxMemberId, choosePart: uxDxChoosePart,
       marks: uxDxMarks, mark: uxDxMark, showAll: uxDxShowAll, snapping: uxDxSnapOn, allWires: uxDxWiresOn,
       view: () => uxDx.view.matrix(), zoomed: () => !uxDx.view.isFit(), fitPage: () => uxDx.view.fit(), fitKey: () => keyOf('fitPage'), note: (message) => showToast(T(message), 5000), keyLabel: (combo) => X.keyLabel?.(combo) || '',
       // each thing done on the page is its own undo step, however fast it follows the last

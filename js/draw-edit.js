@@ -368,7 +368,7 @@ export function createDrawEdit({ host, game, api }) {
   root.style.display = 'none';
   const svg = document.createElementNS(SVG, 'svg');
   const layer = cls => { const g = document.createElementNS(SVG, 'g'); g.setAttribute('class', cls); svg.appendChild(g); return g; };
-  const shapeLayer = layer('dx-shapes'), markLayer = layer('dx-marks'), handleLayer = layer('dx-handles'), draftLayer = layer('dx-draft'), guideLayer = layer('dx-guides');
+  const shapeLayer = layer('dx-shapes'), markLayer = layer('dx-marks'), memberLayer = layer('dx-members'), handleLayer = layer('dx-handles'), draftLayer = layer('dx-draft'), guideLayer = layer('dx-guides');
   root.appendChild(svg);
   host.appendChild(root);
 
@@ -1812,6 +1812,18 @@ export function createDrawEdit({ host, game, api }) {
       else if (x.look === 'mark') c.setAttribute('transform', `translate(${f1(x.p.x)} ${f1(x.p.y)})`);
       else { c.setAttribute('cx', f1(x.p.x)); c.setAttribute('cy', f1(x.p.y)); }
     }
+    showMember(draft);
+  }
+  // a part inside a copy chosen in the panel (or one about to be picked): the copy's parts in dashes, that one whole
+  function showMember(draft) {
+    const id = !draft && data && api.member?.(), copy = picking?.copy || (id && topOf(id));
+    const part = (cls, d) => { const n = el('path', cls); n.setAttribute('d', d); return n; };
+    const open = !draft && data?.ents[copy] ? copy : null;
+    // (the copy's own solid outline gives way, so the dashes show)
+    for (const [key, n] of nodes) n.g.classList.toggle('dx-opened', key === open);
+    if (!open) return memberLayer.replaceChildren();
+    const chosen = id && data.members[id] && part('dx-line', outlineD(id));
+    memberLayer.replaceChildren(part('dx-rig dx-rig-dash', partsIn(copy).filter(m => m !== id).map(outlineD).join('')), ...(chosen ? [chosen] : []));
   }
 
   /* ----- selection ----- */
@@ -3731,15 +3743,18 @@ export function createDrawEdit({ host, game, api }) {
     if (!p) return;
     picking = null;
     root.classList.remove('dx-picking');
+    if (p.copy && data) drawHandles();
     p.done(id);
   }
-  function pickPart(filter, done) {
+  // copy: the pick is one of that copy's parts (its id, 'copy/part')
+  function pickPart(filter, done, copy) {
     api.wake?.(); // these tools are off while the scene plays
     disarm();
     endCarry();
     endPick(null);
-    picking = { filter, done };
+    picking = { filter, done, copy };
     root.classList.add('dx-picking');
+    if (copy && active && sync()) drawHandles();
   }
 
   /* ----- pointer ----- */
@@ -4000,6 +4015,7 @@ export function createDrawEdit({ host, game, api }) {
     endGesture();
     document.activeElement?.blur?.();
     if (picking) {
+      if (picking.copy) return endPick(memberAt(picking.copy, localPx(e), e.pointerType === 'mouse' ? 6 : 14));
       for (const node of document.elementsFromPoint(e.clientX, e.clientY)) {
         const id = root.contains(node) && node.closest?.('.dx-part')?.dataset.id;
         if (id && !data.ents[id].components.instance && picking.filter(data.ents[id])) return endPick(id);
@@ -4424,6 +4440,7 @@ export function createDrawEdit({ host, game, api }) {
       if (armedKind) return () => disarm();
       if (picking) return () => endPick(null);
       if (showing) return () => show(null);
+      if (api.member?.()) return () => api.choosePart(null);
       if (selected.length) return () => select([]);
       return data?.nested && api.leave ? () => api.leave() : null;
     }
@@ -4448,6 +4465,8 @@ export function createDrawEdit({ host, game, api }) {
       return selected.some(id => data.ents[id] && isDrawn(data.ents[id].components)) ? () => reorder(chosen(), how) : null;
     }
     if (e.key === 'Tab' && !mod && !e.altKey) return tabFree(e.target) ? () => { flushNudge(); endGesture(); step(e.shiftKey ? -1 : 1); } : null;
+    // (a part inside a copy is shown: the key must not take the whole copy)
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && api.member?.()) return () => api.note?.('A copy cannot be without one of its scene’s parts: ungroup the copy, or delete the part inside the scene.');
     if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) return () => { flushNudge(); endGesture(); remove(chosen()); };
     if (mod && k === 'd') return () => { flushNudge(); endGesture(); duplicate(chosen()); };
     const arrow = ARROWS[e.key];

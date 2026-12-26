@@ -3118,6 +3118,52 @@ A field name cannot hold “.” or “[”. ⟶ El nombre de un campo no puede 
 These scripts cannot run together: {m} ⟶ Estos scripts no pueden ejecutarse juntos: {m}
 The script “{n}” cannot be read. ⟶ El script «{n}» no se puede leer.
 The built code this file came with cannot be read, so it cannot be kept beside yours. Delete the file’s scripts first. ⟶ El código montado que traía este archivo no se puede leer, así que no puede quedarse junto al tuyo. Borra antes los scripts del archivo.
+Scenes ⟶ Escenas
+The other scenes this file holds: the ones its copies show. ⟶ Las otras escenas que guarda este archivo: las que muestran sus copias.
+unused ⟶ sin uso
+No copy of this scene is on the page, or inside a scene that is: nothing shows it or puts it in play. ⟶ Ninguna copia de esta escena está en la página, ni dentro de una escena que lo esté: nada la muestra ni la pone en juego.
+Delete scene ⟶ Borrar escena
+Takes this scene out of the file, with the drawings and sounds only it has. Undo brings it back. ⟶ Quita esta escena del archivo, con los dibujos y sonidos que solo ella tiene. Deshacer la devuelve.
+Delete unused scenes ⟶ Borrar escenas sin uso
+Takes every scene nothing uses out of the file, in one step. Undo brings them back. ⟶ Quita del archivo, en un solo paso, todas las escenas que nada usa. Deshacer las devuelve.
+1 copy ⟶ 1 copia
+# copies ⟶ # copias
+put in play by 1 part ⟶ 1 pieza la pone en juego
+put in play by # parts ⟶ # piezas la ponen en juego
+on this page ⟶ en esta página
+inside ⟶ dentro de
+inside the unused ⟶ dentro de la escena sin uso
+Whole copy ⟶ Copia entera
+Goes back to the copy as a whole. Escape does the same. ⟶ Vuelve a la copia entera. Escape hace lo mismo.
+A part inside the copy. Its name in the file: ⟶ Una pieza de dentro de la copia. Su nombre en el archivo:
+in this copy ⟶ en esta copia
+What you change here is this copy’s own: the scene and its other copies stay as they are. ⟶ Lo que cambies aquí es solo de esta copia: la escena y sus otras copias se quedan como están.
+Changes in this copy ⟶ Cambios de esta copia
+Parts of this copy ⟶ Piezas de esta copia
+Pick on the page ⟶ Elegir en la página
+Click a part of this copy on the page to see its values. ⟶ Haz clic en la página en una pieza de esta copia para ver sus valores.
+This copy changes nothing. ⟶ Esta copia no cambia nada.
+Shows this part’s values: what you change there is this copy’s own. ⟶ Muestra los valores de esta pieza: lo que cambies ahí es solo de esta copia.
+Scene: ⟶ Escena:
+this copy: ⟶ esta copia:
+Added by this copy ⟶ Añadido por esta copia
+ticked ⟶ marcado
+unticked ⟶ sin marcar
+Apply to the scene ⟶ Llevar a la escena
+Makes it the scene’s own value: every copy gets it, and this one no longer changes it. ⟶ Pasa a ser el valor de la escena: lo reciben todas las copias y esta deja de cambiarlo.
+It names a part outside the scene, so the scene cannot hold it. ⟶ Nombra una pieza de fuera de la escena, así que la escena no puede guardarlo.
+Puts the scene’s value back in this copy. ⟶ Devuelve a esta copia el valor de la escena.
+Reset all ⟶ Restablecer todo
+Puts every value back as the scene has it: this copy then changes nothing. ⟶ Devuelve todos los valores a como los tiene la escena: la copia ya no cambia nada.
+This copy’s own value ⟶ Valor propio de esta copia
+Back to the scene’s value ⟶ Volver al valor de la escena
+Reset value ⟶ Restablecer valor
+Reset all values ⟶ Restablecer todos los valores
+Not one copy’s own: drag them inside the scene. ⟶ No son propios de una copia: arrástralos dentro de la escena.
+A drawing’s faces are shared by every copy: draw on them inside the scene. ⟶ Las caras de un dibujo las comparten todas las copias: dibuja en ellas dentro de la escena.
+A copy cannot be without something its scene gives the part: take it away inside the scene, or ungroup the copy. ⟶ Una copia no puede quedarse sin algo que su escena da a la pieza: quítalo dentro de la escena o desagrupa la copia.
+A copy cannot leave empty a value that its scene sets. ⟶ Una copia no puede dejar vacío un valor que su escena fija.
+A copy cannot be without one of its scene’s parts: ungroup the copy, or delete the part inside the scene. ⟶ Una copia no puede quedarse sin una pieza de su escena: desagrupa la copia o borra la pieza dentro de la escena.
 `;
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const UX_ES = new Map();

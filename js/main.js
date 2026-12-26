@@ -593,7 +593,26 @@ const debugStats = {
 let selectedBlockIdx = Number(localStorage.getItem('tirita.selectedBlockIdx') || 0);
 const savedEditorScroll = Number(localStorage.getItem('tirita.editorScroll') || 0);
 const savedUtilityScroll = Number(localStorage.getItem('tirita.utilityScroll') || 0);
-const savedSceneScroll = Number(localStorage.getItem('tirita.sceneScroll') || 0);
+// Where the page was scrolled is kept for this tab and this scene, and a load starts there only when the editor
+// asked for the same page again (each of its reloads does) or the page is reloaded with the editor open. A scene
+// opened by a link, from the list or in a new tab, and any reload by a reader, starts at its top. (It used to be
+// one value in the store every tab and every scene share, used by every load, and it never went back to 0: a scene
+// opened where another one had been left, part of the way down.)
+const scrollKept = {
+  get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
+  remove: (k) => { try { sessionStorage.removeItem(k); } catch {} }
+};
+{
+  const keys = ['tirita.sceneScroll', 'tirita.restoreSceneScroll', 'tirita.preserveSceneScrollUntil'];
+  try { for (const k of keys) localStorage.removeItem(k); } catch {} // the shared values of before
+  const scene = currentSceneKey(), how = performance.getEntriesByType?.('navigation')[0]?.type;
+  const asked = Number(scrollKept.get('tirita.restoreSceneScroll') || 0) > 0;
+  let editing = false; try { editing = localStorage.getItem('tirita.editorOpen') === '1' && !interfaceStartsHidden(); } catch {}
+  if (scrollKept.get('tirita.sceneScrollOf') !== scene || !(asked || (editing && (how === 'reload' || how === 'back_forward')))) keys.forEach(scrollKept.remove);
+  scrollKept.set('tirita.sceneScrollOf', scene);
+}
+const savedSceneScroll = Number(scrollKept.get('tirita.sceneScroll') || 0);
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let restoringSceneScroll = false;
 let sceneScrollSaveQueued = false;
@@ -615,24 +634,25 @@ function getMaxSceneScroll() {
 function saveSceneScroll() {
   if (restoringSceneScroll) return;
   const current = getCurrentSceneScroll();
-  const previous = Number(localStorage.getItem('tirita.sceneScroll') || lastKnownSceneScroll || 0);
-  const preserveUntil = Number(localStorage.getItem('tirita.preserveSceneScrollUntil') || 0);
-  if (document.body.classList.contains('editor-open') && current <= 1 && previous > 1) return;
+  const previous = Number(scrollKept.get('tirita.sceneScroll') || lastKnownSceneScroll || 0);
+  const preserveUntil = Number(scrollKept.get('tirita.preserveSceneScrollUntil') || 0);
   if (current <= 1 && previous > 1 && Date.now() < preserveUntil) return;
-  lastKnownSceneScroll = current > 1 ? current : previous;
-  try { localStorage.setItem('tirita.sceneScroll', String(current > 1 ? current : lastKnownSceneScroll || 0)); } catch (_) {}
+  // The top counts when it was scrolled to: the page is still long enough to hold the place kept. A page that is
+  // being built again, or that the opening editor has just laid out anew, is at 0 because it is short for now:
+  // then the place stays. (The top used never to be kept, with the editor open or shut.)
+  if (current <= 1 && previous > 1 && getMaxSceneScroll() < previous - 2) return;
+  lastKnownSceneScroll = current;
+  scrollKept.set('tirita.sceneScroll', String(current));
 }
 
 function preserveSceneScrollForReload() {
   const current = getCurrentSceneScroll();
-  const target = current > 1 ? current : lastKnownSceneScroll || Number(localStorage.getItem('tirita.sceneScroll') || 0);
+  const target = current > 1 ? current : lastKnownSceneScroll || Number(scrollKept.get('tirita.sceneScroll') || 0);
   if (target > 1) {
     lastKnownSceneScroll = target;
-    try {
-      localStorage.setItem('tirita.sceneScroll', String(target));
-      localStorage.setItem('tirita.restoreSceneScroll', String(target));
-      localStorage.setItem('tirita.preserveSceneScrollUntil', String(Date.now() + 8000));
-    } catch (_) {}
+    scrollKept.set('tirita.sceneScroll', String(target));
+    scrollKept.set('tirita.restoreSceneScroll', String(target));
+    scrollKept.set('tirita.preserveSceneScrollUntil', String(Date.now() + 8000));
   }
 }
 
@@ -647,7 +667,7 @@ function restoreSceneScrollTo(targetY, durationMs = 1800) {
 }
 
 function continueSceneScrollRestore() {
-  const target = Math.max(0, sceneScrollRestoreTarget || Number(localStorage.getItem('tirita.restoreSceneScroll') || 0));
+  const target = Math.max(0, sceneScrollRestoreTarget || Number(scrollKept.get('tirita.restoreSceneScroll') || 0));
   if (!target) {
     restoringSceneScroll = false;
     return;
@@ -667,15 +687,13 @@ function continueSceneScrollRestore() {
   restoringSceneScroll = false;
   sceneScrollRestoreTarget = 0; state.sceneScrollRestoreTarget = 0;
   lastKnownSceneScroll = current || desired || target;
-  try {
-    localStorage.setItem('tirita.sceneScroll', String(lastKnownSceneScroll));
-    localStorage.removeItem('tirita.restoreSceneScroll');
-    localStorage.removeItem('tirita.preserveSceneScrollUntil');
-  } catch (_) {}
+  scrollKept.set('tirita.sceneScroll', String(lastKnownSceneScroll));
+  scrollKept.remove('tirita.restoreSceneScroll');
+  scrollKept.remove('tirita.preserveSceneScrollUntil');
 }
 
 function restoreSceneScroll() {
-  const target = Number(localStorage.getItem('tirita.restoreSceneScroll') || localStorage.getItem('tirita.sceneScroll') || savedSceneScroll || 0);
+  const target = Number(scrollKept.get('tirita.restoreSceneScroll') || scrollKept.get('tirita.sceneScroll') || savedSceneScroll || 0);
   restoreSceneScrollTo(target);
 }
 
@@ -6170,7 +6188,7 @@ function triggerAutoReload() {
 
 async function performSoftReload() {
   preserveSceneScrollForReload();
-  const sceneScrollBeforeReload = Number(localStorage.getItem('tirita.restoreSceneScroll') || localStorage.getItem('tirita.sceneScroll') || getCurrentSceneScroll() || savedSceneScroll || 0);
+  const sceneScrollBeforeReload = Number(scrollKept.get('tirita.restoreSceneScroll') || scrollKept.get('tirita.sceneScroll') || getCurrentSceneScroll() || savedSceneScroll || 0);
   saveEditorScrollState();
   const nextConfig = buildConfigFromVisualControls();
   pieceConfig = nextConfig; state.pieceConfig = pieceConfig;

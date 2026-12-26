@@ -15506,6 +15506,7 @@ function useInputSwitch({
     });
   }), useEventListener(v, "keydown", (D) => {
     const R = D.key.toLowerCase();
+    if (D.metaKey || D.ctrlKey || D.altKey || (v.value.dataset.keep || "").includes(R)) return;
     R === " " ? L(!_.modelValue) : R === "t" || R === "1" || R === "y" || R === "p" ? L(!0) : (R === "f" || R === "0" || R === "n" || R === "m") && L(!1);
     function L(N) {
       D.preventDefault(), D.stopPropagation(), k("update:modelValue", N), k("confirm");

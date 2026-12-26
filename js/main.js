@@ -18,7 +18,7 @@ const fetchEditorSources = () => Promise.all([
   // editor-ux.js (the friendlier-editor layer) is eval'd in the same scope, right after editor.js.
   _fetchText(`./js/editor-ux.js?v=${_v}`).catch(e => { console.warn('editor-ux.js failed to load:', e?.message || e); return ''; }),
   // more editor layers, eval'd after editor-ux.js in the same scope (each wrapped in its own try)
-  ...['editor-settings', 'editor-tools', 'editor-numbers', 'editor-i18n'].map(name => _fetchText(`./js/${name}.js?v=${_v}`).catch(e => { console.warn(`${name}.js failed to load:`, e?.message || e); return ''; }))
+  ...['editor-settings', 'editor-tools', 'editor-numbers', 'editor-toggles', 'editor-i18n'].map(name => _fetchText(`./js/${name}.js?v=${_v}`).catch(e => { console.warn(`${name}.js failed to load:`, e?.message || e); return ''; }))
 ]);
 // a link to a scene (?scene=…) opens with the interface hidden, unless ?hideUI=0 or the
 // interface was shown again in this tab (the choice survives the editor's reloads)

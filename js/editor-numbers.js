@@ -223,7 +223,7 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => 
 
 // ── the library ──
 const CSS = `
-.ux-num, .ux-num-portal { --tq-color-accent: var(--ux-accent, #1f6f52); --tq-color-on-accent: var(--ux-bg-solid); --tq-color-accent-hover: color-mix(in srgb, var(--ux-accent, #1f6f52) 82%, var(--ux-ink)); --tq-color-accent-soft: color-mix(in srgb, var(--ux-accent, #1f6f52) 18%, var(--ux-field)); --tq-color-accent-soft-hover: color-mix(in srgb, var(--ux-accent, #1f6f52) 28%, var(--ux-field));
+.ux-num, .ux-num-portal, .ux-tg, .ux-bt { --tq-color-accent: var(--ux-accent, #1f6f52); --tq-color-on-accent: var(--ux-bg-solid); --tq-color-accent-hover: color-mix(in srgb, var(--ux-accent, #1f6f52) 82%, var(--ux-ink)); --tq-color-accent-soft: color-mix(in srgb, var(--ux-accent, #1f6f52) 18%, var(--ux-field)); --tq-color-accent-soft-hover: color-mix(in srgb, var(--ux-accent, #1f6f52) 28%, var(--ux-field));
   --tq-color-background: var(--ux-bg-solid); --tq-color-text: var(--ux-ink); --tq-color-text-mute: var(--ux-ink-2); --tq-color-text-subtle: color-mix(in srgb, var(--ux-ink) 45%, transparent); --tq-color-surface: var(--ux-bg); --tq-color-border: var(--ux-line); --tq-color-border-subtle: color-mix(in srgb, var(--ux-line) 55%, transparent); --tq-color-shadow: rgba(30, 30, 30, .2);
   --tq-color-input: color-mix(in srgb, var(--ux-ink) 8%, var(--ux-field)); --tq-color-input-hover: color-mix(in srgb, var(--ux-accent, #1f6f52) 12%, var(--ux-field)); --tq-color-neutral: color-mix(in srgb, var(--ux-ink) 14%, var(--ux-field)); --tq-color-neutral-hover: color-mix(in srgb, var(--ux-ink) 22%, var(--ux-field));
   --tq-font-ui: var(--ux-font); --tq-font-code: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -276,7 +276,7 @@ function loadLib() {
           const theme = tq.useTweeq().theme;
           if (!had) document.querySelector('meta[name=theme-color]')?.remove();
           vue.watch(dark, (d) => { theme.colorMode = d ? 'dark' : 'light'; }, { immediate: true });
-          return () => list.map((f) => vue.h(vue.Teleport, { to: f.host, key: f.id }, [vue.h(Field, { f })]));
+          return () => list.map((f) => vue.h(vue.Teleport, { to: f.host, key: f.id }, [vue.h(f.as || Field, { f })]));
         }
       });
       app.use(tq.createPinia());
@@ -289,6 +289,7 @@ function loadLib() {
       night();
       let ids = 0;
       lib = {
+        vue, tq,
         state: (init) => vue.reactive(init),
         add: (f) => { f.id = ++ids; list.push(f); },
         remove: (f) => { const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }
@@ -297,6 +298,8 @@ function loadLib() {
     })
     .catch((e) => { console.warn('the number controls failed to load:', e?.message || e); throw e; });
 }
+
+state.uxControlLib = loadLib; // the on/off controls (editor-toggles.js) are in the same app
 
 // ── which fields, and when ──
 const seen = new IntersectionObserver((entries) => {

@@ -53,6 +53,17 @@ export function loadSceneSolids() {
   }));
 }
 
+// How many ticks a frame gets, evenly. Every loop that steps a world adds each frame's length to a sum and runs one
+// tick for each whole one in it. When the screen's rate and the tick rate are multiples of one another (60 or 120
+// frames a second, 60 or 120 ticks) the sum comes to rest right at a whole number, and the noise in the frames'
+// times, a fraction of a millisecond, tips it over or not: 2, 2, 1, 3, 2 ticks... The picture then moves unevenly
+// though not one frame is lost. A loop hands this what is left of its sum once a frame, and gets it back moved a
+// little (a hundredth of a tick at most) toward halfway between two whole numbers, where that noise reaches neither.
+// So small a push only takes hold when the two rates are within about 1 % of being multiples; at any other ratio
+// (80 ticks at 60 frames, 120 at 144) the frames get the same ticks as without it, and so does a clock stepped by
+// hand in whole ticks.
+export function evenTicks(left) { return left + Math.max(-0.01, Math.min(0.01, (0.5 - (left - Math.floor(left))) * 0.1)); }
+
 export function createLetterWorld(opt = {}) {
   const w = {
     particles: [], links: [], edges: [], segs: [], floors: [], tris: [], groups: [],

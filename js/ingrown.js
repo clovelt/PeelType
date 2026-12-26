@@ -37,7 +37,7 @@
 // one full-bleed canvas and its rAF loop, and sleeps while off-screen.
 
 import { createGlyphAtlas } from './glyph-atlas.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -1141,7 +1141,7 @@ export function createIngrownGame(host, rawConfig, hooks = {}) {
           st.still = !st.grip && m < 0.02 * st.n ? st.still + 1 : 0;
         }
       }
-      if (acc > 3) acc = 0;
+      if (acc > 3) acc = 0; else acc = evenTicks(acc);
       if (impact > 2.2 && now - lastTap > 70) { lastTap = now; sfx.tap(Math.min(0.08, 0.012 + (impact - 2.2) * 0.009)); }
       impact = 0;
       for (const h of hairs) if (h.state === 'done' && h.heal > 0) h.heal = Math.max(0, h.heal - dt * 0.25);

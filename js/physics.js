@@ -6,7 +6,7 @@ import { simulateTangledLines, applyTangledConstraints } from './tangled-lines.j
 import { getForceFieldAcceleration } from './force-fields.js';
 import { renderEffects, simulateEffects } from './effects.js';
 import { createLetterCanvas } from './letter-canvas.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 
 function getBlockConfig(blockIdx) { return state.pieceConfig?.blocks?.[blockIdx] || state.activeBlocks?.[blockIdx] || {}; }
 
@@ -880,6 +880,7 @@ export function render(now) {
     accumulator -= fixedDt;
     steps++;
   }
+  accumulator = evenTicks(accumulator / fixedDt) * fixedDt; // the same steps every frame when the screen allows it (letter-world.js)
   const simMs = performance.now() - simStart;
 
   const renderStart = performance.now();

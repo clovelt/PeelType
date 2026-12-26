@@ -21,7 +21,7 @@ import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { catmull } from './ink-line.js';
 import { measureGlyphs, restsFor, makeString, drawString, nearestNode, stretchBeyond, arcBetween } from './letter-string.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -315,7 +315,7 @@ export function createMastGame(host, rawConfig, hooks = {}) {
     if (!resize()) return;
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
-    if (acc > 3) acc = 0;
+    if (acc > 3) acc = 0; else acc = evenTicks(acc);
     gate.paint(paint);
   }
   let io = null;

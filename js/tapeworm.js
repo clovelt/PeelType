@@ -21,7 +21,7 @@
 import { makeSfx } from './ingrown.js';
 import { createTremble, gapeWeight } from './line-fx.js';
 import { createGlyphAtlas } from './glyph-atlas.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -993,7 +993,7 @@ export function createTapewormGame(host, rawConfig, hooks = {}) {
       for (const s of strands) if (s.delay !== undefined && collapseT >= s.delay) { s.nodes.forEach(p => { p.pin = null; }); s.delay = undefined; s.still = 0; }
       acc += dt * TICK; let n = 0;
       while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
-      if (acc > 3) acc = 0;
+      if (acc > 3) acc = 0; else acc = evenTicks(acc);
       if (impact > 2.2 && now - lastTap > 70) { lastTap = now; sfx.tap?.(Math.min(0.08, 0.012 + (impact - 2.2) * 0.009)); }
       impact = 0;
     }

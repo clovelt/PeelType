@@ -12,7 +12,7 @@
 import { makeSfx } from './ingrown.js';
 import { measureGlyphs, restsFor, makeString, drawString, arcBetween } from './letter-string.js';
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -357,7 +357,7 @@ export function createZipperGame(host, rawConfig, hooks = {}) {
     zipSound.frame();
     while (acc >= 1 && n < 10) { acc -= 1; ticksAgo = n++; tick(); }
     zipSound.cloth(Math.abs(vz) / U);
-    if (acc > 3) acc = 0;
+    if (acc > 3) acc = 0; else acc = evenTicks(acc);
     gate.paint(paint);
   }
   let io = null;

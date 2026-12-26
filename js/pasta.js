@@ -25,7 +25,7 @@
 // sleeps while off-screen.
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { makeSfx } from './ingrown.js';
-import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids, sceneSolidsFailed } from './letter-world.js';
+import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids, sceneSolidsFailed, evenTicks } from './letter-world.js';
 import { createTextWater } from './text-water.js';
 import { normalizeMaterials } from './materials.js';
 import { pickLayout, stageFit, resolveWorld, runConnections, matApply, mergeWorld, validateWorld } from './world-doc.js';
@@ -1227,7 +1227,7 @@ export function createPastaGame(host, rawConfig, hooks = {}) {
     catch (e) { job = null; failed = true; throw e; }
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; tick(); }
-    if (acc > 3) acc = 0;
+    if (acc > 3) acc = 0; else acc = evenTicks(acc);
     gate.paint(paint);
   }
   let io = null;

@@ -20,7 +20,7 @@
 import { makeSfx } from './ingrown.js';
 import { createGlyphAtlas, createFrameGate } from './glyph-atlas.js';
 import { inkLine as inkLineFx } from './ink-line.js';
-import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids } from './letter-world.js';
+import { createLetterWorld, STATIC, sceneSolids, loadSceneSolids, evenTicks } from './letter-world.js';
 
 // the baggage's bodies must be here before a sim is made (for whoever runs the sim without a page)
 export { loadSceneSolids as loadStairsSolids };
@@ -551,7 +551,7 @@ export function createStairsGame(host, rawConfig, hooks = {}) {
     if (!resize()) return;
     acc += dt * TICK; let n = 0;
     while (acc >= 1 && n < 10) { acc -= 1; n++; sim.tick(); }
-    if (acc > 3) acc = 0;
+    if (acc > 3) acc = 0; else acc = evenTicks(acc);
     gate.paint(paint);
   }
   let io = null;

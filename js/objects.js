@@ -18,7 +18,7 @@
 // yes in the project's own dialog, and that yes is kept in this browser under a hash of the code.
 
 import { makeSfx } from './ingrown.js';
-import { createLetterWorld } from './letter-world.js';
+import { createLetterWorld, evenTicks } from './letter-world.js';
 import { pickLayout, stageFit, resolveWorld, mergeWorld, validateWorld } from './world-doc.js';
 import { createBodyHost } from './body-host.js';
 import { loadDraw, drawContent, loadDrawFile, fetchDrawFile } from './draw-store.js';
@@ -345,7 +345,7 @@ export function createObjectsGame(host, rawConfig, hooks = {}) {
     if (!pl) {
       acc += dt * TICK; let n = 0;
       while (acc >= 1 && n < 2) { acc -= 1; n++; tick(); } // at most two ticks a frame, as his player
-      if (acc > 2) acc = 0;
+      if (acc > 2) acc = 0; else acc = evenTicks(acc);
     }
     draw();
   }

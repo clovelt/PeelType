@@ -6,6 +6,11 @@
    "label": "Chat",
    "versions": [
     {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. On a phone every frame now gets one physics step: before, now and then a frame got none and the next got two, which looked like a dropped frame at a full 60 frames a second."
+    },
+    {
      "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
@@ -67,6 +72,11 @@
    "label": "Ingrown lines",
    "versions": [
     {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
+    {
      "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
@@ -117,6 +127,11 @@
   "tapewormSlugThick": {
    "label": "Slugging fibers (thick)",
    "versions": [
+    {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
     {
      "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
@@ -222,6 +237,11 @@
   "spaghetti": {
    "label": "Spaghetti",
    "versions": [
+    {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
     {
      "sha": "a3caa07ee4beb4efe87801d0dcbc6b6d7ae14482",
      "date": "2026-12-25",
@@ -358,6 +378,11 @@
    "label": "One strand",
    "versions": [
     {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
+    {
      "sha": "a3caa07ee4beb4efe87801d0dcbc6b6d7ae14482",
      "date": "2026-12-25",
      "note": "Same to play. The page no longer sticks for a moment before the scene appears: it settles behind the loading screen, which stays a little longer."
@@ -438,6 +463,11 @@
    "label": "Unknown script",
    "versions": [
     {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. On a phone every frame now gets one physics step: before, now and then a frame got none and the next got two, which looked like a dropped frame at a full 60 frames a second."
+    },
+    {
      "sha": "ac5317b611f1db753c792b0d04d3b9f4c7400d8e",
      "date": "2026-12-23",
      "note": "A button changes the colours: blue, red, yellow, pink and more."
@@ -453,6 +483,11 @@
    "label": "Staircase",
    "versions": [
     {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
+    {
      "sha": "23a08e6dbb9772a83cb1adf7583534f26b6f9800",
      "date": "2026-12-24",
      "note": "The baggage is one solid body per piece now: it slides a little more and follows the hand more calmly, and the scene is lighter to run."
@@ -467,6 +502,11 @@
   "gameZipper": {
    "label": "Zipper",
    "versions": [
+    {
+     "sha": "91a31ead28e230fd5dd8b5cf82957bdd678bfe93",
+     "date": "2026-12-26",
+     "note": "Same to play. Every frame now gets the same number of physics steps when the screen allows it: before, now and then a frame got one step too few and the next one too many, which looked like a dropped frame at a full 60 frames a second."
+    },
     {
       "sha": "86d90bc93e121add79923de3f41a576afff94d13",
       "date": "2026-12-24",

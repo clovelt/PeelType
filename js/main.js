@@ -5059,7 +5059,11 @@ function updateCamera() {
             }
           }
           if (frontierX !== null) {
-            cameraTargetX = Math.max(0, frontierX + naturalContainerLeft - (viewportW - leadMargin));
+            // A cable peeled from its end runs to the left: the camera goes back only as far as it takes to keep
+            // the same room ahead of the frontier, which is now on its left. It never jumps to get there: the
+            // frontier first walks across the screen, then the camera follows.
+            if (getBlockPeelPoints(trackIdx)[0]?.direction === 'left') cameraTargetX = Math.min(cameraTargetX, frontierX + naturalContainerLeft - leadMargin);
+            else cameraTargetX = Math.max(0, frontierX + naturalContainerLeft - (viewportW - leadMargin));
           }
           // else: no unlocked letters on active cable yet — camera holds position
         }

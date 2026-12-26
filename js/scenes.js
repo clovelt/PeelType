@@ -2691,31 +2691,101 @@ export function buildExampleScenes(defaultPieceConfig) {
 }
 
 export function buildCableScenes(defaultPieceConfig) {
-  // Three-cable scene: right → right → LEFT.
+  // Camera panning: a line of text is pulled to the right, twice, and the page goes with it; then a third one is
+  // pulled back to the left, to where it all started, and the ending is there.
   //
-  // drawPath anchors: BLOCK-LOCAL. container_x = transform.x + anchor.x.
-  //
-  // Layout (topMargin=80, blockGap=0). Each cable block ≈ 240px layout height.
-  // Cables b & c use transform.y to shift up to the same visual y as cable-a.
-  //
-  //   cable-a: startY=80   h≈163  (rightward, x=80→2600)
-  //   cable-b: startY=243  h≈163  transform.y=-163  (rightward, x=2600→4800)
-  //   cable-c: startY=406  h≈163  transform.y=-326  (LEFTWARD,  x=4800→1000)
-  //
-  // Decorative startY (empirically derived; h_cable≈163):
-  //   nota-a=569  illus-a=646  nota-b=788  illus-b=839
-  //   nota-c=981  el-mar=1058  costa=1130
-  // transform.y = desired_container_y − startY.
-  // Cable visual center ≈ container y 235 (startY=80 + anchor y≈155).
-  // el-mar & costa at x≈1100–1500 appear on the wide initial viewport;
-  // they drift leftward off-screen as the camera pans right, then reappear
-  // as cable-c pulls the camera back left.
+  // Every block starts at the same height (groupNext on the first one), so a block's transform.y is a height on
+  // the page, counted from the top margin. Every cable is a stretch of ONE wave (wave(from, to), in page x): the
+  // second starts where the first one's text ends and the third lies on the same line, all the way back.
+  // The third is laid from left to right like any text, so it reads the right way up, and it is peeled from its
+  // END (peel.fromBeginning false): pulled to the left, it takes the page back. Its verses are met one by one on
+  // the way back, the rightmost first, so BACK lists them as they are met and the block's text has them reversed.
+  // A cable is hidden until the one before it is done (so none can be pulled out of turn, with the page not
+  // following), and the ending until the third is.
+  // A_END, B_END and C_START are where the texts end and start, measured with the page's own font; a text that
+  // changes length needs them moved (the third must END at B_END, where the hand is when the second is done).
+  const X0 = 80, HALF = 560, MID = 250, AMP = 38, A_END = 1340, B_END = 2820, C_START = 220, GAP = 19; // GAP: spaces between two verses of the way back
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const waveY = (x) => MID + AMP * Math.cos(Math.PI * (x - X0) / HALF);
+  const slope = (x) => -AMP * Math.PI / HALF * Math.sin(Math.PI * (x - X0) / HALF);
+  const wave = (from, to) => {
+    const xs = [from];
+    for (let x = X0 + Math.ceil((from - X0 + 1) / 280) * 280; x < to - 1; x += 280) xs.push(x);
+    xs.push(to);
+    return xs.map((x, i) => {
+      const a = i ? (x - xs[i - 1]) / 3 : 0, b = i < xs.length - 1 ? (xs[i + 1] - x) / 3 : 0, s = slope(x);
+      return { x, y: r1(waveY(x)), in: { x: r1(-a), y: r1(-a * s) }, out: { x: r1(b), y: r1(b * s) } };
+    });
+  };
+  const cable = (id, text, from, to, more = {}) => ({
+    id, cable: true, text,
+    transform: { x: 0, y: 0, scale: 1, width: 3000 },
+    peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'linear' },
+    peelPoints: [{ direction: 'right', starterCount: 4 }],
+    drawPath: { enabled: true, spacing: 2.5, angleMix: 0.85, anchors: wave(from, to) },
+    hint: { enabled: true, peelPointIndex: 0, appearMs: 1200 },
+    ...more
+  });
+  // a short line of small text, level, at a place of its own (above the cable: what hangs from it never gets there)
+  const note = (id, text, x, y) => ({
+    id, text,
+    transform: { x, y, scale: 0.85, width: 600 },
+    peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'random' },
+    drawPath: { enabled: true, spacing: 1, angleMix: 1, anchors: [{ x: 0, y: 0, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } }, { x: 700, y: 0, in: { x: 0, y: 0 }, out: { x: 0, y: 0 } }] }
+  });
+  // a drawing: a block with no text of its own, the lines in its attachment
+  const drawing = (id, x, y, width, height, strokes, more = {}) => ({
+    id, text: ' ',
+    transform: { x, y, scale: 1, width: 100 },
+    peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'linear' },
+    attachment: { type: 'lineart', src: null, width, height, gap: 0, opticalOffsetY: 8, strokeResistance: 28, strokes },
+    ...more
+  });
+  const stroke = (pathPoints, nodeCount, lineWidth = 2.2, ends = 2) => ({ pathPoints, nodeCount, starterCount: ends, endStarterCount: ends, lineWidth });
+  // the way back, as it is met: the first verse is the one at the far right
+  const BACK = ['al final solo había más hilo,', 'así que lo recoges,', 'de vuelta por donde viniste,', 'pasando otra vez por lo mismo,', 'sin prisa,', 'y de tanto ir y venir', 'el hilo se cansa de ser hilo', 'y quiere ser ola.'];
+  const blocks = [
+    cable('cable-a', 'Hay un hilo suelto en el borde de la página. Tiras, por tirar, y no se rompe: cede, y lo que cede te va llevando hacia la derecha,', X0, A_END,
+      { peel: { fromBeginning: true, initialUnlockCount: 4, mode: 'linear' }, hint: { enabled: true, peelPointIndex: 0 },
+        triggers: [{ on: 'blockComplete', actions: [{ type: 'revealBlock', blockId: 'cable-b' }] }] }),
+    cable('cable-b', 'lejos de donde empezaste, pasando de largo lo que alguien dejó colgado por el camino, porque un hilo que se deja tirar siempre promete algo al final.', A_END, B_END,
+      { hidden: true, triggers: [{ on: 'blockComplete', actions: [{ type: 'revealBlock', blockId: 'cable-c' }] }] }),
+    cable('cable-c', BACK.slice().reverse().join(' '.repeat(GAP)), C_START, B_END, {
+      hidden: true,
+      peel: { fromBeginning: false, initialUnlockCount: 0, mode: 'linear' },
+      peelPoints: [{ direction: 'left', starterCount: 4 }],
+      triggers: [{ on: 'blockComplete', actions: [{ type: 'revealBlock', blockId: 'el-mar' }, { type: 'revealBlock', blockId: 'sin-tirar' }] }]
+    }),
+    // ── along the way, above the cable ──
+    note('nota-a', 'esto ya estaba aquí antes de que llegaras', 44, 96),
+    drawing('globo', 1160, 46, 80, 136, [
+      stroke([[0.5, 0.03], [0.88, 0.31], [0.78, 0.59], [0.5, 0.77], [0.22, 0.59], [0.12, 0.31], [0.5, 0.03]], 22),
+      stroke([[0.5, 0.77], [0.46, 0.88], [0.53, 1]], 6, 1.5)
+    ]),
+    note('nota-b', 'desde aquí ya no se ve el principio', 1620, 96),
+    drawing('cometa', 2275, 36, 90, 150, [
+      stroke([[0.5, 0.03], [0.96, 0.36], [0.5, 0.7], [0.04, 0.36], [0.5, 0.03]], 20),
+      stroke([[0.04, 0.36], [0.96, 0.36]], 8, 1.5),
+      stroke([[0.5, 0.03], [0.5, 0.7]], 8, 1.5),
+      stroke([[0.5, 0.7], [0.58, 0.8], [0.44, 0.9], [0.52, 1]], 8, 1.5)
+    ]),
+    // ── the ending, back where it started ──
+    { id: 'el-mar', hidden: true, text: 'el mar.',
+      transform: { x: 42, y: 126, scale: 2.4, width: 320 },
+      peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'linear' } },
+    { id: 'sin-tirar', hidden: true, text: 'y ya no hace falta tirar de nada.', // on the cable's own wave, where the first cable was
+      transform: { x: 0, y: 0, scale: 1, width: 3000 },
+      peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'linear' },
+      drawPath: { enabled: true, spacing: 2.5, angleMix: 0.85, anchors: wave(44, 460) } }
+  ];
+  blocks[0].groupNext = blocks.length - 1; blocks[0].groupParallel = true; // one height for all, and all of them there at once
   return {
     cableToSea: {
       label: 'Camera panning',
       config: {
         ...structuredClone(defaultPieceConfig),
         id: 'tirita-cable-sea',
+        presetRev: 2, // bump when changing this preset: replaces stored copies (kept in History)
         layout: { type: 'paragraph', blockGap: 0, margin: 0, topMargin: 80, bottomMargin: 0 },
         behaviors: {
           fadeReveal: { enabled: false, visibleLetters: 24, fadeSteps: 8 },
@@ -2731,186 +2801,7 @@ export function buildCableScenes(defaultPieceConfig) {
             lockOnComplete: true
           }
         },
-        blocks: [
-          // ── Cable A — rightward, x=80→2600 ─────────────────────────────────
-          {
-            id: 'cable-a',
-            cable: true,
-            text: 'Un cable textual o una frase-cable atraviesa la pantalla. Al tirar, la cámara se mueve hacia la derecha, revelando más texto, pasando',
-            transform: { x: 0, y: 0, scale: 1, width: 3000 },
-            peel: { fromBeginning: true, initialUnlockCount: 4, mode: 'linear' },
-            peelPoints: [{ direction: 'right', starterCount: 4 }],
-            drawPath: {
-              enabled: true, spacing: 2.5, angleMix: 0.85,
-              anchors: [
-                { x: 80,   y: 155, in: { x: 0,    y: 0   }, out: { x: 280,  y: -65 } },
-                { x: 660,  y: 105, in: { x: -250, y: 65  }, out: { x: 250,  y: 75  } },
-                { x: 1200, y: 185, in: { x: -230, y: -75 }, out: { x: 240,  y: -60 } },
-                { x: 1780, y: 110, in: { x: -230, y: 60  }, out: { x: 240,  y: 75  } },
-                { x: 2300, y: 190, in: { x: -220, y: -75 }, out: { x: 200,  y: -55 } },
-                { x: 2600, y: 145, in: { x: -180, y: 55  }, out: { x: 0,    y: 0   } }
-              ]
-            },
-            hint: { enabled: true, peelPointIndex: 0 },
-            style: { color: '#4a4a4a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          // ── Cable B — rightward, x=2600→4800 ───────────────────────────────
-          // startY=320; transform.y=-240 aligns it to the same visual y as cable-a.
-          // Handle appears at x=2600 (screen-right of viewport) when cable-a finishes.
-          {
-            id: 'cable-b',
-            cable: true,
-            text: ' por ilustraciones y otros bloques de texto repartidos a lo largo de esta gran cuerda que oscila y esquiva',
-            transform: { x: 0, y: -163, scale: 1, width: 5000 },
-            peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'linear' },
-            peelPoints: [{ direction: 'right', starterCount: 4 }],
-            drawPath: {
-              enabled: true, spacing: 2.5, angleMix: 0.85,
-              anchors: [
-                { x: 2600, y: 145, in: { x: 0,    y: 0   }, out: { x: 230,  y: -55 } },
-                { x: 3100, y: 105, in: { x: -200, y: 55  }, out: { x: 220,  y: 70  } },
-                { x: 3700, y: 185, in: { x: -210, y: -70 }, out: { x: 220,  y: -55 } },
-                { x: 4300, y: 110, in: { x: -210, y: 55  }, out: { x: 200,  y: 70  } },
-                { x: 4800, y: 180, in: { x: -190, y: -70 }, out: { x: 0,    y: 0   } }
-              ]
-            },
-            hint: { enabled: true, peelPointIndex: 0, appearMs: 1200, textMs: 4000, text: 'sigue...' },
-            style: { color: '#4a4a4a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          // ── Cable C — LEFTWARD, x=4800→1000 ────────────────────────────────
-          // startY=560; transform.y=-480 aligns to same visual y.
-          // Path goes RIGHT TO LEFT: first anchor at x=4800, last at x=1000.
-          // direction:'left' so the peel handle sits at x=4800 and user drags left.
-          // As letters unlock (moving leftward), frontierX decreases and
-          // cameraTargetX = max(0, frontierX - leadMargin_offset) shrinks → camera pans LEFT.
-          {
-            id: 'cable-c',
-            cable: true,
-            text: ', y al final: el mar. El cable sigue y sigue, oscilando, esquivando palabras que flotan a su paso, hasta que el hilo se cansa de ser hilo y quiere ser ola. Y el mar estaba ahí, siempre al lado.',
-            transform: { x: 0, y: -326, scale: 1, width: 5000 },
-            peel: { fromBeginning: true, initialUnlockCount: 0, mode: 'linear' },
-            peelPoints: [{ direction: 'right', starterCount: 4 }],
-            drawPath: {
-              enabled: true, spacing: 2.5, angleMix: 0.85,
-              anchors: [
-                { x: 4800, y: 145, in: { x: 0,    y: 0   }, out: { x: -220, y: -60 } },
-                { x: 4200, y: 100, in: { x: 210,  y: 60  }, out: { x: -210, y: 70  } },
-                { x: 3600, y: 180, in: { x: 200,  y: -70 }, out: { x: -200, y: -55 } },
-                { x: 3000, y: 110, in: { x: 195,  y: 55  }, out: { x: -195, y: 70  } },
-                { x: 2400, y: 185, in: { x: 185,  y: -70 }, out: { x: -185, y: -55 } },
-                { x: 1800, y: 120, in: { x: 180,  y: 55  }, out: { x: -180, y: 65  } },
-                { x: 1000, y: 175, in: { x: 185,  y: -65 }, out: { x: 0,    y: 0   } }
-              ]
-            },
-            hint: { enabled: true, peelPointIndex: 0, appearMs: 1200, textMs: 4000, text: 'ahora izquierda' },
-            style: { color: '#4a4a4a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          // ── Decorative blocks ───────────────────────────────────────────────
-          // Cable blocks are ≈200px tall (not 240). startY values adjusted accordingly.
-          // transform.y = desired_container_y − startY.
-
-          {
-            id: 'nota-a',
-            text: 'a medio camino,\nalgo se cuelga\ndel cable',
-            // startY=569; want y=160 (above cable): 160−569=−409
-            transform: { x: 700, y: -409, scale: 0.85, width: 180 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'random' },
-            style: { color: '#7a6a58', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-          {
-            id: 'illus-a',
-            text: ' ',
-            // startY=646 (569+77); want attach at y=270: text top=240 → 240−646=−406
-            transform: { x: 1100, y: -406, scale: 1, width: 100 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'linear' },
-            attachment: {
-              type: 'lineart', src: null,
-              width: 80, height: 112, gap: 0, opticalOffsetY: 8,
-              strokeResistance: 28,
-              strokes: [
-                { pathPoints: [[0.5,0.04],[0.88,0.38],[0.78,0.72],[0.5,0.94],[0.22,0.72],[0.12,0.38],[0.5,0.04]],
-                  nodeCount: 22, starterCount: 2, endStarterCount: 2, lineWidth: 2.2, color: '#6a5a4a' },
-                { pathPoints: [[0.22,0.55],[0.78,0.55]],
-                  nodeCount: 10, starterCount: 2, endStarterCount: 2, lineWidth: 1.6, color: '#6a5a4a' }
-              ]
-            },
-            style: { color: '#6a5a4a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          {
-            id: 'nota-b',
-            text: 'palabras que flotan\ncolgadas del hilo',
-            // startY=788 (646+142); want y=160: 160−788=−628
-            transform: { x: 2200, y: -628, scale: 0.85, width: 360 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'random' },
-            style: { color: '#7a6a58', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-          {
-            id: 'illus-b',
-            text: ' ',
-            // startY=839 (788+51); want attach at y=270: text top=240 → 240−839=−599
-            transform: { x: 2600, y: -599, scale: 1, width: 100 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'linear' },
-            attachment: {
-              type: 'lineart', src: null,
-              width: 90, height: 110, gap: 0, opticalOffsetY: 8,
-              strokeResistance: 28,
-              strokes: [
-                { pathPoints: [[0.5,0.04],[0.96,0.5],[0.5,0.96],[0.04,0.5],[0.5,0.04]],
-                  nodeCount: 20, starterCount: 2, endStarterCount: 2, lineWidth: 2.2, color: '#6a5a4a' },
-                { pathPoints: [[0.04,0.5],[0.96,0.5]], nodeCount: 8, starterCount: 2, endStarterCount: 2, lineWidth: 1.5, color: '#6a5a4a' },
-                { pathPoints: [[0.5,0.04],[0.5,0.96]], nodeCount: 8, starterCount: 2, endStarterCount: 2, lineWidth: 1.5, color: '#6a5a4a' }
-              ]
-            },
-            style: { color: '#6a5a4a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          {
-            id: 'nota-c',
-            text: 'el cable\nvuelve\nhacia atrás',
-            // startY=981 (839+142); want y=160: 160−981=−821
-            transform: { x: 4200, y: -821, scale: 0.85, width: 160 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'random' },
-            style: { color: '#7a6a58', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-
-          // ── Arrival — visible when camera returns left during cable-c ────────
-          // el-mar at x=1500, costa at x=1100. During the rightward journey the
-          // camera overshoots both (max camera≈3880). As cable-c pulls the camera
-          // left past x≈1500 these elements re-enter the viewport from the left.
-          {
-            id: 'el-mar',
-            text: 'el mar.',
-            // startY=1058 (981+77); want y=130: 130−1058=−928
-            transform: { x: 1500, y: -928, scale: 2.4, width: 320 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'linear' },
-            style: { color: '#2a5a8a', colorMode: 'solid', fontFamily: 'Georgia' }
-          },
-          {
-            id: 'costa',
-            text: ' ',
-            // startY=1130 (1058+72); want attach at y=270: text top=240 → 240−1130=−890
-            transform: { x: 1100, y: -890, scale: 1, width: 360 },
-            peel: { fromBeginning: true, initialUnlockCount: 1, mode: 'linear' },
-            attachment: {
-              type: 'lineart', src: null,
-              width: 360, height: 200, gap: 0, opticalOffsetY: 10,
-              strokeResistance: 18,
-              strokes: [
-                { pathPoints: [[0.04,0.2],[0.2,0.12],[0.4,0.22],[0.6,0.12],[0.8,0.22],[0.96,0.16]],
-                  nodeCount: 22, starterCount: 3, endStarterCount: 0, lineWidth: 2.4, color: '#2a5a8a' },
-                { pathPoints: [[0.04,0.5],[0.2,0.42],[0.4,0.52],[0.6,0.42],[0.8,0.52],[0.96,0.46]],
-                  nodeCount: 20, starterCount: 3, endStarterCount: 0, lineWidth: 2.0, color: '#3a6a9a' },
-                { pathPoints: [[0.04,0.8],[0.2,0.72],[0.4,0.82],[0.6,0.72],[0.8,0.82],[0.96,0.76]],
-                  nodeCount: 20, starterCount: 3, endStarterCount: 0, lineWidth: 1.6, color: '#4a7aaa' }
-              ]
-            },
-            style: { color: '#2a5a8a', colorMode: 'solid', fontFamily: 'Georgia' }
-          }
-        ]
+        blocks
       }
     }
   };

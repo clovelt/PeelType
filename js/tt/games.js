@@ -6,7 +6,7 @@
 // only parts, blocks and what a part does in a hand, so each can be opened in the editor and changed like any other.
 // Their pages are of real size (page.tt.fit 'px': a metre is a hundred px on every screen), as the web pages
 // they come from: 0.48 m is 48 px.
-import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole } from './doc.js';
+import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole, withLists } from './doc.js';
 import { put, when, B, pages } from './make.js';
 
 const PX = 0.01; // a px of the original page, in metres
@@ -380,11 +380,53 @@ function vuelta(measure) {
   ]);
 }
 
+// ── Hay mucha distancia entre tu casa y la mía ──
+// A sentence that is written in. Between every two of its words stands the number of words a dictionary has
+// between them. A space, and the sentence is measured again; Enter with the caret on one of the numbers, and
+// the word after it becomes the one that is that far from the word before it.
+// The page is the web page it comes from: a text of 1.6 rem in the browser's own sans-serif, its lines 1.6
+// apart and 80 letters long at most, in the middle of the screen and 20 px from its edges; on a phone it is as
+// wide as a desk shows it. Its dictionary is a list of the game's (js/tt/lists/lexico-es.txt).
+const LETRAS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZñáéíóúÁÉÍÓÚ';
+function distancia(measure) {
+  let doc = withVars(withTitle(newGame(), 'Hay mucha distancia entre tu casa y la mía'), { texto: 'Hay mucha distancia entre tu casa y la mía', medido: '', partes: '', i: 0, en: 0, pos: 0, fin: 0, busca: 0, nuevo: 0 });
+  doc = withPageLook(withLists(doc, { lexico: 'lexico-es' }), 'p1', { fit: 'px', desk: true });
+  const V = (name, value) => B('var', { name, op: 'set', value });
+  const say = name => B('send', { name }), hear = (name, ...blocks) => when({ type: 'message', name }, ...blocks);
+  return put(doc, 'p1', measure, [['frase', { ...textPart({ text: '', size: 25.6 * PX, font: 'sans-serif', leading: 1.6 }), ttField: { cols: 80, margin: 20 * PX, enter: false, focus: true } }, [
+    when('start', say('medir')),
+    // `texto`, a list of words, is written with the distance between each two of them, and a space after it
+    hear('medir',
+      V('medido', 'palabra(texto, 1)'), V('i', 2),
+      B('if', { test: 'palabras(texto) > 1', do: [B('repeat', { times: 'palabras(texto) - 1', do: [
+        V('medido', 'unir(medido, " ", abs(lugar("lexico", palabra(texto, i - 1)) - lugar("lexico", palabra(texto, i))) - 1, " ", palabra(texto, i))'),
+        V('i', 'i + 1')] })] }),
+      B('text', { text: '{medido} ' })),
+    // a space: what is written, without its numbers, its ? and its ..., is measured again
+    when({ type: 'keyup', key: 'espacio' }, V('texto', 'quitar(dice, juntar(enteros(dice), "? ..."))'), say('medir')),
+    // Enter: which of its words the caret is on, counting a space after each (`en`, when it is a number between two words)
+    when({ type: 'key', key: 'intro' },
+      V('partes', 'trozo(dice, 1, palabras(dice))'), V('en', 0), V('pos', 0), V('i', 1), V('busca', 'palabras(partes) > 0'),
+      B('if', { test: 'busca', do: [B('repeat', { times: 'palabras(partes)', do: [B('if', { test: 'busca', do: [
+        V('fin', 'pos + largo(palabra(partes, i))'),
+        B('if', { test: 'cursor >= pos y cursor <= fin',
+          do: [B('if', { test: 'i % 2 == 0 y palabras(formadas(palabra(partes, i), "0123456789")) == 1', do: [V('en', 'i')] }), V('busca', 0)],
+          else: [V('pos', 'fin + 1'), V('i', 'i + 1')] })] })] })] }),
+      // the word after the number becomes the one that far from the word before it, with whatever it ended in
+      B('if', { test: 'en > 1 y en < palabras(partes)', do: [
+        V('nuevo', 'lugar("lexico", palabra(partes, en - 1)) + palabra(partes, en) + 1'),
+        B('if', { test: 'nuevo >= 1 y nuevo <= entradas("lexico")', do: [
+          V('partes', `juntar(trozo(partes, 1, en), unir(entrada("lexico", nuevo), coletilla(palabra(partes, en + 1), "${LETRAS}")), trozo(partes, en + 2, palabras(partes)))`)] }),
+        V('texto', 'quitar(partes, juntar(enteros(partes), "? ..."))'), say('medir')] }))
+  ]]]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
   'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
   'while-inseguirdad': { title: 'While_Inseguirdad=True', make: flor },
   'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas },
   'cuantos-anos': { title: 'Cuántos años.Cuántas cosas', make: casa },
-  'la-vuelta': { title: '¿Qué hace un chicle dando la vuelta a un árbol?', make: vuelta }
+  'la-vuelta': { title: '¿Qué hace un chicle dando la vuelta a un árbol?', make: vuelta },
+  'hay-mucha-distancia': { title: 'Hay mucha distancia entre tu casa y la mía', make: distancia }
 };

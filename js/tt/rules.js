@@ -22,6 +22,10 @@
 //   hiss(o): a hiss of noise      breath(key, o): a breath of noise that is held      sounding() → can the page be heard now?
 //   measured(id, text) → how wide the page sets a text in that part's letters (metres)      scrollTo(m): a long page, sent there
 //   clock() → the day and the time it is (a Date)      calm() → has the player asked their device for less motion?
+//   list(name) → one of the game's long lists of words (js/tt/word-list.js)
+//   said(id): a block has just written a text (a text the player writes in is written again, its caret at the end)
+//   caret() → in a text that is being written in, how many letters come before the caret
+// A part with `ttField` is a text the player writes in: it hears only the keys that go down and come up in it.
 // pageRules() gives the rules that run on this page: the game's own (they run on every page), then the page's.
 // tick() gives back the page a block asked to go to (or null): whoever runs the page changes it.
 // A field of a block holds a number, a sum or a text with {sums} (js/tt/expr.js).
@@ -141,7 +145,9 @@ export const BUILTINS = {
   month: { names: ['mes', 'month'], es: 'el mes que es (enero es 1)', en: 'what month it is (January is 1)', get: (rt) => rt.date().getMonth() + 1 },
   hour: { names: ['hora', 'hour'], es: 'la hora que es, con los minutos en decimales (las nueve y media: 9.5)', en: 'what time it is, the minutes as a fraction (half past nine: 9.5)', get: (rt) => { const d = rt.date(); return d.getHours() + d.getMinutes() / 60; } },
   calm: { names: ['calma', 'calm'], es: '1 si quien juega ha pedido a su aparato menos movimiento', en: '1 when the player has asked their device for less motion', get: (rt) => (rt.calm() ? 1 : 0) },
-  sounding: { names: ['suena', 'sounding'], es: '1 si la página ya se oye (antes del primer toque no)', en: '1 when the page can be heard (not before the first touch)', get: (rt) => (rt.sounding() ? 1 : 0) }
+  sounding: { names: ['suena', 'sounding'], es: '1 si la página ya se oye (antes del primer toque no)', en: '1 when the page can be heard (not before the first touch)', get: (rt) => (rt.sounding() ? 1 : 0) },
+  says: { names: ['dice', 'says'], es: 'lo que dice ahora este texto', en: 'what this text says now', get: (rt, owner) => rt.says(owner) },
+  caret: { names: ['cursor', 'caret'], es: 'en un texto en el que se escribe: cuántas letras hay antes del cursor', en: 'in a text that is being written in: how many letters come before the caret', get: (rt) => rt.caret() }
 };
 const BUILT = new Map(Object.values(BUILTINS).flatMap(b => b.names.map(n => [n, b])));
 // what a sum reads of a text with de("its name", "what") — de("", …) is the text the rule is on: anything `set`
@@ -184,7 +190,8 @@ export const EVENTS = {
     poll: (q, w, st) => { const v = q.span(), sig = v.w.toFixed(3) + 'x' + v.h.toFixed(3), changed = st.sig !== sig; st.sig = sig; return changed; } },
   when: { es: 'cuando {test}', en: 'when {test}', scope: 'any', fields: [F('test', 'test', 'puntos >= 10')], poll: (q, w, st) => edge(st, q.T(w.test)) },
   message: { es: 'al oír {name}', en: 'when it hears {name}', scope: 'any', fields: [F('name', 'word', 'aviso')] },
-  key: { es: 'al pulsar la tecla {key}', en: 'when the key {key} goes down', scope: 'any', fields: [F('key', 'word', '', { es: 'vacío: cualquiera', en: 'empty: any key' })] },
+  key: { es: 'al pulsar la tecla {key}', en: 'when the key {key} goes down', scope: 'any', fields: [F('key', 'word', '', { es: 'vacío: cualquiera; espacio, intro', en: 'empty: any key; space, enter' })] },
+  keyup: { es: 'al soltar la tecla {key}', en: 'when the key {key} comes up', scope: 'any', fields: [F('key', 'word', '', { es: 'vacío: cualquiera; espacio, intro', en: 'empty: any key; space, enter' })] },
   // (a variable the game opens to the browser's console: doc.settings.tt.console)
   console: { es: 'cuando alguien cambia {name} desde la consola', en: 'when someone changes {name} from the console', scope: 'any', fields: [F('name', 'var', '')] }
 };
@@ -206,7 +213,7 @@ const WAVE_ES = { sine: 'suave', triangle: 'hueca', sawtooth: 'áspera', square:
 export const ACTIONS = {
   // — the text itself —
   text: { es: 'que {target} diga {text}', en: 'make {target} say {text}', group: 'text', fields: [TARGET, F('text', 'text', 'hola')],
-    run(ctx, a) { const s = ctx.S(a.text); for (const id of ctx.targets(a.target)) { const c = ctx.io.part(id); if (c?.ttText) c.ttText.text = s; } } },
+    run(ctx, a) { const s = ctx.S(a.text); for (const id of ctx.targets(a.target)) { const c = ctx.io.part(id); if (c?.ttText) { c.ttText.text = s; ctx.io.said?.(id); } } } },
   next: { es: '{target} dice lo siguiente de su lista ({by})', en: '{target} says the next of its list ({by})', group: 'text',
     fields: [TARGET, F('by', 'choice', 'word', { options: ['word', 'line', 'letter'], es: { word: 'palabra a palabra', line: 'línea a línea', letter: 'letra a letra' }, en: { word: 'word by word', line: 'line by line', letter: 'letter by letter' } }),
       F('list', 'long', '', { es: 'lista (vacía: el texto que tiene escrito)', en: 'list (empty: the text written on it)' }), F('add', 'test', false, { es: 'se va sumando', en: 'adds up' }), F('loop', 'test', false, { es: 'vuelve a empezar', en: 'starts over' })],
@@ -357,7 +364,9 @@ export const TARGETS = { '': { es: 'este texto', en: 'this text' }, '@other': { 
 export const newBlock = type => { const A = ACTIONS[type]; return A ? { type, ...Object.fromEntries(A.fields.map(f => [f.key, structuredClone(f.def)])) } : null; };
 export const newRule = (type = 'tap') => { const E = EVENTS[type]; return E ? { when: { type, ...Object.fromEntries(E.fields.map(f => [f.key, structuredClone(f.def)])) }, do: [] } : null; };
 
-const MAX_OPS = 20000, MAX_PARTS = 20000;
+const MAX_OPS = 200000, MAX_PARTS = 20000;
+// the keys a rule may call by a word (the others by what they type: a, ñ, 9, or as the browser calls them: ArrowUp)
+const KEY_NAMES = { espacio: ' ', space: ' ', intro: 'enter' };
 
 export function createRules(io) {
   const PAGE = '';              // the owner of the page's own rules
@@ -385,6 +394,7 @@ export function createRules(io) {
     pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()),
     reach: () => io.reach?.() || { scroll: 0, end: 0 },
     key: () => lastKey, date: () => io.clock?.() || new Date(), calm: () => Boolean(io.calm?.()), sounding: () => Boolean(io.sounding?.()),
+    says: owner => rt.str(io.part(owner)?.ttText?.text), caret: () => num(io.caret?.()),
     // what a sum reads of a text: de("name", "what")
     of(id, what) {
       const c = io.part(id); if (!c?.ttText) return 0;
@@ -445,7 +455,7 @@ export function createRules(io) {
   };
 
   // what a sum reads: the game's variables, then the names every page has
-  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what), wide: (id, text) => num(io.measured?.(id === '' || id == null ? owner : String(id), text)) });
+  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what), wide: (id, text) => num(io.measured?.(id === '' || id == null ? owner : String(id), text)), list: name => io.list?.(name) || null });
 
   function ctxOf(owner, extra) {
     const scope = scopeOf(owner), self = owner === PAGE ? null : owner;
@@ -569,14 +579,21 @@ export function createRules(io) {
     if (e.part) emit(type, [e.part]);
     if (!e.part || !answers(e.part)) emit(type, [PAGE]);
   };
+  // (a text the player writes in hears only its own keys; the page and every other text, all of them)
+  const keyed = (type, e) => {
+    const low = String(e?.key ?? '').toLowerCase(), at = e?.field ?? null;
+    ops = 0;
+    emit(type, [PAGE, ...io.ids().filter(id => id === at || !io.part(id)?.ttField)], null, w => { const want = String(w.key ?? '').toLowerCase(); return !want || (KEY_NAMES[want] ?? want) === low; });
+  };
   return {
     start, tick,
     press(e) { presses.set(e.pointer, { part: e.part || null, t: time }); told('press', e); },
     release(e) { told('release', e); presses.delete(e.pointer); },
     tap(e) { told('tap', e); },
     send: name => rt.send(name),
-    // a key went down ({ key }): the rules that wait for it, or for any
-    key(e) { lastKey = String(e?.key ?? ''); ops = 0; const low = lastKey.toLowerCase(); emit('key', [PAGE, ...io.ids()], null, w => !w.key || String(w.key).toLowerCase() === low); },
+    // a key went down, or came up ({ key, field: the text it was typed in, if any }): the rules that wait for it, or for any
+    key(e) { lastKey = String(e?.key ?? ''); keyed('key', e); },
+    keyup(e) { keyed('keyup', e); },
     // someone changed a variable from the browser's console
     typed(name) { ops = 0; emit('console', [PAGE, ...io.ids()], null, w => String(w.name || '') === name); },
     // what a sum reads on this page, for a text (or the page: '') — a text written with {sums} shows them live

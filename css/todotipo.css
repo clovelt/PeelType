@@ -25,3 +25,22 @@ body { font: 15px/1.3 var(--tt-ui); color: var(--tt-ink); -webkit-tap-highlight-
 .tt-stage .tt-spot[hidden] { display: none; }
 .tt-stage .tt-spot:focus { outline: none; }
 .tt-stage .tt-spot:focus-visible { outline: 2px dashed currentColor; }
+/* a text the player writes in (a part's ttField): a real box of text stands for it, set as a web page sets one,
+   in a box as big as the page; when what is written no longer fits, their layer scrolls as a page would. The
+   letters, the caret and the selection are the browser's own, as on any page */
+.tt-stage .tt-fields { position: absolute; inset: 0; z-index: 2; overflow: auto; touch-action: auto; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.tt-stage .tt-fields[hidden], .tt-stage .tt-field-box[hidden] { display: none; }
+.tt-stage .tt-field-box { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; box-sizing: border-box; }
+.tt-stage .tt-field { outline: none; cursor: auto; white-space: pre-wrap; }
+/* On todo tipo's own page, where the stage is the whole window, a page with texts that are written in is a web
+   page like any other (html.tt-written: js/tt/app.js): what does not fit scrolls the window itself, not a box in
+   it, and the page can be selected, pulled and bounced as the browser has it. The letters' canvas stays put. */
+html.tt-written, html.tt-written body { overflow: visible; overscroll-behavior: auto; }
+html.tt-written #tt { position: absolute; }
+html.tt-written .tt-stage { overflow: visible; touch-action: auto; user-select: auto; -webkit-user-select: auto; }
+html.tt-written .tt-stage canvas.tt-letters { position: fixed; }
+html.tt-written .tt-stage .tt-fields { overflow: visible; user-select: auto; -webkit-user-select: auto; }
+/* a page laid out on a phone as wide as a desk shows it (page.tt.desk): it is zoomed and moved by hand, and its
+   letters are the size the phone makes them, as on a web page that says nothing of phones */
+.tt-stage.tt-desk { touch-action: auto; }
+.tt-stage.tt-desk .tt-fields { -webkit-text-size-adjust: auto; text-size-adjust: auto; }

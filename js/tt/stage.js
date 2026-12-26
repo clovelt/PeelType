@@ -37,7 +37,17 @@
 // The page as it is now (look) says, beside its colours: scroll ('off', 'on', or 'bare': it scrolls and shows
 // no scrollbar), long (metres the page is long when it scrolls; 0: as long as its texts make it) and cursor
 // ('show', 'hand', 'hide', 'updown'). The blocks change them (js/tt/rules.js PAPER).
-// on.key({ key }): a key went down on the page.
+// A part with `ttField: { cols, margin, enter, focus }` is a text the player writes in. A real box of text that
+// can be written in stands for it, set as a web page sets one: in a box as big as the page, `margin` metres
+// from its edges, where the part is (a part at the page's middle is in the middle of the screen; its lines are
+// set from the middle, the left or the right as the text is aligned, and it hangs by its middle, its top or its
+// bottom), no wider than `cols` letters (0: than the text's own line width). Its letters, its caret, its
+// selection and the keyboard are the browser's; nothing of it is drawn on the canvas. What is written in it is
+// what the part says, and a block that writes the part's text writes it there, with the caret after it.
+// enter: false: Enter does not break its line; focus: true: it has the keys when the page starts. When what is
+// written no longer fits the screen, the layer the fields are in scrolls, as a page would.
+// on.key({ key, field }): a key went down on the page; on.keyup({ key, field }): it came up. field: the text it
+// was typed in, if it was typed in one.
 // For the part tools (js/draw-edit.js): editScenes(), setView(matrix), setHidden(ids), like js/objects.js.
 
 import { createLetterWorld } from '../letter-world.js';
@@ -45,7 +55,7 @@ import { createBodyHost } from '../body-host.js';
 import { pickLayout, stageFit, resolveWorld, drawEntityMat, matMul, pickText } from '../world-doc.js';
 import { pointInColliders } from '../body-systems.js';
 import { createTextDraw, MOVING, SIZED, REST } from './text-draw.js';
-import { layoutText, footOf, pageLine, measurer, cssColor, cssColorA, boxFor, NOMINAL } from './text-part.js';
+import { layoutText, footOf, pageLine, measurer, cssColor, cssColorA, boxFor, fontFamily, NOMINAL } from './text-part.js';
 import { pageLook, entitiesOf } from './doc.js';
 import { freshId } from '../draw-edits.js';
 import { EASES } from './ease.js';
@@ -156,6 +166,11 @@ export function createStage(host, opts = {}) {
     acc = 0; tickNo = 0; dirty = true;
     on.fresh?.();
     settle();
+    // the texts that are written in: as the page starts, and the one that has the keys
+    if (fieldPartIds.length || fields.size) {
+      syncFields();
+      if (playing) for (const id of fieldPartIds) if (bodies.scene.entities[id]?.components.ttField?.focus === true) { fields.get(id)?.el.focus(); break; }
+    }
   }
   function resize() {
     const nw = host.clientWidth, nh = host.clientHeight;
@@ -206,7 +221,7 @@ export function createStage(host, opts = {}) {
   // ── drawing: every text part's letters, where the engine has the part ──
   // the scene's parts in the order they are drawn: the page's own order, `graphic.order` first when a part has one
   // (and, in the order the page keeps them, the ones that stand one under another: js/tt/flow.js)
-  let orderSig = '', order = [], flowIds = [], spotIds = [];
+  let orderSig = '', order = [], flowIds = [], spotIds = [], fieldPartIds = [];
   function drawOrder(ents) {
     const ids = Object.keys(ents), sig = ids.length + ':' + ids[ids.length - 1];
     if (sig !== orderSig) {
@@ -215,6 +230,7 @@ export function createStage(host, opts = {}) {
       order = texts.map((id, i) => ({ id, i, o: num(ents[id].components.graphic?.order, 0) })).sort((a, b) => a.o - b.o || a.i - b.i).map(x => x.id);
       flowIds = texts.filter(id => ents[id].components.ttFlow);
       spotIds = ids.filter(id => ents[id].components.ttSpot);
+      fieldPartIds = texts.filter(id => ents[id].components.ttField);
     }
     return order;
   }
@@ -236,6 +252,7 @@ export function createStage(host, opts = {}) {
     const cur = !playing ? '' : CURSORS[look.cursor] || (hc && opts.answers?.(hover, mouseAt) ? (hc.draggable || hc.ttDoes ? 'grab' : 'pointer') : 'default');
     if (cur !== shownCursor) host.style.cursor = shownCursor = cur;
     if (spotIds.length || spots.size) syncSpots();
+    if (fieldPartIds.length || fields.size) syncFields();
     const w = Math.round(W * DPR), h = Math.round(H * DPR), ink = look.ink, now = Math.floor(performance.now() / 90), sd = Math.round(here() * DPR);
     let n = 0, same = !draw.stale && w === lastW && h === lastH && ink === lastInk && sd === lastScroll && !(look.shake > 0);
     paintNo++;
@@ -245,7 +262,7 @@ export function createStage(host, opts = {}) {
       const quake = look.shake > 0 ? look.shake * bodies.pxPerMetre : 0, M = quake ? matMul([1, 0, 0, 1, (Math.random() - 0.5) * 2 * quake, (Math.random() - 0.5) * 2 * quake], it.toPx) : it.toPx;
       for (const id of drawOrder(ents)) {
         const c = ents[id]?.components, t = c?.ttText;
-        if (!t || !c.transform || c.graphic?.visible === false || unseen?.has(id)) continue;
+        if (!t || !c.transform || c.graphic?.visible === false || unseen?.has(id) || c.ttField) continue; // (a text that is written in is the browser's to show)
         const alpha = num(c.graphic?.opacity, 1) * num(t.opacity, 1);
         if (!(alpha > 0)) continue;
         const fx = c.ttFx, fixed = fx?.screen === true;
@@ -438,6 +455,61 @@ export function createStage(host, opts = {}) {
     for (const [id, o] of spots) if (!ents[id]?.components?.ttSpot) { o.el.remove(); spots.delete(id); }
   }
 
+  // ── fields: the texts the player writes in (ttField) ──
+  const fields = new Map(), fieldIds = new WeakMap(); // part id → { el, box, text, sig, live, hidden }; its element → the part's id
+  let fieldLayer = null, layerHidden = null;
+  const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' }, HANG = { middle: 'center', top: 'flex-start', bottom: 'flex-end' };
+  const fieldOf = node => { const el = (node?.nodeType === 1 ? node : node?.parentElement)?.closest?.('.tt-field'); return el ? fieldIds.get(el) ?? null : null; };
+  const textOf = t => (typeof t.text === 'string' ? t.text : pickText(t.text, lang));
+  function fieldFor(id) {
+    let o = fields.get(id);
+    if (o) return o;
+    const c = built ? bodies.scene.entities[id]?.components : null;
+    if (!c?.ttField || !c.ttText) return null;
+    if (!fieldLayer) { fieldLayer = document.createElement('div'); fieldLayer.className = 'tt-fields'; host.appendChild(fieldLayer); layerHidden = null; }
+    const box = document.createElement('div'), el = document.createElement('div');
+    box.className = 'tt-field-box'; el.className = 'tt-field'; el.spellcheck = false; el.contentEditable = playing ? 'true' : 'false';
+    el.addEventListener('input', () => heard(id));
+    box.appendChild(el); fieldLayer.appendChild(box);
+    fields.set(id, o = { el, box, text: null, sig: '', live: playing, hidden: null });
+    fieldIds.set(el, id);
+    return o;
+  }
+  // what has been written in it is what the part says
+  function heard(id) { const o = fields.get(id), c = built ? bodies.scene.entities[id]?.components : null; if (o && c?.ttText) c.ttText.text = o.text = o.el.innerText; }
+  const caretToEnd = el => { const r = document.createRange(), sel = getSelection(); r.selectNodeContents(el); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); };
+  function syncFields() {
+    const ents = built ? bodies.scene.entities : {}, ppm = bodies.pxPerMetre || 1;
+    for (const id of fieldPartIds) {
+      const c = ents[id]?.components, f = c?.ttField, t = c?.ttText;
+      if (!f || !t || !c.transform?.pos) continue;
+      const o = fieldFor(id); if (!o) continue;
+      const q = bodies.toPx(num(c.transform.pos.x, 0), num(c.transform.pos.y, 0)), px = num(t.size, 0.6) * Math.abs(num(c.transform.scale, 1)) * ppm;
+      // (how far the part is from the page's middle; what going through metres and back leaves in the last digit is not kept)
+      const dx = Math.round((q.x - cw / 2) * 64) / 64, dy = Math.round((q.y - H / 2) * 64) / 64;
+      const color = Array.isArray(t.color) ? cssColor(t.color) : look.ink, alpha = num(c.graphic?.opacity, 1) * num(t.opacity, 1);
+      const sig = [fontFamily(t), px, t.weight, t.italic, t.leading, color, t.align, t.hang, num(f.cols, 0), num(t.width, 0), t.wrap, num(f.margin, 0), dx, dy, alpha, ppm].join('|');
+      if (sig !== o.sig) {
+        o.sig = sig;
+        const st = o.el.style, bs = o.box.style;
+        // (its size in the reader's own measure: someone who has asked their browser for bigger letters gets them)
+        st.fontFamily = fontFamily(t); st.fontSize = +(px / 16).toFixed(5) + 'rem'; st.fontWeight = String(num(t.weight, 400)); st.fontStyle = t.italic === true ? 'italic' : 'normal';
+        st.lineHeight = num(t.leading, 1.2) > 0 ? String(num(t.leading, 1.2)) : 'normal'; st.color = color; st.textAlign = JUSTIFY[t.align] ? t.align : 'center';
+        st.maxWidth = num(f.cols, 0) > 0 ? Math.round(f.cols) + 'ch' : num(t.width, 0) > 0 ? Math.round(t.width * ppm * 64) / 64 + 'px' : 'none';
+        st.whiteSpace = t.wrap === false ? 'pre' : 'pre-wrap'; st.opacity = alpha < 1 ? String(alpha) : '';
+        st.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+        bs.padding = Math.round(Math.max(0, num(f.margin, 0)) * ppm * 64) / 64 + 'px'; bs.justifyContent = JUSTIFY[t.align] || 'center'; bs.alignItems = HANG[t.hang] || 'center';
+      }
+      const hidden = c.graphic?.visible === false;
+      if (hidden !== o.hidden) o.box.hidden = o.hidden = hidden;
+      if (playing !== o.live) { o.live = playing; o.el.contentEditable = playing ? 'true' : 'false'; }
+      const raw = textOf(t);
+      if (raw !== o.text) o.el.innerText = o.text = raw; // (changed by something other than a hand or a block that writes it)
+    }
+    for (const [id, o] of fields) if (!ents[id]?.components?.ttField) { o.box.remove(); fields.delete(id); }
+    if (fieldLayer && layerHidden !== !fields.size) fieldLayer.hidden = layerHidden = !fields.size;
+  }
+
   // ── pointers: every finger and the mouse, pressed or not (the engine's controls read them all) ──
   const at = e => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   // the topmost text part under a point of the host (CSS px), as the scene is now
@@ -447,7 +519,7 @@ export function createStage(host, opts = {}) {
     const p = bodies.toWorld(x, y + scroll), ents = bodies.scene.entities, ids = drawOrder(ents), extra = reach / (bodies.pxPerMetre || 1);
     for (let i = ids.length - 1; i >= 0; i--) {
       const c = ents[ids[i]]?.components;
-      if (!c || c.graphic?.visible === false || c.ttFx?.screen === true || c.ttSpot) continue; // (a spot is pressed by its own button)
+      if (!c || c.graphic?.visible === false || c.ttFx?.screen === true || c.ttSpot || c.ttField) continue; // (a spot is pressed by its own button, a text that is written in by its own box)
       // (a long page has many texts: one that is nowhere near is not asked)
       if (scrolls && c.box && c.transform?.pos && Math.abs(num(c.transform.pos.y, 0) - p.y) > (Math.abs(num(c.box.width, 0)) + Math.abs(num(c.box.height, 0)) + 2 * Math.abs(num(c.box.offset?.y, 0))) * Math.abs(num(c.transform.scale, 1)) + extra) continue;
       if (pointInColliders(bodies.scene, ids[i], p, extra)) return ids[i];
@@ -458,20 +530,26 @@ export function createStage(host, opts = {}) {
   function down(e) {
     if (!listening()) return;
     if (e.target?.closest?.('.tt-spot')) { on.gesture?.(e); return; } // (a spot's own button takes it: the click that follows presses it)
+    if (e.target?.closest?.('.tt-field')) { on.gesture?.(e); return; } // (a text that is written in takes it: the caret goes where it is pressed)
     const q = at(e);
     if (scrolls && q.x >= scroller.clientWidth) return; // (a press on the scrollbar is the scrollbar's)
+    const beside = fieldLayer !== null && fieldLayer.contains(e.target);
+    if (beside && (q.x >= fieldLayer.clientWidth || q.y >= fieldLayer.clientHeight)) return; // (and so is one on those of the texts that are written in)
     on.gesture?.(e); // (sound starts on a touch)
     finger = e.pointerType === 'touch';
     here();
     if (scrolls) scroller.focus({ preventScroll: true }); // (the keys scroll the page that was last pressed)
-    try { host.setPointerCapture(e.pointerId); } catch (_) {}
-    pointers.set(e.pointerId, { id: e.pointerId, ...q, down: true });
     // a finger is less exact than a mouse: it takes what is near it
     const part = partAt(q.x, q.y) || (e.pointerType === 'touch' ? partAt(q.x, q.y, 14) : null);
+    // (beside a text that is written in, where the page has nothing, the press is also the browser's, as on any
+    // page: it puts the caret in the text nearest to it, and a drag from there selects)
+    const plain = beside && !part;
+    if (!plain) { try { host.setPointerCapture(e.pointerId); } catch (_) {} }
+    pointers.set(e.pointerId, { id: e.pointerId, ...q, down: true });
     presses.set(e.pointerId, { part, x: q.x, y: q.y, t: performance.now(), moved: 0 });
     // (size, first: how big the browser says the finger is, and whether it is the first one down: js/tt/finger.js)
     on.press?.({ part, pointer: e.pointerId, ...bodies.toWorld(q.x, q.y + scroll), px: q, button: e.button || 0, touch: finger, size: { w: num(e.width, 0), h: num(e.height, 0) }, first: e.isPrimary === true });
-    e.preventDefault();
+    if (!plain) e.preventDefault();
   }
   // a finger on a text that answers it takes the text; anywhere else on a long page it scrolls the page
   function touched(e) {
@@ -505,11 +583,19 @@ export function createStage(host, opts = {}) {
   host.addEventListener('touchstart', touched, { passive: false });
   const leave = e => { if (!pointers.get(e.pointerId)?.down) pointers.delete(e.pointerId); if (e.pointerType === 'mouse') { hover = null; mouseAt = null; } };
   host.addEventListener('pointerleave', leave);
-  const noMenu = e => { if (playing) e.preventDefault(); };
+  const noMenu = e => { if (playing && !(fieldLayer !== null && fieldLayer.contains(e.target))) e.preventDefault(); }; // (where texts are written in, the browser's own menu: it pastes)
   host.addEventListener('contextmenu', noMenu);
-  // a key that goes down anywhere on the page, unless someone is typing
-  const key = e => { const el = e.target; if (!listening() || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')))) return; on.gesture?.(e); on.key?.({ key: e.key }); };
+  // a key that goes down, or comes up, anywhere on the page, unless someone is typing somewhere that is not the
+  // page's; typed in a text of the page that is written in, the text is read first (as it is before the key does anything to it)
+  const keyed = (e, down) => {
+    const el = e.target, f = fieldOf(el);
+    if (!listening() || (f === null && el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')))) return;
+    if (f !== null) { heard(f); if (down && e.key === 'Enter' && bodies.scene.entities[f]?.components.ttField?.enter === false) e.preventDefault(); }
+    if (down) { on.gesture?.(e); on.key?.({ key: e.key, field: f }); } else on.keyup?.({ key: e.key, field: f });
+  };
+  const key = e => keyed(e, true), keyUp = e => keyed(e, false);
   document.addEventListener('keydown', key);
+  document.addEventListener('keyup', keyUp);
 
   // ── the clock ──
   function tick() {
@@ -551,9 +637,11 @@ export function createStage(host, opts = {}) {
     host.removeEventListener('pointerup', up); host.removeEventListener('pointercancel', up);
     host.removeEventListener('pointerleave', leave); host.removeEventListener('contextmenu', noMenu);
     host.removeEventListener('touchstart', touched);
-    document.removeEventListener('keydown', key);
+    document.removeEventListener('keydown', key); document.removeEventListener('keyup', keyUp);
     for (const o of spots.values()) o.el.remove();
     spots.clear();
+    if (fieldLayer) fieldLayer.remove();
+    fields.clear(); fieldLayer = null;
     scroller.removeEventListener('scroll', scrolled); scroller.remove(); host.classList.remove('tt-scrolls');
     draw.destroy();
   }
@@ -604,6 +692,15 @@ export function createStage(host, opts = {}) {
     reach: () => { const ppm = bodies.pxPerMetre || 1; return { scroll: here() / ppm, end: col && built ? bodies.toPx(0, col.bottom).y / ppm : 0 }; },
     column: () => col,
     scrollTo(m) { if (look.scroll !== 'off') { wantScroll = Math.max(0, m) * (bodies.pxPerMetre || 1); if (scrolls) fitScroll(); dirty = true; } },
+    // a block has just written the text of a part: one that is written in gets it written, the caret after it
+    said(id) {
+      const c = built ? bodies.scene.entities[id]?.components : null, o = c?.ttField && c.ttText ? fieldFor(id) : null;
+      if (!o) return;
+      o.el.innerText = o.text = textOf(c.ttText);
+      if (playing) caretToEnd(o.el);
+    },
+    // where the caret is in the text being written in: how many letters come before it
+    caret() { const sel = typeof getSelection === 'function' ? getSelection() : null, n = sel?.anchorNode; return !n ? 0 : n.nodeType === 3 ? Array.from(n.data.slice(0, sel.anchorOffset)).length : sel.anchorOffset; },
     // what shows of the page's world, in its metres: the page itself is the middle PAGE_M of it
     visible() { const a = bodies.toWorld(0, here()), b = bodies.toWorld(W, H + scroll); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) }; },
     // for the part tools (js/draw-edit.js, js/draw-view.js): as js/objects.js gives them
@@ -630,6 +727,8 @@ export function createStage(host, opts = {}) {
     },
     // (tests) the spots of the page: where each button is on the screen (CSS px), and whether it is there
     spots: () => Object.fromEntries([...spots].map(([id, o]) => { const r = o.el.getBoundingClientRect(), b = host.getBoundingClientRect(); return [id, { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, hidden: o.el.hidden, label: o.el.getAttribute('aria-label'), focus: document.activeElement === o.el }]; })),
+    // (tests) the texts that are written in: what each says, whether it has the keys, and where it is on the screen (CSS px)
+    fields: () => Object.fromEntries([...fields].map(([id, o]) => { const r = o.el.getBoundingClientRect(), b = host.getBoundingClientRect(); return [id, { text: o.el.innerText, focus: document.activeElement === o.el, x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }]; })),
     debug: () => ({
       W, H, DPR, k, scroll, long, col, scrolls, bare, page: pageId, playing, built, ticks: tickNo, frames, kind: draw.kind, letters: draw.letters, parts: bodies.count, pxPerMetre: bodies.pxPerMetre,
       tickMs: +mean(perf.tick, tickNo).toFixed(3), drawMs: +mean(perf.draw, perf.n).toFixed(3), skipped,

@@ -1,5 +1,5 @@
 {
- "v": "0499c24733",
+ "v": "4fa83b9b3a",
  "modules": [
   "audio.js",
   "body-deform.js",
@@ -36,6 +36,7 @@
   "tt/stage.js",
   "tt/text-draw.js",
   "tt/text-part.js",
+  "tt/word-list.js",
   "world-doc.js"
  ]
 }

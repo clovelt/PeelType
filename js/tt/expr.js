@@ -5,7 +5,8 @@
 //   value(src, scope)      → what the sum gives (a number, a text, true/false); 0 when it cannot be read
 //   template(text, scope)  → the text with every {sum} worked out
 //   check(src)             → null, or why it cannot be read (the editor shows it under the field)
-// scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value, wide(text, words) → metres }. A name nobody knows is 0.
+// scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value, wide(text, words) → metres,
+// list(name) → one of the game's long lists (js/tt/word-list.js) }. A name nobody knows is 0.
 // Words: y / o / no (and / or / not), the comparisons = != < > <= >=, + - * / %, brackets, and FUNCTIONS.
 // Nothing here runs code: a sum is read into a small tree and the tree is walked.
 //
@@ -56,12 +57,24 @@ export const FUNCTIONS = {
   words: { names: ['palabras', 'words'], n: 1, es: 'cuántas palabras tiene una lista', en: 'how many words a list has', fn: (s, l) => words(l).length },
   slice: { names: ['trozo', 'slice'], n: 3, es: 'las palabras de una lista desde una hasta otra, las dos incluidas', en: 'the words of a list from one place to another, both included', fn: (s, l, a, b) => words(l).slice(Math.max(0, Math.round(toNumber(a)) - 1), Math.max(0, Math.round(toNumber(b)))).join(' ') },
   join: { names: ['juntar', 'join'], n: null, es: 'una lista con las palabras de varias, unas tras otras', en: 'a list with the words of several, one after another', fn: (s, ...a) => a.flatMap(words).join(' ') },
-  reverse: { names: ['alreves', 'alrevés', 'reverse'], n: 1, es: 'una lista con sus palabras al revés', en: 'a list with its words the other way round', fn: (s, l) => words(l).reverse().join(' ') },
+  reverse: { names: ['alreves', 'alrevés', 'reverse'], n: 1, es: 'una lista con sus palabras al revés', en: 'a list with its words the other way round', fn: (s, l) => [...words(l)].reverse().join(' ') },
   // (each word draws a number, in order, and they are put in the order of their numbers)
   shuffle: { names: ['barajar', 'shuffle'], n: 1, es: 'una lista con sus palabras en un orden al azar', en: 'a list with its words in a random order', fn: (s, l) => words(l).map(w => [w, s.random()]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join(' ') },
+  without: { names: ['quitar', 'without'], n: 2, es: 'una lista sin las palabras que también están en otra', en: 'a list without the words that are in another too', fn: (s, l, x) => { const no = new Set(words(x)); return words(l).filter(w => !no.has(w)).join(' '); } },
+  integers: { names: ['enteros', 'integers'], n: 1, es: 'las palabras de una lista que son números enteros, con su signo menos o sin él', en: 'the words of a list that are whole numbers, with a minus sign or without', fn: (s, l) => words(l).filter(w => /^-?\d+$/.test(w)).join(' ') },
+  madeof: { names: ['formadas', 'madeof'], n: 2, es: 'las palabras de una lista formadas solo por ciertas letras: formadas(lista, "0123456789")', en: 'the words of a list made of certain letters only: madeof(list, "0123456789")', fn: (s, l, letters) => { const ok = new Set(toText(letters)); return words(l).filter(w => Array.from(w).every(ch => ok.has(ch))).join(' '); } },
+  // texts by their letters
+  trailing: { names: ['coletilla', 'trailing'], n: 2, es: 'lo que un texto lleva al final que no es ninguna de ciertas letras: coletilla("casa...", "acs") es "..."', en: 'what a text ends in that is none of certain letters: trailing("house...", "ehosu") is "..."', fn: (s, t, letters) => { const ok = new Set(toText(letters)), all = Array.from(toText(t)); let n = all.length; while (n > 0 && !ok.has(all[n - 1])) n--; return all.slice(n).join(''); } },
+  glue: { names: ['unir', 'glue'], n: null, es: 'varios textos, uno pegado al otro', en: 'several texts, one right after the other', fn: (s, ...a) => a.map(toText).join('') },
+  // a long list of words the game brings (js/tt/word-list.js), by its name
+  place: { names: ['lugar', 'place'], n: 2, es: 'el lugar de una palabra en una lista larga del juego: lugar("su nombre", "palabra"). La primera es 1; si no está, el que le tocaría', en: 'the place of a word in one of the game\'s long lists: place("its name", "word"). The first is 1; when it is not there, the place it would go', fn: (s, l, w) => s.list?.(toText(l))?.place(toText(w)) ?? 0 },
+  entry: { names: ['entrada', 'entry'], n: 2, es: 'la palabra que ocupa un lugar de una lista larga del juego', en: 'the word at a place of one of the game\'s long lists', fn: (s, l, n) => s.list?.(toText(l))?.at(Math.round(toNumber(n))) ?? '' },
+  entries: { names: ['entradas', 'entries'], n: 1, es: 'cuántas palabras tiene una lista larga del juego', en: 'how many words one of the game\'s long lists has', fn: (s, l) => s.list?.(toText(l))?.size ?? 0 },
   measure: { names: ['medir', 'measure'], n: 2, es: 'lo que mide de ancho un texto escrito con la letra de otro: medir("su nombre", "texto"), en metros', en: 'how wide a text is in the letters of a text: measure("its name", "text"), in metres', fn: (s, id, text) => (s.wide ? s.wide(typeof id === 'string' ? id : toText(id), toText(text)) : 0) }
 };
-const words = l => toText(l).trim().split(/\s+/).filter(w => w !== '');
+// (the last lists asked for are kept split: a rule that goes through a long list asks for the same one again and again)
+const split = new Map();
+const words = l => { const s = toText(l); let w = split.get(s); if (!w) { if (split.size >= 24) split.clear(); split.set(s, w = s.trim().split(/\s+/).filter(x => x !== '')); } return w; };
 const CALLS = new Map(Object.values(FUNCTIONS).flatMap(f => f.names.map(n => [n, f])));
 // words a variable cannot be called
 export const WORDS = new Set(['y', 'o', 'no', 'and', 'or', 'not', 'sí', 'si', 'true', 'false', 'verdad', 'falso', ...CALLS.keys()]);

@@ -5,7 +5,8 @@
 //   todotipo.html?ejemplo=hola        a small page that shows one thing (js/tt/examples.js: what the tests play)
 import { createPlayer } from './player.js';
 import { measurer } from './text-part.js';
-import { title } from './doc.js';
+import { title, pageLook, entitiesOf } from './doc.js';
+import { loadLists } from './word-list.js';
 import { EXAMPLES } from './examples.js';
 import { GAMES } from './games.js';
 
@@ -21,5 +22,17 @@ const game = GAMES[params.get('juego')] || (params.has('ejemplo') ? null : Objec
 const doc = game ? game.make(measure) : (EXAMPLES[params.get('ejemplo')] || EXAMPLES.hola)(measure);
 if (game) document.title = title(doc) || document.title;
 const order = { gpu: ['gpu', 'gl', '2d'], gl: ['gl', '2d'], '2d': ['2d'] }[params.get('letras')] || undefined; // tests: which drawer first
-const player = createPlayer(host, { doc, playing: true, order });
+// What a page asks of the window itself. One that a phone lays out as wide as a desk shows it (page.tt.desk)
+// gets what a web page that says nothing of phones gets: 980 px across, seen small and zoomed by hand. One
+// with texts that are written in scrolls as a web page does, the window itself (css/todotipo.css).
+const viewport = document.querySelector('meta[name="viewport"]'), ownViewport = viewport?.content || '';
+function fitWindow(id) {
+  const desk = pageLook(doc, id).desk === true, written = Object.values(entitiesOf(doc, id)).some(e => e?.components?.ttField);
+  if (viewport) viewport.content = desk ? 'width=980' : ownViewport;
+  host.classList.toggle('tt-desk', desk);
+  document.documentElement.classList.toggle('tt-written', written);
+}
+fitWindow(doc.root);
+const lists = await loadLists(doc); // (the long lists of words the game brings are read before it starts)
+const player = createPlayer(host, { doc, lists, playing: true, order, on: { page: fitWindow } });
 globalThis.__tt = { player, stage: player.stage };

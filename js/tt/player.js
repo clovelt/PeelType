@@ -1,6 +1,7 @@
 // player.js — a game being played: its page on a stage (js/tt/stage.js) and its blocks run on it (js/tt/rules.js).
 //
-//   const player = createPlayer(host, { doc, page, playing, lang, order, on: { fresh, built, page } });
+//   const player = createPlayer(host, { doc, page, playing, lang, order, lists, on: { fresh, built, page } });
+// lists: the long lists of words the game names, already read ({ name: word list }: js/tt/word-list.js loadLists).
 //   player.stage · player.rules · setDoc(doc, page) · setPlaying(bool) · restart() · vars() · destroy()
 // createGame(opts, makeStage) is the same game on any stage: makeStage(options) gives it one (the tests give
 // one with no screen).
@@ -28,7 +29,7 @@ export const createPlayer = (host, opts = {}) => createGame(opts, options => cre
 
 export function createGame(opts, makeStage) {
   const on = opts.on || {};
-  let vars = { ...startVars(opts.doc) }, stage = null;
+  let vars = { ...startVars(opts.doc) }, stage = null, lists = opts.lists || {};
   const heard = { tones: 0, sounds: 0, hisses: 0, last: null, hums: {}, breaths: {}, logs: [] }; // (tests: what was asked to sound or be written; nobody hears a headless page)
   const voices = createVoices();
 
@@ -53,6 +54,9 @@ export function createGame(opts, makeStage) {
       return sum * px / ppm;
     },
     scrollTo: m => stage.scrollTo?.(m),
+    // one of the game's long lists of words; a text a block has just written; the caret of a text being written in
+    list: name => (Object.prototype.hasOwnProperty.call(lists, name) ? lists[name] : null),
+    said: id => stage.said?.(id), caret: () => stage.caret?.() ?? 0,
     clock: () => new Date(), calm: () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
     tone(o) { heard.tones++; heard.last = o; note({ ...o, to: o.to > 0 ? o.to : o.hz + (o.slide || 0) }); },
     hiss(o) { heard.hisses++; heard.last = o; hiss(o); },
@@ -141,7 +145,8 @@ export function createGame(opts, makeStage) {
       move: e => mech.move(e),
       release: e => { mech.release(e); rules.release(e); on.release?.(e); },
       tap: e => { rules.tap(e); on.tap?.(e); },
-      key: e => { rules.key(e); on.key?.(e); }
+      key: e => { rules.key(e); on.key?.(e); },
+      keyup: e => { rules.keyup(e); on.keyup?.(e); }
     }
   });
 
@@ -150,7 +155,7 @@ export function createGame(opts, makeStage) {
   return {
     stage, rules, mech, go,
     vars: () => vars,
-    setDoc(doc, page) { vars = { ...startVars(doc) }; openConsole(doc); stage.setDoc(doc, page); },
+    setDoc(doc, page, read = lists) { vars = { ...startVars(doc) }; lists = read || {}; openConsole(doc); stage.setDoc(doc, page); },
     setPlaying(yes) { if (yes && !stage.playing()) vars = { ...startVars(stage.doc()) }; if (!yes) io.hum(null, null); stage.setPlaying(yes); },
     restart() { go('restart'); },
     destroy: () => { io.hum(null, null); closeConsole(); stage.destroy(); },

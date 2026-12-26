@@ -38,6 +38,11 @@ const shortId = (id) => String(id).split('/').map((s) => {
   const m = /^[a-z]+-([0-9a-f]{8})-[0-9a-f]{4}-/i.exec(s);
   return m ? m[1].slice(0, 6) : s.length > 14 ? `${s.slice(0, 13)}…` : s;
 }).join('/');
+// Is this field the one being edited? It is when it has the focus, or when it shows as a number control
+// (js/editor-numbers.js: the field is out of sight, its control comes right after it) that has the focus or is
+// being dragged. A field in hand is not written back: it holds what the person is giving it.
+const inHand = (el) => el === document.activeElement || Boolean(el?.classList?.contains('ux-num-held')
+  && (el.nextElementSibling?.contains(document.activeElement) || el.nextElementSibling?.querySelector('.tweaking')));
 const round = (n) => (n !== 0 && Math.abs(n) < 1e-4 ? String(Number(n.toPrecision(3))) : String(Number(n.toFixed(4))));
 const readNumber = (str) => {
   const s = String(str).trim().replace(',', '.');
@@ -211,7 +216,7 @@ function brushHtml(T) {
 }
 function fillBrush(box) {
   const brush = readBrush();
-  for (const el of box.querySelectorAll('[data-brush]')) if (el !== document.activeElement) el.value = el.dataset.brush === 'color' ? toHex(brush.color) : round(brush.width);
+  for (const el of box.querySelectorAll('[data-brush]')) if (!inHand(el)) el.value = el.dataset.brush === 'color' ? toHex(brush.color) : round(brush.width);
 }
 function brushChange(el) {
   if (el.dataset.brush === 'color') keepBrush({ color: [...fromHex(el.value), 1] });
@@ -249,7 +254,7 @@ function chooseFace(st, key) {
   if (!at || !alpha) return;
   const now = `${at.l}.${at.f}`;
   for (const el of st.root.querySelectorAll('[data-face]')) el.classList.toggle('on', faces.length > 1 && el.dataset.face === now);
-  if (alpha === document.activeElement && alpha.dataset.of === now) return;
+  if (inHand(alpha) && alpha.dataset.of === now) return;
   alpha.dataset.of = now;
   alpha.value = round(Number(at.face.color?.[3] ?? 1));
 }
@@ -274,7 +279,7 @@ function control(st, field, part, tag) {
 function numberInput(st, field, part, help, aria) {
   const p = field.prop, plain = p.kind === 'number';
   // the editor's drag reads min/max from the attributes and takes a missing one as 0
-  return control(st, field, part, (a) => `<input type="number" ${a} min="${plain && p.min !== null ? p.min : '-Infinity'}" max="${plain && p.max !== null ? p.max : 'Infinity'}" step="${UI_STEP(p)}" aria-label="${esc(aria)}" data-help="${esc(help)}"${p.optional ? ' placeholder="—"' : ''}>`);
+  return control(st, field, part, (a) => `<input type="number" ${a} min="${plain && p.min !== null ? p.min : '-Infinity'}" max="${plain && p.max !== null ? p.max : 'Infinity'}" step="${UI_STEP(p)}" aria-label="${esc(aria)}" data-help="${esc(help)}"${p.optional ? ' placeholder="—"' : ''}${/in degrees(?! a second)/.test(p.help) || /\.angle$/.test(p.path) ? ' data-angle' : ''}>`);
 }
 function controls(st, field) {
   const { T } = st.api, p = field.prop, help = T(p.help), aria = T(propLabel(p));
@@ -467,7 +472,7 @@ function sync(st) {
   for (const el of st.root.querySelectorAll('[data-f]')) {
     const f = st.fields[Number(el.dataset.f)];
     if (!f) continue;
-    const typing = el === document.activeElement && el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'color';
+    const typing = inHand(el) && el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'color';
     const value = getAt(st.comps, f.path), p = f.prop;
     if (f.part === 'count') {
       const n = Array.isArray(value) ? value.length : isBag(value) ? Object.keys(value).length : 0;
@@ -834,7 +839,7 @@ function renderSounds(st, section) {
   if (!st.model.assets) { put(section, ''); return; }
   put(section, soundsHtml(st));
   for (const el of section.querySelectorAll('[data-evf]')) {
-    if (el === document.activeElement && el.dataset.filled) continue; // being typed in (a new one is filled)
+    if (inHand(el) && el.dataset.filled) continue; // being typed in (a new one is filled)
     el.dataset.filled = '1';
     const id = el.closest('[data-ev]').dataset.ev, field = el.dataset.evf, c = st.model.assets[id]?.content || {};
     el.value = field === 'name' ? String(c.name ?? '') : round(Number(c[field] ?? SOUND_PROPS.find((p) => p.key === field).def));
@@ -1110,7 +1115,7 @@ export function renderDrawParts(root, model, api) {
   const help = T(GRAVITY.help);
   put(scene, groupHtml(api, '@scene', 'settings', T('Scene settings'), T('What holds for the whole scene.'), '', `<div class="dx-grid"><div class="editor-row dx-row"><label data-help="${esc(help)}">${esc(T(GRAVITY.label))}</label><div class="dx-ctl"><input type="number" data-setting="gravity" data-key="gravity" min="${GRAVITY.min}" max="${GRAVITY.max}" step="${GRAVITY.step}" aria-label="${esc(T(GRAVITY.label))}" data-help="${esc(help)}"></div></div></div>`));
   const input = scene.querySelector('[data-setting]');
-  if (input && input !== document.activeElement) input.value = round(model.settings?.gravity ?? GRAVITY.def);
+  if (input && !inHand(input)) input.value = round(model.settings?.gravity ?? GRAVITY.def);
   renderSounds(st, sounds);
   api.scripts?.(panel.querySelector(':scope > [data-scripts]'));
 }

@@ -2711,7 +2711,7 @@ const _hoisted_1$U = {
       "light-dismiss": !1,
       passive: "",
       arrow: "",
-      teleport: ".TqViewport",
+      teleport: ".TqViewport:not([hidden])",
       "onUpdate:open": E
     }, {
       default: withCtx(() => [
@@ -12048,7 +12048,7 @@ const _hoisted_1$R = ["theme", "font", "align", "inline-position", "block-positi
         reference: w.value,
         placement: T.value === "presets" ? "bottom-end" : S.value,
         open: !0,
-        teleport: ".TqViewport",
+        teleport: ".TqViewport:not([hidden])",
         "onUpdate:open": U[2] || (U[2] = (Y) => T.value = Y ? T.value : null)
       }, {
         default: withCtx(() => [
@@ -12750,6 +12750,8 @@ const _sfc_main$1g = /* @__PURE__ */ defineComponent({
     min: { default: Number.MIN_SAFE_INTEGER },
     max: { default: Number.MAX_SAFE_INTEGER },
     step: {},
+    /* local change: `free` keeps the step for dragging and the arrow keys but never rounds a typed or set value to it */
+    free: { type: Boolean },
     snap: { default: 10 },
     bar: { type: [Number, Boolean], default: 0 },
     clampMin: { type: Boolean, default: !0 },
@@ -12792,7 +12794,7 @@ const _sfc_main$1g = /* @__PURE__ */ defineComponent({
     }), tweakPrecision = computed(
       () => tweaking.value ? precisionOf(speed.value) : null
     ), precision = computed(() => {
-      if (stepPrecision.value !== null) return stepPrecision.value;
+      if (stepPrecision.value !== null) return props.free ? Math.min(6, Math.max(stepPrecision.value, decimalsOf(model.value))) : stepPrecision.value;
       if (tweakPrecision.value !== null)
         return Math.max(
           displayPrecision.value,
@@ -12818,7 +12820,7 @@ const _sfc_main$1g = /* @__PURE__ */ defineComponent({
     );
     let dragStartedFocused = !1, dragRemainder = 0;
     function roundToShown(y) {
-      return props.step ? y : Number(y.toFixed(precision.value));
+      return props.free && props.step ? Number((Math.round(y / props.step) * props.step).toFixed(stepPrecision.value)) : props.step ? y : Number(y.toFixed(precision.value));
     }
     let modelAtDragStart = 0;
     const { dragging: tweaking } = useDrag($input, {
@@ -12900,7 +12902,7 @@ const _sfc_main$1g = /* @__PURE__ */ defineComponent({
     const validate = computed(
       () => compose(
         clamp$1(validMin.value, validMax.value),
-        quantize(props.step ?? 0),
+        quantize(props.free ? 0 : props.step ?? 0),
         quantize(snapEnabled.value ? props.snap : 0)
       )
     ), { validateResult, validLocal } = useValidator(local, validate), invalid = computed(() => props.invalid ? !0 : tweaking.value ? !1 : validateResult.value.log.length > 0 || !!expressionError.value);
@@ -15337,7 +15339,7 @@ const _hoisted_1$P = ["tweak-mode", "disabled"], _hoisted_2$z = { class: "overla
         reference: L.value,
         placement: w.value,
         open: !0,
-        teleport: ".TqViewport",
+        teleport: ".TqViewport:not([hidden])",
         "onUpdate:open": je[5] || (je[5] = (lt) => S.value = lt)
       }, {
         default: withCtx(() => [
@@ -26159,7 +26161,7 @@ const _hoisted_1$I = ["disabled"], _hoisted_2$v = ["inline-position", "block-pos
             reference: (ce = w.value) == null ? void 0 : ce.$el,
             placement: $.value,
             open: !0,
-            teleport: ".TqViewport",
+            teleport: ".TqViewport:not([hidden])",
             "onUpdate:open": K[7] || (K[7] = (W) => W || ($.value = null))
           }, {
             default: withCtx(() => [
@@ -27806,7 +27808,7 @@ const MIN_LABEL = 60, MIN_VALUE = 120, DRAG_THRESHOLD$1 = 4, _sfc_main$N = /* @_
             reference: T.value,
             placement: H.value,
             open: !0,
-            teleport: ".TqViewport",
+            teleport: ".TqViewport:not([hidden])",
             "onUpdate:open": Y[13] || (Y[13] = (oe) => oe || (H.value = null))
           }, {
             default: withCtx(() => [
@@ -37750,7 +37752,7 @@ const _hoisted_1$g = ["width"], _hoisted_2$8 = ["x", "transform"], _hoisted_3$4 
         reference: E.value,
         placement: U.value.at,
         open: !0,
-        teleport: ".TqViewport",
+        teleport: ".TqViewport:not([hidden])",
         "onUpdate:open": Be[1] || (Be[1] = (xe) => xe || (U.value = null))
       }, {
         default: withCtx(() => [

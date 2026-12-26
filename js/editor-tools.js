@@ -2960,7 +2960,7 @@ function uxFillBrushOpts() {
   const s = uxDx.mods.pen.readPaint();
   for (const el of uxToolOpts.querySelectorAll('[data-paint], [data-paint-num]')) {
     const v = s[el.dataset.paint || el.dataset.paintNum];
-    if (el !== document.activeElement || el.type === 'range') el.value = String(Math.round(v * 100) / 100);
+    if (el !== fieldInHand() || el.type === 'range') el.value = String(Math.round(v * 100) / 100);
   }
 }
 function uxKeepPaint(change) {

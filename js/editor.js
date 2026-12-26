@@ -3498,7 +3498,7 @@ function applyLiveEditorState() {
       
       // Update numeric inputs only if they aren't being actively edited.
       // This prevents typed '0' or empty states from being immediately snapped back.
-      const active = document.activeElement;
+      const active = fieldInHand();
       if (![blockXInput, blockYInput, blockScaleInput, blockWidthInput, blockHeightInput].includes(active)) {
         syncTransformControls(nextTransform);
       }
@@ -4690,6 +4690,15 @@ function initEditorNumberInputs() {
       if (input.value !== '') input.dataset.lastNumericValue = input.value;
     });
   });
+}
+
+// The field being edited: the one with the focus, or the one whose number control (editor-numbers.js) has the
+// focus or is being dragged. Such a field is out of sight and never has the focus itself.
+function fieldInHand() {
+  const active = document.activeElement;
+  const host = active?.closest?.('.ux-num') || document.querySelector('.ux-num .tweaking')?.closest('.ux-num');
+  const held = host?.previousElementSibling;
+  return held?.classList?.contains('ux-num-held') ? held : active;
 }
 
 function isPendingNumericEdit(input) {

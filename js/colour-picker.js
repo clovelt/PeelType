@@ -107,7 +107,7 @@ export function createPicker(env) {
   const T = env.T;
   document.head.appendChild(h('style', { id: 'uxColourStyle' }, CSS));
   const el = h('div', { class: 'ux-col TqViewport', role: 'dialog', tabindex: -1, hidden: true });
-  document.body.appendChild(el);
+  document.body.prepend(el); // the first box the library's own lists look for while it is open
 
   let now = null; // the use in hand: {anchor, onChange, onClose, alpha, original}
   const S = { rgb: [0, 0, 0], a: 1, h: 0, sat: 0, okH: 0, hslH: 0, hslS: 0, intent: [0, 0], mapped: false };

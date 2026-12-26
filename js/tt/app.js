@@ -5,7 +5,7 @@
 //   todotipo.html?ejemplo=hola        a small page that shows one thing (js/tt/examples.js: what the tests play)
 import { createPlayer } from './player.js';
 import { measurer } from './text-part.js';
-import { title, pageLook, entitiesOf } from './doc.js';
+import { title, pageLook, entitiesOf, fontSheets } from './doc.js';
 import { loadLists } from './word-list.js';
 import { EXAMPLES } from './examples.js';
 import { GAMES } from './games.js';
@@ -33,6 +33,19 @@ function fitWindow(id) {
   document.documentElement.classList.toggle('tt-written', written);
 }
 fitWindow(doc.root);
-const lists = await loadLists(doc); // (the long lists of words the game brings are read before it starts)
+// The families of letters a game brings from the web: its stylesheets are put in the page, and the game starts
+// once they are read (or have failed, or three seconds have gone by), as a web page's own script waits for the
+// stylesheets above it. The letters themselves come later, each when a text first needs it (js/tt/stage.js).
+function bringFonts(urls) {
+  const hosts = new Set(urls.map(u => new URL(u).origin));
+  for (const h of hosts) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; document.head.appendChild(l); }
+  return Promise.all(urls.map(u => new Promise(done => {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = u; l.onload = l.onerror = done;
+    setTimeout(done, 3000);
+    document.head.appendChild(l);
+  })));
+}
+const [lists] = await Promise.all([loadLists(doc), bringFonts(fontSheets(doc))]); // (the long lists of words the game brings are read before it starts)
 const player = createPlayer(host, { doc, lists, playing: true, order, on: { page: fitWindow } });
 globalThis.__tt = { player, stage: player.stage };

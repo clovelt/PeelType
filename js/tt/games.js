@@ -6,7 +6,7 @@
 // only parts, blocks and what a part does in a hand, so each can be opened in the editor and changed like any other.
 // Their pages are of real size (page.tt.fit 'px': a metre is a hundred px on every screen), as the web pages
 // they come from: 0.48 m is 48 px.
-import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole, withLists } from './doc.js';
+import { newGame, textPart, withTitle, withVars, withPageLook, withPageRules, withGameRules, withConsole, withLists, withFonts } from './doc.js';
 import { put, when, B, pages } from './make.js';
 
 const PX = 0.01; // a px of the original page, in metres
@@ -421,6 +421,253 @@ function distancia(measure) {
   ]]]);
 }
 
+// ── Yo ──
+// A name in the middle of a wide sheet, "Yo", and around it the names of thirty-six people, the dearest
+// nearest, each in a face of its own. The arrows or W A S D walk the name about (a press sends it there, the
+// space bar back to the middle) and the sheet goes with it. Near someone, the name takes that person's face and
+// turns, through a jumble of letters, into one of the things that person calls him; away from everyone, back to "Yo".
+// The sums are in the px of the original's sheet, 4000 by 2800 with the name starting at 2000, 1400; a text's
+// place is that, in metres from the page's middle. Every person keeps for itself (ttVars) where its middle is
+// (px, py), what it calls him (motes), in what order it has them still to say (cola) and what it said last (dijo).
+const YO_FACES = {
+  comic: "'Comic Sans MS', 'Comic Sans', cursive, sans-serif",
+  impact: "Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif",
+  jacquard24GF: "'Jacquard 24', cursive",
+  antonGF: "'Anton', sans-serif",
+  unifrakturGF: "'UnifrakturMaguntia', cursive",
+  silkscreenGF: "'Silkscreen', monospace",
+  kablammoGF: "'Kablammo', cursive",
+  princessSofiaGF: "'Princess Sofia', cursive",
+  dynaPuffGF: "'DynaPuff', cursive",
+  italiannoGF: "'Italianno', cursive",
+  momoSignature: "'Momo Signature', cursive",
+  creepsterGF: "'Creepster', cursive",
+  ribeyeMarrowGF: "'Ribeye Marrow', cursive",
+  allertaStencilGF: "'Allerta Stencil', sans-serif",
+  irishGroverGF: "'Irish Grover', cursive",
+  cinzelGF: "'Cinzel', serif",
+  workbenchGF: "'Workbench', sans-serif",
+  slackeyGF: "'Slackey', cursive",
+  tradeWindsGF: "'Trade Winds', cursive",
+  times: "'Times New Roman', 'DM Serif Display', Times, serif",
+  audiowideGF: "'Audiowide', cursive",
+  century: "'Century Gothic', 'Quicksand', 'Futura', sans-serif",
+  rubikBeastlyGF: "'Rubik Beastly', cursive",
+  trajan: "Trajan Pro, 'DM Serif Display', 'Times New Roman', serif",
+  tourneyGF: "'Tourney', cursive",
+  supermercadoOneGF: "'Supermercado One', cursive",
+  megrimGF: "'Megrim', cursive",
+  lato: "Lato, Arial, sans-serif",
+  fingerPaintGF: "'Finger Paint', cursive",
+  merriweather: "Merriweather, Georgia, serif",
+  playfair: "'Playfair Display', Georgia, serif",
+  codystarGF: "'Codystar', cursive",
+  montserratAltGF: "'Montserrat Alternates', sans-serif",
+  caesarDressingGF: "'Caesar Dressing', cursive",
+  stackSansNotchGF: "'Stack Sans Notch', sans-serif"
+};
+const YO_PEOPLE = [
+  ["Mamá", 1, "comic", "hijo Ro Roquiño Marcos Antón"],
+  ["Papa", 1, "impact", "hijo Ro Roquiño Marcos Antón"],
+  ["Sabela", 1, "jacquard24GF", "Flor cariño Roke Roque amor"],
+  ["Antón", 1, "antonGF", "Ro Roque Marcos"],
+  ["Marcos", 1, "unifrakturGF", "Ro Roque Antón"],
+  ["Félix", 1, "silkscreenGF", "Roque Roquekes"],
+  ["Carmen", 1, "kablammoGF", "Roque Bro"],
+  ["Moncha", 1, "princessSofiaGF", "... hnmhmmmm ....."],
+  ["Lúa", 1, "dynaPuffGF", "Guau GuauGuau GuauGuauGuau"],
+  ["Corleone", 1, "italiannoGF", "Guaui GuauGuaui GuauGuauGuauino"],
+  ["Julia", 1, "momoSignature", "Ro Roque primo primito"],
+  ["Abuela", 1, "creepsterGF", "Roque"],
+  ["Izán", 2, "ribeyeMarrowGF", "Ro Roque Roquito Roquetito"],
+  ["Miguel", 2, "allertaStencilGF", "amigo Roque Socio Joven"],
+  ["Guille", 2, "irishGroverGF", "meu Roque bro Roquekes Ekor"],
+  ["Santi", 2, "cinzelGF", "meu Roque bro Roquekes Ekor"],
+  ["Noé", 2, "workbenchGF", "Roque Roquekes"],
+  ["April", 2, "slackeyGF", "Roque Roquekes"],
+  ["Hakima", 2, "tradeWindsGF", "Roque"],
+  ["Alma", 2, "times", "Roque"],
+  ["Carlos", 2, "audiowideGF", "Roque Bro"],
+  ["Xoana", 3, "century", "Roque"],
+  ["Pilar", 3, "rubikBeastlyGF", "Roque ahijado"],
+  ["Fran", 3, "trajan", "Roque capullo"],
+  ["Eloy", 3, "tourneyGF", "Roque primo tonto"],
+  ["Martina", 3, "supermercadoOneGF", "Roque primo tonto"],
+  ["Xoan", 4, "megrimGF", "Roque"],
+  ["Gael", 4, "lato", "Roque"],
+  ["Eufrasio", 4, "fingerPaintGF", "Roque"],
+  ["Astor", 4, "merriweather", "Roque"],
+  ["Jimena", 4, "playfair", "Roque"],
+  ["Tomás", 4, "codystarGF", "Roque"],
+  ["Sara", 4, "montserratAltGF", "Roque"],
+  ["Diego", 4, "caesarDressingGF", "Roque"],
+  ["Gustavo", 4, "stackSansNotchGF", "Roque"],
+  ["Ángel", 4, "", "Roque"]
+];
+const YO_FONTS = [
+  'https://fonts.googleapis.com/css2?family=Inter:wght@400&family=Roboto:wght@400&family=Open+Sans:wght@400&family=Lato:wght@400&family=Montserrat:wght@400&family=Merriweather:wght@400&family=Playfair+Display:wght@400&family=Source+Sans+3:wght@400&family=PT+Serif:wght@400&family=Work+Sans:wght@400&family=Raleway:wght@400&family=Nunito:wght@400&family=Fira+Sans:wght@400&family=Inconsolata:wght@400&family=IBM+Plex+Sans:wght@400&family=IBM+Plex+Serif:wght@400&family=Poppins:wght@400&family=Karla:wght@400&family=Libre+Baskerville:wght@400&family=Noto+Serif:wght@400&family=Noto+Sans:wght@400&family=Quicksand:wght@400&family=Rubik:wght@400&family=Cabin:wght@400&family=Oxygen:wght@400&family=Josefin+Sans:wght@400&family=DM+Sans:wght@400&family=DM+Serif+Display:wght@400&family=Archivo:wght@400&family=Asap:wght@400&display=swap',
+  'https://fonts.googleapis.com/css2?family=Momo+Signature&family=Oswald&family=Nunito&family=Bebas+Neue&family=Anton&family=Cinzel&family=Are+You+Serious&family=Bodoni+Moda&family=Permanent+Marker&family=Smooch+Sans&family=Press+Start+2P&family=Sawarabi+Mincho&family=Gruppo&family=Sacramento&family=VT323&family=Unica+One&family=Audiowide&family=Tourney&family=Slackey&family=Nixie+One&family=Allerta+Stencil&family=Silkscreen&family=Arizonia&family=Sigmar+One&family=Irish+Grover&family=UnifrakturMaguntia&family=DynaPuff&family=Megrim&family=Supermercado+One&family=Kelly+Slab&family=Codystar&family=Finger+Paint&family=Trade+Winds&family=Stack+Sans+Notch&family=Kablammo&family=Caesar+Dressing&family=Creepster&family=Ribeye+Marrow&family=Jacquard+24&family=Rubik+Beastly&family=Foldit&family=Workbench&family=Montserrat+Alternates&family=Unbounded&family=Princess+Sofia&family=Italianno&display=swap'
+];
+
+function yo(measure) {
+  const N = YO_PEOPLE.length, ARIAL = 'Arial, sans-serif';
+  const V = (name, value) => B('var', { name, op: 'set', value }), up = (name, value) => B('var', { name, op: 'add', value });
+  const keeps = (who, name, value, op = 'set') => B('var', { name, op, value, of: who }); // a value one of the names keeps
+  const of = (who, what) => `de(unir("n", ${who}), "${what}")`;                           // and what it has there
+  let doc = withVars(withTitle(newGame(), 'Yo'), { rx: 2000, ry: 1400, vx: 0, vy: 0, cx: 0, cy: 0, gx: 0, gy: 0, ir: 0, antes: 0, ultima: 0, texto: 'Yo', revuelto: 0, ultimo: 0, cerca: 0, halo: 0 });
+  doc = withPageLook(withFonts(doc, YO_FONTS), 'p1', { fit: 'px' });
+  // the camera: where it would be with the name in the middle of the screen, never past the sheet's edges
+  const aim = [V('tx', 'entre(rx - ancho * 50, 0, max(0, 4000 - ancho * 100))'), V('ty', 'entre(ry - alto * 50, 0, max(0, 2800 - alto * 100))')];
+  const camera = [B('paper', { prop: 'camx', value: '(cx + ancho * 50 - 2000) / 100' }), B('paper', { prop: 'camy', value: '(1400 - cy - alto * 50) / 100' })];
+  // a ring of people: from an angle drawn at random, each a golden angle on from the one before and somewhere in
+  // the middle half of the ring's width, tried again while it is within 120 px of anyone already there
+  const ring = (count, min) => [
+    V('ang', 'suerte() * 360'),
+    B('repeat', { times: count, do: [
+      up('n', 1), V('ok', 0),
+      B('repeat', { times: 15000, while: 'no ok', do: [
+        up('ang', 137.50776405003785),
+        V('rad', `${min} + 246 * (0.25 + 0.5 * suerte())`),
+        V('wx', 'entre(2000 + cos(ang) * rad, 10, 3990)'), V('wy', 'entre(1400 + sen(ang) * rad, 10, 2790)'),
+        V('ok', 'hipot(wx - 2000, wy - 1400) > 280'), V('j', 0),
+        B('repeat', { times: N, while: 'ok y j < n - 1', do: [
+          up('j', 1),
+          V('ok', `hipot(${of('j', 'px')} - wx, ${of('j', 'py')} - wy) > max(120, (${of('j', 'width')} * 50 + 10) / 2)`)
+        ] })
+      ] }),
+      keeps('n{n}', 'px', 'wx'), keeps('n{n}', 'py', 'wy'),
+      keeps('n{n}', 'cola', `mezclar(${of('n', 'motes')})`)
+    ] })
+  ];
+  // the next thing the one nearby calls him: through its list in an order drawn at random, drawn again when it
+  // runs out (never starting with what it said last)
+  const nextName = [
+    B('if', { test: `palabras(${of('cerca', 'cola')}) == 0`, do: [
+      keeps('n{cerca}', 'cola', `mezclar(${of('cerca', 'motes')})`),
+      B('if', { test: `no mismo(${of('cerca', 'dijo')}, "") y palabras(${of('cerca', 'cola')}) > 1 y mismo(palabra(${of('cerca', 'cola')}, 1), ${of('cerca', 'dijo')})`, do: [
+        keeps('n{cerca}', 'cola', `cambiar(${of('cerca', 'cola')}, 1, suelo(suerte() * (palabras(${of('cerca', 'cola')}) - 1)) + 2)`)
+      ] })
+    ] }),
+    V('quiere', `palabra(${of('cerca', 'cola')}, 1)`),
+    keeps('n{cerca}', 'cola', `trozo(${of('cerca', 'cola')}, 2, palabras(${of('cerca', 'cola')}))`),
+    keeps('n{cerca}', 'dijo', 'quiere')
+  ];
+  // the name sets off to say something else, unless it says it already
+  const turnInto = what => B('if', { test: `no mismo(${what}, texto)`, do: [V('texto', what), V('revuelto', 1)] });
+  const rules = [
+    when('start',
+      ...aim, V('cx', 'tx'), V('cy', 'ty'), ...camera,
+      // every name: as wide as the page sets it now (its face may not have arrived), and when it comes up
+      V('i', 0),
+      B('repeat', { times: N, do: [
+        up('i', 1), V('r', 0),
+        B('if', { test: 'no calma', do: [V('r', 'suelo(suerte() * 1200)')] }),
+        B('set', { prop: 'width', target: 'n{i}', value: `medir(unir("n", i), ${of('i', 'dice')})` }),
+        B('set', { prop: 'width', target: 'h{i}', value: of('i', 'width') }),
+        B('set', { prop: 'opacity', target: 'n{i}', value: 1, s: 0.42, curve: 'ease', after: 'r / 1000 + 1 / 60' }),
+        B('set', { prop: 'dy', target: 'n{i}', value: 0, s: 0.42, curve: 'ease', after: 'r / 1000 + 1 / 60' })
+      ] }),
+      // where each is: ring by ring
+      V('n', 0), ...ring(12, 360), ...ring(9, 606), ...ring(5, 852), ...ring(10, 1098),
+      // six times over, any two closer than 120 px are pushed apart, half the way each
+      B('repeat', { times: 6, do: [
+        V('i', 0),
+        B('repeat', { times: N - 1, do: [
+          up('i', 1), V('j', 'i'),
+          B('repeat', { times: N, while: `j < ${N}`, do: [
+            up('j', 1),
+            V('dx', `${of('j', 'px')} - ${of('i', 'px')}`), V('dy', `${of('j', 'py')} - ${of('i', 'py')}`), V('d', 'hipot(dx, dy)'),
+            B('if', { test: 'd == 0', do: [V('d', 0.000001)] }),
+            B('if', { test: 'd < 120', do: [
+              V('push', '(120 - d) * 0.5'), V('ux', 'dx / d'), V('uy', 'dy / d'),
+              keeps('n{i}', 'px', '-(ux * push)', 'add'), keeps('n{i}', 'py', '-(uy * push)', 'add'),
+              keeps('n{j}', 'px', 'ux * push', 'add'), keeps('n{j}', 'py', 'uy * push', 'add')
+            ] })
+          ] })
+        ] })
+      ] }),
+      // each text where its person is: its left and its top on a sixty-fourth of a pixel of the screen, as a page
+      // puts a box, and then its top on a whole one, as a page draws a text (and a hair to the right: a letter
+      // that starts just between two quarters of a pixel goes to the right one)
+      V('q', '64 * densidad'), V('i', 0),
+      B('repeat', { times: N, do: [
+        up('i', 1),
+        V('hw', `${of('i', 'width')} * 50`),
+        V('wx', `(suelo((${of('i', 'px')} - hw) * q) / q + hw - 2000) / 100 + 0.00000001`), V('wy', `(1400 - suelo(suelo((${of('i', 'py')} - 10) * q) / q * densidad + 0.5) / densidad - 10) / 100`),
+        B('set', { prop: 'x', target: 'n{i}', value: 'wx' }), B('set', { prop: 'y', target: 'n{i}', value: 'wy' }),
+        B('set', { prop: 'x', target: 'h{i}', value: 'wx' }), B('set', { prop: 'y', target: 'h{i}', value: 'wy' })
+      ] })),
+    // a press sends the name there; the space bar, back to the middle
+    when('press', V('gx', 'entre(2000 + toquex * 100, 0, 4000)'), V('gy', 'entre(1400 - toquey * 100, 0, 2800)'), V('ir', 1)),
+    when({ type: 'key', key: 'espacio' }, V('gx', 2000), V('gy', 1400), V('ir', 1)),
+    // the name has turned into the other: and there the sheet is laid on the screen's pixels again, where the
+    // camera is in this very tick (the original's page makes its sheet's layer again when it writes the name's last letters)
+    when({ type: 'message', name: 'listo' }, V('revuelto', 0), B('paper', { prop: 'settle', value: '1' })),
+    // a window that changes size: the camera a step nearer to where it belongs
+    when('screen', B('if', { test: 'antes > 0', do: [...aim, up('cx', '(tx - cx) * 0.14'), up('cy', '(ty - cy) * 0.14'), ...camera] })),
+    when({ type: 'timer', every: 1 / 60 },
+      // (a tick is a sixtieth of a second; the first one counts as 16.7 ms, as the original's first frame does)
+      V('dt', 'si(antes == 0, 0.0167, 1 / 60)'), V('antes', 'tiempo'),
+      // the keys
+      V('ix', '(pulsada("derecha") o pulsada("d")) - (pulsada("izquierda") o pulsada("a"))'),
+      V('iy', '(pulsada("abajo") o pulsada("s")) - (pulsada("arriba") o pulsada("w"))'),
+      V('hay', 'ix != 0 o iy != 0'),
+      B('if', { test: 'hay', do: [V('ultima', 'tiempo'), V('ir', 0)] }),
+      // somewhere to go
+      V('ag', 0),
+      B('if', { test: 'ir', do: [
+        V('d', 'hipot(gx - rx, gy - ry)'),
+        B('if', { test: 'd <= 14', do: [V('ir', 0), V('vx', 0), V('vy', 0)], else: [V('ux', '(gx - rx) / d'), V('uy', '(gy - ry) / d'), V('ag', 1)] })
+      ] }),
+      // it speeds up towards where the keys or the press say; left alone it slows down, and more after a second
+      // (more than a second: sixty ticks are just a second, whatever the last bit of the sum says)
+      V('fr', '0.28 + si(no hay y no ag y tiempo - ultima > 1.000001, 1.1, 0)'),
+      B('if', { test: 'hay', do: [V('d', 'hipot(ix, iy)'), up('vx', 'ix / d * 850 * dt'), up('vy', 'iy / d * 850 * dt')], else: [
+        B('if', { test: 'ag', do: [up('vx', 'ux * 850 * dt'), up('vy', 'uy * 850 * dt')], else: [
+          up('vx', '-(vx * fr * dt)'), up('vy', '-(vy * fr * dt)'),
+          B('if', { test: 'hipot(vx, vy) < 6', do: [V('vx', 0), V('vy', 0)] })
+        ] })
+      ] }),
+      V('d', 'hipot(vx, vy)'),
+      B('if', { test: 'd > 300', do: [V('vx', 'vx * (300 / d)'), V('vy', 'vy * (300 / d)')] }),
+      V('rx', 'entre(rx + vx * dt, 0, 4000)'), V('ry', 'entre(ry + vy * dt, 0, 2800)'),
+      B('set', { prop: 'x', target: 'yo', value: '(rx - 2000) / 100' }), B('set', { prop: 'y', target: 'yo', value: '(1400 - ry) / 100' }),
+      // the camera follows a little behind while it moves, and is there at once when it does not
+      ...aim,
+      B('if', { test: 'hipot(vx, vy) > 0.1 o hay o ag', do: [up('cx', '(tx - cx) * 0.14'), up('cy', '(ty - cy) * 0.14')], else: [V('cx', 'tx'), V('cy', 'ty')] }),
+      ...camera,
+      // who is nearest
+      V('cerca', 0), V('lejos', 1000000000), V('i', 0),
+      B('repeat', { times: N, do: [
+        up('i', 1), V('d', `hipot(${of('i', 'px')} - rx, ${of('i', 'py')} - ry)`),
+        B('if', { test: 'd < lejos', do: [V('lejos', 'd'), V('cerca', 'i')] })
+      ] }),
+      B('if', { test: 'lejos < 110', do: [
+        V('halo', 'cerca'),
+        B('set', { prop: 'font', target: 'yo', value: `{${of('cerca', 'font')}}` }),
+        B('if', { test: 'ultimo != cerca y no revuelto', do: [...nextName, turnInto('quiere'), V('ultimo', 'cerca')] })
+      ], else: [
+        V('halo', 0),
+        B('if', { test: 'ultimo != 0 y no revuelto', do: [turnInto('"Yo"')] }),
+        B('set', { prop: 'font', target: 'yo', value: ARIAL }),
+        V('ultimo', 0)
+      ] }))
+  ];
+  doc = withPageRules(doc, 'p1', rules);
+  const name = (text, face) => textPart({ text, size: 20 * PX, font: face, leading: 1, align: 'left', wrap: false, fill: true, width: 0.6, opacity: 0 });
+  return put(doc, 'p1', measure, [
+    ['yo', { ...textPart({ text: 'Yo', size: 20 * PX, font: ARIAL, weight: 700, leading: 0, wrap: false, apart: true }), ttFx: { sharp: true }, ttDoes: [{ type: 'jumble', to: '{texto}', done: 'listo' }] }],
+    ...YO_PEOPLE.flatMap(([who, , face, calls], k) => {
+      const f = YO_FACES[face] || ARIAL, i = k + 1;
+      return [
+        [`n${i}`, { ...name(who, f), ttFx: { dy: 4 * PX }, ttVars: { px: 0, py: 0, motes: calls, cola: '', dijo: '' } }],
+        // (its halo when the name is near: the same word laid on it, with a faint shadow three times over)
+        [`h${i}`, { ...name(who, f), ttText: { ...name(who, f).ttText, glow: 0.6 * PX, glowColor: [0, 0, 0, 0.7], glows: 3 }, ttFx: { on: `n${i}` }, ttDoes: [{ type: 'follow', prop: 'opacity', to: `si(halo == ${i}, 0.9, 0)`, s: 0.22, curve: 'ease' }] }]
+      ];
+    })
+  ]);
+}
+
 export const GAMES = {
   '000000': { title: '#000000', make: negro },
   'todo-lo-que-paso': { title: 'TODO LO QUE PASÓ MIENTRAS TÚ NO ESTABAS AQUÍ', make: semana },
@@ -428,5 +675,6 @@ export const GAMES = {
   'cambiaremos-el-mundo': { title: 'Cambiaremos el mundo empezando por las cortinas', make: cortinas },
   'cuantos-anos': { title: 'Cuántos años.Cuántas cosas', make: casa },
   'la-vuelta': { title: '¿Qué hace un chicle dando la vuelta a un árbol?', make: vuelta },
-  'hay-mucha-distancia': { title: 'Hay mucha distancia entre tu casa y la mía', make: distancia }
+  'hay-mucha-distancia': { title: 'Hay mucha distancia entre tu casa y la mía', make: distancia },
+  yo: { title: 'Yo', make: yo }
 };

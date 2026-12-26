@@ -15,19 +15,20 @@
 //   face(font, px) → { up, down } | null, wide(font, px, text) → px | null, grid(): what the page itself says of
 //   a font at a size, of how wide its own box of a text is, and of how many of its own pixels a CSS px has
 // A press is { part, pointer, px: { x, y }, button, touch }, as the stage tells it; a move, { pointer, px, down, touch }.
-// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, hand(id, px)?, settle()?, release(e), tick(dt), debug(all) }.
+// What runs a mechanic on a page: { press(e, fields)?, pressed(e)?, moved(e)?, add(id, fields)?, hand(id, px)?, settle()?, ahead(dt)?, release(e), tick(dt), debug(all) }.
 // press: a finger on a text that does it; pressed: a finger anywhere on the page; moved: a finger or the mouse
 // that moves anywhere on it, pressed or not, each time the page hears it; add: a text that does it from the
 // start, without being touched (the table says which: `always`); hand: is the pointer a hand at that place of
 // the screen, over that text? (without it, it is a hand all over the text); settle: the page has just started
-// and its blocks have set it up: what the mechanic shows of it is put right before the page is first seen.
+// and its blocks have set it up: what the mechanic shows of it is put right before the page is first seen;
+// ahead: what it does each tick before the blocks run, the clock already moved on (tick: after them).
 //
 // Pure: no DOM.
 
 import { createBoxes } from './boxes.js';
 import { createCloth, CLOTH } from './cloth.js';
 import { EASES, bezier } from './ease.js';
-import { F } from './rules.js';
+import { F, PROPS } from './rules.js';
 import { fingerSquare, fingerAim } from './finger.js';
 import { footOf, insideOutline, shrunkOutline } from './text-part.js';
 
@@ -574,6 +575,131 @@ function coil(io) {
   };
 }
 
+// ── follow: something of the text goes where a sum says, the way a web page's `transition` takes it ──
+// Each tick the sum is worked out; when it gives something new the value sets off for it from wherever it has
+// got to, over `s` seconds. Sent back where it was coming from before it got there, it takes only the share of
+// that time it had used (a page's "reversing" rule: back as fast as it came). The tick it is told still shows
+// it where it was. A text may have several, one for each thing that follows.
+const led = v => ({ from: v, to: v, now: v, t: 0, dur: 0, ease: EASES.ease, back: v, share: 1, out: 1 });
+function lead(g, want, dt, dur, ease) {
+  if (g.t < g.dur) { g.t += dt; g.out = g.t >= g.dur ? 1 : g.ease(g.t / g.dur); g.now = g.from + (g.to - g.from) * g.out; }
+  if (want !== g.to) {
+    if (g.t < g.dur && want === g.back) { g.share = clamp(Math.abs(g.out * g.share + 1 - g.share), 0, 1); g.back = g.to; g.dur = dur * g.share; }
+    else { g.back = g.now; g.share = 1; g.dur = dur; }
+    g.from = g.now; g.to = want; g.t = 0; g.ease = ease; g.out = 0;
+    if (!(g.dur > 0)) g.now = want;
+  }
+  return g.now;
+}
+function follow(io) {
+  const all = new Map(); // 'text|what' → { id, o, g }
+  function step(dt) {
+    for (const [key, e] of all) {
+      const c = io.part(e.id), P = PROPS[e.o.prop];
+      if (!c || !P || P.kind !== 'number') { all.delete(key); continue; }
+      if (!e.g) e.g = led(P.get(c, io));
+      const v = lead(e.g, io.sum(e.id, e.o.to, e.g.to), dt, Math.max(0, io.sum(e.id, e.o.s, 0)), EASES[e.o.curve] || EASES.ease);
+      if (v !== P.get(c, io)) P.set(c, v, io);
+    }
+  }
+  return {
+    add(id, o) { const key = id + '|' + o.prop; if (!all.has(key)) all.set(key, { id, o, g: null }); },
+    tick: step, release() {},
+    debug: () => ({ led: Object.fromEntries([...all].map(([k, e]) => [k, e.g ? { now: e.g.now, to: e.g.to, t: e.g.t, dur: e.g.dur } : null])) })
+  };
+}
+
+// ── jumble: a word that turns into another through a jumble of letters ──
+// The web page this comes from (the author's "Yo") is followed step for step. `to` says what the text is to say.
+// When that changes, and the text is not already on its way, for `s` seconds every tick writes each of its
+// letters anew: the one it will end as, one time in `keep`; else any of `pool`. Meanwhile the whole word is
+// as see-through as `dim` and every letter bobs up and down, `bob` metres, each a little after the one before
+// (a wave: one radian every `beat` seconds, and one a letter), both taken there as a web page's `transition`
+// takes them, in `ease` seconds: a bob that is told somewhere new every tick never gets far. At the end the
+// word is what it was told, at once, and `done` is called out to the blocks.
+// The word is set as a web page sets a row of boxes, one a letter: each box as wide as the page says that
+// letter is in the text's own face, `tight` metres less; the row a line of that face tall, its middle on the
+// part's own place; where the row starts, to a sixty-fourth of a pixel; its letters on a whole pixel of the row
+// from its top, before the row is put with its middle there. They are the part's loose letters
+// (js/tt/stage.js ttFx.loose): the bob is their `drop`.
+function jumble(io) {
+  const words = new Map(); // text → { o, says, busy, el, chars, n, fade, bobs, loose, key }
+  let serial = 0;
+  const ease = EASES.ease;
+  // the letters as boxes in a row
+  function set(id, e) {
+    const c = io.part(id); if (!c?.ttText) return;
+    const text = e.chars.join('');
+    if (c.ttText.text !== text) c.ttText.text = text;
+    if (c.ttText.apart !== true) c.ttText.apart = true; // (a row of boxes: every letter as it is alone)
+    if (e.busy || e.fade) { const a = e.fade ? e.fade.now[0] : 1; if (c.ttText.opacity !== a) c.ttText.opacity = a; if (!e.busy) e.fade = null; }
+    const L = io.layout(id), ppm = io.scale() || 100;
+    if (!L) return;
+    const px = Math.round(L.size * Math.abs(num(c.transform?.scale, 1)) * ppm * 1e6) / 1e6, face = io.face(L.font, px), tight = io.sum(id, e.o.tight, 0) * ppm;
+    // (a page keeps a box's place to a sixty-fourth of one of its own pixels, which on a screen of high density are the screen's)
+    const grid = io.grid?.() || 1, cut = v => Math.floor(v * 64 * grid + 1e-6) / (64 * grid);
+    const line = face ? face.line : px * 1.15, up = face ? face.up : px * 0.9, low = face ? face.down : px * 0.25, over = Math.floor((line - up - low) * grid / 2 + 1e-6) / grid;
+    const wide = e.chars.map(ch => (ch === '' ? 0 : Math.max(0, num(io.wide(L.font, px, ch), 0) - tight)));
+    const W = wide.reduce((a, b) => a + b, 0), x0 = num(c.transform?.pos?.x, 0) * ppm, y0 = -num(c.transform?.pos?.y, 0) * ppm;
+    // the row is moved up and left by half of itself after its letters are put in it: across, they are where that
+    // leaves them; down, they stand on a whole pixel of the row (the nearest to where the row is, a half going
+    // down) before it is moved, so a row an odd number of pixels tall has them half a pixel off, and the drawer
+    // then takes them to the pixel below
+    const left = cut(x0) - x0 - W / 2, top = cut(y0) - y0 - line / 2, base = Math.floor(cut(y0) * grid + 0.5) / grid - y0 - line / 2 + over + up, foot = (L.up - L.down) / 2 * L.size;
+    const bobs = e.busy && e.bobs ? e.bobs.now : null;
+    const key = L.serial + '|' + left + '|' + base + '|' + (bobs ? bobs.join() : '');
+    if (key === e.key && c.ttFx?.loose === e.loose) return;
+    const n = L.glyphs.length, lo = { x: new Float64Array(n), y: new Float64Array(n), drop: new Float64Array(n), n, serial: ++serial };
+    let pen = left, g = 0;
+    const lefts = e.chars.map(() => 0);
+    for (let i = 0; i < e.chars.length && g < n; i++) {
+      lefts[i] = pen;
+      if (e.chars[i] === '') continue;
+      // (a small bit to the right, so a letter that starts just on the line between two quarters of a pixel goes up to the next, as a page's does)
+      lo.x[g] = (pen + L.glyphs[g].w * ppm / 2 + 1e-6) / ppm; lo.y[g] = base / ppm - foot; lo.drop[g] = bobs ? bobs[i] / ppm : 0;
+      pen += wide[i]; g++;
+    }
+    for (let i = 0; i < lefts.length; i++) if (e.chars[i] === '' && !lefts[i]) lefts[i] = pen; // (boxes with nothing in them, after the last letter)
+    e.key = key; e.loose = lo; e.row = { left, top, width: W, height: line, lefts, wide };
+    (c.ttFx ||= {}).loose = lo;
+  }
+  function ahead(dt) {
+    for (const [id, e] of words) {
+      const c = io.part(id); if (!c?.ttText) { words.delete(id); continue; }
+      const o = e.o;
+      if (!e.busy) {
+        const want = io.say(id, String(o.to ?? ''));
+        if (want === e.says) continue;
+        // (it sets off: as many boxes as the longer of the two words, the new ones empty)
+        e.says = want; e.busy = true; e.el = 0; e.goal = want.split('');
+        while (e.chars.length < e.goal.length) e.chars.push('');
+        e.fade = glide([num(c.ttText.opacity, 1)]); e.bobs = glide(e.chars.map(() => 0));
+      }
+      e.el += dt;
+      const s = Math.max(0, io.sum(id, o.s, 0.82)), n = e.chars.length, lag = Math.max(0, io.sum(id, o.ease, 0.25));
+      if (s > 0 && e.el / s < 1 - 1e-9) {
+        const keep = io.sum(id, o.keep, 0.2), pool = Array.from(String(o.pool || '')), ppm = io.scale() || 100;
+        const at = io.sum(id, 'tiempo', 0) / Math.max(1e-6, io.sum(id, o.beat, 0.05)), far = io.sum(id, o.bob, 0.04) * ppm, bob = new Array(n);
+        for (let i = 0; i < n; i++) {
+          e.chars[i] = io.random() < keep || !pool.length ? e.goal[i] || '' : pool[Math.floor(io.random() * pool.length)];
+          bob[i] = Math.sin(at + i) * far;
+        }
+        aim(e.fade, [clamp(io.sum(id, o.dim, 0.75), 0, 1)], lag, ease); advance(e.fade, dt);
+        aim(e.bobs, bob, lag, ease); advance(e.bobs, dt);
+      } else {
+        e.chars = e.goal.slice(); e.busy = false; e.bobs = null; e.fade = glide([1]);
+        if (o.done) io.send(String(o.done));
+      }
+    }
+  }
+  const lay = () => { for (const [id, e] of words) { if (!io.part(id)) { words.delete(id); continue; } set(id, e); } };
+  return {
+    add(id, o) { if (words.has(id)) return; const c = io.part(id), says = io.say(id, String(c?.ttText?.text ?? '')); words.set(id, { o, says, busy: false, el: 0, chars: says.split(''), goal: null, fade: null, bobs: null, loose: null, key: '', row: null }); },
+    settle: lay, ahead, tick: lay, release() {},
+    debug: () => ({ words: Object.fromEntries([...words].map(([id, e]) => [id, { says: e.says, busy: e.busy, el: e.el, boxes: e.chars.slice(), row: e.row, opacity: e.fade ? e.fade.now[0] : 1, bobs: e.busy && e.bobs ? Array.from(e.bobs.now) : [], aims: e.chars.map((ch, i) => (e.busy && e.bobs ? [e.fade.want[0], e.bobs.want[i]] : [1, 0])) }])) })
+  };
+}
+
 // ── every mechanic there is ──
 // always: it runs from the moment the page starts, not from a press. pointer: false, the pointer is not a hand over it.
 // sums: its number fields may hold a sum, worked out when it is needed.
@@ -619,6 +745,30 @@ export const MECHANICS = {
       F('back', 'word', '.', { es: 'y por detrás', en: 'and behind' }), F('backTone', 'word', '', { es: 'con el tono', en: 'in the tone' })
     ]
   },
+  follow: {
+    es: 'algo suyo va a donde diga una suma, como lo lleva una página web', en: 'something of it goes where a sum says, as a web page takes it', make: follow, always: true, pointer: false, sums: true,
+    fields: [
+      F('prop', 'choice', 'opacity', { options: Object.keys(PROPS).filter(k => PROPS[k].kind === 'number'), from: 'PROPS', es: 'qué', en: 'what' }),
+      F('to', 'number', 1, { es: 'va a', en: 'goes to' }),
+      F('s', 'number', 0.22, { min: 0, unit: 's', es: 'en', en: 'in' }),
+      F('curve', 'choice', 'ease', { options: Object.keys(EASES), es: 'cómo llega', en: 'how it gets there' })
+    ]
+  },
+  jumble: {
+    es: 'cambia de palabra pasando por un revoltijo de letras', en: 'it turns into another word through a jumble of letters', make: jumble, always: true, pointer: false, sums: true,
+    fields: [
+      F('to', 'text', '', { es: 'lo que tiene que decir', en: 'what it is to say' }),
+      F('s', 'number', 0.82, { min: 0, unit: 's', es: 'tarda en cambiar', en: 'a change takes' }),
+      F('keep', 'number', 0.2, { min: 0, max: 1, es: 'cada letra es ya la buena una de cada tantas veces', en: 'each letter is already the right one this share of the time' }),
+      F('pool', 'word', 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZáéíóúñ0123456789', { es: 'y si no, una de estas', en: 'and else one of these' }),
+      F('dim', 'number', 0.75, { min: 0, max: 1, es: 'mientras cambia, su opacidad', en: 'while it changes, its opacity' }),
+      F('bob', 'number', 0.04, { min: 0, unit: 'm', es: 'y sus letras suben y bajan', en: 'and its letters bob by' }),
+      F('beat', 'number', 0.05, { min: 0.001, unit: 's', es: 'una vuelta de onda cada 6,28 veces', en: 'a turn of the wave every 6.28 times' }),
+      F('ease', 'number', 0.25, { min: 0, unit: 's', es: 'la opacidad y el vaivén llegan en', en: 'the opacity and the bob get there in' }),
+      F('tight', 'number', 0.005, { unit: 'm', es: 'sus letras, más juntas', en: 'its letters, closer by' }),
+      F('done', 'word', '', { es: 'avisa al acabar', en: 'it calls out when it is done' })
+    ]
+  },
   pull: {
     es: 'se le sacan palabras con la mano', en: 'words are taken out of it with the hand', make: pull, always: true, sums: true,
     fields: [
@@ -658,6 +808,8 @@ export function createMechanics(io) {
     },
     move(e) { for (const m of made.values()) m.moved?.(e); },
     release(e) { for (const m of made.values()) m.release(e); },
+    // a tick: before the blocks run (its clock has moved on), and after them
+    ahead(dt) { always(); for (const m of made.values()) m.ahead?.(dt); },
     tick(dt) { always(); for (const m of made.values()) m.tick(dt); ticks++; },
     // the page has just started and its blocks have set it up
     settle() { always(); for (const m of made.values()) m.settle?.(); },

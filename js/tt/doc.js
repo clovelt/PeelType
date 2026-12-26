@@ -1,7 +1,7 @@
 // doc.js — a todo tipo game as a document.
 //
 // It is a prefab document (js/world-doc.js, docs/prefabs-schema.md), the same kind the Objects page runs:
-//   { format, id, name, rev, root, scenes: { pageId: page }, assets, settings: { tt: { v, vars, rules, console, lists } } }
+//   { format, id, name, rev, root, scenes: { pageId: page }, assets, settings: { tt: { v, vars, rules, console, lists, fonts } } }
 // Each scene is a PAGE of the game: one draw scene (page.draw, metres, y up) whose parts are all text
 // (js/tt/text-part.js), plus what only todo tipo reads: page.tt = { bg, ink, rules, fit, cursor, scroll, desk }. `root` is the page a
 // game starts on; the pages keep the order they have in `scenes`. page.tt.fit: 'page' (the whole page always
@@ -10,6 +10,8 @@
 // that scrolls (js/tt/stage.js). settings.tt.rules: the game's own rules, which run on every page.
 // settings.tt.console: names of variables a player may change from the browser's console (js/tt/player.js).
 // settings.tt.lists: the long lists of words the game brings, by a name (js/tt/word-list.js).
+// settings.tt.fonts: the stylesheets of families of letters the game brings from the web (their addresses): a
+// text names one of those families as a web page does (ttText.font: "'Its Name', serif").
 // page.tt.desk: true lays the page out on a phone as wide as a desk shows it (980 px across), seen small and
 // zoomed by hand: what a web page that says nothing of phones gets (js/tt/app.js).
 // A part's own blocks are its `ttBlocks` component: { rules: [{ when, do }] } (js/tt/rules.js); what it does in
@@ -123,6 +125,9 @@ export const withVars = (doc, v) => ({ ...doc, settings: { ...doc.settings, tt: 
 export const withConsole = (doc, names) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), console: names } } });
 // the long lists of words a game brings: a name → one of the lists todo tipo comes with, or the words themselves (js/tt/word-list.js)
 export const withLists = (doc, lists) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), lists } } });
+// the stylesheets of web fonts a game brings (addresses), and the ones a document has
+export const withFonts = (doc, fonts) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), fonts } } });
+export const fontSheets = doc => (Array.isArray(doc?.settings?.tt?.fonts) ? doc.settings.tt.fonts.filter(u => typeof u === 'string' && /^https?:\/\//.test(u)) : []);
 export const withGameRules = (doc, rules) => ({ ...doc, settings: { ...doc.settings, tt: { ...(doc.settings?.tt || { v: TT_VERSION, vars: {} }), rules } } });
 
 // the part tools' edit of a page (a patch over its parts, js/draw-edits.js), written into the page itself:

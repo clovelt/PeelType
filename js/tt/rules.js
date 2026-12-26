@@ -25,9 +25,14 @@
 //   list(name) → one of the game's long lists of words (js/tt/word-list.js)
 //   said(id): a block has just written a text (a text the player writes in is written again, its caret at the end)
 //   caret() → in a text that is being written in, how many letters come before the caret
+// A part may keep values of its own (its `ttVars` component: { name: value }): the block `var` writes one when
+// it says whose, and a sum reads it as it reads anything of a text: de("its name", "the value's name").
+// A block's target may be a text with {sums}: "n{i}" is the part n3 while i is 3.
 // A part with `ttField` is a text the player writes in: it hears only the keys that go down and come up in it.
 // pageRules() gives the rules that run on this page: the game's own (they run on every page), then the page's.
 // tick() gives back the page a block asked to go to (or null): whoever runs the page changes it.
+// begin() starts a tick by itself (the clock moves on; false: the page is about to change), for whoever has
+// something to do between the clock and the blocks; tick() then runs the rest of it.
 // A field of a block holds a number, a sum or a text with {sums} (js/tt/expr.js).
 //
 // Pure: no DOM.
@@ -110,7 +115,9 @@ export const PROPS = {
   scramble: { es: 'revoltijo', en: 'scramble', kind: 'number', min: 0, max: 1, get: c => num(c.ttFx?.scramble), set: (c, v) => { fx(c).scramble = clamp(v, 0, 1); } },
   spacing: { es: 'separación', en: 'spacing', kind: 'number', min: -0.9, get: c => num(c.ttFx?.spacing), set: (c, v) => { fx(c).spacing = Math.max(-0.9, v); } },
   weight: { es: 'grosor', en: 'weight', kind: 'number', min: 100, max: 900, get: c => num(c.ttText.weight, 400), set: (c, v) => { c.ttText.weight = clamp(Math.round(v / 100) * 100, 100, 900); } },
-  font: { es: 'letra', en: 'face', kind: 'choice', options: ['sans', 'serif', 'mono'], get: c => c.ttText.font, set: (c, v) => { c.ttText.font = String(v); } },
+  font: { es: 'letra', en: 'face', kind: 'word', options: ['sans', 'serif', 'mono'], note: { es: 'sans, serif, mono, o familias de letra como las nombra una página web, la primera que haya', en: 'sans, serif, mono, or font families as a web page names them, the first there is' }, get: c => c.ttText.font, set: (c, v) => { if (String(v).trim()) c.ttText.font = String(v).trim(); } },
+  dx: { es: 'corrido a la derecha', en: 'seen to the right', kind: 'number', unit: 'm', note: { es: 'se ve tanto más a la derecha de donde está: su sitio no cambia', en: 'it is seen that far to the right of where it is: its place stays' }, get: c => num(c.ttFx?.dx), set: (c, v) => { fx(c).dx = v; } },
+  dy: { es: 'corrido hacia abajo', en: 'seen lower', kind: 'number', unit: 'm', note: { es: 'se ve tanto más abajo de donde está: su sitio no cambia', en: 'it is seen that far below where it is: its place stays' }, get: c => num(c.ttFx?.dy), set: (c, v) => { fx(c).dy = v; } },
   italic: { es: 'cursiva', en: 'italic', kind: 'test', get: c => c.ttText.italic === true, set: (c, v) => { c.ttText.italic = truth(v); } }
 };
 // ── what `paper` changes on the page ──
@@ -123,7 +130,15 @@ export const PAPER = {
   // (a page longer than the screen, that the player scrolls)
   scroll: { es: 'desplazarse', en: 'scrolling', kind: 'choice', options: ['off', 'on', 'bare'], labels: { es: { off: 'no se desplaza', on: 'se desplaza', bare: 'se desplaza, sin barra' }, en: { off: 'it does not scroll', on: 'it scrolls', bare: 'it scrolls, with no scrollbar' } }, get: io => io.look().scroll || 'off', set: (io, v) => { io.look().scroll = v === 'on' || v === 'bare' ? v : 'off'; } },
   long: { es: 'largo', en: 'length', kind: 'number', min: 0, unit: 'm', note: { es: 'lo que mide de alto una página que se desplaza (0: lo que ocupen sus textos)', en: 'how long a page that scrolls is (0: as long as its texts make it)' }, get: io => num(io.look().long), set: (io, v) => { io.look().long = Math.max(0, v); } },
-  at: { es: 'bajada', en: 'scrolled to', kind: 'number', min: 0, unit: 'm', note: { es: 'cuánto se ha bajado por una página que se desplaza', en: 'how far down a page that scrolls is' }, get: io => num(io.reach?.().scroll), set: (io, v) => { io.scrollTo?.(Math.max(0, v)); } }
+  at: { es: 'bajada', en: 'scrolled to', kind: 'number', min: 0, unit: 'm', note: { es: 'cuánto se ha bajado por una página que se desplaza', en: 'how far down a page that scrolls is' }, get: io => num(io.reach?.().scroll), set: (io, v) => { io.scrollTo?.(Math.max(0, v)); } },
+  // (the page seen from somewhere else: the point of it that is in the middle of the screen. From the moment a
+  // block says where, the page is a sheet moved under the screen: js/tt/stage.js)
+  camx: { es: 'cámara, a lo ancho', en: 'camera, across', kind: 'number', unit: 'm', note: { es: 'el punto de la página que queda en el centro de la pantalla: metros a la derecha del centro de la página', en: 'the point of the page in the middle of the screen: metres to the right of the page\'s middle' }, get: io => num(io.look().camx), set: (io, v) => { const l = io.look(); l.camx = v; l.sheet = true; } },
+  camy: { es: 'cámara, a lo alto', en: 'camera, up', kind: 'number', unit: 'm', note: { es: 'el punto de la página que queda en el centro de la pantalla: metros por encima del centro de la página', en: 'the point of the page in the middle of the screen: metres above the page\'s middle' }, get: io => num(io.look().camy), set: (io, v) => { const l = io.look(); l.camy = v; l.sheet = true; } },
+  // (a sheet that has been moved lies between the screen's pixels, and its letters are a little soft: a block
+  // that sets this to anything but 0 lays it on the screen's pixels again, where it is now. It reads how many
+  // times that has been done)
+  settle: { es: 'asentar la hoja', en: 'settle the sheet', kind: 'number', min: 0, note: { es: 'una página movida con la cámara queda entre dos píxeles de la pantalla y sus letras se ven algo blandas: con cualquier número que no sea 0, la hoja se asienta donde está ahora y sus letras quedan nítidas ahí', en: 'a page moved with the camera lies between two pixels of the screen and its letters look a little soft: any number but 0 settles the sheet where it is now, and its letters are sharp there' }, get: io => num(io.look().settled), set: (io, v) => { if (v) { const l = io.look(); l.settled = num(l.settled) + 1; } } }
 };
 
 // ── names a sum may read besides the game's variables ──
@@ -136,6 +151,7 @@ export const BUILTINS = {
   height: { names: ['alto', 'height'], es: 'metros de página que se ven a lo alto', en: 'metres of page that show down', get: (rt) => rt.span().h },
   page: { names: ['pagina', 'página', 'page'], es: 'qué página es esta (la primera es 1)', en: 'which page this is (the first is 1)', get: (rt) => rt.pages().at },
   pages: { names: ['paginas', 'páginas', 'pages'], es: 'cuántas páginas tiene el juego', en: 'how many pages the game has', get: (rt) => rt.pages().n },
+  dense: { names: ['densidad', 'density'], es: 'cuántos píxeles de la pantalla hay en un px de la página, como la página misma lo dice (1 en casi cualquier mesa, 2 o 3 en un móvil)', en: 'how many of the screen\'s own pixels a px of the page is, as the page itself says (1 on most desks, 2 or 3 on a phone)', get: (rt) => rt.grid() },
   touch: { names: ['tactil', 'táctil', 'touch'], es: '1 si lo último que tocó la página fue un dedo, 0 si fue el ratón', en: '1 when what last pressed the page was a finger, 0 when it was the mouse', get: (rt) => (rt.touch() ? 1 : 0) },
   scroll: { names: ['desplazamiento', 'scroll'], es: 'metros que se ha bajado por la página', en: 'metres the page has been scrolled down', get: (rt) => rt.reach().scroll },
   bottom: { names: ['fondo', 'bottom'], es: 'dónde acaba la columna de textos, en metros desde lo alto de la pantalla antes de bajar', en: 'where the column of texts ends, in metres from the top of the screen before any scrolling', get: (rt) => rt.reach().end },
@@ -147,11 +163,13 @@ export const BUILTINS = {
   calm: { names: ['calma', 'calm'], es: '1 si quien juega ha pedido a su aparato menos movimiento', en: '1 when the player has asked their device for less motion', get: (rt) => (rt.calm() ? 1 : 0) },
   sounding: { names: ['suena', 'sounding'], es: '1 si la página ya se oye (antes del primer toque no)', en: '1 when the page can be heard (not before the first touch)', get: (rt) => (rt.sounding() ? 1 : 0) },
   says: { names: ['dice', 'says'], es: 'lo que dice ahora este texto', en: 'what this text says now', get: (rt, owner) => rt.says(owner) },
+  pressx: { names: ['toquex', 'pressx'], es: 'dónde se pulsó la página por última vez, a lo ancho: metros a la derecha de su centro', en: 'where the page was last pressed, across: metres to the right of its middle', get: (rt) => rt.pressed().x },
+  pressy: { names: ['toquey', 'pressy'], es: 'dónde se pulsó la página por última vez, a lo alto: metros por encima de su centro', en: 'where the page was last pressed, up: metres above its middle', get: (rt) => rt.pressed().y },
   caret: { names: ['cursor', 'caret'], es: 'en un texto en el que se escribe: cuántas letras hay antes del cursor', en: 'in a text that is being written in: how many letters come before the caret', get: (rt) => rt.caret() }
 };
 const BUILT = new Map(Object.values(BUILTINS).flatMap(b => b.names.map(n => [n, b])));
 // what a sum reads of a text with de("its name", "what") — de("", …) is the text the rule is on: anything `set`
-// changes that is a number, and how it is laid out now
+// changes that is a number or a word, how it is laid out now, what it says ("dice"), and a value it keeps for itself
 export const MEASURES = {
   boxw: { names: ['anchura', 'boxwidth'], es: 'lo que mide de ancho, en metros', en: 'how wide it is, in metres', get: z => z.w },
   boxh: { names: ['altura', 'boxheight'], es: 'lo que mide de alto, en metros', en: 'how tall it is, in metres', get: z => z.h },
@@ -265,8 +283,8 @@ export const ACTIONS = {
     } },
   // — how it looks and where it is —
   set: { es: 'poner {prop} de {target} a {value} en {s} s', en: 'set {prop} of {target} to {value} over {s} s', group: 'look',
-    fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS, CURVE],
-    run(ctx, a) { const P = PROPS[a.prop]; if (P) for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.cast(P, a.value), ctx.N(a.s), a.curve); } },
+    fields: [F('prop', 'choice', 'x', { options: Object.keys(PROPS), from: 'PROPS' }), TARGET, F('value', 'number', 0, { byProp: true }), SECONDS, CURVE, AFTER],
+    run(ctx, a) { const P = PROPS[a.prop]; if (P) for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.cast(P, a.value), ctx.N(a.s), a.curve, ctx.N(a.after)); } },
   add: { es: 'sumar {by} a {prop} de {target} en {s} s', en: 'add {by} to {prop} of {target} over {s} s', group: 'look',
     fields: [F('by', 'number', 1), F('prop', 'choice', 'x', { options: Object.keys(PROPS).filter(k => PROPS[k].kind === 'number'), from: 'PROPS' }), TARGET, SECONDS, CURVE],
     run(ctx, a) { const P = PROPS[a.prop]; if (P?.kind === 'number') for (const id of ctx.targets(a.target)) ctx.rt.tween(id, a.prop, ctx.rt.aim(id, a.prop) + ctx.N(a.by), ctx.N(a.s), a.curve); } },
@@ -331,17 +349,23 @@ export const ACTIONS = {
     run(ctx, a) { ctx.io.sound(String(a.name || 'click'), { volume: clamp(ctx.N(a.vol, 1), 0, 1), pitch: ctx.N(a.pitch) || undefined }); } },
   // — numbers the game keeps —
   var: { es: '{name} {op} {value}', en: '{name} {op} {value}', group: 'flow',
-    fields: [F('name', 'var', 'puntos'), F('op', 'choice', 'add', { options: ['set', 'add'], es: { set: 'pasa a valer', add: 'sube en' }, en: { set: 'becomes', add: 'goes up by' } }), F('value', 'number', 1)],
+    fields: [F('name', 'var', 'puntos'), F('op', 'choice', 'add', { options: ['set', 'add'], es: { set: 'pasa a valer', add: 'sube en' }, en: { set: 'becomes', add: 'goes up by' } }), F('value', 'number', 1), F('of', 'part', '', { es: 'de (vacío: del juego; si no, un valor que ese texto guarda)', en: 'of (empty: the game\'s; else a value that text keeps)' })],
     // (the value is worked out once: a sum that throws a die throws it once)
-    run(ctx, a) { const name = String(a.name || '').trim(); if (!name) return; ctx.io.vars[name] = a.op === 'set' ? ctx.V(a.value) : num(Number(ctx.io.vars[name])) + ctx.N(a.value); } },
+    run(ctx, a) {
+      const name = String(a.name || '').trim(); if (!name) return;
+      const set = a.op === 'set', v = set ? ctx.V(a.value) : ctx.N(a.value);
+      if (a.of) { for (const id of ctx.targets(a.of)) { const mine = (ctx.io.part(id).ttVars ||= {}); mine[name] = set ? v : num(Number(mine[name])) + v; } return; }
+      ctx.io.vars[name] = set ? v : num(Number(ctx.io.vars[name])) + v;
+    } },
   // — the order of things —
   wait: { es: 'esperar {s} s', en: 'wait {s} s', group: 'flow', fields: [F('s', 'number', 1, { min: 0, unit: 's' })], run: (ctx, a) => Math.max(0, ctx.N(a.s)) },
   if: { es: 'si {test}', en: 'if {test}', group: 'flow', fields: [F('test', 'test', 'puntos >= 10'), F('do', 'blocks', []), F('else', 'blocks', [], { es: 'si no', en: 'else' })],
     run: (ctx, a) => ctx.list(ctx.T(a.test) ? a.do : a.else) },
-  repeat: { es: 'repetir {times} veces', en: 'repeat {times} times', group: 'flow', fields: [F('times', 'number', 3, { min: 0, es: '0: sin fin', en: '0: for ever' }), F('do', 'blocks', [])],
+  repeat: { es: 'repetir {times} veces', en: 'repeat {times} times', group: 'flow', fields: [F('times', 'number', 3, { min: 0, es: '0: sin fin', en: '0: for ever' }), F('do', 'blocks', []), F('while', 'test', '', { es: 'mientras (vacío: siempre)', en: 'while (empty: always)' })],
     run: (ctx, a) => (function* () {
-      const n = Math.floor(ctx.N(a.times));
+      const n = Math.floor(ctx.N(a.times)), asks = typeof a.while === 'string' ? a.while.trim() !== '' : a.while != null;
       for (let i = 0; n <= 0 || i < n; i++) {
+        if (asks && !ctx.T(a.while)) return undefined; // (asked before every turn)
         const before = ctx.rt.time;
         if ((yield* ctx.list(a.do)) === STOP) return STOP;
         if (n <= 0 && ctx.rt.time === before) yield 0; // for ever: once a tick at most
@@ -366,7 +390,7 @@ export const newRule = (type = 'tap') => { const E = EVENTS[type]; return E ? { 
 
 const MAX_OPS = 200000, MAX_PARTS = 20000;
 // the keys a rule may call by a word (the others by what they type: a, ñ, 9, or as the browser calls them: ArrowUp)
-const KEY_NAMES = { espacio: ' ', space: ' ', intro: 'enter' };
+const KEY_NAMES = { espacio: ' ', space: ' ', intro: 'enter', arriba: 'arrowup', abajo: 'arrowdown', izquierda: 'arrowleft', derecha: 'arrowright', up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
 
 export function createRules(io) {
   const PAGE = '';              // the owner of the page's own rules
@@ -379,6 +403,9 @@ export function createRules(io) {
   let time = 0, dt = 1 / 60, ops = 0, moved = null, tickNo = 0; // tickNo: the tick under way (what starts in it does not also move on in it)
   let parts = 0;                // how many texts the page has (counted each tick, and as copies are made and texts removed)
   let lastKey = '';             // the key that last went down
+  const down = new Set();       // the keys that are down now, as a browser names them, capitals aside
+  let lastPress = { x: 0, y: 0 }; // where the page was last pressed (metres)
+  let begun = false;            // a tick's clock has moved on, and its blocks have not run yet
 
   let ticking = false;
   const rulesOf = owner => (owner === PAGE ? io.pageRules() : io.rulesOf(owner)) || [];
@@ -391,16 +418,19 @@ export function createRules(io) {
     count: () => io.ids().filter(id => shown(io.part(id))).length,
     // how much of the page shows, in its metres
     span: () => { const v = io.view(); return { w: v.x1 - v.x0, h: v.y1 - v.y0 }; },
-    pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()),
+    pages: () => io.pages?.() || { at: 1, n: 1 }, touch: () => Boolean(io.touch?.()), grid: () => num(io.grid?.(), 1) || 1,
     reach: () => io.reach?.() || { scroll: 0, end: 0 },
     key: () => lastKey, date: () => io.clock?.() || new Date(), calm: () => Boolean(io.calm?.()), sounding: () => Boolean(io.sounding?.()),
-    says: owner => rt.str(io.part(owner)?.ttText?.text), caret: () => num(io.caret?.()),
+    says: owner => rt.str(io.part(owner)?.ttText?.text), caret: () => num(io.caret?.()), pressed: () => lastPress,
     // what a sum reads of a text: de("name", "what")
     of(id, what) {
       const c = io.part(id); if (!c?.ttText) return 0;
       const name = String(what).trim().toLowerCase(), M = MEASURED.get(name);
+      if (name === 'dice' || name === 'says') return rt.says(id); // (what it says now)
       if (M) { const z = io.size?.(id) || { w: num(c.box?.width), h: num(c.box?.height), lines: 1 }, k = M === MEASURES.lines ? 1 : num(c.transform?.scale, 1); return M.get(z) * k; }
-      const P = PROP_BY_NAME.get(name); if (!P) return 0;
+      const P = PROP_BY_NAME.get(name);
+      // (then a value the text keeps for itself)
+      if (!P) { const mine = c.ttVars, k = String(what).trim(), w = mine && own(mine, k) ? mine[k] : 0; return typeof w === 'number' || typeof w === 'string' ? w : w === true ? 1 : 0; }
       const v = P.get(c, io);
       return typeof v === 'number' ? v : v === true ? 1 : typeof v === 'string' ? v : 0;
     },
@@ -409,12 +439,13 @@ export function createRules(io) {
     written: id => { if (!written.has(id)) written.set(id, rt.str(io.part(id)?.ttText?.text)); return written.get(id); },
     // a value on its way: where it will end (so two `add`s in a row add up)
     aim(id, prop) { const t = tweens.get(id + '|' + prop); if (t) return t.to; const c = io.part(id); return c ? PROPS[prop].get(c, io) : 0; },
-    tween(id, prop, to, s, curve) {
+    // (after: seconds it waits where it is before it sets off)
+    tween(id, prop, to, s, curve, after = 0) {
       const page = id === PAGE, P = page ? PAPER[prop] : PROPS[prop], c = page ? null : io.part(id);
       if (!P || (!page && !c) || to === undefined) return;
-      const key = id + '|' + prop, slow = s > 0 && (P.kind === 'number' || P.kind === 'color');
+      const wait = Math.max(0, num(after)), key = id + '|' + prop, slow = (s > 0 || wait > 0) && (P.kind === 'number' || P.kind === 'color');
       if (!slow) { tweens.delete(key); if (page) P.set(io, to); else P.set(c, to, io); return; }
-      tweens.set(key, { id, prop, from: page ? P.get(io) : P.get(c, io), to, t: 0, dur: s, ease: easeOf(curve), born: ticking ? tickNo : -1 });
+      tweens.set(key, { id, prop, from: page ? P.get(io) : P.get(c, io), to, t: -wait, dur: Math.max(0, num(s)), ease: easeOf(curve), born: ticking ? tickNo : -1 });
     },
     // shown or not: a hidden text is not drawn, not pressed and not in anybody's way
     seen(id, yes) {
@@ -455,7 +486,7 @@ export function createRules(io) {
   };
 
   // what a sum reads: the game's variables, then the names every page has
-  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what), wide: (id, text) => num(io.measured?.(id === '' || id == null ? owner : String(id), text)), list: name => io.list?.(name) || null });
+  const scopeOf = owner => ({ get: name => { if (own(io.vars, name)) return io.vars[name]; const b = BUILT.get(name.toLowerCase()); return b ? b.get(rt, owner) : undefined; }, random: io.random || Math.random, held: key => { const low = String(key).trim().toLowerCase(); return down.has(KEY_NAMES[low] ?? low); }, of: (id, what) => rt.of(id === '' || id == null ? owner : String(id), what), wide: (id, text) => num(io.measured?.(id === '' || id == null ? owner : String(id), text)), list: name => io.list?.(name) || null });
 
   function ctxOf(owner, extra) {
     const scope = scopeOf(owner), self = owner === PAGE ? null : owner;
@@ -464,7 +495,7 @@ export function createRules(io) {
       V: v => value(v, scope), N: (v, d = 0) => numOf(v, scope, d), S: v => template(rt.str(v), scope), T: v => truth(value(v, scope)),
       // a field's value as the property wants it
       cast(P, v) { if (P.kind === 'number') return numOf(v, scope, undefined); if (P.kind === 'color') return /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v).trim()) ? parseColor(v) : undefined; if (P.kind === 'test') return truth(value(v, scope)); if (P.kind === 'word') return template(rt.str(v), scope); return P.options?.includes(v) ? v : undefined; },
-      targets(t) { if (t === '@all') return io.ids(); if (t === '@other') return ctx.other && io.part(ctx.other) ? [ctx.other] : []; if (!t || t === '@self') return self && io.part(self) ? [self] : []; return io.part(t) ? [t] : []; },
+      targets(t) { if (typeof t === 'string' && t.includes('{')) t = template(t, scope); if (t === '@all') return io.ids(); if (t === '@other') return ctx.other && io.part(ctx.other) ? [ctx.other] : []; if (!t || t === '@self') return self && io.part(self) ? [self] : []; return io.part(t) ? [t] : []; },
       list: blocks => steps(blocks, ctx)
     };
     return ctx;
@@ -529,7 +560,7 @@ export function createRules(io) {
 
   function start() {
     memory.clear(); runs.clear(); tweens.clear(); seqs.clear(); written.clear(); presses.clear();
-    time = 0; moved = null; ticking = false; lastKey = '';
+    time = 0; moved = null; ticking = false; begun = false; lastKey = ''; down.clear(); lastPress = { x: 0, y: 0 };
     io.hum?.(null, null); // (a page that starts is silent)
     const ids = io.ids();
     parts = ids.length;
@@ -539,9 +570,16 @@ export function createRules(io) {
     // what a page sets by its screen is set before the page is first seen
     for (const owner of [PAGE, ...io.ids()]) rulesOf(owner).forEach((rule, n) => { const E = EVENTS[rule?.when?.type]; if (E?.first && E.poll(asker(owner), rule.when, mem(owner, n))) fire(owner, n, rule, null); });
   }
+  // a tick starts: its clock (false: a tap has asked for another page since the last one, and tick() will say which)
+  function begin(step = 1 / 60) {
+    if (moved) return false;
+    dt = step; time = Math.round((time + dt) * 1e9) / 1e9; ops = 0; tickNo++; ticking = true; begun = true; // (132 ticks are 2.2 s, not a hair less)
+    return true;
+  }
   function tick(step = 1 / 60) {
-    if (moved) { const to = moved; moved = null; return to; } // asked by a tap since the last tick
-    dt = step; time = Math.round((time + dt) * 1e9) / 1e9; ops = 0; tickNo++; ticking = true; // (132 ticks are 2.2 s, not a hair less)
+    if (moved) { const to = moved; moved = null; begun = false; ticking = false; return to; } // asked by a tap since the last tick
+    if (!begun) begin(step);
+    begun = false;
     // what happens by itself: clocks, a finger near, texts that meet, sums that come true
     const ids = io.ids();
     parts = ids.length;
@@ -565,7 +603,8 @@ export function createRules(io) {
       if (!page && !c) { tweens.delete(key); continue; }
       if (t.born === tickNo) continue;
       t.t += dt;
-      const u = t.ease(Math.min(1, t.t / t.dur)), v = P.kind === 'color' ? t.from.map((f, i) => f + (num(t.to[i], 1) - f) * u) : t.from + (t.to - t.from) * u;
+      if (t.t < -1e-9) continue; // (it has not set off yet)
+      const u = t.dur > 0 ? t.ease(Math.min(1, Math.max(0, t.t) / t.dur)) : 1, v = P.kind === 'color' ? t.from.map((f, i) => f + (num(t.to[i], 1) - f) * u) : t.from + (t.to - t.from) * u;
       if (page) P.set(io, v); else P.set(c, v, io);
       if (t.t >= t.dur) tweens.delete(key);
     }
@@ -586,14 +625,14 @@ export function createRules(io) {
     emit(type, [PAGE, ...io.ids().filter(id => id === at || !io.part(id)?.ttField)], null, w => { const want = String(w.key ?? '').toLowerCase(); return !want || (KEY_NAMES[want] ?? want) === low; });
   };
   return {
-    start, tick,
-    press(e) { presses.set(e.pointer, { part: e.part || null, t: time }); told('press', e); },
+    start, begin, tick,
+    press(e) { presses.set(e.pointer, { part: e.part || null, t: time }); if (typeof e.x === 'number' && typeof e.y === 'number') lastPress = { x: e.x, y: e.y }; told('press', e); },
     release(e) { told('release', e); presses.delete(e.pointer); },
     tap(e) { told('tap', e); },
     send: name => rt.send(name),
     // a key went down, or came up ({ key, field: the text it was typed in, if any }): the rules that wait for it, or for any
-    key(e) { lastKey = String(e?.key ?? ''); keyed('key', e); },
-    keyup(e) { keyed('keyup', e); },
+    key(e) { lastKey = String(e?.key ?? ''); down.add(lastKey.toLowerCase()); keyed('key', e); },
+    keyup(e) { down.delete(String(e?.key ?? '').toLowerCase()); keyed('keyup', e); },
     // someone changed a variable from the browser's console
     typed(name) { ops = 0; emit('console', [PAGE, ...io.ids()], null, w => String(w.name || '') === name); },
     // what a sum reads on this page, for a text (or the page: '') — a text written with {sums} shows them live

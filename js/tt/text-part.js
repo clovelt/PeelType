@@ -1,7 +1,7 @@
 // text-part.js — a part made of text.
 //
 // A draw scene's part (js/world-doc.js: { id, components }) is text when it has a `ttText` component:
-//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, cols, rows, outline, seen, art, first }
+//   ttText: { text, size, font, weight, italic, color, align, width, wrap, fill, leading, hang, opacity, glow, glowColor, glows, apart, cols, rows, outline, seen, art, first }
 // The part's place, turn and size are its `transform` (metres, y up, like every part); `ttText.size` is the
 // height of one line's letters in metres while transform.scale is 1. The engine (js/body-host.js) leaves
 // the component alone: it moves the part, and whoever draws the page reads the part's pose and lays the
@@ -56,7 +56,9 @@ export function normalizeText(raw = {}) {
     // are counted up from its ground line); without, all of it. See layoutArt().
     art: isArt(t.art) ? t.art : null, first: Math.round(num(t.first, 0)),
     glow: clamp(num(t.glow, 0), 0, 2), // metres of blur around every letter (0: none)
-    glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null // null: the text's own colour
+    glowColor: Array.isArray(t.glowColor) && t.glowColor.length >= 3 ? t.glowColor.slice(0, 4).map((c, i) => clamp(num(c, i === 3 ? 1 : 0), 0, 1)) : null, // null: the text's own colour
+    glows: clamp(Math.round(num(t.glows, 1)), 1, 4), // how many times the glow is laid down, one on another (a web page's text may have several shadows)
+    apart: t.apart === true // every letter on its own, as a row of boxes has them: never shaped by its neighbours
   };
 }
 const MAX_CELLS = 400, MAX_CORNERS = 2000, MAX_LINES = 100000;
@@ -92,6 +94,7 @@ export const graphemes = s => (segmenter ? Array.from(segmenter.segment(s), x =>
 // a measure for layoutText from a 2D context: (font, ch) → the letter's advance in ems. Kept per font.
 // It also knows what a page's own text knows, so a text is set the way a web page sets it:
 //   measure.pair(font, a, b)  how much closer or further two letters sit than their widths say (kerning), in ems
+//   measure.joins(font, chars) how long a word is, in ems, in a face that shapes it as a whole (null: its letters and pairs say it)
 //   measure.metrics(font)     { up, down }: how far the face reaches above and below the line its letters stand
 //                             on, in ems. A page puts that reach in the middle of the line, not the em square.
 //   measure.face(font, px)    { line, up, down } in CSS px, asked of the page itself: the space between lines it
@@ -114,14 +117,17 @@ export function measurer(ctx) {
   // a string's width as the page sets it, in ems (a canvas does not bring a letter and a space closer; a page does)
   let ruler = null, ruled = '';
   const wide = new Map();
+  const rule = (font, s) => { // the ruler says `s` in that face, ten times the size, on the page
+    ruler ||= document.createElement('span');
+    if (ruled !== font) { ruler.style.cssText = HIDDEN; ruler.style.font = font.replace(NOMINAL + 'px', NOMINAL * 10 + 'px'); ruler.style.lineHeight = 'normal'; ruled = font; }
+    ruler.textContent = s;
+    if (!ruler.isConnected) document.body.appendChild(ruler);
+  };
   const onPage = (font, s) => {
     const key = font + '\u0000' + s;
     let w = wide.get(key);
     if (w === undefined) {
-      ruler ||= document.createElement('span');
-      if (ruled !== font) { ruler.style.cssText = HIDDEN; ruler.style.font = font.replace(NOMINAL + 'px', NOMINAL * 10 + 'px'); ruler.style.lineHeight = 'normal'; ruled = font; }
-      ruler.textContent = s;
-      if (!ruler.isConnected) document.body.appendChild(ruler);
+      rule(font, s);
       w = ruler.getBoundingClientRect().width / (NOMINAL * 10);
       wide.set(key, w);
     }
@@ -138,6 +144,37 @@ export function measurer(ctx) {
       m.set(key, k);
     }
     return k;
+  };
+  // A face that joins its letters (a hand's writing), or that changes a letter by its neighbours, shapes a word as
+  // a whole: its letters are not the ones it has when each stands alone, nor where their widths and their pairs
+  // say. Such a word is known by its length, when that is not what its letters and pairs add up to; and, in a
+  // face `measure.shapes(font)` says may do it (the stage: one a game's stylesheet brings), by where the page
+  // itself starts each of its letters. For one: how long it is, in ems (it is then set and drawn as one piece,
+  // as the page writes it); null for any other word.
+  const joined = new Map();
+  measure.joins = (font, chars) => {
+    if (chars.length < 2) return null;
+    const text = chars.join(''), key = font + '\u0000' + text;
+    let whole = joined.get(key);
+    if (whole === undefined) {
+      const at = []; // where its letters start by their widths and pairs
+      let sum = 0, prev = '';
+      for (const ch of chars) { if (prev) sum += measure.pair(font, prev, ch); at.push(sum); sum += measure(font, ch); prev = ch; }
+      whole = measure(font, text);
+      let is = chars.length > 2 && Math.abs(whole - sum) >= 2e-3; // (two letters are a pair)
+      if (!is && measure.shapes && measure.shapes(font) && page()) {
+        rule(font, text);
+        const node = ruler.firstChild, r = document.createRange(), x0 = ruler.getBoundingClientRect().left;
+        for (let j = 0, i = 0; j < chars.length && !is; i += chars[j].length, j++) {
+          r.setStart(node, i); r.setEnd(node, i + chars[j].length);
+          if (Math.abs((r.getBoundingClientRect().left - x0) / (NOMINAL * 10) - at[j]) >= 2e-3) is = true;
+        }
+        ruler.remove();
+      }
+      if (!is) whole = null;
+      joined.set(key, whole);
+    }
+    return whole;
   };
   measure.metrics = font => {
     let d = reach.get(font);
@@ -451,6 +488,10 @@ export function layoutText(textComp, measure, lang = 'es') {
   // a word goes on the line with the spaces before it; when it does not fit it starts the next line (the spaces stay behind)
   const flush = () => {
     if (!word.length) return;
+    // (a word in a face that shapes it as a whole is one piece, written as the page writes it; not when the
+    // text has every letter on its own, `apart`)
+    const whole = !t.apart && measure.joins ? measure.joins(font, word.map(g => g.ch)) : null;
+    if (whole !== null) { const g = word[0]; g.ch = word.map(q => q.ch).join(''); g.w = whole; word = [g]; wordW = g.w + g.k; }
     if (line.glyphs.length && line.w + gapW + wordW > maxW) { gap.forEach(put); gap = []; gapW = 0; endLine(); wordW -= word[0].k; word[0].k = 0; }
     gap.forEach(put); word.forEach(put);
     word = []; wordW = 0; gap = []; gapW = 0;

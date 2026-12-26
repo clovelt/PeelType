@@ -139,7 +139,8 @@ export function createGame(opts, makeStage) {
       built: () => on.built?.(),
       page: id => on.page?.(id),
       fresh: () => { if (stage.playing()) { mech.start(); rules.start(); mech.settle(); } on.fresh?.(); },
-      before: dt => { const to = rules.tick(dt); if (to) { go(to); return; } mech.tick(dt); },
+      // a tick: the clock, what a text does before the blocks, the blocks, what it does after them
+      before: dt => { if (rules.begin(dt)) mech.ahead(dt); const to = rules.tick(dt); if (to) { go(to); return; } mech.tick(dt); },
       gesture: () => startAudio(),
       press: e => { rules.press(e); mech.press(e); on.press?.(e); },
       move: e => mech.move(e),

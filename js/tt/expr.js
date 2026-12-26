@@ -6,7 +6,7 @@
 //   template(text, scope)  → the text with every {sum} worked out
 //   check(src)             → null, or why it cannot be read (the editor shows it under the field)
 // scope: { get(name) → value | undefined, random() → 0…1, of(text, what) → value, wide(text, words) → metres,
-// list(name) → one of the game's long lists (js/tt/word-list.js) }. A name nobody knows is 0.
+// list(name) → one of the game's long lists (js/tt/word-list.js), held(key) → is that key down? }. A name nobody knows is 0.
 // Words: y / o / no (and / or / not), the comparisons = != < > <= >=, + - * / %, brackets, and FUNCTIONS.
 // Nothing here runs code: a sum is read into a small tree and the tree is walked.
 //
@@ -51,6 +51,9 @@ export const FUNCTIONS = {
   of: { names: ['de', 'of'], n: 2, es: 'algo de un texto: de("su nombre", "altura")', en: 'something of a text: of("its name", "boxheight")', fn: (s, id, what) => (s.of ? s.of(typeof id === 'string' ? id : toText(id), toText(what)) : 0) },
   len: { names: ['largo', 'len'], n: 1, es: 'cuántas letras tiene un texto', en: 'how many letters a text has', fn: (s, v) => Array.from(toText(v)).length },
   chance: { names: ['suerte', 'chance'], n: 0, es: 'un número al azar desde 0, sin llegar a 1', en: 'a random number from 0 up to, never, 1', fn: s => s.random() },
+  hypot: { names: ['hipot', 'hypot'], n: 2, es: 'lo que mide la línea recta entre dos puntos que distan tanto a lo ancho y tanto a lo alto', en: 'how long the straight line is between two points so far apart across and so far apart down', fn: (s, a, b) => Math.hypot(toNumber(a), toNumber(b)) },
+  // (a key by the name a browser gives it, capitals aside: "w", "arrowup"; or one of the blocks' own: js/tt/rules.js KEY_NAMES)
+  keydown: { names: ['pulsada', 'keydown'], n: 1, es: '1 mientras una tecla está pulsada: pulsada("w"), pulsada("arriba")', en: '1 while a key is down: keydown("w"), keydown("up")', fn: (s, k) => (s.held?.(toText(k)) ? 1 : 0) },
   pow: { names: ['potencia', 'pow'], n: 2, es: 'el primero elevado al segundo', en: 'the first to the power of the second', fn: (s, a, b) => Math.pow(toNumber(a), toNumber(b)) },
   // a list is a text: its words, with spaces between them
   word: { names: ['palabra', 'word'], n: 2, es: 'la palabra que hace tantas de una lista (la primera es 1)', en: 'the word of a list at a place (the first is 1)', fn: (s, l, n) => words(l)[Math.round(toNumber(n)) - 1] ?? '' },
@@ -60,11 +63,16 @@ export const FUNCTIONS = {
   reverse: { names: ['alreves', 'alrevés', 'reverse'], n: 1, es: 'una lista con sus palabras al revés', en: 'a list with its words the other way round', fn: (s, l) => [...words(l)].reverse().join(' ') },
   // (each word draws a number, in order, and they are put in the order of their numbers)
   shuffle: { names: ['barajar', 'shuffle'], n: 1, es: 'una lista con sus palabras en un orden al azar', en: 'a list with its words in a random order', fn: (s, l) => words(l).map(w => [w, s.random()]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join(' ') },
+  // (as a pack of cards is shuffled by hand: from the last word to the second, each changes places with one drawn
+  // from those up to it, itself among them: one number a word but the first)
+  deal: { names: ['mezclar', 'deal'], n: 1, es: 'una lista con sus palabras mezcladas: de la última a la segunda, cada una cambia de sitio con una al azar de las que hay hasta ella', en: 'a list with its words mixed: from the last to the second, each changes places with one at random of those up to it', fn: (s, l) => { const a = [...words(l)]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(s.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.join(' '); } },
+  swap: { names: ['cambiar', 'swap'], n: 3, es: 'una lista con dos de sus palabras cambiadas de sitio: cambiar(lista, 1, 3)', en: 'a list with two of its words in each other\'s place: swap(list, 1, 3)', fn: (s, l, a, b) => { const w = [...words(l)], i = Math.round(toNumber(a)) - 1, j = Math.round(toNumber(b)) - 1; if (i >= 0 && j >= 0 && i < w.length && j < w.length) [w[i], w[j]] = [w[j], w[i]]; return w.join(' '); } },
   without: { names: ['quitar', 'without'], n: 2, es: 'una lista sin las palabras que también están en otra', en: 'a list without the words that are in another too', fn: (s, l, x) => { const no = new Set(words(x)); return words(l).filter(w => !no.has(w)).join(' '); } },
   integers: { names: ['enteros', 'integers'], n: 1, es: 'las palabras de una lista que son números enteros, con su signo menos o sin él', en: 'the words of a list that are whole numbers, with a minus sign or without', fn: (s, l) => words(l).filter(w => /^-?\d+$/.test(w)).join(' ') },
   madeof: { names: ['formadas', 'madeof'], n: 2, es: 'las palabras de una lista formadas solo por ciertas letras: formadas(lista, "0123456789")', en: 'the words of a list made of certain letters only: madeof(list, "0123456789")', fn: (s, l, letters) => { const ok = new Set(toText(letters)); return words(l).filter(w => Array.from(w).every(ch => ok.has(ch))).join(' '); } },
   // texts by their letters
   trailing: { names: ['coletilla', 'trailing'], n: 2, es: 'lo que un texto lleva al final que no es ninguna de ciertas letras: coletilla("casa...", "acs") es "..."', en: 'what a text ends in that is none of certain letters: trailing("house...", "ehosu") is "..."', fn: (s, t, letters) => { const ok = new Set(toText(letters)), all = Array.from(toText(t)); let n = all.length; while (n > 0 && !ok.has(all[n - 1])) n--; return all.slice(n).join(''); } },
+  same: { names: ['mismo', 'same'], n: 2, es: '1 si dos textos son el mismo letra por letra, mayúsculas y acentos incluidos (= no mira las mayúsculas)', en: '1 when two texts are the same letter for letter, capitals and accents too (= does not mind capitals)', fn: (s, a, b) => toText(a) === toText(b) },
   glue: { names: ['unir', 'glue'], n: null, es: 'varios textos, uno pegado al otro', en: 'several texts, one right after the other', fn: (s, ...a) => a.map(toText).join('') },
   // a long list of words the game brings (js/tt/word-list.js), by its name
   place: { names: ['lugar', 'place'], n: 2, es: 'el lugar de una palabra en una lista larga del juego: lugar("su nombre", "palabra"). La primera es 1; si no está, el que le tocaría', en: 'the place of a word in one of the game\'s long lists: place("its name", "word"). The first is 1; when it is not there, the place it would go', fn: (s, l, w) => s.list?.(toText(l))?.place(toText(w)) ?? 0 },

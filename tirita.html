@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <title>peel after reading</title>
+  <script>var PEELTYPE_MAIN="./js/main.js?v=490";(function(){var e=/[?&]noLoader(=([^&]*))?(&|$)/.exec(location.search),t=e?!/^(0|false|off|no)$/i.test(e[2]||""):null;try{t===!0?sessionStorage.setItem("tirita.noLoader","1"):t===!1?sessionStorage.removeItem("tirita.noLoader"):t=sessionStorage.getItem("tirita.noLoader")==="1"}catch{}t&&document.documentElement.classList.add("no-loader")})(),(function(){var e=PEELTYPE_MAIN.split("?v=")[1],t=["audio","bbcode","color","draw-path","effects","events","font","force-fields","ingrown","layout","glyph-script","peel-segments","syllables","tangled-lines","mast","pasta","letter-world","text-water","tapeworm","line-fx","letter-string","ink-line","stairs","sound-fx","finale-fx","moment-actions","ties","glyph-atlas","letter-canvas","letter-gpu","world-doc","pasta-world","materials","letter-bodies","body-shapes","body-physics","body-systems","body-host","scene-solids","draw-upgrade","draw-import","draw-store","draw-edits","draw-components","draw-inspector","draw-edit","draw-pen","draw-wire","draw-scenes","vendor/geometry","vendor/perfect-freehand","body-deform","body-scripts","draw-scripts","script-editor","draw-arrange","draw-marks","draw-view","draw-cut","colour-picker","colour-math","vendor/tweeq","vendor/tweeq-browser"],r={};t.forEach(function(o){r["./js/"+o+".js"]="./js/"+o+".js?v="+e}),r.vue="./js/vendor/vue.js?v="+e;var s=document.createElement("script");s.type="importmap",s.textContent=JSON.stringify({imports:r}),document.head.appendChild(s);var a=document.createElement("link");a.rel="modulepreload",a.href=PEELTYPE_MAIN,document.head.appendChild(a),document.write('<link rel="stylesheet" href="css/style.css?v='+e+'">')})();</script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preload" href="fonts/eb-garamond-400.woff2" as="font" type="font/woff2" crossorigin>
+  <style>#bootOverlay{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f5f0e8;color:#4a4a4a;transition:opacity .45s ease,visibility 0s linear .45s}#bootOverlay.boot-hide{opacity:0;visibility:hidden;pointer-events:none}.boot-word{position:relative;margin-bottom:4.2em;font:clamp(30px,min(8vw,6.5vh),52px) / 1 "EB Garamond",Georgia,serif;letter-spacing:.01em;white-space:nowrap;user-select:none}.boot-word span{display:inline-block}.boot-word.boot-ready span{position:absolute;left:0;top:0;transform-origin:50% 50%;will-change:transform}.boot-status{font:italic 14px EB Garamond,Georgia,serif;letter-spacing:.08em;color:#4a4a4a8c;animation:boot-breathe 1.8s ease-in-out infinite}@keyframes boot-breathe{50%{opacity:.45}}#bootOverlay[data-state=error] .boot-status{animation:none}.no-loader .boot-word{display:none}.no-loader #bootOverlay:not([data-state=error]) .boot-status{visibility:hidden}#bootOverlay[data-state=error]{cursor:pointer}</style>
+</head>
+<body>
+  <div id="bootOverlay" role="status" aria-live="polite">
+    <div class="boot-word" aria-label="PeelType"><span>P</span><span>e</span><span>e</span><span>l</span><span>T</span><span>y</span><span>p</span><span>e</span></div>
+    <div class="boot-status">loading…</div>
+  </div>
+  <script>(function(){var l=document.getElementById("bootOverlay");if(/[?&]thumb(\b|=|&|$)/.test(location.search)){l.remove();return}setTimeout(function(){l.isConnected&&!l.dataset.state&&(l.classList.add("boot-hide"),setTimeout(function(){l.remove()},600))},25e3);var c=l.querySelector(".boot-word");if(document.documentElement.classList.contains("no-loader")){c&&c.remove();return}if(!c||!c.children.length)return;var m=Array.prototype.slice.call(c.children),M=null,v=null,y=1/60;function S(){c.classList.remove("boot-ready"),c.style.width="",c.style.height="",m.forEach(function(e){e.style.transform="",e.style.textShadow=""});var o=c.getBoundingClientRect();M=m.map(function(e){var t=e.getBoundingClientRect();return{x:t.left-o.left,w:t.width,h:t.height}}),c.style.width=o.width+"px",c.style.height=o.height+"px",c.classList.add("boot-ready"),v=U(o.height)}function G(o){return o<.5?2*o*o:1-Math.pow(-2*o+2,2)/2}function U(o){var e=M.length,t,s,a=[],h=[],r=[],u=[];for(t=0;t<e;t++)a[t]=M[t].x+M[t].w/2,h[t]=o/2;for(t=0;t<e-1;t++)r[t]=a[t+1]-a[t];for(u[e-1]=0,t=e-2;t>=0;t--)u[t]=u[t+1]+r[t];for(var p=u[0],i=a.slice(),n=h.slice(),x=a.slice(),f=h.slice(),d=a.map(function(ot,nt){return nt<e-1}),H=o*34,k=.985,g=1.7,J=.8,K=u[1]+r[0]*.3,D=[],Q=Math.round((g+J)/y),L=0;L<=Q;L++){var w=L*y,P=G(Math.min(1,w/g)),F=P*K,_=(84-26*P)*Math.PI/180,V=a[e-1]-F,X=V+.92*F*Math.cos(_),q=h[e-1]+.92*F*Math.sin(_);for(w>g&&(q+=Math.sin((w-g)*6)*.02*p*Math.exp(-(w-g)*1.5)),t=0;t<e-1;t++)if(!d[t]){var Y=(i[t]-x[t])*k,Z=(n[t]-f[t])*k;x[t]=i[t],f[t]=n[t],i[t]+=Y,n[t]+=Z+H*y*y}for(x[e-1]=i[e-1],f[e-1]=n[e-1],i[e-1]=X,n[e-1]=q,s=e-2;s>=1;s--)d[s]&&u[s]<F&&(d[s]=!1);for(var N=0;N<14;N++)for(t=0;t<e-1;t++){var b=d[t]?0:1,E=d[t+1]||t+1===e-1?0:1;if(!(!b&&!E)){var B=i[t+1]-i[t],R=n[t+1]-n[t],O=Math.hypot(B,R)||1e-6,A=(O-r[t])/O/(b+E);i[t]+=B*A*b,n[t]+=R*A*b,i[t+1]-=B*A*E,n[t+1]-=R*A*E}}var C=new Float32Array(e*3);for(t=0;t<e;t++){var z=0;if(!d[t]){var tt=t>0?i[t-1]:i[t],et=t>0?n[t-1]:n[t],rt=t<e-1?i[t+1]:i[t],at=t<e-1?n[t+1]:n[t];z=Math.atan2(at-et,rt-tt)}C[t*3]=i[t],C[t*3+1]=n[t],C[t*3+2]=z}D.push(C)}return D}function W(o){for(var e=Math.max(0,Math.min(v.length-1,Math.floor(o))),t=Math.min(v.length-1,e+1),s=o-e,a=v[e],h=v[t],r=0;r<m.length;r++){var u=M[r],p=a[r*3]+(h[r*3]-a[r*3])*s,i=a[r*3+1]+(h[r*3+1]-a[r*3+1])*s,n=h[r*3+2]-a[r*3+2];n=Math.atan2(Math.sin(n),Math.cos(n));var x=a[r*3+2]+n*s,f=Math.hypot(p-(u.x+u.w/2),i-v[0][r*3+1]);m[r].style.transform="translate("+(p-u.w/2).toFixed(2)+"px,"+(i-u.h/2).toFixed(2)+"px) rotate("+x.toFixed(4)+"rad)",m[r].style.textShadow=f>.5?"0 "+Math.min(10,2+f*.04).toFixed(1)+"px "+Math.min(14,3+f*.06).toFixed(1)+"px rgba(74,74,74,0.18)":""}}var $=1.35,j=450,I=null;function T(o){if(!(!l.isConnected||l.dataset.state==="error")){I===null&&(I=o);var e=v.length-1,t=e*y*1e3,s=t/$,a=(o-I)%(t+s+j),h;a<t?h=a/t*e:a<t+s?h=e*(1-(a-t)/s):h=0,W(h),requestAnimationFrame(T)}}window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches||(S(),requestAnimationFrame(T),document.fonts&&document.fonts.ready&&document.fonts.ready.then(function(){l.isConnected&&S()}),window.addEventListener("resize",function(){l.isConnected&&S()}))})();</script>
+  <canvas id="effectsCanvas"></canvas>
+  <canvas id="pileCanvas"></canvas>
+  <div id="container"></div>
+  <button id="uiToggle" type="button" title="Hide interface" aria-label="Hide interface" aria-pressed="false"></button>
+  <select id="sceneSelect" title="Scene" aria-hidden="true"></select>
+  <button id="sceneResetBtn" title="Reset current scene to default">Reset</button>
+  <button id="sceneClearOnceBtn" title="Clear saved local state for this scene once">Clean once</button>
+  <button id="sceneNewBtn" title="Create a new scene: blank, or a copy of one of the examples" data-help="Create a new scene: blank, or a copy of one of the examples.">New</button>
+  <button id="sceneGalleryBtn" type="button" title="Browse all examples" aria-label="Browse all example scenes">▦</button>
+  <button id="atmosphereBtn" type="button" title="Atmosphere: peel your Bluesky posts" aria-label="Open Atmosphere">🦋</button>
+  <div id="sceneSelectCustom">
+    <button id="sceneSelectTrigger" type="button" title="Switch scene" aria-haspopup="listbox" aria-expanded="false">
+      <span class="scene-icon" aria-hidden="true">⊞</span>
+      <span id="sceneSelectCurrentLabel" class="scene-select-label"></span>
+      <span class="scene-select-chevron" aria-hidden="true">▾</span>
+    </button>
+    <div id="sceneSelectDropdown" role="listbox" aria-label="Scene" hidden></div>
+  </div>
+  <select id="languageSelect" title="Language"></select>
+  <button id="editorToggle" title="Editor">✎</button>
+  <button id="reloadButton" title="Restart the scene" aria-haspopup="menu">Restart</button>
+  <button id="headerApply" type="button" data-help="Apply changes and reload physics simulation">Apply & Reset</button>
+  <button id="muteButton" title="Mute sound">Mute</button>
+  <button id="skipButton" title="Skip paragraph">Skip</button>
+  <button id="editorQuickAdd" title="Add paragraph">+</button>
+  <section id="debugPanel" aria-label="Debug panel">
+    <button id="debugToggle" type="button">Debug<span id="debugHeaderStats"></span></button>
+    <div id="debugBody"></div>
+  </section>
+  <div id="mobileFps">-- fps</div>
+  <div id="editorTooltip"></div>
+  <div id="customDialog" role="dialog" aria-modal="true" style="display:none">
+    <div class="custom-dialog-box">
+      <p id="customDialogMessage"></p>
+      <input id="customDialogInput" type="text" autocomplete="off">
+      <div class="custom-dialog-buttons">
+        <button id="customDialogCancel" type="button">Cancel</button>
+        <button id="customDialogConfirm" type="button">OK</button>
+      </div>
+    </div>
+  </div>
+  <div id="toastNotification" aria-live="polite"></div>
+  <section id="editorPanel" aria-label="Editor">
+    <header>
+      <span data-help="Global configuration for the current scene">Scene</span>
+      <label data-help="Freeze the physics simulation while the editor is open"><input id="pauseInput" type="checkbox"> Freeze</label>
+      <label data-help="Automatically reload when core properties change"><input id="autoReloadHeader" type="checkbox" checked> Auto update</label>
+      <button id="rawToggle" type="button" data-help="Toggle between visual editor and raw JSON">JSON</button>
+      <button id="editorCollapseToggle" type="button" data-help="Collapse editor to this top bar">⌃</button>
+    </header>
+    <div id="editorTools">
+      <div id="editorTabs" class="editor-tabs">
+        <button type="button" data-tab="scene" data-help="Scene: the page and its lettering, how paragraphs come in, the camera, and scene-wide mechanics. Where a new scene starts.">Scene</button>
+        <button type="button" data-tab="objects" data-help="Objects: what stands in a game scene, where it sits on each screen, and what each one says and is made of." hidden>Objects</button>
+        <button type="button" data-tab="content" class="active" data-help="Text: the selected paragraph — its words, how it peels, its font, colour, illustration and modifiers.">Text</button>
+        <button type="button" data-tab="behavior" data-help="Behavior: what the selected paragraph does — dynamics, events, timed button, and everything you can add to it.">Behavior</button>
+      </div>
+      <div class="content-meta-row" id="contentMetaRow">
+        <div class="editor-row">
+          <label for="blockSelect" data-help="Select which paragraph to edit">Block</label>
+          <div class="block-select-row">
+            <select id="blockSelect"></select>
+            <button type="button" id="copyBlockIdBtn" data-help="Copy the selected block's ID to clipboard" title="Copy block ID">⎘</button>
+          </div>
+        </div>
+        <div class="editor-row" id="localeRow">
+          <label for="localeSelect" data-help="Switch between available translation files">Language</label>
+          <select id="localeSelect"></select>
+        </div>
+        <div class="editor-row" id="mainLocaleRow">
+          <label for="mainLocaleSelect" data-help="Main language owns shared editor properties. Other languages inherit these values unless a field is overridden.">Main</label>
+          <select id="mainLocaleSelect"></select>
+        </div>
+      </div>
+      <div class="editor-row">
+        <label for="blockText" data-help="Content of the selected block. Supports BBCode: [b], [i], [color=#hex], [nopeel], [censor], [peel], [shake], [float]">Text</label>
+        <div class="bbcode-toolbar" aria-label="Text formatting">
+          <button type="button" data-bb-wrap="b" data-help="Wrap selected text in bold BBCode">B</button>
+          <button type="button" data-bb-wrap="i" data-help="Wrap selected text in italic BBCode">I</button>
+          <button type="button" data-bb-wrap="u" data-help="Wrap selected text in underline BBCode">U</button>
+          <button type="button" id="bbColorBtn" data-help="Wrap selected text with the picked color">Color</button>
+          <input id="bbColorPicker" type="color" value="#4a4a4a" data-help="Color used by the Color BBCode button">
+          <button type="button" id="bbMoreToggle" data-help="Show or hide less-used text tools">+</button>
+          <button type="button" class="bb-extra" data-bb-wrap="s" data-help="Wrap selected text in strike BBCode">S</button>
+          <button type="button" class="bb-extra" data-bb-wrap="nopeel" data-help="Keep selected text from peeling">No</button>
+          <button type="button" class="bb-extra" data-bb-wrap="censor" data-help="Cover selected text with a black bar that peels away to reveal the text">Censor</button>
+          <button type="button" class="bb-extra" data-bb-wrap="peel" data-help="Mark selected words as peelable — everything outside [peel] tags becomes an anchor (stays in place). Multi mode (default): each group gets its own handle. Single peel sequence mode: groups activate one at a time.">Peel</button>
+          <button type="button" class="bb-extra" data-bb-wrap="shake" data-help="Make selected letters subtly shake until peeled">Shake</button>
+          <button type="button" class="bb-extra" data-bb-wrap="float" data-help="Make selected letters hover in a per-letter wave until peeled">Float</button>
+          <button type="button" class="bb-extra" id="bbGradientBtn" data-help="Wrap selected text with a saved gradient preset">Grad</button>
+          <select class="bb-extra" id="bbGradientPreset" data-help="Gradient preset used by the Grad BBCode button"></select>
+          <button type="button" class="bb-extra" id="bbFontBtn" data-help="Wrap selected text with a font family">Font</button>
+          <input id="bbFontValue" type="text" list="fontOptions" placeholder="Font">
+          <button type="button" class="bb-extra" id="bbSizeBtn" data-help="Wrap selected text with a font size">Size</button>
+          <input id="bbSizeValue" type="number" min="8" max="160" step="1" value="24">
+          <button type="button" class="bb-extra" id="bbUrlBtn" data-help="Wrap selected text with a link URL">URL</button>
+          <input id="bbUrlValue" type="url" placeholder="https://">
+        </div>
+        <textarea id="blockText" spellcheck="false"></textarea>
+      </div>
+      <details class="editor-section" open>
+        <summary>Peel</summary>
+        <div class="editor-section-body">
+          <div class="editor-grid-2" id="peelAutoRow">
+            <label id="peelStartLabel" class="editor-checkbox-field" data-help="Checked: the loose end is at the first letter of the paragraph. Unchecked: at the last letter."><input id="peelFromBeginningInput" type="checkbox"> Peel from the beginning</label>
+            <div class="editor-row inline">
+              <label for="starterLettersInput" data-help="How many letters are already loose (the handle you grab) when a paragraph appears.">Loose at start</label>
+              <input id="starterLettersInput" type="number" min="0" max="200" step="1">
+            </div>
+          </div>
+          <div class="editor-grid-2" id="peelSettingsGrid">
+            <div class="editor-row inline">
+              <label for="peelModeInput" data-help="The mathematical pattern used to order the chain of letters.">Peel mode</label>
+              <select id="peelModeInput">
+                <option value="linear">Linear</option>
+                <option value="zigzag">Zigzag</option>
+                <option value="spiral">Spiral</option>
+                <option value="spiral-center">Spiral Inside-out</option>
+                <option value="random">Random</option>
+                <option value="drunken">Drunken Zigzag</option>
+                <option value="outward">Outward (Book)</option>
+                <option value="inward">Inward (Margins)</option>
+                <option value="random-neighbors">Random Neighbors</option>
+                <option value="center">Center-out</option>
+                <option value="random-walk">Random Walk</option>
+                <option value="alternating-ends">Alternating Ends</option>
+                <option value="vowels-first">Vowels First</option>
+                <option value="punctuation-last">Punctuation Last</option>
+                <option value="odd-even">Odd / Even</option>
+                <option value="first-letters">First Letters Of Words</option>
+                <option value="syllables-in-order">Syllables In Order</option>
+                <option value="first-syllables">First Syllables</option>
+                <option value="last-syllables">Last Syllables</option>
+              </select>
+            </div>
+            <label class="editor-checkbox-field peel-save-row" data-help="Stores the loose letter positions in local storage to resume after refresh."><input id="persistPeelInput" type="checkbox"> Save peel state</label>
+            <div class="peel-handles-row" id="peelHandlesRow">
+              <div class="peel-seq-selector" id="peelSeqSelector">
+                <button type="button" class="active" data-peel-mode="none" data-help="Default: each [peel] group or peel point gets its own independent handle, all visible at once.">Default</button>
+                <button type="button" data-peel-mode="multi" data-help="Works with [peel] tags and multiple peel points. Handles activate one at a time — finish peeling one group to reveal the next.">Sequence</button>
+                <button type="button" data-peel-mode="single" data-help="Only works with [peel] tagged text. All [peel] groups merge into one continuous chain — one handle peels everything, anchors stay.">Merge</button>
+              </div>
+              <label class="editor-checkbox-field" id="reflowAnchorsRow" data-help="Anchor words gradually slide together as you peel, closing the gaps left behind."><input id="reflowAnchorsInput" type="checkbox"> Close anchor gaps</label>
+              <div class="editor-row inline" id="reflowMotionRow" data-help="How anchor words travel to their closed-gap positions. Pathfind moves sideways first, then changes lines.">
+                <label for="reflowMotionInput">Gap motion</label>
+                <select id="reflowMotionInput">
+                  <option value="pathfind">Pathfind</option>
+                  <option value="direct">Direct</option>
+                </select>
+              </div>
+            </div>
+            <label class="editor-checkbox-field shrink-gaps-cell" data-help="Gradually tightens large gaps in the peel strip over time — works for any peel mode or shape-constrained paragraph."><input id="shrinkGapsInput" type="checkbox"> Shrink gaps</label>
+            <label class="editor-checkbox-field" data-help="Unlocks the whole block as a grid and cascades letters above a popped cell."><input id="popGridInput" type="checkbox"> All loose at once (grid)</label>
+          </div>
+          <div class="editor-row letter-motion-row">
+            <label data-help="Motion applied to loose letters after they peel. Multiple supported motions can be combined.">Letter motion</label>
+            <div class="letter-motion-list">
+              <div class="letter-motion-item">
+                <label class="editor-checkbox-field" data-help="Loose letters are pulled into a rotating band around a center point. Combine with buoyancy for softer satellite motion."><input id="motionOrbitInput" type="checkbox"> Orbit</label>
+                <div class="editor-grid-2 letter-motion-fields" id="motionOrbitFields">
+                  <div class="editor-row inline"><label for="motionOrbitCx" data-help="Horizontal center of the orbit, in scene pixels.">Center X</label><input id="motionOrbitCx" type="number" step="1"></div>
+                  <div class="editor-row inline"><label for="motionOrbitCy" data-help="Vertical center of the orbit, in scene pixels.">Center Y</label><input id="motionOrbitCy" type="number" step="1"></div>
+                  <div class="editor-row inline"><label for="motionOrbitRadius" data-help="Target orbit size. Higher values keep loose letters farther from the center.">Radius</label><input id="motionOrbitRadius" type="number" min="1" step="1"></div>
+                  <div class="editor-row inline"><label for="motionOrbitStrength" data-help="How strongly letters are pulled into the orbit band.">Strength</label><input id="motionOrbitStrength" type="number" min="0" step="0.01"></div>
+                  <div class="editor-row inline"><label for="motionOrbitSpin" data-help="Tangential push around the orbit. Negative values reverse direction.">Spin</label><input id="motionOrbitSpin" type="number" step="0.05"></div>
+                  <div class="editor-row inline"><label for="motionOrbitBand" data-help="Orbit band tightness relative to radius. Lower values pull letters closer to center.">Band</label><input id="motionOrbitBand" type="number" min="0" step="0.01"></div>
+                </div>
+              </div>
+              <div class="letter-motion-item">
+                <label class="editor-checkbox-field" data-help="Loose letters float upward with a small per-letter wave and horizontal drift."><input id="motionBuoyancyInput" type="checkbox"> Buoyancy</label>
+                <div class="editor-grid-2 letter-motion-fields" id="motionBuoyancyFields">
+                  <div class="editor-row inline"><label for="motionBuoyancyStrength" data-help="Overall force multiplier for lift, wave, and drift.">Strength</label><input id="motionBuoyancyStrength" type="number" min="0" step="0.001"></div>
+                  <div class="editor-row inline"><label for="motionBuoyancyLift" data-help="Baseline upward pull applied to loose letters.">Lift</label><input id="motionBuoyancyLift" type="number" step="0.1"></div>
+                  <div class="editor-row inline"><label for="motionBuoyancyWave" data-help="Vertical wave amount added per letter.">Wave</label><input id="motionBuoyancyWave" type="number" step="0.1"></div>
+                  <div class="editor-row inline"><label for="motionBuoyancyDrift" data-help="Sideways wave amount added while letters float.">Drift</label><input id="motionBuoyancyDrift" type="number" step="0.1"></div>
+                  <div class="editor-row inline"><label for="motionBuoyancyFrequency" data-help="How quickly the buoyancy wave changes over time.">Frequency</label><input id="motionBuoyancyFrequency" type="number" min="0" step="0.01"></div>
+                </div>
+              </div>
+              <div class="letter-motion-item">
+                <label class="editor-checkbox-field" data-help="Loose letters can move sideways, but are pulled back to their original text line vertically."><input id="motionLineLockInput" type="checkbox"> Stay on its line</label>
+                <div class="editor-grid-2 letter-motion-fields" id="motionLineLockFields">
+                  <div class="editor-row inline"><label for="motionLineLockStrength" data-help="How strongly each loose letter returns to its original line.">Strength</label><input id="motionLineLockStrength" type="number" min="0" step="0.01"></div>
+                  <div class="editor-row inline"><label for="motionLineLockDamping" data-help="Horizontal velocity damping while the letter is line-locked.">Damping</label><input id="motionLineLockDamping" type="number" min="0" max="1" step="0.01"></div>
+                </div>
+              </div>
+              <div class="letter-motion-item">
+                <label class="editor-checkbox-field" data-help="Stacks every letter on a plughole so the text pulls out like a strand of hair. Drops and bugs appear from the hole while you pull."><input id="drainEnabledInput" type="checkbox"> Drain from hole</label>
+                <div class="letter-motion-fields" id="drainFields">
+                  <div class="editor-grid-2">
+                    <div class="editor-row inline">
+                      <label for="drainX" data-help="Horizontal position of the hole, in scene pixels.">Hole X</label>
+                      <input id="drainX" type="number" step="1" value="360">
+                    </div>
+                    <div class="editor-row inline">
+                      <label for="drainY" data-help="Vertical position of the hole, in scene pixels.">Hole Y</label>
+                      <input id="drainY" type="number" step="1" value="150">
+                    </div>
+                  </div>
+                  <div class="letter-motion-toggles">
+                    <label data-help="Dark droplets from the hole."><input id="drainDropsInput" type="checkbox"> Dark drops</label>
+                    <label data-help="Bugs crawl out while you pull."><input id="drainBugsInput" type="checkbox"> Crawling bugs</label>
+                  </div>
+                  <div class="editor-grid-2" id="drainDropsFields">
+                    <div class="editor-row inline">
+                      <label for="drainDropRate" data-help="Drops per second at rest; ~4× faster while being pulled.">Drop rate</label>
+                      <input id="drainDropRate" type="number" min="0" max="20" step="0.1" value="0.7">
+                    </div>
+                    <div class="editor-row inline">
+                      <label for="drainDropColor" data-help="Colour of the droplets.">Drop color</label>
+                      <input id="drainDropColor" type="color" value="#2a2521">
+                    </div>
+                  </div>
+                  <div class="editor-grid-2" id="drainBugsFields">
+                    <div class="editor-row inline">
+                      <label for="drainBugRate" data-help="Bugs per second at rest; 8× faster while being pulled.">Bug rate</label>
+                      <input id="drainBugRate" type="number" min="0" max="5" step="0.01" value="0.15">
+                    </div>
+                    <div class="editor-row inline">
+                      <label for="drainBugColor" data-help="Colour of the bugs.">Bug color</label>
+                      <input id="drainBugColor" type="color" value="#1c1814">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="editor-row">
+            <label id="peelPointsLabel" data-help="Manual peel points replace 'Peel from the beginning'. Drag their markers on the page to move them.">Peel points</label>
+            <div class="peel-point-header"><span>Line</span><span>From</span><span>To</span><span>Dir</span><span>Starters</span></div>
+            <div id="peelPointsList"></div>
+          </div>
+          <div class="editor-actions">
+            <button id="peelPointAddLeft" type="button" data-help="Add a handle that peels to the left">Add Left Peel Point</button>
+            <button id="peelPointAddRight" type="button" data-help="Add a handle that peels to the right">Add Right Peel Point</button>
+          </div>
+          <div class="editor-row" id="breakPointsHeaderRow" style="display:none">
+            <label data-help="Seam positions: normal peel stops here. A hard yank past the threshold snaps the chain in two permanently.">Seam points</label>
+          </div>
+          <div id="breakPointsList"></div>
+          <div class="editor-actions">
+            <button id="breakPointAdd" type="button" data-help="Add a seam at a specific grapheme index — peel halts there until forced">Add Seam</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="editor-section" open>
+        <summary>Dynamics</summary>
+        <div class="editor-section-body">
+          <div class="effect-item">
+            <label data-help="Shows an arrow pointing to the handle of the first active paragraph."><input id="dragHintInput" type="checkbox"> Drag hint</label>
+            <div id="dragHintFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="dragHintPeelPoint" data-help="Which peel point should the hint point to?">Point</label>
+                <input id="dragHintPeelPoint" type="number" min="0" max="100" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="dragHintAppearMs" data-help="Delay before the hint appears.">Show after</label>
+                <input id="dragHintAppearMs" type="number" min="0" max="60000" step="250">
+              </div>
+              <div class="editor-row inline">
+                <label for="dragHintTextMs" data-help="Delay before the text label appears.">Text after</label>
+                <input id="dragHintTextMs" type="number" min="0" max="60000" step="250">
+              </div>
+              <div class="editor-row inline">
+                <label for="dragHintText" data-help="Text shown after the text delay.">Text</label>
+                <input id="dragHintText" type="text" placeholder="arrastra aqui">
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="When enabled, this block's letters fade out when the block is fully peeled. Without this, peeled letters stay visible permanently."><input id="eraseCompletedInput" type="checkbox"> Letters fade when done</label>
+          </div>
+          <div class="effect-item">
+            <label data-help="Block starts invisible and cannot be interacted with until a revealBlock trigger makes it appear."><input id="blockHiddenToggle" type="checkbox"> Starts hidden</label>
+          </div>
+          <div class="effect-item">
+            <div class="editor-grid-2">
+              <div class="editor-row inline">
+                <label for="groupNextInput" data-help="Group the next N blocks with this one. All share the same page position. Use the numbered handles above the bounding box to select individual blocks; numbered handles navigate between them.">Group with next</label>
+                <input id="groupNextInput" type="number" min="0" max="20" step="1" placeholder="0">
+              </div>
+              <div class="editor-row inline">
+                <label for="groupGhostLayersInput" data-help="How many upcoming blocks in the group to show as ghosts simultaneously. 1 = only the next block; 2 = next two blocks at decreasing opacity; etc. Default: 1.">Ghost layers</label>
+                <input id="groupGhostLayersInput" type="number" min="1" max="10" step="1" placeholder="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="groupOpacityInput" data-help="Base ghost opacity for the immediately next block in the group. Further ghost layers get progressively lower opacity. Default: 0.15.">Ghost opacity</label>
+                <input id="groupOpacityInput" type="number" min="0" max="1" step="0.05" placeholder="0.15">
+              </div>
+              <div class="editor-row inline">
+                <label for="groupPeelRevealInput" data-help="Ghost opacity starts faint and increases as you peel the active block — the deeper layer bleeds through as you strip the surface."><input id="groupPeelRevealInput" type="checkbox"> Peel reveal</label>
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Shows a button after a delay on the selected block."><input id="timedBtnEnabled" type="checkbox"> Timed button</label>
+            <div id="timedBtnFields" class="effect-fields open">
+              <div class="editor-grid-2">
+                <div class="editor-row inline">
+                  <label for="timedBtnDelay" data-help="Milliseconds to wait before the button appears.">Delay</label>
+                  <input id="timedBtnDelay" type="number" min="500" max="60000" step="500" value="7000">
+                </div>
+                <div class="editor-row inline">
+                  <label for="timedBtnLabel" data-help="Text shown on the timed button.">Text</label>
+                  <input id="timedBtnLabel" type="text" value="→">
+                </div>
+                <div class="editor-row inline">
+                  <label for="timedBtnAction" data-help="What happens when the timed button is pressed.">Action</label>
+                  <select id="timedBtnAction">
+                    <option value="none">none</option>
+                    <option value="addText">add text below</option>
+                    <option value="nextBlock">scroll to next</option>
+                    <option value="url">open URL</option>
+                  </select>
+                </div>
+                <div class="editor-row inline">
+                  <label for="timedBtnSpawnAt" data-help="Where the button is positioned relative to the paragraph.">Spawn</label>
+                  <select id="timedBtnSpawnAt">
+                    <option value="afterNoPeel">noPeel block</option>
+                    <option value="afterAll">last letter</option>
+                  </select>
+                </div>
+              </div>
+              <div class="editor-row inline" id="timedBtnAddTextRow">
+                <label for="timedBtnAddText" data-help="Text appended below the paragraph when the button is pressed.">Add text</label>
+                <input id="timedBtnAddText" type="text" placeholder="fin." value="fin.">
+              </div>
+              <div class="editor-row inline" id="timedBtnUrlRow">
+                <label for="timedBtnUrl" data-help="URL opened when the timed button is pressed.">URL</label>
+                <input id="timedBtnUrl" type="url" placeholder="https://example.com">
+              </div>
+            </div>
+            <button type="button" id="timedBtnEnable" style="display:none">Enable on selected block</button>
+            <button type="button" id="timedBtnDisable" class="danger-button" style="display:none">Remove from selected block</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="editor-row">
+        <label for="fontSearch" data-help="Change the base typeface for this paragraph.">Base Font</label>
+        <input id="fontSearch" list="fontOptions" placeholder="Search or type a Google Font">
+        <datalist id="fontOptions">
+          <option value="EB Garamond"></option>
+          <option value="Garamond"></option>
+          <option value="Manrope"></option>
+          <option value="Work Sans"></option>
+          <option value="Georgia"></option>
+          <option value="Inter"></option>
+          <option value="Cormorant Garamond"></option>
+          <option value="Libre Baskerville"></option>
+        </datalist>
+      </div>
+
+      <details class="editor-section color-group" open>
+        <summary>Color</summary>
+        <div class="editor-section-body">
+          <div class="editor-row">
+            <div id="colorModeButtons" class="mode-selector color-mode-selector">
+              <button type="button" data-mode="solid" data-help="One colour for every letter of the paragraph.">Solid</button>
+              <button type="button" data-mode="linear" data-help="A gradient across the paragraph, from one side to the other.">Linear</button>
+              <button type="button" data-mode="radial" data-help="A gradient from the centre of the paragraph outwards.">Radial</button>
+              <button type="button" data-mode="sequential" data-help="The palette’s colours one after another, letter by letter.">Letters</button>
+              <button type="button" data-mode="random" data-help="Each letter takes a random colour from the palette.">Random</button>
+              <button type="button" data-mode="variation" data-help="One colour, each letter shifted a little at random.">Stutter</button>
+            </div>
+          </div>
+
+          <div id="variationTools" class="editor-row inline" style="display:none; margin-top:4px;">
+            <label for="variationStrength" data-help="Strength of the random HSL jitter per letter">Variation</label>
+            <input id="variationStrength" type="range" min="0" max="1" step="0.01" value="0.15">
+          </div>
+
+          <div id="gradientTools" class="gradient-tools">
+            <div class="gradient-preset-row">
+              <span>Presets</span>
+              <div id="gradientPresetPalette" class="gradient-preset-palette"></div>
+              <button id="gradientPresetSave" type="button" data-help="Save the current gradient as a preset">+</button>
+              <button id="gradientPresetDelete" type="button" data-help="Delete the selected gradient preset">×</button>
+            </div>
+            <div class="editor-row inline">
+              <label for="gradientAngle" data-help="Angle for linear gradients (degrees)">Angle</label>
+              <input id="gradientAngle" type="number" min="0" max="360" step="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="gradientRadiusX" data-help="Horizontal center of the radial gradient (0–100%).">Center X</label>
+              <input id="gradientRadiusX" type="number" min="0" max="100" step="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="gradientRadiusY" data-help="Vertical center of the radial gradient (0–100%).">Center Y</label>
+              <input id="gradientRadiusY" type="number" min="0" max="100" step="1">
+            </div>
+            <div id="gradientStops" class="gradient-stop-list"></div>
+            <div class="editor-actions">
+              <button id="gradientStopAdd" type="button" data-help="Add a new color stop to the gradient">Add Stop</button>
+            </div>
+          </div>
+
+          <div class="color-section">
+            <div class="color-pair">
+              <label for="blockColor" data-help="The colour of the paragraph’s letters.">Text</label>
+              <input id="blockColor" type="color" data-help="Primary color for the text">
+            </div>
+            <div class="palette-container">
+              <label class="palette-label" data-help="The colours that Letters and Random pick from. Click one to change it.">Palette</label>
+              <div class="palette-row">
+                <div id="editorPalette" class="color-palette"></div>
+                <button id="paletteEditBtn" type="button" data-help="Edit saved color palette swatches">✎</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="editor-section" open>
+        <summary>Illustration</summary>
+        <div class="editor-section-body">
+          <div class="editor-grid-2" id="illustrationAndShapeToggles">
+            <div class="editor-row inline">
+              <label for="attachTypeSelect" data-help="Attach an image or a peelable SVG drawing below this block">Illustration</label>
+              <select id="attachTypeSelect">
+                <option value="">None</option>
+                <option value="placeholder">Placeholder</option>
+                <option value="image">Image (PNG/GIF/…)</option>
+                <option value="lineart">Line art SVG</option>
+              </select>
+            </div>
+          </div>
+          <div id="attachFields" style="display:none">
+            <div class="editor-row" id="attachLabelRow">
+              <label for="attachLabel" data-help="Alt-text or placeholder label for the illustration.">Label</label>
+              <input id="attachLabel" type="text" placeholder="Illustration placeholder">
+            </div>
+            <div class="editor-row" id="attachSrcRow">
+              <label for="attachSrc" data-help="The main background image or SVG that represents the illustration. For lineart, changing this will clear existing peelable strokes.">Illustration Src (SVG/PNG/JPG)</label>
+              <div class="path-picker-row">
+                <input id="attachSrc" type="text" placeholder="illustrations/image.svg">
+                <select id="attachSrcSelect" data-help="Choose an image from the illustrations folder"></select>
+                <button id="attachOpen" type="button" data-help="Open the illustration source in a new tab">Open</button>
+              </div>
+            </div>
+            <div class="editor-row" id="attachLooseSrcRow">
+              <label for="attachLooseSrc" data-help="A separate SVG file for a piece (like a leaf or band-aid) that is pinned to the illustration but can be torn off or dragged away.">Interactive Fragment Src (SVG)</label>
+              <div class="path-picker-row">
+                <input id="attachLooseSrc" type="text" placeholder="illustrations/loose.svg">
+                <select id="attachLooseSrcSelect" data-help="Choose an SVG fragment from the illustrations folder"></select>
+                <button id="attachLooseOpen" type="button" data-help="Open the fragment source in a new tab">Open</button>
+              </div>
+            </div>
+            <div class="editor-row inline" id="roughPresetRow">
+              <label for="roughPresetSelect" data-help="Change only the rendered texture of the peel lines; SVG geometry stays the same.">Line texture</label>
+              <select id="roughPresetSelect">
+                <option value="solid">Solid</option>
+                <option value="hand">Hand width</option>
+                <option value="rough">Rough</option>
+                <option value="sketch">Sketch</option>
+                <option value="dashed">Dashed</option>
+                <option value="dotted">Dotted</option>
+              </select>
+            </div>
+            <div class="editor-grid-2">
+              <div class="editor-row inline" id="attachSvgOpacityRow">
+                <label for="attachSvgOpacity" data-help="Opacity of the original SVG image behind peelable lines.">SVG opacity</label>
+                <input id="attachSvgOpacity" type="number" min="0" max="1" step="0.01" value="0.06">
+              </div>
+              <div class="editor-row inline" id="attachStrokeResistanceRow">
+                <label for="attachStrokeResistance" data-help="How far a peel line must be dragged before more of it releases.">Resistance</label>
+                <input id="attachStrokeResistance" type="number" min="1" max="200" step="1" value="45">
+              </div>
+            </div>
+            <div class="editor-grid-2" id="lineartPeelTuningRows">
+              <div class="editor-row inline editor-range-field">
+                <label for="roughLineQuantity" data-help="How many SVG lines become peelable.">Lines</label>
+                <div class="range-with-value">
+                  <input id="roughLineQuantity" type="range" min="1" max="240" step="1" value="30">
+                  <input id="roughLineQuantityValue" type="number" min="1" max="240" step="1" value="30">
+                </div>
+              </div>
+              <div class="editor-row inline editor-range-field">
+                <label for="roughLinePrecision" data-help="How many physics nodes are used per peel line.">Precision</label>
+                <div class="range-with-value">
+                  <input id="roughLinePrecision" type="range" min="0.5" max="2.5" step="0.1" value="1">
+                  <input id="roughLinePrecisionValue" type="number" min="0.5" max="2.5" step="0.1" value="1">
+                </div>
+              </div>
+              <div class="editor-row inline editor-range-field">
+                <label for="roughInitialPeeled" data-help="How many nodes start already peelable on each line.">Initial peel</label>
+                <div class="range-with-value">
+                  <input id="roughInitialPeeled" type="range" min="1" max="20" step="1" value="2">
+                  <input id="roughInitialPeeledValue" type="number" min="1" max="20" step="1" value="2">
+                </div>
+              </div>
+              <div class="editor-row inline editor-range-field">
+                <label for="roughStrokeWidth" data-help="Stroke width multiplier for generated peel lines.">Stroke width</label>
+                <div class="range-with-value">
+                  <input id="roughStrokeWidth" type="range" min="0.4" max="5" step="0.1" value="1">
+                  <input id="roughStrokeWidthValue" type="number" min="0.4" max="5" step="0.1" value="1">
+                </div>
+              </div>
+            </div>
+            <div class="editor-row" id="lineartCanvasToolRow">
+              <label data-help="Draw new peelable lines directly on the illustration, or erase existing peel lines.">Canvas tool</label>
+              <div class="lineart-draw-tools">
+                <button id="lineartDrawBtn" type="button" data-lineart-tool="draw">Draw</button>
+                <button id="lineartEraseBtn" type="button" data-lineart-tool="erase">Erase</button>
+                <label for="lineartBrushSize" data-help="Brush size for drawing or erasing peel lines on the illustration.">Size</label>
+                <input id="lineartBrushSize" type="range" min="4" max="48" step="1" value="18">
+                <span id="lineartToolStatus" class="lineart-tool-status">Off</span>
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="editor-row inline editor-range-field">
+                <label for="attachScale" data-help="Scale the rendered illustration around its measured width and height.">Scale</label>
+                <div class="range-with-value">
+                  <input id="attachScale" type="range" min="0.1" max="3" step="0.01" value="1">
+                  <input id="attachScaleValue" type="number" min="0.1" max="3" step="0.01" value="1">
+                </div>
+              </div>
+              <div class="editor-row inline editor-range-field">
+                <label for="attachOpacity" data-help="Opacity of the whole illustration attachment.">Opacity</label>
+                <div class="range-with-value">
+                  <input id="attachOpacity" type="range" min="0" max="1" step="0.01" value="1">
+                  <input id="attachOpacityValue" type="number" min="0" max="1" step="0.01" value="1">
+                </div>
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="editor-row inline">
+                <label for="attachWidth" data-help="Rendered width of the illustration attachment.">Width</label>
+                <input id="attachWidth" type="number" min="40" max="760" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="attachHeight" data-help="Rendered height of the illustration attachment.">Height</label>
+                <input id="attachHeight" type="number" min="20" max="600" step="1">
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="editor-row inline">
+                <label for="attachX" data-help="Horizontal offset for the illustration attachment.">Offset X</label>
+                <input id="attachX" type="number" min="-1000" max="1000" step="1" value="0">
+              </div>
+              <div class="editor-row inline">
+                <label for="attachY" data-help="Vertical offset for the illustration attachment.">Offset Y</label>
+                <input id="attachY" type="number" min="-1000" max="1000" step="1" value="0">
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="editor-row inline">
+                <label for="attachGap" data-help="Space in pixels between paragraph text and the illustration below it.">Gap</label>
+                <input id="attachGap" type="number" min="0" max="120" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="attachOffsetY" data-help="Fine vertical nudge for optical alignment of the illustration.">Optical Y</label>
+                <input id="attachOffsetY" type="number" min="-120" max="120" step="1">
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" open>
+        <summary>Modifiers</summary>
+        <div class="editor-section-body">
+          <div class="letter-motion-list">
+            
+            <div class="letter-motion-item">
+              <label class="editor-checkbox-field" data-help="Restrict letters to a specific geometric container using physics constraints."><input id="shapeToggle" type="checkbox"> Shape constraint</label>
+              <div class="editor-grid-2 letter-motion-fields" id="shapeFields">
+                <div class="editor-row inline" id="shapeTypeRow">
+                  <label for="shapeTypeSelect" data-help="Choose a predefined shape or 'Custom' to define your own SVG path.">Type</label>
+                  <select id="shapeTypeSelect">
+                    <option value="circle">Circle</option>
+                    <option value="tshirt">T-Shirt</option>
+                    <option value="star5">5-Point Star</option>
+                    <option value="diamond">Diamond</option>
+                    <option value="triangle">Triangle</option>
+                    <option value="heart">Heart</option>
+                    <option value="custom">Custom Path</option>
+                  </select>
+                </div>
+                <div class="editor-row inline" id="shapeOpacityRow">
+                  <label for="shapeOpacity" data-help="Visibility of the container outline">Opacity</label>
+                  <input id="shapeOpacity" type="range" min="0" max="1" step="0.05" value="0.22">
+                </div>
+                <div class="editor-row inline" id="shapeScaleRow">
+                  <label for="shapeScale" data-help="Scale the shape constraint around its center.">Scale</label>
+                  <input id="shapeScale" type="range" min="0.2" max="2" step="0.01" value="1">
+                </div>
+                <div class="editor-row inline" id="shapeRotationRow">
+                  <label for="shapeRotation" data-help="Rotate the shape constraint in degrees.">Rotation</label>
+                  <input id="shapeRotation" type="range" min="-180" max="180" step="1" value="0">
+                </div>
+                <label id="shapeClipOverflowRow" class="editor-checkbox-field" data-help="Hide text that no longer fits inside the shape instead of flowing it below as a normal paragraph."><input id="shapeClipOverflow" type="checkbox"> Clip overflow</label>
+                <div class="editor-row" id="shapeCustomPathDRow" style="display:none; flex: 1 1 100%;">
+                  <label for="shapeCustomPathD" data-help="Paste an SVG path 'd' attribute for a custom shape. Coordinates should be relative to a 0-W, 0-H bounding box.">Custom SVG path d</label>
+                  <textarea id="shapeCustomPathD" spellcheck="false" placeholder="M 0,0 L 100,0 L 100,100 L 0,100 Z"></textarea>
+                </div>
+              </div>
+            </div>
+            
+            <div class="letter-motion-item">
+              <label class="editor-checkbox-field" data-help="Place text on a path: hand-drawn Bézier curve or a computed ring."><input id="textPathEnabled" type="checkbox"> Text path</label>
+              <div class="letter-motion-fields" id="textPathFields">
+                <div class="editor-row inline" style="flex: 1 1 100%; margin-bottom: 6px;">
+                  <label for="textPathMode" data-help="Custom: hand-draw a Bézier path on the canvas. Ring: text follows a circular arc.">Mode</label>
+                  <select id="textPathMode">
+                    <option value="custom">Custom (draw)</option>
+                    <option value="ring">Ring</option>
+                  </select>
+                </div>
+                
+                <div id="drawPathPanel" class="editor-grid-2" style="flex: 1 1 100%;">
+                  <div class="editor-row" style="flex: 1 1 100%;">
+                    <label data-help="Draw a path on the canvas, then refine with Edit/Add/Delete.">Path tool</label>
+                    <div class="draw-text-tools">
+                      <button id="drawTextDrawBtn" type="button" data-draw-text-tool="draw">Draw</button>
+                      <button id="drawTextEditBtn" type="button" data-draw-text-tool="edit">Edit</button>
+                      <button id="drawTextAddBtn" type="button" data-draw-text-tool="add">Add</button>
+                      <button id="drawTextDeleteBtn" type="button" data-draw-text-tool="delete">Delete</button>
+                      <button id="drawTextClearBtn" type="button">Clear</button>
+                      <span id="drawTextToolStatus" class="draw-text-tool-status">Off</span>
+                    </div>
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="drawTextSpacing" data-help="Extra spacing added between drawn letters.">Spacing</label>
+                    <input id="drawTextSpacing" type="range" min="-8" max="32" step="1" value="2">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="drawTextAngleMix" data-help="How strongly letters follow the movement angle.">Angle</label>
+                    <input id="drawTextAngleMix" type="range" min="0" max="1" step="0.05" value="1">
+                  </div>
+                  <div class="editor-actions draw-text-examples" style="flex: 1 1 100%;">
+                    <button id="drawTextExampleWave" type="button">Wave</button>
+                    <button id="drawTextExampleSpiral" type="button">Spiral</button>
+                    <button id="drawTextExampleMargin" type="button">Margin</button>
+                    <button id="drawTextExampleUnderline" type="button">Underline</button>
+                    <button id="drawTextExampleFall" type="button">Fall</button>
+                    <button id="drawTextExampleLoop" type="button">Loop</button>
+                  </div>
+                </div>
+                
+                <div id="ringPathPanel" class="editor-grid-2" style="flex: 1 1 100%; display:none;">
+                  <div class="editor-row inline">
+                    <label for="ringPathRadius" data-help="Ring radius in pixels.">Radius</label>
+                    <input id="ringPathRadius" type="number" min="10" max="600" step="5" value="200">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="ringPathCenterY" data-help="Y of ring center from block top. Blank = radius.">Center Y</label>
+                    <input id="ringPathCenterY" type="number" min="0" max="800" step="5" placeholder="= radius">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="ringPathStartAngle" data-help="-90 = top of circle (default). 0 = right.">Start °</label>
+                    <input id="ringPathStartAngle" type="number" min="-360" max="360" step="5" value="-90">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="ringPathAngleMix" data-help="0 = no rotation, 1 = full tangent.">Angle mix</label>
+                    <input id="ringPathAngleMix" type="range" min="0" max="1" step="0.05" value="1">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="ringPathSpacing" data-help="Extra gap between letters.">Spacing</label>
+                    <input id="ringPathSpacing" type="number" min="-8" max="32" step="1" value="2">
+                  </div>
+                  <div class="editor-row inline">
+                    <label data-help="Counterclockwise."><input id="ringPathReverse" type="checkbox"> Reverse</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="letter-motion-item script-card">
+              <label class="editor-checkbox-field" data-help="Write this paragraph in an invented alphabet: each word becomes one peelable line. Its meaning stays in the Text field, where you can change it."><input id="scriptEnabled" type="checkbox"> Unknown script</label>
+              <div class="letter-motion-fields">
+                <div class="editor-grid-2">
+                  <div class="editor-row inline">
+                    <label for="scriptFont" data-help="Which invented alphabet the sentence is written in. Random picks a new one from the pool each time the page loads.">Alphabet</label>
+                    <select id="scriptFont"></select>
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptSeed" data-help="0 is the alphabet as it comes; any other number deals its signs to different letters and changes its proportions.">Variation</label>
+                    <input id="scriptSeed" type="number" min="0" max="999999" step="1" value="0">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptSize" data-help="Height of a small sign, in px when the drawing is 900px tall.">Size</label>
+                    <input id="scriptSize" type="number" min="8" max="120" step="1" value="22">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptLine" data-help="Line thickness, in px when the drawing is 900px tall.">Line</label>
+                    <input id="scriptLine" type="number" min="0.5" max="10" step="0.1" value="2.2">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptWobble" data-help="How unsteady the hand is: 0 draws a letter exactly the same every time.">Wobble</label>
+                    <input id="scriptWobble" type="number" min="0" max="0.3" step="0.01" value="0.04">
+                  </div>
+                  <div class="editor-row inline">
+                    <label for="scriptAlign" data-help="Where the lines of writing sit inside the paragraph's width.">Align</label>
+                    <select id="scriptAlign"><option value="center">center</option><option value="left">left</option></select>
+                  </div>
+                </div>
+                <div class="editor-actions">
+                  <button id="scriptNewSentence" type="button" data-help="Write another sentence in the Text field, made up from a small list of words, in Spanish and English.">New sentence</button>
+                  <button id="scriptNewAlphabet" type="button" data-help="Pick another alphabet from the pool, with a new variation.">New alphabet</button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="letter-motion-item chat-card">
+              <label class="editor-checkbox-field" data-help="Turn this block into a chat message: its text sits in a bubble made of peelable lines, with the time, read ticks and reactions — all peelable. Use the buttons to add ready-made messages."><input id="chatEnabled" type="checkbox"> Chat message</label>
+              <div class="letter-motion-fields chat-fields">
+                <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="chatSide" data-help="Incoming messages sit on the left, outgoing on the right">Side</label>
+              <select id="chatSide"><option value="in">incoming · left</option><option value="out">outgoing · right</option></select>
+            </div>
+            <div class="editor-row inline">
+              <label for="chatTime" data-help="Time shown in the corner of the bubble (peelable). Empty = none">Time</label>
+              <input id="chatTime" type="text" placeholder="21:04">
+            </div>
+            <div class="editor-row inline">
+              <label for="chatTicks" data-help="Delivery ticks on outgoing messages">Ticks</label>
+              <select id="chatTicks"><option value="none">none</option><option value="sent">sent ✓</option><option value="delivered">delivered ✓✓</option><option value="read">read ✓✓ (blue)</option></select>
+            </div>
+            <div class="editor-row inline">
+              <label for="chatTail" data-help="The little tab on the bubble's top corner">Tail</label>
+              <input id="chatTail" type="checkbox" checked>
+            </div>
+            <div class="editor-row inline">
+              <label for="chatColor" data-help="Line colour for this bubble. Empty = the block's text colour">Line colour</label>
+              <input id="chatColor" type="text" placeholder="theme">
+            </div>
+          </div>
+                <div class="editor-row">
+            <label data-help="Reactions under the bubble, each drawn in peelable lines (up to 4)">Reactions</label>
+            <div class="chat-react-picks">
+                <button type="button" class="chat-react-pick" data-react="heart" title="heart" aria-pressed="false">♥</button>
+                <button type="button" class="chat-react-pick" data-react="laugh" title="laugh" aria-pressed="false">😆</button>
+                <button type="button" class="chat-react-pick" data-react="wow" title="wow" aria-pressed="false">😮</button>
+                <button type="button" class="chat-react-pick" data-react="sad" title="sad" aria-pressed="false">😢</button>
+                <button type="button" class="chat-react-pick" data-react="smile" title="smile" aria-pressed="false">🙂</button>
+                <button type="button" class="chat-react-pick" data-react="star" title="star" aria-pressed="false">☆</button>
+            </div>
+          </div>
+          <div class="editor-actions">
+            <button id="chatAddIn" type="button" data-help="Add an incoming message after this block">+ Incoming</button>
+            <button id="chatAddOut" type="button" data-help="Add an outgoing message after this block">+ Outgoing</button>
+          </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div id="specialAddRow" class="editor-row special-add-row">
+        <label for="specialAdd" data-help="Extras for this paragraph, in one menu (events and effects…). Pick one to add it; its section shows up below. Scene-wide mechanics (force fields, ties, the tapeworm…) are in the Scene tab.">Add to this paragraph</label>
+        <select id="specialAdd" class="special-add-select"><option value="">Choose…</option></select>
+      </div>
+      <details class="editor-section" open data-special>
+        <summary data-help="The paragraph's line drawing (illustration or chat bubble) trembles as its lines come loose and opens around the tear while you pull.">Line effects</summary>
+        <div class="editor-section-body"><div id="lineFxEditorRoot"></div></div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Trigger visual, audio, color, and physics effects from paragraph events.">Events & effects</summary>
+        <div class="editor-section-body">
+          <div id="eventTriggerList" class="event-trigger-list"></div>
+          <div class="editor-actions">
+            <button id="eventTriggerAdd" type="button" data-help="Add a new event trigger to the selected paragraph">Add event</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" open id="uxObjectsSection" hidden>
+        <summary data-help="What stands in the scene and where it sits on each screen. With the Select tool, drag an object on the page: the corner resizes it, the dot above turns it, right-click undoes what you placed.">Objects</summary>
+        <div class="editor-section-body"><div id="objectsEditorRoot"></div><div id="uxWorldRoot"></div><div id="uxDrawRoot"></div></div>
+      </details>
+      <details class="editor-section" open>
+        <summary data-help="The page and how the paragraphs come in: background, spacing, step-by-step reveal, the camera.">Page</summary>
+        <div class="editor-section-body">
+          <div class="editor-row ux-lettering-row" id="uxLetteringRow" hidden>
+            <label for="sceneFontInput" data-help="The letters the scene's drawing is written in: font, bold and ink.">Lettering</label>
+            <div class="ux-lettering">
+              <input id="sceneFontInput" type="text" list="fontOptions" placeholder="Page font" spellcheck="false" data-help="Font of the scene's drawing: a font name, or a CSS stack like ui-monospace, Menlo, monospace. Empty = the page font.">
+              <button id="sceneBoldBtn" type="button" aria-pressed="false" aria-label="Bold" data-help="Bold letters in the scene's drawing.">Bold</button>
+              <input id="sceneInkInput" type="color" data-help="Ink colour of the scene's drawing.">
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="backgroundColor" data-help="Page background colour for the whole scene.">Page colour</label>
+              <input id="backgroundColor" type="color" data-help="Page background colour for the whole scene.">
+            </div>
+            <div class="editor-row inline">
+              <label for="paragraphGapInput" data-help="Vertical distance between paragraphs in pixels.">Paragraph gap</label>
+              <input id="paragraphGapInput" type="number" min="0" max="240" step="1">
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Only reveal letters within a certain distance of the active peel point."><input id="fadeRevealInput" type="checkbox"> Fade reveal</label>
+            <div id="fadeRevealFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="fadeRevealVisible" data-help="Number of letters fully visible behind the active peel handle.">Reveal letters</label>
+                <input id="fadeRevealVisible" type="number" min="1" max="2000" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="fadeRevealSteps" data-help="Number of letters transitioning through partial opacity.">Fade steps</label>
+                <input id="fadeRevealSteps" type="number" min="0" max="2000" step="1">
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Hides future paragraphs until the previous ones are completed."><input id="stepParagraphsInput" type="checkbox"> Step paragraphs</label>
+            <div id="stepParagraphFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="visibleParagraphs" data-help="How many uncompleted blocks are shown at once.">Visible blocks</label>
+                <input id="visibleParagraphs" type="number" min="1" max="20" step="1">
+              </div>
+              <div class="editor-row inline">
+                <label for="blockVisibleOverride" data-help="Optional visible-block count while this paragraph is the active incomplete one.">This block</label>
+                <input id="blockVisibleOverride" type="number" min="1" max="20" step="1" placeholder="global">
+              </div>
+              <div class="editor-row inline">
+                <label for="globalStepAdvanceDelay" data-help="Default seconds to wait after a completed paragraph before revealing the next paragraph.">Global delay</label>
+                <input id="globalStepAdvanceDelay" type="number" min="0" max="120" step="0.1">
+              </div>
+              <div class="editor-row inline">
+                <label for="stepAdvanceDelay" data-help="Optional seconds to wait after this paragraph completes before revealing the next paragraph.">This delay</label>
+                <input id="stepAdvanceDelay" type="number" min="0" max="120" step="0.1" placeholder="global">
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Keeps the active paragraph centered vertically on the screen."><input id="compactFlowInput" type="checkbox"> Keep the active one centred</label>
+              </div>
+            </div>
+          </div>
+          <div class="effect-item">
+            <label data-help="Pans the camera horizontally as letters are peeled along cable blocks, turning the scene into a pull-to-reveal horizontal scroll."><input id="cablePullInput" type="checkbox"> Camera (pull-to-pan)</label>
+            <div id="cablePullFields" class="editor-grid-2 effect-fields">
+              <div class="editor-row inline">
+                <label for="cablePullMode" data-help="Frontier: camera follows the most-recently-peeled letter in order (sequential per cable). Progress: camera advances proportionally to total peel progress.">Mode</label>
+                <select id="cablePullMode">
+                  <option value="frontier">frontier</option>
+                  <option value="progress">progress</option>
+                </select>
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullEase" data-help="How quickly the camera catches up to its target (0.02 = sluggish, 0.4 = snappy).">Ease</label>
+                <input id="cablePullEase" type="number" min="0.01" max="1" step="0.01" value="0.12">
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullLead" data-help="How many pixels of the cable stay visible ahead of the camera's target position.">Lead margin</label>
+                <input id="cablePullLead" type="number" min="0" max="2000" step="20" value="380">
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullMaxPan" data-help="Maximum horizontal pan in pixels. 0 = auto (derived from the rightmost cable letter).">Max pan</label>
+                <input id="cablePullMaxPan" type="number" min="0" max="20000" step="100" value="0">
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Prevents vertical scrolling while the cable camera is active."><input id="cablePullLockY" type="checkbox"> Lock vertical scroll</label>
+              </div>
+              <div class="editor-row inline">
+                <label data-help="Freeze the camera once all cable letters are fully peeled. Prevents dragging loose letters from moving the camera."><input id="cablePullLockOnComplete" type="checkbox"> Freeze on complete</label>
+              </div>
+              <div class="editor-row inline">
+                <label for="cablePullBlockIds" data-help="Comma-separated block IDs to follow as cables, in peel order. Camera follows each cable in sequence until complete, then advances to the next.">Cable block IDs</label>
+                <input id="cablePullBlockIds" type="text" placeholder="block-id-1, block-id-2">
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div id="specialAddSceneRow" class="editor-row special-add-row">
+        <label for="specialAddScene" data-help="Scene-wide mechanics: force fields, ties, tangles, ingrown lines, the tapeworm, the telephone mast… Pick one to add it; its section shows up below.">Add to the scene</label>
+        <select id="specialAddScene" class="special-add-select"><option value="">Choose…</option></select>
+      </div>
+      <details class="editor-section" open data-special>
+        <summary data-help="Invisible fields that push loose letters during the physics simulation.">Force Fields</summary>
+        <div class="editor-section-body">
+          <div id="forceFieldList" class="force-field-list"></div>
+          <div class="editor-actions">
+            <button id="forceFieldAddWind" type="button" data-help="Add a rectangular directional wind field">Add wind</button>
+            <button id="forceFieldAddMagnet" type="button" data-help="Add a circular magnetic attractor">Add magnet</button>
+            <button id="forceFieldAddCursor" type="button" data-help="Add a pointer field that repels loose letters while dragging">Add cursor repel</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Transversal links between lines that the reader unties instead of peeling. Pull two strands apart to loosen the knot until it comes undone.">Ties &amp; knots</summary>
+        <div class="editor-section-body">
+          <div id="tieList" class="tie-list"></div>
+          <div class="editor-actions">
+            <button id="tieAddKnot" type="button" data-help="Add a knot binding the end of one block to the start of another">Add knot</button>
+            <button id="tieAddCable" type="button" data-help="Add a thicker cable link with little sag">Add cable</button>
+            <button id="tieAddBow" type="button" data-help="Add a bow that comes undone when pulled">Add bow</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Loose rope strands anchored at block endpoints and knotted together. Pull one end while keeping the other slack to slip the knot, or fidget the knot centre to loosen it.">Tangled lines</summary>
+        <div class="editor-section-body">
+          <div id="tangledLinesList" class="tie-list"></div>
+          <div class="editor-actions">
+            <button id="tangledLinesAddGroup" type="button" data-help="Add a new tangle group (2 strands, 1 crossing)">Add tangle</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Lines of text buried under the page. Rub a line's dark tip to open its pore, then pull it out slowly: too fast and it snaps; go back toward the pore to grip lower and reel the rest in. What comes out is a physical strand of letters.">Ingrown lines</summary>
+        <div class="editor-section-body">
+          <div id="ingrownEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A line with a strand of text hanging from it — the tapeworm. Hairs along the line are made of its letters; pluck enough of them and it lets go, and the whole piece comes down.">Tapeworm</summary>
+        <div class="editor-section-body">
+          <div id="tapewormEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A hill with a telephone mast; its line is the poem, from the mast to the right edge of the page. Rip it off the mast and, a moment later, a phone rings.">Telephone mast</summary>
+        <div class="editor-section-body">
+          <div id="mastEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A kitchen where everything you handle is text: open the faucet to fill the pot, turn the knob to boil it, rip the packet open, cook the spaghetti (their words change) and carry them to the plate.">Spaghetti</summary>
+        <div class="editor-section-body">
+          <div id="pastaEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Two faces in profile share one strand of spaghetti that is a line of poetry. Pluck it like a guitar string to bring them closer; once they are close a pull-cord falls from the sky, and pulling it turns the lights out.">One strand</summary>
+        <div class="editor-section-body">
+          <div id="strandEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A staircase with pictures hung on its wall, each made of lines of poetry under a nail. Peel a line off the wall and something comes tumbling down the stairs; the baggage stays where it lands.">Staircase</summary>
+        <div class="editor-section-body">
+          <div id="stairsEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Two lines of poetry zipped together so neither can be read. Pull the slider up and they part, showing a text underneath; with the zip open, the lines can be pulled off.">Zipper</summary>
+        <div class="editor-section-body">
+          <div id="zipperEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A page for solid objects with joints, motors and controls. Empty until you open a scene file from the draw editor (its scene.json, or one of its pictures) or place objects on it.">Object scene</summary>
+        <div class="editor-section-body">
+          <div id="objectsAddEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="Lines drawn by hand on the page, in the game scenes' ink style (black, straight strokes between uneven corners). Draw: drag on the page; Erase: click a line, or drag across lines.">Ink drawing</summary>
+        <div class="editor-section-body">
+          <div id="inkEditorRoot"></div>
+        </div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="A dark hole in the floor: loose letters that fall over it drop through and are gone.">Floor hole</summary>
+        <div class="editor-section-body"><div id="floorHoleEditorRoot"></div></div>
+      </details>
+      <details class="editor-section" open data-special>
+        <summary data-help="The page sways a little against the cursor, for depth (mouse only).">Parallax</summary>
+        <div class="editor-section-body"><div id="parallaxEditorRoot"></div></div>
+      </details>
+    </div>
+    <textarea id="editorJson" spellcheck="false"></textarea>
+    <footer>
+      <button id="editorReset" data-help="Go back to the original version of this scene. Your edited version is kept in History, and Undo brings it back.">Original…</button>
+      <button id="editorDownload" data-help="Download current configuration as a .json file.">Download JSON</button>
+      <button id="editorApply" data-help="Save and start the piece again from the top.">Save + Replay</button>
+    </footer>
+  </section>
+
+  <section id="editorUtilityPanel" class="editor-floating-panel" aria-label="Editor utility panel">
+    <header>
+      <span data-help="General tools for the selected paragraph and scene edits">Tools</span>
+      <button id="utilityCollapseToggle" type="button" data-help="Collapse general tools">⌃</button>
+    </header>
+    <div id="utilityTools">
+      <details class="editor-section" open>
+        <summary>Properties & Actions</summary>
+        <div class="editor-section-body">
+          <div class="properties-grid transform-grid">
+            <div class="property-field">
+              <label for="blockXInput" data-help="Horizontal paragraph offset.">X</label>
+              <input id="blockXInput" type="number" min="-2000" max="2000" step="1">
+            </div>
+            <div class="property-field">
+              <label for="blockYInput" data-help="Vertical paragraph offset.">Y</label>
+              <input id="blockYInput" type="number" min="-2000" max="2000" step="1">
+            </div>
+            <div class="property-field">
+              <label for="blockScaleInput" data-help="Paragraph scale.">Scale</label>
+              <input id="blockScaleInput" type="number" min="0.2" max="3" step="0.05">
+            </div>
+            <div class="property-field opacity-property editor-range-field">
+              <label for="blockOpacityRange" data-help="Paragraph text opacity.">Opacity</label>
+              <div class="range-with-value">
+                <input id="blockOpacityRange" type="range" min="0" max="1" step="0.01">
+                <input id="blockOpacityInput" type="number" min="0" max="1" step="0.01">
+              </div>
+            </div>
+            <div class="property-field">
+              <label for="blockWidthInput" data-help="Text wrap width for this paragraph.">W</label>
+              <input id="blockWidthInput" type="number" min="80" max="1200" step="1">
+            </div>
+            <div class="property-field">
+              <label for="blockHeightInput" data-help="Minimum paragraph box height.">H</label>
+              <input id="blockHeightInput" type="number" min="0" max="2000" step="1">
+            </div>
+          </div>
+          <div class="editor-actions utility-actions">
+            <button id="editorUndo" data-help="Step back to the previous saved state (Ctrl+Z)." disabled>← Undo</button>
+            <button id="editorRedo" data-help="Step forward to the next saved state (Ctrl+Shift+Z)." disabled>Redo →</button>
+            <button id="blockAdd" data-help="Insert a new paragraph after the selection">Add</button>
+            <button id="blockRemove" class="danger-button" data-help="Delete the selected paragraph">Remove</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" id="editorOptionsSection">
+        <summary>Options</summary>
+        <div class="editor-section-body">
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="desktopDynamicLimit" data-help="Max number of loose letters allowed on screen before they start disappearing.">Max loose (desktop)</label>
+              <input id="desktopDynamicLimit" type="number" min="1" max="1000" step="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="mobileDynamicLimit" data-help="Max number of loose letters for mobile/narrow screens.">Max loose (phone)</label>
+              <input id="mobileDynamicLimit" type="number" min="1" max="1000" step="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="initialPeelActiveBlocks" data-help="Max number of paragraphs that can have active handles on start.">Handles at start</label>
+              <input id="initialPeelActiveBlocks" type="number" min="1" max="100" step="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="historySnapshotMinutes" data-help="Minutes between automatic history snapshots while the editor is open.">Snapshot every (min)</label>
+              <input id="historySnapshotMinutes" type="number" min="1" max="120" step="1">
+            </div>
+          </div>
+          <div class="editor-actions utility-actions">
+            <button id="editorOptionResetPanels" type="button" data-help="Reset panel positions and sizes.">Reset panels</button>
+            <button id="editorOptionOpenGroups" type="button" data-help="Open every editor group in both panels.">Open all groups</button>
+            <button id="editorOptionCloseGroups" type="button" data-help="Collapse every editor group in both panels.">Close all groups</button>
+            <button id="editorOptionToggleRaw" type="button" data-help="Show or hide the raw JSON editor.">Toggle JSON</button>
+            <button id="editorOptionClearPeel" type="button" data-help="Delete saved loose-letter positions.">Clear peel</button>
+            <button id="editorOptionClearHistory" type="button" data-help="Delete editor history and undo stack.">Clear history</button>
+            <button id="editorOptionResetApp" class="danger-button" type="button" data-help="Delete Tirita localStorage and reload.">Reset app</button>
+          </div>
+        </div>
+      </details>
+      <details id="bulkImportDetails" class="editor-section">
+        <summary>Procedural generation &amp; bulk import</summary>
+        <div class="editor-section-body">
+          <div class="editor-subhead" data-help="Lay text out as a bundle of interwoven serpentine threads. One thread reads as the guiding message; the rest carry strange, scrambled fragments. Pull the right thread to unwind it.">thread of ariadne</div>
+          <div class="editor-row">
+            <label for="labTrueText" data-help="The guiding message carried by the correct thread.">True thread</label>
+            <textarea id="labTrueText" spellcheck="false" placeholder="the words that guide you out of the maze"></textarea>
+          </div>
+          <div class="editor-row">
+            <label for="labDecoyText" data-help="Optional strange texts for the other threads, one per line. Leave empty to auto-scramble the true thread into nonsense.">Strange threads</label>
+            <textarea id="labDecoyText" spellcheck="false" placeholder="one strange thread per line&#10;(empty = auto-scramble)"></textarea>
+          </div>
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="labThreads" data-help="Total interwoven threads, including the correct one.">Threads</label>
+              <input id="labThreads" type="number" min="1" max="8" step="1" value="4">
+            </div>
+            <div class="editor-row inline">
+              <label for="labRows" data-help="Minimum corridors (rows) each thread weaves through.">Rows</label>
+              <input id="labRows" type="number" min="2" max="40" step="1" value="6">
+            </div>
+            <div class="editor-row inline">
+              <label for="labWidth" data-help="Width of the labyrinth in pixels.">Width</label>
+              <input id="labWidth" type="number" min="240" max="1200" step="10" value="640">
+            </div>
+            <div class="editor-row inline">
+              <label for="labSpacing" data-help="Extra spacing between letters along the thread.">Spacing</label>
+              <input id="labSpacing" type="number" min="0" max="40" step="1" value="2">
+            </div>
+            <div class="editor-row inline">
+              <label for="labJitter" data-help="Horizontal randomness for a looser, more tangled weave (0 = clean).">Jitter</label>
+              <input id="labJitter" type="number" min="0" max="1" step="0.05" value="0">
+            </div>
+            <div class="editor-row inline">
+              <label for="labSeed" data-help="Seed for reproducible generation. Change it to reshuffle the strange threads.">Seed</label>
+              <input id="labSeed" type="number" min="1" max="999999" step="1" value="1">
+            </div>
+          </div>
+          <div class="editor-actions">
+            <button id="labGenReplace" type="button" data-help="Replace all current blocks with a freshly generated labyrinth.">Generate Replace</button>
+            <button id="labGenAppend" type="button" data-help="Append a generated labyrinth after the current blocks.">Generate Append</button>
+          </div>
+          <div class="editor-subhead" data-help="Generate a real perfect maze whose walls are drawn as text, like a labyrinth on paper. Optionally thread the solution path through the corridors as a guiding message.">Labyrinth</div>
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="mazeShape" data-help="Maze grid shape.">Shape</label>
+              <select id="mazeShape">
+                <option value="rectangular">Rectangular</option>
+                <option value="circular">Circular</option>
+                <option value="hexagonal">Hexagonal</option>
+                <option value="triangular">Triangular</option>
+              </select>
+            </div>
+            <div class="editor-row inline">
+              <label for="mazeAlgo" data-help="Generation algorithm. Each produces mazes with a different character. Binary tree and sidewinder are rectangular-only.">Algorithm</label>
+              <select id="mazeAlgo">
+                <option value="backtracker">Recursive backtracker</option>
+                <option value="prim">Prim</option>
+                <option value="aldous">Aldous-Broder</option>
+                <option value="wilson">Wilson</option>
+                <option value="binary">Binary tree</option>
+                <option value="sidewinder">Sidewinder</option>
+              </select>
+            </div>
+            <div class="editor-row inline" id="mazeColsRow">
+              <label for="mazeCols" data-help="Columns (rectangular mazes).">Cols</label>
+              <input id="mazeCols" type="number" min="2" max="40" step="1" value="8">
+            </div>
+            <div class="editor-row inline" id="mazeRowsRow">
+              <label for="mazeRows" data-help="Rows (rectangular mazes).">Rows</label>
+              <input id="mazeRows" type="number" min="2" max="40" step="1" value="8">
+            </div>
+            <div class="editor-row inline" id="mazeRingsRow" style="display:none">
+              <label for="mazeRings" data-help="Number of rings (circular mazes).">Rings</label>
+              <input id="mazeRings" type="number" min="2" max="12" step="1" value="6">
+            </div>
+            <div class="editor-row inline">
+              <label for="mazeCell" data-help="Cell size / ring height in pixels.">Cell</label>
+              <input id="mazeCell" type="number" min="28" max="160" step="1" value="44">
+            </div>
+            <div class="editor-row inline">
+              <label for="mazeWidth" data-help="Canvas width in pixels (used to center the maze).">Width</label>
+              <input id="mazeWidth" type="number" min="240" max="1200" step="10" value="600">
+            </div>
+            <div class="editor-row inline">
+              <label for="mazeSeed" data-help="Seed for reproducible generation.">Seed</label>
+              <input id="mazeSeed" type="number" min="1" max="999999" step="1" value="1">
+            </div>
+          </div>
+          <div class="editor-row">
+            <label for="mazeText" data-help="Text repeated along every wall of the maze.">Wall text</label>
+            <textarea id="mazeText" spellcheck="false" placeholder="text repeated along the maze walls"></textarea>
+          </div>
+          <div class="editor-row">
+            <label for="mazeSolutionText" data-help="Optional guiding message threaded along the solution path (the way out). Leave empty for walls only.">Solution thread</label>
+            <textarea id="mazeSolutionText" spellcheck="false" placeholder="optional — the way out of the maze"></textarea>
+          </div>
+          <div class="editor-actions">
+            <button id="mazeGenReplace" type="button" data-help="Replace all current blocks with a freshly generated maze.">Generate Replace</button>
+            <button id="mazeGenAppend" type="button" data-help="Append a generated maze after the current blocks.">Generate Append</button>
+          </div>
+          <div class="editor-subhead" data-help="Turn pasted text into one paragraph block per double-line-break.">Bulk import</div>
+          <div class="editor-row">
+            <label for="bulkTextInput" data-help="Paste long text here. Double line breaks create separate paragraphs.">Import full text</label>
+            <textarea id="bulkTextInput" spellcheck="false" placeholder="Paragraph one&#10;&#10;Paragraph two"></textarea>
+          </div>
+          <div class="editor-grid-2">
+            <div class="editor-row inline">
+              <label for="bulkPeelMode" data-help="Which side handles are added to during import.">Import peel</label>
+              <select id="bulkPeelMode">
+                <option value="start">Start</option>
+                <option value="end">End</option>
+                <option value="alternating">Alternating</option>
+                <option value="random">Random</option>
+              </select>
+            </div>
+            <div class="editor-row inline">
+              <label for="bulkStarterMode" data-help="Whether handle lengths are fixed or randomized.">Import type</label>
+              <select id="bulkStarterMode">
+                <option value="fixed">Fixed</option>
+                <option value="random">Random range</option>
+              </select>
+            </div>
+            <div class="editor-row inline">
+              <label for="bulkStarterFixed" data-help="Fixed starter count for all imported blocks.">Fixed count</label>
+              <input id="bulkStarterFixed" type="number" min="0" max="200" step="1" value="3">
+            </div>
+            <div class="editor-row inline">
+              <label for="bulkStarterMin" data-help="Min value for random import handles.">Rand min</label>
+              <input id="bulkStarterMin" type="number" min="0" max="200" step="1" value="1">
+            </div>
+            <div class="editor-row inline">
+              <label for="bulkStarterMax" data-help="Max value for random import handles.">Rand max</label>
+              <input id="bulkStarterMax" type="number" min="0" max="200" step="1" value="4">
+            </div>
+          </div>
+          <div class="editor-actions">
+            <button id="bulkImportReplace" type="button" data-help="Delete all current blocks and replace with the text above.">Import Replace</button>
+            <button id="bulkImportAppend" type="button" data-help="Add the paragraphs above to the end of the current piece.">Import Append</button>
+          </div>
+        </div>
+      </details>
+      <details class="editor-section" id="historySection">
+        <summary data-help="Auto-snapshots at the interval set in Options.">History snapshots</summary>
+        <div class="editor-section-body">
+          <div id="editorHistoryList" class="editor-history-list"></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section id="sceneGallery" aria-label="Scene gallery" hidden>
+    <div class="scene-gallery-header">
+      <span class="scene-gallery-title">Scenes</span>
+      <div class="scene-gallery-actions">
+        <button id="sceneGalleryNew" type="button" title="Create a new scene: blank, or a copy of one of the examples">New scene</button>
+        <button id="sceneGalleryAtmosphere" type="button" title="Atmosphere: peel your Bluesky posts, publish this scene, or open one from a link">Atmosphere</button>
+        <button id="sceneGalleryGenerate" type="button" title="Capture a screenshot of every scene and save it as a compressed thumbnail (needs the local server)">Generate thumbnails</button>
+        <button id="sceneGalleryClose" type="button" aria-label="Close gallery">×</button>
+      </div>
+    </div>
+    <div id="sceneGalleryGrid" class="scene-gallery-grid"></div>
+  </section>
+
+  <section id="atmospherePanel" aria-label="Atmosphere" hidden>
+    <div class="atmosphere-header">
+      <span class="atmosphere-title">Atmosphere</span>
+      <button id="atmosphereClose" type="button" aria-label="Close Atmosphere">×</button>
+    </div>
+    <div class="atmosphere-body">
+      <div id="atmosphereLogin">
+        <div class="atmosphere-login-heading">
+          <span class="atmosphere-login-eyebrow">Bluesky connection</span>
+          <h2>Bring your posts into PeelType</h2>
+          <p>Turn your feed into a scene, or publish the scene you are editing.</p>
+        </div>
+
+        <div class="atmosphere-login-form">
+          <label class="atmosphere-field">
+            <span>Bluesky handle</span>
+            <input id="atmosphereHandle" type="text" placeholder="yourname.bsky.social" autocomplete="username" spellcheck="false">
+          </label>
+          <div class="atmosphere-field">
+            <div class="atmosphere-field-heading">
+              <label for="atmospherePassword">App Password</label>
+              <a class="atmosphere-app-password-link" href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">Create App Password ↗</a>
+            </div>
+            <input id="atmospherePassword" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="off">
+          </div>
+          <button id="atmosphereLoginBtn" type="button" class="atmosphere-primary">Connect account</button>
+        </div>
+
+        <p class="atmosphere-note"><span aria-hidden="true">◇</span><span>Use an App Password, never your main password. It is exchanged for a session and is not stored. <a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">Open Bluesky App Password settings ↗</a></span></p>
+      </div>
+
+      <div id="atmosphereConnected" hidden>
+        <div class="atmosphere-status-row">
+          <div class="atmosphere-account">
+            <span class="atmosphere-account-dot" aria-hidden="true"></span>
+            <div>
+              <span class="atmosphere-account-label">Connected account</span>
+              <p class="atmosphere-status" id="atmosphereStatus"></p>
+            </div>
+          </div>
+          <button id="atmosphereLogoutBtn" type="button" class="atmosphere-danger atmosphere-logout">Disconnect</button>
+        </div>
+
+        <div class="atmosphere-actions">
+          <div class="atmosphere-section">
+            <div class="atmosphere-section-copy">
+              <div class="atmosphere-section-title">Your feed</div>
+              <p>Turn your latest posts into a new scene.</p>
+            </div>
+            <div class="atmosphere-row atmosphere-feed-actions">
+              <label class="atmosphere-count-field">
+                <input id="atmosphereLimit" type="number" value="20" min="1" max="100" aria-label="Number of posts">
+                <span aria-hidden="true">posts</span>
+              </label>
+              <button id="atmosphereLoadBtn" type="button">Load my posts</button>
+            </div>
+          </div>
+
+          <div class="atmosphere-section atmosphere-publish-section">
+            <div class="atmosphere-section-copy">
+              <div class="atmosphere-section-title">Share</div>
+              <p>Publish the scene you are currently editing.</p>
+            </div>
+            <button id="atmospherePublishBtn" type="button" class="atmosphere-primary">Publish current scene</button>
+          </div>
+
+          <div class="atmosphere-section atmosphere-open-section">
+            <div class="atmosphere-section-copy">
+              <div class="atmosphere-section-title">Published scene</div>
+              <p>Open a scene from its Atmosphere URI.</p>
+            </div>
+            <button id="atmosphereRemoteToggleBtn" type="button" aria-expanded="false" aria-controls="atmosphereRemoteForm">Load scene</button>
+            <div id="atmosphereRemoteForm" class="atmosphere-remote-form" hidden>
+              <label for="atmosphereRemoteUri">Scene URI</label>
+              <input id="atmosphereRemoteUri" type="text" placeholder="at://did:plc:…/com.peeltype.scene/…" spellcheck="false" autocomplete="off">
+              <div class="atmosphere-remote-actions">
+                <button id="atmosphereLoadRemoteBtn" type="button" class="atmosphere-primary">Open scene</button>
+                <button id="atmosphereRemoteCancelBtn" type="button" class="atmosphere-quiet">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>window.addEventListener("error",function(e){console.error("FATAL SCRIPT ERROR:",e.message,"at",e.filename,":",e.lineno)});</script>
+
+  <script>(function(){var c=document.getElementById("sceneSelect"),s=document.getElementById("sceneSelectTrigger"),p=document.getElementById("sceneSelectCurrentLabel"),n=document.getElementById("sceneSelectDropdown"),v=function(e){return'<svg class="scene-option-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+e+"</svg>"};function d(e,i,t,o){var a=document.createElement("button");return a.type="button",a.className="scene-option scene-option-action",a.innerHTML=v(i)+"<span></span>",a.lastChild.textContent=e,a.setAttribute("data-help",t),a.addEventListener("click",function(){l(),o()}),a}function h(){n.innerHTML="";var e=document.createElement("div");e.className="scene-menu-actions",n.appendChild(e),e.appendChild(d("New scene…",'<path d="M12 5v14M5 12h14"/>',"Create a new scene: blank, or a copy of one of the examples.",function(){var t=document.getElementById("sceneNewBtn");t&&t.click()})),e.appendChild(d("All scenes…",'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',"Every scene as a picture (the gallery).",function(){var t=document.getElementById("sceneGalleryBtn");t&&t.click()})),e.appendChild(d("Atmosphere (Bluesky)…",'<path d="M12 8v12"/><path d="M12 10C10 6 6 3.5 4 4.5S2.5 10 6 11c-3 1-3 5 0 6s5-2 6-5c1 3 3 6 6 5s3-5 0-6c3.5-1 4-5.5 2-6.5S14 6 12 10z"/>',"Atmosphere: peel your Bluesky posts, publish this scene, or open one from a link.",function(){var t=document.getElementById("atmosphereBtn");t&&t.click()}));var i=null;Array.from(c.options).forEach(function(t){var o=t.parentNode&&t.parentNode.tagName==="OPTGROUP"?t.parentNode.label:null;if(o&&o!==i){var a=document.createElement("div");a.className="scene-option-group",a.textContent=o,n.appendChild(a)}i=o;var r=document.createElement("button");r.type="button",r.className="scene-option"+(t.value===c.value?" active":""),r.textContent=t.text,r.dataset.value=t.value,r.addEventListener("click",function(){c.value=r.dataset.value,c.dispatchEvent(new Event("change")),u(),l()}),n.appendChild(r)})}function u(){var e=c.options[c.selectedIndex];p.textContent=e?e.text:"",n.querySelectorAll(".scene-option").forEach(function(i){i.classList.toggle("active",i.dataset.value===c.value)})}function f(){u(),n.removeAttribute("hidden"),s.setAttribute("aria-expanded","true");var e=n.querySelector(".scene-option.active"),i=n.querySelector(".scene-menu-actions");if(e){var t=n.getBoundingClientRect(),o=e.getBoundingClientRect(),a=i&&i.offsetHeight||0;n.scrollTop+=o.top-t.top-a-(t.height-a-o.height)/2}}function l(){n.setAttribute("hidden",""),s.setAttribute("aria-expanded","false")}new MutationObserver(function(){h(),u()}).observe(c,{childList:!0}),s.addEventListener("click",function(e){e.stopPropagation(),n.hasAttribute("hidden")?f():l()}),document.addEventListener("pointerdown",function(e){!n.hasAttribute("hidden")&&!n.contains(e.target)&&!s.contains(e.target)&&l()},!0),n.addEventListener("click",function(e){e.stopPropagation()}),n.addEventListener("keydown",function(e){e.key==="Escape"&&(l(),s.focus())})})();</script>
+  <script>document.body.appendChild(Object.assign(document.createElement("script"),{type:"module",src:PEELTYPE_MAIN}));</script>
+</body>
+</html>

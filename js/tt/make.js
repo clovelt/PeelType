@@ -1,0 +1,1 @@
+import{newGame as i,addPage as s,withPart as a}from"./doc.js";import{fitBox as f}from"./text-part.js";export const when=(t,...o)=>({when:typeof t=="string"?{type:t}:t,do:o}),B=(t,o={})=>({type:t,...o}),put=(t,o,e,c)=>c.reduce((p,[d,r,n])=>a(p,o,d,f(n?.length?{...r,ttBlocks:{rules:n}}:r,e)),t),pages=t=>{let o=i();for(let e=1;e<t;e++)o=s(o).doc;return o};

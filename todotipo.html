@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <title>todo tipo</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff;overscroll-behavior:none}#tt{position:fixed;inset:0}</style>
+  <script>window.TT_BOOT=fetch("js/tt/version.json",{cache:"no-store"}).then(function(t){return t.json()}).catch(function(){return{v:"",modules:[]}}).then(function(t){var e=t.v?"?v="+t.v:"",s={};t.modules.forEach(function(r){s["./js/"+r]="./js/"+r+e});var n=document.createElement("script");n.type="importmap",n.textContent=JSON.stringify({imports:s}),document.head.appendChild(n);var o=document.createElement("link");o.rel="stylesheet",o.href="css/todotipo.css"+e,document.head.appendChild(o);var c=document.createElement("script");return c.type="module",c.src="./js/tt/app.js"+e,document.head.appendChild(c),t});</script>
+</head>
+<body>
+  <div id="tt"></div>
+</body>
+</html>

@@ -1,0 +1,1 @@
+const r=new Set;export function quoteFontFamily(e){return e?e.includes(",")?e:e.includes(" ")?`"${e}"`:e:"Georgia"}export function fontFamilyToGoogleSlug(e){return e.trim().replace(/\s+/g,"+")}export function loadGoogleFont(e){!e||r.has(e)||r.add(e)}

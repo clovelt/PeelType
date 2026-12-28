@@ -1,0 +1,1 @@
+export const TIRITA_LOCALE_EN={lang:"en",label:"English",strings:{"tit-titulo-hint":"drag here"},wordTriggers:{"tit-b09":[{word:"lead"}],"tit-b19":[{words:["idea","memory"]}],"tit-b26":[{word:"lung",physicsLabel:"lung"},{word:"eye",physicsLabel:"eye"}]}};
